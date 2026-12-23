@@ -22,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.shared.tv.SessionRoom
+import dev.jellystructure.shared.tv.SoundDelayVote
 import dev.jellystructure.shared.tv.SoundStream
 import dev.jellystructure.shared.tv.SyncMessage
 import dev.jellystructure.shared.tv.SyncState
@@ -546,6 +547,46 @@ class SpeakerSoundHostTest {
         assertEquals(0, host.currentEngine!!.delayUsed())
         host.setDelay(35)
         assertEquals(35, host.currentEngine!!.delayUsed())
+    }
+
+    // ── DEB-9814 slice 8: viewers teach the default (FR-17) ──
+
+    @Test fun `the request names the TV's and the speaker's model, and the correction the server served goes on top of FR-16 and the viewer's delay`() {
+        hostWithTables(mapOf("Google Home" to 210), mapOf("BRAVIA_4K_TEST" to 70))
+        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1, delayCorrectionMs = -25) }
+        host.choose(speaker); idle()
+        assertEquals(SoundModels("BRAVIA_4K_TEST", "Google Home"), TvSpeakerSound.soundModels)
+        assertEquals(1, logged.count { it == "SOUND: delay auto 120 ms (R 210 ms from table, P 70 ms from table, bias 20, fine-tune 0, correction -25)" }, logged.joinToString("\n"))
+        assertEquals(95, host.currentEngine!!.delayUsed(), "120 − 25")
+        host.setDelay(35)
+        assertEquals(130, host.currentEngine!!.delayUsed(), "120 − 25 + 35")
+        assertEquals(35, host.delayMs, "the row still shows the viewer's own Audio delay")
+    }
+
+    @Test fun `no correction served, an older server, is none`() {
+        hostWithTables(mapOf("Google Home" to 210), mapOf("BRAVIA_4K_TEST" to 70))
+        host.choose(speaker); idle()
+        assertEquals(120, host.currentEngine!!.delayUsed())
+        assertEquals(1, logged.count { it.startsWith("SOUND: delay auto 120 ms") && "correction" !in it }, logged.joinToString("\n"))
+    }
+
+    @Test fun `20 minutes of play with the delay left alone becomes the vote, FR-16's value and the whole distance from it, and a change takes it back`() {
+        hostWithTables(mapOf("Google Home" to 210), mapOf("BRAVIA_4K_TEST" to 70))
+        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1, delayCorrectionMs = -25) }
+        host.choose(speaker); idle(); lockAt(5_000L); idle()
+        host.setDelay(35)
+        TestPlayerRunHelper.runUntilPlaybackState(player, Player.STATE_READY)
+        assertTrue(player.isPlaying, "the film plays behind the lock: state ${player.playbackState}, playWhenReady ${player.playWhenReady}, suppression ${player.playbackSuppressionReason}")
+        fun minutes(m: Int) = repeat(m * 12) { now += 5_000; host.settleTick() }
+        minutes(19)
+        assertNull(TvSpeakerSound.delayVote.value, "19 min")
+        minutes(2)
+        assertEquals(SoundDelayVote("BRAVIA_4K_TEST", "Google Home", autoMs = 120, fineTuneMs = 10), TvSpeakerSound.delayVote.value, "−25 served + 35 chosen from 120")
+        host.setDelay(50)
+        host.settleTick()
+        assertNull(TvSpeakerSound.delayVote.value, "the viewer moved it again")
+        host.close("done")
+        assertNull(TvSpeakerSound.delayVote.value)
     }
 
     @Test fun `a frame the player releases is measured where the display shows it, on the film's time`() {

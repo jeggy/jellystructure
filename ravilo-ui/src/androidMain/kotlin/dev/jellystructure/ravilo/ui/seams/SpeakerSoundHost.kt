@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -125,8 +126,15 @@ internal class SpeakerSoundHost(
         }
     @Volatile var delayMs: Int = 0
         private set(v) { field = v; TvSpeakerSound.setDelayShown(v) }
-    /** FR-16 — the automatic delay (`R − P − 20 ms`, 0 for a speaker or group with no known R). The viewer's [delayMs] is added on top. */
+    /** FR-16 — the automatic delay (`R − P − 20 ms`, 0 for a speaker or group with no known R), with FR-17's [correctionMs] in it. The viewer's [delayMs] is added on top. */
     @Volatile private var autoDelayMs: Int = 0
+    /** FR-16's value alone (what `SOUND: delay auto` prints), the `auto_ms` of FR-17's vote. */
+    @Volatile private var autoBaseMs: Int = 0
+    /** FR-17 — what viewers' settled fine-tunes have taught for this TV and this speaker model, as the server served it with the sound at the last start. */
+    @Volatile private var correctionMs: Int = 0
+    /** FR-17 — when the viewer's Audio delay has settled, and the loop that looks. */
+    private val settle = SoundDelaySettle()
+    private var settleJob: Job? = null
     private var soundLink: SoundLink? = null
     private var engine: SpeakerSoundEngine? = null
     /** For a test to drive the engine's own tick. */
@@ -236,11 +244,14 @@ internal class SpeakerSoundHost(
         val src = TvSpeakerSound.source ?: return failToTv("no sound source", positionMs)
         starting?.cancel()
         val row = audioRow
+        // FR-17 — the request names the two models (one speaker, never a group's), so the answer can carry what viewers have taught for the pair.
+        TvSpeakerSound.soundModels = if (roomIds.size > 1) null else SoundModels(tvModel().orEmpty(), d.model.orEmpty()).takeIf { it.tvModel.isNotBlank() && it.speakerModel.isNotBlank() }
         starting = scope.launch {
             val stream = runCatching { src(row?.let(port::jellyfinAudioIndex)) }.getOrNull()
             port.mainHandler.post {
                 if (device !== d) return@post
                 if (stream == null) return@post failToTv("the server has no sound stream for this track", positionMs)
+                correctionMs = SpeakerSoundDelay.correctionFrom(stream.delayCorrectionMs)
                 begin(d, app, stream.url, positionMs, playing)
             }
         }
@@ -264,6 +275,29 @@ internal class SpeakerSoundHost(
         val url = if (path.startsWith("http")) path else raviloBaseUrl().trimEnd('/') + path
         e.start(url, positionMs, newCastQueueId(), playing)
         TvSpeakerSound.controls = this
+        watchSettle()
+    }
+
+    // ── what viewers teach (FR-17) ──
+
+    /** FR-17 — looks every few seconds at whether the viewer's Audio delay has settled on this speaker, and hands the vote to the session report. */
+    private fun watchSettle() {
+        if (settleJob?.isActive == true) return
+        settleJob = scope.launch {
+            while (isActive) {
+                delay(SoundDelaySettle.TICK_MS)
+                port.mainHandler.post { settleTick() }
+            }
+        }
+    }
+
+    internal fun settleTick() {
+        val d = device
+        val speakerModel = d?.model
+        // One speaker, with a model: a group's delay is its own, and a speaker the record does not name teaches nobody.
+        val reading = if (d == null || speakerModel == null || !SpeakerClock.wanted || roomIds.size > 1) null
+        else SoundDelaySettle.Reading(tvModel().orEmpty(), speakerModel, autoBaseMs, correctionMs + delayMs, playing = port.exo?.isPlaying == true)
+        TvSpeakerSound.setDelayVote(settle.tick(nowMs().toLong(), reading))
     }
 
     // ── the self-check (FR-16, FR-18) ──
@@ -274,8 +308,9 @@ internal class SpeakerSoundHost(
 
     /** FR-16, FR-18 — the automatic delay for [d] (or the group it leads) at this start, and its `SOUND: delay auto` line. */
     private fun setAutoDelay(d: CastDevice) {
-        val a = SpeakerSoundDelay.auto(d.model, tvModel(), delayMs, group = roomIds.size > 1, speakers = speakerR, tvs = tvP)
-        autoDelayMs = a.ms
+        val a = SpeakerSoundDelay.auto(d.model, tvModel(), delayMs, group = roomIds.size > 1, speakers = speakerR, tvs = tvP, correctionMs = correctionMs)
+        autoBaseMs = a.ms
+        autoDelayMs = a.ms + a.correctionMs
         log(a.line())
     }
 
@@ -381,6 +416,11 @@ internal class SpeakerSoundHost(
         device = null
         roomIds = emptyList()
         retrying = false
+        settleJob?.cancel(); settleJob = null
+        settle.tick(nowMs().toLong(), null)
+        TvSpeakerSound.setDelayVote(null)
+        TvSpeakerSound.soundModels = null
+        correctionMs = 0
         SpeakerClock.wanted = false
         SpeakerClock.engine = null
         keys?.release()

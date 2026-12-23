@@ -564,6 +564,8 @@ class PlaybackService(
     private val streamRecords: StreamRecordStore? = null,
     /** DEB-3100 (trouble-never-reaches-the-viewer FR-2) — where our own streams' plans are kept, so a restart does not end a play. */
     private val streamPlans: StreamPlanStore? = null,
+    /** DEB-9814 (DEB-8494 FR-17) — what viewers' settled Audio delay fine-tunes have taught; null in tests that never look at it. */
+    val soundDelayVotes: SoundDelayVotes? = null,
 ) {
     private val writer: PlaybackWriter? = writerScope?.let { PlaybackWriter(it, JellyfinSink(), outbox = playbackOutbox) }
 

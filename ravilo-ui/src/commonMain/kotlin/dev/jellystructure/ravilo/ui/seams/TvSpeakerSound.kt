@@ -14,6 +14,9 @@ data class SpeakerDrop(val speaker: String)
 /** DEB-8494 (FR-1, FR-11) — the speaker a film's sound plays on; absent (null) is *This TV*. */
 data class SoundPlace(val castDeviceId: String, val name: String)
 
+/** DEB-9814 (FR-17) — the two models a sound request names so the answer can carry the correction viewers have taught for that pair: the TV's `Build.MODEL` and the speaker's TXT `md`. */
+data class SoundModels(val tvModel: String, val speakerModel: String)
+
 /** DEB-8494 (FR-1) — a speaker the TV can put the sound on: a Cast device of kind speaker with our receiver available. [busyApp] is the app another sender left running on it. */
 data class SoundSpeaker(val castDeviceId: String, val name: String, val busyApp: String? = null)
 
@@ -39,6 +42,9 @@ fun volumeReadoutPercent(v: SoundVolume, mutedLabel: String): String = if (v.mut
 object TvSpeakerSound {
     /** What the engine calls when it needs the stream for the picked track of the film now playing (the screen sets it per film). */
     @kotlin.concurrent.Volatile var source: (suspend (audioStreamIndex: Int?) -> SoundStream?)? = null
+
+    /** DEB-9814 (FR-17) — the models [source]'s request names; the host sets them just before it asks, and null (a group, a speaker with no model) names none. */
+    @kotlin.concurrent.Volatile var soundModels: SoundModels? = null
 
     /** The engine's side of the question and of the remote's sound keys; set by the Android player while it holds an engine. */
     interface Controls {
@@ -91,6 +97,11 @@ object TvSpeakerSound {
     /** The Audio delay of the speaker the sound is on (0 on *This TV*). */
     val delayMs: StateFlow<Int> = _delayMs.asStateFlow()
     fun setDelayShown(ms: Int) { _delayMs.value = ms }
+
+    private val _delayVote = MutableStateFlow<dev.jellystructure.shared.tv.SoundDelayVote?>(null)
+    /** DEB-9814 (FR-17) — this sitting's Audio delay once it has settled (20 min of play, no further change); the film's session report carries it. Null before and after any change. */
+    val delayVote: StateFlow<dev.jellystructure.shared.tv.SoundDelayVote?> = _delayVote.asStateFlow()
+    fun setDelayVote(v: dev.jellystructure.shared.tv.SoundDelayVote?) { _delayVote.value = v }
 
     private val _volume = MutableStateFlow<SoundVolume?>(null)
     val volume: StateFlow<SoundVolume?> = _volume.asStateFlow()

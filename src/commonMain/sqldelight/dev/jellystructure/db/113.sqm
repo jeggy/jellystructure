@@ -1,0 +1,13 @@
+-- DEB-9814 (DEB-8494 FR-17) — a TV's settled Audio delay fine-tune on one speaker model: one row per TV device for each pair of models (the newest vote
+-- replaces the earlier one). `tv_model` and `speaker_model` are normalised (trimmed, lower case, `_` as a space), `auto_ms` is FR-16's automatic delay the
+-- TV used and `fine_tune_ms` the viewer's total from that value. No title, no room name. This file is the migration; SoundDelayVote.sq carries the same table.
+CREATE TABLE sound_delay_vote (
+    device_id TEXT NOT NULL,
+    tv_model TEXT NOT NULL,
+    speaker_model TEXT NOT NULL,
+    auto_ms INTEGER NOT NULL,
+    fine_tune_ms INTEGER NOT NULL,
+    voted_at INTEGER NOT NULL,
+    PRIMARY KEY (device_id, tv_model, speaker_model)
+);
+CREATE INDEX sound_delay_vote_by_models ON sound_delay_vote(tv_model, speaker_model);

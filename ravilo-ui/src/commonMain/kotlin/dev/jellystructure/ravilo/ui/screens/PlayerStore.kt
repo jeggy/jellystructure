@@ -295,9 +295,9 @@ class PlayerStore(
     ): StreamTicket = apiClient.restream(itemId, subtitleStreamIndex, positionMs, capabilities, audioStreamIndex, mediaSourceId,
         notOurEncoder = notOurEncoder, belowBandwidthBps = belowBandwidthBps, handoverAtMs = handoverAtMs, nightSound = nightSound())
 
-    /** DEB-8494 (FR-3) — the speaker's copy of this film's sound for the picked track; null for a play from a download, from an older server, and on any failure (the TV's own sound then). */
-    suspend fun soundStream(itemId: String, audioStreamIndex: Int?): dev.jellystructure.shared.tv.SoundStream? =
-        if (local != null) null else runCatching { apiClient.soundStream(itemId, audioStreamIndex) }.getOrNull()
+    /** DEB-8494 (FR-3) — the speaker's copy of this film's sound for the picked track; null for a play from a download, from an older server, and on any failure (the TV's own sound then). DEB-9814 (FR-17) — [models] name the TV and the speaker, for the correction. */
+    suspend fun soundStream(itemId: String, audioStreamIndex: Int?, models: dev.jellystructure.ravilo.ui.seams.SoundModels? = null): dev.jellystructure.shared.tv.SoundStream? =
+        if (local != null) null else runCatching { apiClient.soundStream(itemId, audioStreamIndex, models?.tvModel, models?.speakerModel) }.getOrNull()
 
     /** DEB-8858 (FR-7) — what this play's scrubs showed (tiles drawn, scrubs with no picture, the last cause); every QoE post carries it. */
     val scrubStats = dev.jellystructure.shared.tv.ScrubTileStats()

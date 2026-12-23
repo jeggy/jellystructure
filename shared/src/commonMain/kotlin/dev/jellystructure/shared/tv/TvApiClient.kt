@@ -1574,11 +1574,12 @@ class TvApiClient(
      * DEB-8494 (FR-3) — `POST /api/tv/sound`: the stereo AAC copy of [itemId]'s sound a speaker plays, [url] a path on this server. Null when
      * the server has no such route (404, an older server) or will not make it for this track (422: a sidecar track, a mismatch) — the TV's
      * own sound then (FR-2's fallback).
+     * DEB-9814 (FR-17) — [tvModel] and [speakerModel], when both are known, ask for the correction viewers' fine-tunes have taught for that pair ([SoundStream.delayCorrectionMs]).
      */
-    suspend fun soundStream(itemId: String, audioStreamIndex: Int?): SoundStream? {
+    suspend fun soundStream(itemId: String, audioStreamIndex: Int?, tvModel: String? = null, speakerModel: String? = null): SoundStream? {
         val r = client.post("$baseUrl/api/tv/sound") {
             auth()
-            jsonBody(json.encodeToString(SoundStreamRequest.serializer(), SoundStreamRequest(itemId, audioStreamIndex)))
+            jsonBody(json.encodeToString(SoundStreamRequest.serializer(), SoundStreamRequest(itemId, audioStreamIndex, tvModel, speakerModel)))
         }
         if (r.status.value == 404 || r.status.value == 422) return null
         r.assertSuccess()

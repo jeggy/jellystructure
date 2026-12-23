@@ -508,6 +508,8 @@ class PlaybackSessions(
             ?.let { c -> listOfNotNull(c.title, c.subtitle).joinToString(" · ").ifBlank { null } }
     }
 
+    private val soundVotes = SoundDelayVotes(db, clock)
+
     private val mutex = Mutex()
     private val sessions = LinkedHashMap<String, SessionRec>()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -1125,6 +1127,8 @@ class PlaybackSessions(
      * the controllers as `session_detail`.
      */
     suspend fun onQueueReport(device: DeviceData, r: dev.jellystructure.shared.tv.SessionQueueReport) {
+        // DEB-9814 (FR-17) — a settled fine-tune rides the report: kept as this device's vote for its pair of models, whatever the session's own state.
+        r.soundDelayVote?.let { soundVotes.record(device.deviceId, it) }
         var change: SessionChange? = null
         mutex.withLock {
             val cur = findLocked(device, r.itemId, r.sessionId) ?: run {

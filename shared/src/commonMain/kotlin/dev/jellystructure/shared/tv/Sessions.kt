@@ -160,6 +160,10 @@ data class SessionSound(
 data class SoundStreamRequest(
     @SerialName("item_id") val itemId: String,
     @SerialName("audio_stream_index") val audioStreamIndex: Int? = null,
+    /** DEB-9814 (FR-17) — the TV's model and the speaker's model (its TXT `md`), so the answer can carry the correction viewers' fine-tunes have taught for
+     *  that pair. Both or neither; an older TV sends neither and is answered as before. Nothing else about the TV or the room. */
+    @SerialName("tv_model") val tvModel: String? = null,
+    @SerialName("speaker_model") val speakerModel: String? = null,
 )
 
 /** DEB-8494 (FR-3) — the answer: [url] is a path on this server (`/api/tv/stream/{id}/sound/main.m3u8`, public, the id is the capability),
@@ -169,6 +173,22 @@ data class SoundStream(
     val url: String,
     @SerialName("duration_ms") val durationMs: Long,
     @SerialName("audio_stream_index") val audioStreamIndex: Int,
+    /** DEB-9814 (FR-17) — what viewers' settled fine-tunes say FR-16's automatic delay is off by for this pair of models, in ms, clamped to ±150: the TV
+     *  adds it to the automatic delay at this start. Absent until 3 TVs have voted, when the request named no models, and from an older server (0). */
+    @SerialName("delay_correction_ms") val delayCorrectionMs: Int? = null,
+)
+
+/**
+ * DEB-9814 (FR-17) — a viewer's Audio delay fine-tune that has settled: 20 min of play with the sound on a speaker and no further change. [autoMs] is FR-16's
+ * automatic delay alone (what `SOUND: delay auto` prints), and [fineTuneMs] the viewer's whole distance from it, the correction the start used included.
+ * One per session report, on the film's `SessionQueueReport`; no title, no room name, no device id (the server keys a vote by the device that sent it).
+ */
+@Serializable
+data class SoundDelayVote(
+    @SerialName("tv_model") val tvModel: String,
+    @SerialName("speaker_model") val speakerModel: String,
+    @SerialName("auto_ms") val autoMs: Int,
+    @SerialName("fine_tune_ms") val fineTuneMs: Int,
 )
 
 /** DEB-8494 (FR-12) — `/api/health`'s `features` lists this when the server serves FR-3's route and its bundled receiver has FR-4. */
@@ -393,6 +413,8 @@ data class SessionQueueReport(
     @SerialName("playing_from") val playingFrom: String? = null,
     /** DEB-8494 (FR-11) — where the TV's film sound plays; null = *This TV* (and an older app). Reported on change only, like the rest. */
     val sound: SessionSound? = null,
+    /** DEB-9814 (FR-17) — this sitting's Audio delay on its speaker, once it has settled; null until then, after any change and from an older app. */
+    @SerialName("sound_delay_vote") val soundDelayVote: SoundDelayVote? = null,
 )
 
 /** `GET /api/tv/playback/sessions/{id}` — what a remote needs beyond the row (dev review item 5). The queue is a window

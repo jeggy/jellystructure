@@ -51,17 +51,23 @@ internal object SpeakerSoundDelay {
         return if (hit != null) hit to "table" else DEFAULT_P_MS to "default"
     }
 
-    /** What the automatic delay is and what it was made of. [ms] is 0 whenever [rMs] is null. */
-    data class Auto(val ms: Int, val rMs: Int?, val pMs: Int, val pFrom: String, val fineTuneMs: Int) {
-        /** FR-18's start line. */
-        fun line(): String =
-            if (rMs == null) "SOUND: delay auto 0 ms (R unknown)"
-            else "SOUND: delay auto $ms ms (R $rMs ms from table, P $pMs ms from $pFrom, bias $BIAS_MS, fine-tune $fineTuneMs)"
+    /**
+     * What the automatic delay is and what it was made of. [ms] is FR-16's value alone, 0 whenever [rMs] is null; [correctionMs] is what viewers' settled
+     * fine-tunes have taught for this pair of models (FR-17, 0 when none is served) and goes on top of it, as the viewer's own [fineTuneMs] does.
+     */
+    data class Auto(val ms: Int, val rMs: Int?, val pMs: Int, val pFrom: String, val fineTuneMs: Int, val correctionMs: Int = 0) {
+        /** FR-18's start line. The correction is named only when there is one, so a start with none reads as it did. */
+        fun line(): String {
+            val c = if (correctionMs != 0) ", correction $correctionMs" else ""
+            return if (rMs == null) "SOUND: delay auto 0 ms (R unknown$c)"
+            else "SOUND: delay auto $ms ms (R $rMs ms from table, P $pMs ms from $pFrom, bias $BIAS_MS, fine-tune $fineTuneMs$c)"
+        }
     }
 
     /**
      * FR-16 — `R − P − 20 ms`, for a speaker whose R is known; 0 for any other. A group is its own R entry (leg D, DEB-8502): until
-     * there is one, [group] puts its automatic delay at 0. The viewer's Audio delay ([fineTuneMs], FR-9) is not in [Auto.ms]: the engine adds it on top.
+     * there is one, [group] puts its automatic delay at 0 and takes no correction (a vote is for one speaker model, never a group's). The viewer's Audio delay
+     * ([fineTuneMs], FR-9) is not in [Auto.ms]: the engine adds it on top. DEB-9814 (FR-17) — nor is [correctionMs], which the server served with the sound.
      */
     fun auto(
         speakerModel: String?,
@@ -70,14 +76,21 @@ internal object SpeakerSoundDelay {
         group: Boolean = false,
         speakers: Map<String, Int> = speakerR,
         tvs: Map<String, Int> = tvP,
+        correctionMs: Int = 0,
     ): Auto {
         val (p, from) = pFor(tvModel, tvs)
         val r = if (group) null else rFor(speakerModel, speakers)
-        return Auto(if (r == null) 0 else r - p - BIAS_MS, r, p, from, fineTuneMs)
+        return Auto(if (r == null) 0 else r - p - BIAS_MS, r, p, from, fineTuneMs, if (group) 0 else correctionMs)
     }
 
-    /** The delay the picture's clock is moved by: the automatic delay with the viewer's Audio delay added on top. */
-    fun applied(auto: Auto): Int = auto.ms + auto.fineTuneMs
+    /** The delay the picture's clock is moved by: the automatic delay and FR-17's correction, with the viewer's Audio delay added on top. */
+    fun applied(auto: Auto): Int = auto.ms + auto.correctionMs + auto.fineTuneMs
+
+    /** FR-17 — a correction as the server serves it: absent is none, and whatever is served stays inside the ±150 ms the server clamps to. */
+    fun correctionFrom(served: Int?): Int = (served ?: 0).coerceIn(-MAX_CORRECTION_MS, MAX_CORRECTION_MS)
+
+    /** FR-17 — the clamp of the correction. */
+    const val MAX_CORRECTION_MS = 150
 
     /** FR-16's median rule, for whoever fills the table from leg F′: the entry for [gapsMs], or null (no entry). */
     fun rFromGaps(gapsMs: List<Double>): Int? {

@@ -169,6 +169,7 @@ internal fun CastVideoSource.selectSubtitleAt(index: Int) {
 internal fun sessionTracksReport(
     itemId: String, l: CastVideoLists?, subSize: Char? = null, nextUp: dev.jellystructure.shared.tv.SessionNextUp? = null,
     sound: dev.jellystructure.shared.tv.SessionSound? = null,   // DEB-8494 (FR-11) — where the film's sound plays; null is This TV
+    soundDelayVote: dev.jellystructure.shared.tv.SoundDelayVote? = null,   // DEB-9814 (FR-17) — the Audio delay on that speaker once it has settled
 ): SessionQueueReport? {
     val place = SessionVideoTracks.place?.takeIf { it.ids.getOrNull(it.at) == itemId }
     if (l == null || (l.audio.isEmpty() && l.subtitles.isEmpty())) {
@@ -176,6 +177,7 @@ internal fun sessionTracksReport(
         return SessionQueueReport(
             sessionId = place?.sessionId, itemId = itemId, queue = place?.ids ?: emptyList(),
             queueRev = place?.let { queueRevOf(it.ids) } ?: 0, queueIndex = place?.at ?: 0, nextUp = nextUp, sound = sound,
+            soundDelayVote = soundDelayVote.takeIf { sound != null },
         )
     }
     return SessionQueueReport(
@@ -183,6 +185,7 @@ internal fun sessionTracksReport(
         queue = place?.ids ?: emptyList(), queueRev = place?.let { queueRevOf(it.ids) } ?: 0, queueIndex = place?.at ?: 0,
         audioTracks = l.audio, subtitleTracks = l.subtitles, audioIndex = l.selectedAudio, subtitleIndex = l.selectedSub,
         subSize = subSize?.toString(), nextUp = nextUp, sound = sound,
+        soundDelayVote = soundDelayVote.takeIf { sound != null },
     )
 }
 
@@ -209,7 +212,8 @@ internal object SessionVideoTracks {
         var sentAt = 0L
         while (true) {
             val r = sessionTracksReport(itemId, source.lists(), source.subSize(), source.nextUp(),
-                dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.place.value?.let { dev.jellystructure.shared.tv.SessionSound(it.castDeviceId, it.name) })
+                dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.place.value?.let { dev.jellystructure.shared.tv.SessionSound(it.castDeviceId, it.name) },
+                dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.delayVote.value)
             val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
             if (r != null && (r != last || now - sentAt >= RESEND_MS)) {
                 dev.jellystructure.ravilo.ui.sessions.SessionRemote.reportQueue(r)

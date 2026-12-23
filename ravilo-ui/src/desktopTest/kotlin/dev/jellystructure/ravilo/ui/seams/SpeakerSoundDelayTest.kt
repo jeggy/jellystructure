@@ -35,6 +35,25 @@ class SpeakerSoundDelayTest {
         assertEquals("SOUND: delay auto 120 ms (R 210 ms from table, P 70 ms from table, bias 20, fine-tune 35)", auto("Test Speaker", "BRAVIA_4K_TEST", fine = 35).line())
     }
 
+    @Test fun `FR-17's correction goes on top of FR-16 and the viewer's value, for a speaker with R and for one without`() {
+        val a = SpeakerSoundDelay.auto("Test Speaker", "BRAVIA_4K_TEST", 35, speakers = speakers, tvs = tvs, correctionMs = -25)
+        assertEquals(120, a.ms, "FR-16's value alone")
+        assertEquals(120 - 25 + 35, SpeakerSoundDelay.applied(a))
+        assertEquals("SOUND: delay auto 120 ms (R 210 ms from table, P 70 ms from table, bias 20, fine-tune 35, correction -25)", a.line())
+        val none = SpeakerSoundDelay.auto("A Speaker Nobody Measured", "BRAVIA_4K_TEST", 0, speakers = speakers, tvs = tvs, correctionMs = 40)
+        assertEquals(0, none.ms)
+        assertEquals(40, SpeakerSoundDelay.applied(none), "a speaker with no R is moved by what viewers taught alone")
+        assertEquals("SOUND: delay auto 0 ms (R unknown, correction 40)", none.line())
+    }
+
+    @Test fun `a group takes no correction and an absent or wild one is none or the clamp`() {
+        assertEquals(0, SpeakerSoundDelay.applied(SpeakerSoundDelay.auto("Test Speaker", "BRAVIA_4K_TEST", 0, group = true, speakers = speakers, tvs = tvs, correctionMs = 60)))
+        assertEquals(0, SpeakerSoundDelay.correctionFrom(null))
+        assertEquals(-35, SpeakerSoundDelay.correctionFrom(-35))
+        assertEquals(150, SpeakerSoundDelay.correctionFrom(900))
+        assertEquals(-150, SpeakerSoundDelay.correctionFrom(-900))
+    }
+
     @Test fun `a TV with no entry takes 70 ms and says default`() {
         val a = auto("Test Speaker", "a TV nobody knows")
         assertEquals(210 - 70 - 20, a.ms)

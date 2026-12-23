@@ -637,6 +637,21 @@ The automatic delay is `R(model) − P − 20 ms`. The viewer's Audio delay (FR-
   start.
 - The wire change is additive. An old TV neither sends nor reads it.
 
+*Amended 2026-12-24 (DEB-9814), what the words leave open:*
+- **The fine-tune is counted from FR-16's value alone.** A vote's `fine_tune_ms` is the viewer's whole distance from FR-16's
+  automatic delay, the correction that start used included (correction + the viewer's Audio delay), and `auto_ms` is FR-16's
+  value without it. So the median is where viewers settle from the table's value, and a correction that is already applied is
+  never counted twice.
+- **"No further change" includes none at all.** A viewer who never touched the row and watched 20 min votes 0: that is the
+  vote "R and P were right" (FR-18's last paragraph) is waiting for.
+- **Only one speaker votes.** A group's delay is its own (FR-16, leg D); a speaker whose record names no model cannot be
+  keyed. Neither sends a vote or asks for a correction.
+- **"Beside `speaker_sound`" is the sound stream's answer.** The correction rides `POST /api/tv/sound`, which the TV asks at
+  every start of the sound, so *the next start* is the next ask. The request names `tv_model` and `speaker_model`; the answer
+  carries `delay_correction_ms`, absent below 3 votes.
+- **Votes against another automatic delay are not counted.** If a later build changes FR-16's table, a vote measured from the
+  old value no longer applies: only the votes made against the newest vote's `auto_ms` are in the median.
+
 ### FR-18 — The TV checks its own sync and says so
 
 FR-13 gains these lines:
@@ -1058,6 +1073,39 @@ other. The receiver and the wire did not change. Layer 2 is **not** built (see t
   fine-tune adds on top of either. `SpeakerSoundHostTest` (`:ravilo-ui:testDebugUnitTest`): the engine's delay carries it.
   What a viewer hears is leg B′'s and the FR-17 votes' to show.
 
+## Slice 8 as built (2026-12-24, DEB-9814)
+
+FR-17 is built on the TV and on the backend. FR-16's value is unchanged; the correction goes on top of it.
+
+- **The settle rule** (`SoundDelaySettle`, `:ravilo-ui` common code). It counts play only: a pause, a stall, the sound back
+  on the TV and a gap of more than 15 s between two looks (the app was suspended) add nothing. A change of the delay, of the
+  speaker, of the correction served at a start, or the end of the sitting on that speaker starts the 20 min again. The host
+  looks every 5 s (`SpeakerSoundHost.settleTick`) and hands the vote to `TvSpeakerSound.delayVote`.
+- **The vote.** `SoundDelayVote` (`tv_model`, `speaker_model`, `auto_ms`, `fine_tune_ms`) rides the film's
+  `SessionQueueReport` as `sound_delay_vote`, and is held there until the viewer changes the delay. The server keeps the
+  newest per device and pair, so the 30 s re-send is not a write. The report is read before the session is looked up, so a vote
+  does not depend on the session's state.
+- **The server.**
+  - Table `sound_delay_vote` (migration 113, `SoundDelayVote.sq`): primary key (device, TV model, speaker model), the models
+    normalised like the TV's tables key them (trimmed, lower case, `_` as a space).
+  - `SoundDelayVotes.correction` is the median of the votes made against the newest vote's `auto_ms`, an even count taking the
+    middle two's mean, clamped to ±150 ms and served only from 3 TVs.
+  - A vote beyond ±450 ms (the panel's ±300 plus a full correction), or with no model, is not a vote.
+  - The device id is kept for the one-vote-per-device rule and is on no wire message.
+- **The TV.** `SoundStreamRequest` names `tv_model` and `speaker_model` (both or neither); the answer's
+  `delay_correction_ms` is clamped to ±150 again on the TV and added to FR-16's value at that start. FR-18's start line gains
+  `, correction <c>` when it is not 0; `<n>` stays FR-16's value alone. The Audio delay row still shows the viewer's own value.
+- **Wire.** Three optional fields (`tv_model`, `speaker_model` on the request; `delay_correction_ms` on the answer) and one on
+  the report (`sound_delay_vote`). Nothing is removed or retyped; an old TV sends and reads none of them.
+- **CI.** `SoundDelayVotesTest` (`:linuxX64Test`): the median, the 3-vote threshold, the clamp, one vote per device, the models'
+  keys, the stale-`auto_ms` rule, the wire and the report door. `SoundDelaySettleTest` and `SpeakerSoundDelayTest`
+  (`:ravilo-ui:desktopTest`): the 20 min rule and the sum. `SpeakerSoundHostTest` (`:ravilo-ui:testDebugUnitTest`): the request
+  names the models, the correction reaches the engine, a settled delay becomes the vote and a change takes it back.
+  `WireCompatTest` is unchanged: the fields are additive.
+- **What only a viewer can show.** That the median of real viewers' votes lands inside the ±5 ms of leg B′: it needs 3 TVs of
+  one model on one speaker model. The house has two BRAVIA families and two speaker models, so the QA row checks the road
+  (a vote after 20 min of play, the correction at the next start once 3 votes are in) and not the number.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
@@ -1074,6 +1122,6 @@ other. The receiver and the wire did not change. Layer 2 is **not** built (see t
    model, from leg F′'s gaps by the 2026-12-22 rule, and P per TV model. Layer 2 if leg A′ shows it follows the
    picture mode (amended 2026-12-21, DEB-9810, and 2026-12-22, DEB-9865). *Blocked by slice 9 and QA legs A′ and F′.*
 7. **Without a microphone:** FR-15, FR-16's start-time parts and FR-18 (DEB-9813).
-8. **Viewers teach the default:** FR-17 (DEB-9814). *Blocked by 6 and 7.*
+8. **Viewers teach the default:** FR-17 (DEB-9814). *Blocked by 6 and 7.* *Built 2026-12-24, see Slice 8 as built.*
 9. **The speaker's queue:** FR-19, the end gap (DEB-9867). *Blocks 6.* *Amended 2026-12-22 (DEB-9924): the gap is
    read at the end's PAUSED report. Slice 6 waits for that build and its leg F′.*

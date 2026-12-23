@@ -42,6 +42,16 @@ class SessionVideoTracksTest {
         assertNull(sessionTracksReport("film-1", null), "no lists yet: nothing to say")
     }
 
+    // DEB-9814 (FR-17) — a settled Audio delay rides the film's report, and only while the sound is on a speaker.
+    @Test fun `the report carries a settled delay vote only with the sound on a speaker`() {
+        val stue = dev.jellystructure.shared.tv.SessionSound("c-stue", "Stue")
+        val vote = dev.jellystructure.shared.tv.SoundDelayVote("BRAVIA_4K_VH21", "Nest Wifi point", 187, 30)
+        assertEquals(vote, sessionTracksReport("film-1", lists, sound = stue, soundDelayVote = vote)?.soundDelayVote)
+        assertEquals(vote, sessionTracksReport("film-1", null, sound = stue, soundDelayVote = vote)?.soundDelayVote, "even before the player has track lists")
+        assertNull(sessionTracksReport("film-1", lists, sound = stue)?.soundDelayVote, "not settled yet")
+        assertNull(sessionTracksReport("film-1", lists, soundDelayVote = vote)?.soundDelayVote, "the sound is back on the TV: nobody votes")
+    }
+
     // DEB-8494 (FR-11) — the TV says where the film's sound plays; absent is This TV.
     @Test fun `the report carries the speaker the sound is on and says nothing on This TV`() {
         val stue = dev.jellystructure.shared.tv.SessionSound("c-stue", "Stue")

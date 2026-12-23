@@ -1418,7 +1418,9 @@ fun Route.tvRoutes(
         val device = call.attributes[DeviceKey]
         val r = call.receive<dev.jellystructure.shared.tv.SoundStreamRequest>()
         when (val o = playbackService.openSound(device, r.itemId, r.audioStreamIndex)) {
-            is PlaybackService.SoundOutcome.Ready -> call.respond(o.stream)
+            // DEB-9814 (FR-17) — beside the stream: what viewers' fine-tunes say the automatic delay is off by for this pair of models (both named, or nothing).
+            is PlaybackService.SoundOutcome.Ready -> call.respond(
+                o.stream.copy(delayCorrectionMs = playbackService.soundDelayVotes?.correction(r.tvModel, r.speakerModel)))
             PlaybackService.SoundOutcome.NoFile -> call.respond(HttpStatusCode.NotFound, mapOf("error" to "no file of ours behind this item"))
             PlaybackService.SoundOutcome.TrackNotMapped -> call.respond(HttpStatusCode.UnprocessableEntity, mapOf("error" to "this track cannot be placed in the file"))
         }
