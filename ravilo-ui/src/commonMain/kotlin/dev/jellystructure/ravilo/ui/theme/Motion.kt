@@ -119,6 +119,15 @@ object RaviloMotion {
     const val CALM_PAGE_LOGO_UP = 1.5f
     const val CALM_PAGE_CLOCK_UP = 2.6f
 
+    /** FR-7, FR-8 — Skip Intro arrives fading in rising [CALM_RISE_DP] / leaves fading out; the Next-up card arrives rising [CALM_NEXT_UP_RISE_DP] and then never moves / leaves fading out. */
+    const val CALM_SKIP_IN_MS = 240
+    const val CALM_SKIP_OUT_MS = 200
+    const val CALM_NEXT_UP_IN_MS = 340
+    const val CALM_NEXT_UP_OUT_MS = 200
+    const val CALM_NEXT_UP_RISE_DP = 24
+    /** FR-7, FR-8 — the countdown ring runs down linearly, one second of sweep for each second the number holds. */
+    const val CALM_RING_MS_PER_SECOND = 1000
+
     // ── Server-message toast (R152) ─────────────────────────────────────────────
     const val TOAST_TRANSITION_MS = 340
 

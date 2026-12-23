@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -107,6 +108,8 @@ internal fun PlayerCalmChrome(
     focus: PlFocus,
     row: List<PlFocus>,
     stallActive: Boolean,
+    /** DEB-10071 (DEB-9778 FR-7) — a Next-up card holds the keys: the bar and the row under it show no focus. */
+    focusHidden: Boolean = false,
     /** DEB-10070 (DEB-9778 FR-6) — paused: the synopsis and the hint; [page]: paused for a while, the logo travels to the top left and the clock grows. */
     paused: Boolean = false,
     page: Boolean = false,
@@ -120,6 +123,7 @@ internal fun PlayerCalmChrome(
     /** The band's measured height in px, so the subtitles rise above it (R251 FR-R251-4); the caller lifts them. */
     onTransportBandHeight: (Int) -> Unit = {},
 ) {
+    val focus = if (focusHidden) NO_CALM_FOCUS else focus
     val topScrim = remember { Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)) }
     val botScrim = remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))) }
     val position = if (scrubbing) scrubPos else positionMs
@@ -261,12 +265,17 @@ private val CALM_IDENT_MAX_WIDTH = 240.dp
 private val CALM_IDENT_MAX_HEIGHT = 34.dp
 /** FR-6 — where the logo and the clock stand on the page: the design's `--page-top` (112 px on the 1920 stage). */
 private val CALM_PAGE_TOP = 56.dp
+/** The calm TV has no Back button, so [PlFocus.BACK] is a value no control of the bar or the row answers to: nothing lit. */
+private val NO_CALM_FOCUS = PlFocus.BACK
 private const val CALM_IDENT_WIDTH_FRACTION = 0.46f
 private val CalmSynopsisInk = Color(0xFFD5D9E6)
 internal const val CALM_SYNOPSIS_TAG = "player-synopsis"
 internal const val CALM_HINT_TAG = "player-hide-hint"
 internal const val CALM_PAGE_NEXT_TAG = "player-page-next"
-private val CALM_PLAY_SIZE = 44.dp
+internal val CALM_PLAY_SIZE = 44.dp
+/** FR-7 — the heights the slot stands on: the times under the bar and the bar's own band. [CALM_SLOT_BOTTOM] is measured from them, so the slot stays put whether the chrome is up or not. */
+internal val CALM_TIMES_HEIGHT = 16.dp
+internal val CALM_BAR_BAND = 24.dp
 internal val CalmFaceWhite = Color(0xFFFFFFFF)
 internal val CalmFaceInk = Color(0xFF0A0C13)
 private val CalmRestPlay = Color.White.copy(alpha = 0.14f)
@@ -368,7 +377,7 @@ private fun CalmClock(modifier: Modifier, glyphAlpha: Float = 1f) {
 @Composable
 private fun CalmTimes(position: Long, durationMs: Long) {
     val left = (durationMs - position).coerceAtLeast(0L)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = CALM_TIMES_HEIGHT), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(position.coerceAtLeast(0L).calmTimestamp(), color = Color.White, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
         if (durationMs > 0) {
             val ends = endsAtText(rememberNowMs(), left, TimeZone.currentSystemDefault())
@@ -414,7 +423,7 @@ private fun CalmSeekBar(
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(24.dp)
+            .height(CALM_BAR_BAND)
             .semantics { contentDescription = desc }
             .pointerInput(durationMs) { detectTapGestures(onTap = { o -> onSeekStart(posAt(o.x, size.width)); onSeekEnd() }) }
             .pointerInput(durationMs) {
@@ -542,7 +551,7 @@ private fun DrawScope.drawPauseGlyph(c: Color) {
     drawRect(c, Offset(size.width / 2 + gap / 2, 0f), Size(bw, size.height))
 }
 
-private fun DrawScope.drawPlayGlyph(c: Color) {
+internal fun DrawScope.drawPlayGlyph(c: Color) {
     drawPath(Path().apply { moveTo(size.width * 0.15f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.15f, size.height); close() }, c)
 }
 

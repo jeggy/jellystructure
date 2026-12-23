@@ -911,7 +911,11 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
     // Bottom-end, but padded up well above the transport row (design: right:64px/bottom:210px) so it never overlaps the seek
     // bar/controls — those two never show at once in practice anyway (intro is at the episode's start, the transport padding
     // here is what matters).
-    AnimatedVisibility(
+    // DEB-10071 (DEB-9778 FR-7) — the calm player draws it in the slot, on its own tight shade; when it appears is the same `skipIntroPillVisible`.
+    if (calmTv) CalmSkipIntroSlot(
+        visible = skipIntroPillVisible, countdown = bk.skipIntroCountdownSecs, totalSecs = bk.skipSecs,
+        focused = focus == PlFocus.SKIP_INTRO, showRing = skipIntroShowsRing(bk.skipIntroMode),
+    ) else AnimatedVisibility(
         visible = skipIntroPillVisible,
         enter = fadeIn(tween(200)),
         exit = fadeOut(tween(200)),
@@ -1003,6 +1007,7 @@ private fun PlayerCalmTvChromeHost(s: PlayerScreenState) = with(s) {
         isPlaying = isPlaying, focus = focus,
         row = calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available),
         stallActive = stallActive,
+        focusHidden = nextUpVisible,   // DEB-10071 (DEB-9778 FR-7) — while the card holds the keys the row under it shows no focus
         paused = !isPlaying, page = calmPage, synopsis = calmSynopsis, pageNext = calmPageNext,   // DEB-10070 (DEB-9778 FR-6)
         onControlClick = { clicked -> controlClicked(clicked) },
         onControlHover = { hovered -> focus = hovered },
@@ -1175,21 +1180,24 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
     val portrait = LocalPortrait.current
     // ── Next-up card ──────────────────────────────────────────────────────
     // DEB-10046 — NextUpCardSlot draws the face it was shown with while it slides out; the inputs have moved on by then.
-    NextUpCardSlot(
+    val cardFace = NextUpFace(
+        mode            = creditsCardMode,
+        itemKicker      = itemKicker,
+        isSeries        = episodes != null,
+        nextEpLabel     = inputs.nextEpisodeLabel,
+        nextEpTitle     = inputs.nextEpisodeTitle,
+        // Bug fix: the card's thumbnail was always an empty placeholder box — `episodes` (the same grouped list
+        // `currentEpIndex` indexes into) already carries each entry's still(s), so the next episode's is one lookup away
+        // rather than needing new plumbing end-to-end. DEB-10071 (FR-7) — the calm card draws the picture of the episode it names instead.
+        nextEpStillUrls = if (calmTv) calmCardStills(creditsCardMode, episodes, resolvedNextEpisodeId)
+                          else episodes?.getOrNull(currentEpIndex + 1)?.stillUrls ?: emptyList(),
+        countdown       = countdown,
+        totalSecs       = bk.skipSecs,
+    )
+    if (calmTv) CalmNextUpSlot(visible = nextUpVisible, face = cardFace, nuFocus = nuFocus, shuffled = LocalShuffledNextUp.current)
+    else NextUpCardSlot(
         visible = nextUpVisible,
-        face = NextUpFace(
-            mode            = creditsCardMode,
-            itemKicker      = itemKicker,
-            isSeries        = episodes != null,
-            nextEpLabel     = inputs.nextEpisodeLabel,
-            nextEpTitle     = inputs.nextEpisodeTitle,
-            // Bug fix: the card's thumbnail was always an empty placeholder box — `episodes` (the same grouped list
-            // `currentEpIndex` indexes into) already carries each entry's still(s), so the next episode's is one lookup away
-            // rather than needing new plumbing end-to-end.
-            nextEpStillUrls = episodes?.getOrNull(currentEpIndex + 1)?.stillUrls ?: emptyList(),
-            countdown       = countdown,
-            totalSecs       = bk.skipSecs,
-        ),
+        face = cardFace,
         // R244 (FR-R244-12) — a corner card in landscape, a full-width strip in portrait.
         modifier = if (handset) Modifier.align(if (portrait) Alignment.BottomCenter else Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing)
                    else Modifier.align(Alignment.BottomEnd),
