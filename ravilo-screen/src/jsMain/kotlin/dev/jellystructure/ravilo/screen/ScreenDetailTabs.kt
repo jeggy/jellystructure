@@ -39,6 +39,8 @@ internal fun comingSeasonIndex(seasons: List<Season>, nextSeason: Int): Int? =
 
 /**
  * FR-11 — the hero folds while focus is on a tab or below it. A target's `data-row` says where it is: the buttons' row and the bar's keep
- * the hero open, so do the loading shell's target and a failure's button (no row).
+ * the hero open, so do the loading shell's target and a failure's button (no row). A list's row is `popup`: the season list is under the
+ * hero and folds it, but the film's *More* panel opens inside the hero from a button, so its rows ([morePanel]) keep it open (DEB-10286).
  */
-internal fun foldsFor(row: String?): Boolean = row != null && row != "actions" && row != "bar" && row != "body"
+internal fun foldsFor(row: String?, morePanel: Boolean = false): Boolean =
+    row != null && row != "actions" && row != "bar" && row != "body" && !(row == "popup" && morePanel)

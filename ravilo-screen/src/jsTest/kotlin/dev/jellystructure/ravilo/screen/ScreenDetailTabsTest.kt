@@ -53,4 +53,11 @@ class ScreenDetailTabsTest {
         assertTrue(foldsFor("episodes"))
         assertTrue(foldsFor("season-control"))
     }
+
+    // DEB-10286 (FR-11) — the More panel is the hero's own, so its rows keep the hero open; the season list's rows fold it.
+    @Test fun theMorePanelKeepsTheHeroOpenButTheSeasonListFoldsIt() {
+        assertFalse(foldsFor("popup", morePanel = true))
+        assertTrue(foldsFor("popup", morePanel = false))
+        assertTrue(foldsFor("tabs", morePanel = true))
+    }
 }
