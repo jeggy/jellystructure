@@ -64,6 +64,25 @@ class SettingsPlaybackTest {
         assertEquals(0, onAllNodes(hasText("Show progress on Continue Watching")).fetchSemanticsNodes().size)
     }
 
+    /** DEB-10404 (DEB-9778 FR-1) — the Linux and Mac window carries *New video player* with its badge, and a click flips the device setting. */
+    @Test fun `the desktop preferences show New video player under Playback and a click flips it`() = runComposeUiTest {
+        val before = NewVideoPlayer.setting.enabled
+        try {
+            NewVideoPlayer.setting.enabled = false
+            val store = store()
+            setContent {
+                DesktopSettingsPanel(store, "Olivar", {}, {}, onChangePassword = {}, onSignOut = {}, onClose = {})
+            }
+            waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("New video player")).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(1, onAllNodes(hasText("EXPERIMENTAL")).fetchSemanticsNodes().size)
+            onNode(hasText("New video player")).performClick()
+            waitForIdle()
+            assertEquals(true, NewVideoPlayer.setting.enabled)
+        } finally {
+            NewVideoPlayer.setting.enabled = before
+        }
+    }
+
     @Test fun `the handset page shows Autoplay under Playback and no Show progress`() = runComposeUiTest {
         val store = store()
         setContent {

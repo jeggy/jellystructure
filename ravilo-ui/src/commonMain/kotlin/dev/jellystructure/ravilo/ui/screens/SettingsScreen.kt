@@ -811,6 +811,10 @@ private fun GnomePreferences(
         if (askOn) AdwRow(str("settings.still_watching_count"), str("settings.still_watching_sub")) {
             GnomeCountEnd(config.stillWatchingEpisodes, onStep = store::stepStillWatching, onSet = store::setStillWatchingCount, onCommit = store::commitStillWatching)
         }
+        // DEB-10404 (DEB-9778 FR-1) — *New video player · Experimental*, on the device, below the rows that are there; takes effect at the next play.
+        var calmOn by remember { mutableStateOf(NewVideoPlayer.setting.enabled) }
+        AdwRow(str("settings.new_player"), str("settings.new_player_sub"), badge = str("settings.new_player_badge"),
+            onClick = { calmOn = !calmOn; NewVideoPlayer.setting.enabled = calmOn }) { DeskSwitch(calmOn) }
     }
     // R322 (FR-R322-9) / R323 (FR-R323-9) — the listening switches, where music plays.
     if (dev.jellystructure.ravilo.ui.music.MusicEngine.supported) AdwGroup(str("music.listening")) {
@@ -884,7 +888,7 @@ private class AdwGroupScope { var rows = 0 }
 
 /** `.grp > div` — one row: 52 dp at least, its name (and a quieter line under it), its control at the end. */
 @Composable
-private fun AdwGroupScope.AdwRow(title: String, sub: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+private fun AdwGroupScope.AdwRow(title: String, sub: String? = null, badge: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     val colors = RaviloTheme.colors
     val ui = dev.jellystructure.ravilo.ui.theme.SystemUiFont
     val index = remember { rows++ }
@@ -894,7 +898,13 @@ private fun AdwGroupScope.AdwRow(title: String, sub: String? = null, onClick: ((
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = colors.text, fontSize = 13.5.sp, fontFamily = ui)
+            if (badge == null) Text(title, color = colors.text, fontSize = 13.5.sp, fontFamily = ui)
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = colors.text, fontSize = 13.5.sp, fontFamily = ui, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                Text(badge.uppercase(), color = ExperimentalBadgeGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
+                    modifier = Modifier.background(ExperimentalBadgeGreen.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
             if (sub != null) Text(sub, color = colors.textDim, fontSize = 12.sp, fontFamily = ui)
         }
         trailing?.invoke()
