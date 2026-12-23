@@ -139,23 +139,60 @@ internal object ScreenLane {
     /**
      * FR-41 (amended, DEB-9862): a rail moves only when the new tile would rest inside a gutter or past it, and then just far enough
      * to leave the gutter beside it, at the start and at the end alike.
+     *
+     * DEB-10292 (the title page's FR-7 point 4): a card that is text, not a target (the *Coming* card), still ends the row. At the
+     * row's last (or first) target the rail's extent is that card's far edge, so the card is read whole beside the focused tile.
      */
     fun slide(element: HTMLElement, track: HTMLElement) {
         val rail = track.parentElement as? HTMLElement ?: return
         val width = rail.clientWidth.toDouble()
         val left = (track.offsetLeft + element.offsetLeft).toDouble()
         val size = element.offsetWidth.toDouble()
-        val now = committed(track, TX)
-        val next = when {
-            left + now < GUTTER_PX -> GUTTER_PX - left
-            left + now + size > width - GUTTER_PX -> width - GUTTER_PX - size - left
-            else -> now
-        }
+        val lead = edgeBefore(element, track)?.let { (track.offsetLeft + it.offsetLeft).toDouble() } ?: left
+        val trail = edgeAfter(element, track)?.let { (track.offsetLeft + it.offsetLeft + it.offsetWidth).toDouble() } ?: (left + size)
+        val next = railShift(left, size, lead, trail, committed(track, TX), width)
         move(track, TX, "X", next)
         // DEB-6551 (DEB-5640, FR-53): "The rail slides together with the tiles". An episode tile and its toggle are twins in two rails with the
         // same columns, so the twin's rail is sent to the same place, and a toggle is never left under a tile that is off screen.
         element.getAttribute("data-twin")?.let { document.getElementById(it) as? HTMLElement }?.let(::trackOf)
             ?.takeIf { it !== track }?.let { move(it, TX, "X", next) }
+    }
+
+    /** The first of the non-target cards that lead [element]'s row, when [element] is its first target; else null. */
+    private fun edgeBefore(element: HTMLElement, track: HTMLElement): HTMLElement? {
+        var node = track.firstElementChild as? HTMLElement
+        val first = node
+        while (node != null && node !== element) {
+            if (node.classList.contains("shell-target")) return null
+            node = node.nextElementSibling as? HTMLElement
+        }
+        return first?.takeIf { it !== element }
+    }
+
+    /** The last of the non-target cards that end [element]'s row, when [element] is its last target; else null. */
+    private fun edgeAfter(element: HTMLElement, track: HTMLElement): HTMLElement? {
+        var node = track.lastElementChild as? HTMLElement
+        val last = node
+        while (node != null && node !== element) {
+            if (node.classList.contains("shell-target")) return null
+            node = node.previousElementSibling as? HTMLElement
+        }
+        return last?.takeIf { it !== element }
+    }
+
+    /**
+     * The rail's new translation. [left] and [size] are the focused tile's, [lead] and [trail] the row's extent beside it (equal to the
+     * tile's own edges unless a non-target card leads or ends the row), [now] where the rail rests and [width] the clipping box's.
+     * The focused tile always stays inside both gutters, whatever the extent asks.
+     */
+    internal fun railShift(left: Double, size: Double, lead: Double, trail: Double, now: Double, width: Double): Double {
+        val most = width - GUTTER_PX - size - left
+        val least = GUTTER_PX - left
+        return when {
+            lead + now < GUTTER_PX -> minOf(GUTTER_PX - lead, most)
+            trail + now > width - GUTTER_PX -> maxOf(width - GUTTER_PX - trail, least)
+            else -> now
+        }
     }
 
     /** DEB-5695 (FR-59): where each of [mount]'s rails rests, by the row key its first tile carries (`data-row`), so a redraw can put them back. */

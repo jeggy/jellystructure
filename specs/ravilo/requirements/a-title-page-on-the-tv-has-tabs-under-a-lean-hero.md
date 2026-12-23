@@ -547,3 +547,17 @@ app. This amendment replaces FR-9's build note.
 
 **Build.** One piece, for Sjúrður: the DTO, the server and the three clients' drawing. It is not junior work, because
 it changes the wire. It shares no file with `PlayerScreen.kt`.
+
+## Amendment 2026-12-23: the Coming card is read whole (DEB-10292)
+
+FR-7 point 4 made the *Coming* card text, not a target, and round 2's frame 7 (`title-page-tabs-tv-07-row-end-coming`) draws
+it fully on screen beside the last real card, with focus still on that card. The Samsung build slid the row only far
+enough to keep the focused card inside its gutter, so the card, which is not a target, was left 64 px on screen and its
+date and episode name could not be read (found on DEB-10204, lab Tizen).
+
+- **The row's extent includes the *Coming* card.** With focus on the row's last real card, the row slides until the card's
+  far edge rests inside the end gutter (`GUTTER_PX`, 96 px), and on a newest-first series, with focus on the first real
+  card, until the card's near edge rests inside the start gutter. The focused card never leaves its own gutter for it.
+- **It stays text.** Right from the last real card still does not focus it (point 4 holds).
+- **Tests.** `ScreenLaneRailShiftTest` under `:ravilo-screen:jsNodeTest` (in CI) covers the rail's rule; that the card's
+  text lies inside 0..1920 is read on the lab Tizen (DEB-10204's *Coming card* leg).
