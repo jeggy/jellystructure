@@ -1,5 +1,6 @@
 package dev.jellystructure.server
 
+import dev.jellystructure.auth.sha256Hex
 import dev.jellystructure.io.FileIo
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -37,6 +38,8 @@ class ScreenBuildRoutesTest {
     private val dir = "/tmp/jellystructure-test-screen-${getpid()}"
     private val version = "1.84-0-gabcdef012"
     private val js = "console.log('screen');\n"
+    /** DEB-10369 — what the server serves for the bundle: its own version written in front, so the build reports it and not `dev`. */
+    private val servedJs = "window.__RAVILO_VERSION__=\"$version\";\n$js"
     private val html = "<!doctype html><title>Ravilo</title>\n"
 
     @AfterTest fun tearDown() {
@@ -82,8 +85,10 @@ class ScreenBuildRoutesTest {
         val files = body.getValue("files").jsonArray.map { it.jsonObject }
         assertEquals(listOf("index.html", "screen.css", "ravilo-screen.js", "abort-polyfill.js", "regexp-u-shim.js"), files.map { it.getValue("path").jsonPrimitive.content })
         val bundle = files.single { it.getValue("path").jsonPrimitive.content == "ravilo-screen.js" }
-        assertEquals(js.encodeToByteArray().size, bundle.getValue("size").jsonPrimitive.int)
-        assertEquals(64, bundle.getValue("sha256").jsonPrimitive.content.length)
+        assertEquals(servedJs.encodeToByteArray().size, bundle.getValue("size").jsonPrimitive.int)
+        assertEquals(sha256Hex(servedJs), bundle.getValue("sha256").jsonPrimitive.content)
+        val css = files.single { it.getValue("path").jsonPrimitive.content == "screen.css" }
+        assertEquals("body{}\n".encodeToByteArray().size, css.getValue("size").jsonPrimitive.int)
     }
 
     @Test
@@ -92,11 +97,21 @@ class ScreenBuildRoutesTest {
         val r = get("/screen/$version/ravilo-screen.js")
         assertEquals(200, r.status.value)
         assertEquals("build", r.headers["X-Ravilo-Screen"])
-        assertEquals(js, r.bodyAsText())
+        assertEquals(servedJs, r.bodyAsText())
         val cache = r.headers[HttpHeaders.CacheControl].orEmpty()
         assertTrue("max-age=31536000" in cache, cache)
         assertTrue(r.headers[HttpHeaders.ContentType].orEmpty().startsWith("application/javascript") || r.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/javascript"))
         assertEquals(html, get("/screen/$version/index.html").bodyAsText())
+    }
+
+    @Test
+    fun `the served bundle begins with the server's version and no other file is touched`() = testApplication {
+        wired(writeBuild())
+        val body = get("/screen/$version/ravilo-screen.js").bodyAsText()
+        assertTrue(body.startsWith("window.__RAVILO_VERSION__=\"$version\";\n"), body)
+        assertTrue(body.endsWith(js), body)
+        assertEquals(html, get("/screen/$version/index.html").bodyAsText())
+        assertEquals("body{}\n", get("/screen/$version/screen.css").bodyAsText())
     }
 
     @Test

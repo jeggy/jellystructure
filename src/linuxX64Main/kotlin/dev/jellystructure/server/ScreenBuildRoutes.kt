@@ -1,5 +1,6 @@
 package dev.jellystructure.server
 
+import dev.jellystructure.auth.sha256Hex
 import dev.jellystructure.log.Logger
 import dev.jellystructure.io.FileIo
 import io.ktor.http.CacheControl
@@ -17,6 +18,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 
 /** DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-2) — one file of the screen build. `sha256` is lower-case hex. */
 @Serializable
@@ -42,14 +44,22 @@ private data class ScreenBuildManifestOnDisk(@SerialName("loader_min") val loade
 internal const val SCREEN_BUILD_HEADER_VALUE = "build"
 
 /** What a `/screen/<version>/<path>` URL may name: exactly the manifest's files, and nothing else under the directory. */
-class ScreenBuild private constructor(val manifest: ScreenBuildManifest, private val dir: String) {
+class ScreenBuild private constructor(
+    val manifest: ScreenBuildManifest,
+    private val dir: String,
+    /** The files whose served bytes differ from the ones on disk (the bundle with the version written into it), by path. */
+    private val served: Map<String, ByteArray>,
+) {
     private val json = Json { encodeDefaults = true }
     val manifestBytes: ByteArray = json.encodeToString(ScreenBuildManifest.serializer(), manifest).encodeToByteArray()
     private val listed = manifest.files.map { it.path }.toSet()
 
-    fun file(path: String): ByteArray? = if (path in listed) FileIo.readBytes(Path("$dir/$path")) else null
+    fun file(path: String): ByteArray? = if (path in listed) served[path] ?: FileIo.readBytes(Path("$dir/$path")) else null
 
     companion object {
+        /** The one file the version is written into: the bundle's `raviloVersion()` reads `window.__RAVILO_VERSION__` (DEB-10369). */
+        private const val BUNDLE = "ravilo-screen.js"
+
         /** Null when [dir] holds no readable manifest or a listed file is missing or the wrong size: the route then answers 404, as an older server does. */
         fun load(dir: String, version: String): ScreenBuild? {
             val manifestPath = Path("$dir/manifest.json")
@@ -66,7 +76,16 @@ class ScreenBuild private constructor(val manifest: ScreenBuildManifest, private
                     return null
                 }
             }
-            return ScreenBuild(ScreenBuildManifest(version, onDisk.loaderMin, onDisk.files), dir)
+            // DEB-10369 — the image is built without the version (a release stays a cache hit), so the server writes its own into the bundle it serves
+            // and lists that file as served: its size and sha256 are of the bytes the loader will read.
+            val served = mutableMapOf<String, ByteArray>()
+            val files = onDisk.files.map { file ->
+                if (file.path != BUNDLE) return@map file
+                val bytes = "window.__RAVILO_VERSION__=${JsonPrimitive(version)};\n${FileIo.readText(Path("$dir/$BUNDLE"))}".encodeToByteArray()
+                served[BUNDLE] = bytes
+                ScreenBuildFile(file.path, bytes.size.toLong(), sha256Hex(bytes.decodeToString()))
+            }
+            return ScreenBuild(ScreenBuildManifest(version, onDisk.loaderMin, files), dir, served)
         }
     }
 }

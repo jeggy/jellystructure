@@ -356,3 +356,21 @@ Found by QA on DEB-9377 against `4e34b418f`. Restores FR-1 and FR-3 (the packed 
 - Not measured: the `ravilo-loader: the packed build could not be read` line QA saw once on 3.0.
 
 **Wire:** none.
+
+## Amendment 2026-12-23 (DEB-10369) — the server's build reports the server's version
+
+Found by DEB-10147 on prod: a Samsung TV running the server-served build showed `dev` in the admin device list (`app_version: "dev"`, `1.84` then `dev` in its
+`versions` history, which reads as a downgrade). Restores the Scope's promise that the admin shows the version the TV runs; no new promise to the wire.
+- **Cause.** `raviloVersion()` is `BuildInfo.version`, generated at compile time. The image build has no `.git` (so it resolves to `dev`) and keeps the compile layers
+  free of `BUILD_VERSION` so a release stays a cache hit; the web client gets its version at runtime from `window.__RAVILO_VERSION__` (224 FR-224-6), the screen
+  bundle had no such path. The packed build is built in CI with `-Pravilo.versionName`, which is why it reported `1.84`.
+- **The server writes its version into the bundle it serves.** `ScreenBuild.load` prefixes `ravilo-screen.js` with `window.__RAVILO_VERSION__="<version>";` and the
+  manifest lists that file's size and `sha256` as served, so the loader's checks (FR-6) pass unchanged. The version is the manifest's own `version`: the server's
+  `JELLYSTRUCTURE_VERSION`. Nothing in the loader or the package changes, so a TV already holding a loader gets it on its next check.
+- **The JS target reads it.** `runtimeVersionOverride()` on `js` reads `window.__RAVILO_VERSION__`, as the wasm one does; `null` where nothing sets it, so the packed
+  build, the cast receiver and every other JS caller still report `BuildInfo.version`.
+- **Tests.** `ScreenBuildRoutesTest` (the served bundle begins with the assignment, the manifest's size and sha256 are the served bytes', every other file is untouched).
+  Not covered by CI: a Samsung TV's admin row after a second launch; that is the QA row's retest.
+
+**Wire:** none. `app_version` is the same field with the right value.
+

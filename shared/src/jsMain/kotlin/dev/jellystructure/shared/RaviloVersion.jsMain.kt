@@ -1,4 +1,8 @@
 package dev.jellystructure.shared
 
-// R252 — nothing serves a runtime version here; the compiled BuildInfo is the truth.
-internal actual fun runtimeVersionOverride(): String? = null
+// DEB-10369 — the Samsung screen build is served by the backend, which writes its own version into the bundle as `window.__RAVILO_VERSION__`
+// (ScreenBuildRoutes.kt) because the image is built without it. `undefined` where nothing does (the packed build, the cast receiver), which
+// reads as null here and falls through to the compiled BuildInfo, as before.
+private fun jsRaviloVersion(): String? = js("window.__RAVILO_VERSION__")
+
+internal actual fun runtimeVersionOverride(): String? = jsRaviloVersion()
