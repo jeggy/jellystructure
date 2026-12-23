@@ -47,6 +47,9 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -85,6 +88,10 @@ private const val CONTINUE_COLD_RETRY_MS = 5_000L
 // background Jellyfin traffic forever.
 private const val RECENTLY_SEEN_WINDOW_MS = 30L * 24 * 3_600_000L
 private const val REFRESH_STAGGER_MS = 500L
+
+/** DEB-10433 — see [HomeFeedService.warmColdViewer]. */
+private const val COLD_WARM_WAIT_MS = 12_000L
+private const val COLD_WARM_RETRY_MS = 30_000L
 
 /** Phase 269 (FR-269-1) — a *Recommended* row with no limit set shows this many (the list holds 50). */
 private const val RECOMMENDED_ROW_DEFAULT = 20
@@ -214,6 +221,7 @@ class HomeFeedService(
 
     suspend fun getHomeFeed(device: DeviceData): HomeFeed = coroutineScope {
         val userId = device.jellyfinUserId
+        warmColdViewer(device)   // DEB-10433 (FR-7) — before feedCtx reads the viewer's map
         val feedVer = mediaStore.feedVersion
         val config = configService.getConfig(userId)
         val ctx = feedCtx(config, userId)
@@ -241,6 +249,44 @@ class HomeFeedService(
         val playstateDeferred = async { PlaystateCache.get(userId) }
         applyPlaystate(feedDeferred.await(), playstateDeferred.await()).withGenreLabels(device.appLanguage ?: config.uiLanguage)  // Phase 271
             .let { if (focusFactsReach(device.platform)) it else it.withoutFocusFacts() }  // R314 (FR-R314-3), after the cache
+    }
+
+    /** DEB-10433 (FR-7) — one viewer's cold-start refresh in flight; the Home reads that arrive meanwhile await it. */
+    private val warming = dev.jellystructure.ops.LockedMap<String, Deferred<Unit>>()
+    private val warmFailedAt = dev.jellystructure.ops.LockedMap<String, Long>()
+    private val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** DEB-10433 (FR-7) — how long a Home read waits for a viewer's first play-state map and Continue Watching list. */
+    internal var coldWaitMs: Long = COLD_WARM_WAIT_MS
+    /** DEB-10433 — test seam only: stands in for the two Jellyfin refreshes (and for a configured Jellyfin URL). */
+    internal var warmSourceForTest: (suspend (DeviceData) -> Unit)? = null
+
+    /**
+     * DEB-10433 (FR-7) — a viewer with no play-state map or no Continue Watching list yet (first sign-in, first read after a
+     * restart) would get a Home built without them: no Continue row, no `played` row, and a pool pick made over fewer
+     * candidates, so a different Discover set than the read 20 s later. Start both refreshes, once per viewer, and wait for
+     * them for at most [coldWaitMs]; one that outlasts the wait keeps running and the viewer's reads for the next
+     * [COLD_WARM_RETRY_MS] do not wait again.
+     */
+    private suspend fun warmColdViewer(device: DeviceData) {
+        val userId = device.jellyfinUserId
+        val cold = PlaystateCache.getOrNull(userId) == null || continueListCache[userId] == null
+        if (!cold || (warmSourceForTest == null && configStore.current.apiKeys.jellyfinUrl.isBlank())) return
+        if (warmFailedAt[userId]?.let { nowMs() - it < COLD_WARM_RETRY_MS } == true) return
+        val job = warming.getOrPut(userId) {
+            warmScope.async {
+                try {
+                    warmSourceForTest?.let { it(device); return@async }
+                    coroutineScope {
+                        if (PlaystateCache.getOrNull(userId) == null) launch {
+                            runCatching { PlaystateCache.refreshOne(device, mediaStore, jellyfinClient, configStore, tvEventBus, scope = PlaystateCache.RefreshScope.Touched(null)) }
+                        }
+                        if (continueListCache[userId] == null) launch { runCatching { refreshContinueListFor(device) } }
+                    }
+                } finally { warming.remove(userId) }
+            }
+        }
+        val done = withTimeoutOrNull(coldWaitMs) { job.await(); true } ?: false
+        if (!done || PlaystateCache.getOrNull(userId) == null || continueListCache[userId] == null) warmFailedAt[userId] = nowMs()
     }
 
     /**
@@ -1024,8 +1070,9 @@ class HomeFeedService(
         return continueFlags(device, listOf(itemId))[itemId] ?: ContinueFlags()
     }
 
-    /** DEB-5840 (FR-4) — drops what was built from the list this user's hidden set filters: their feed, channel rail and channel pages. */
-    internal fun dropFeedCaches(userId: String) {
+    /** DEB-5840 (FR-4) — drops what was built from the list this user's hidden set filters: their feed, channel rail and channel pages.
+     *  DEB-10433 — also called by `PUT /tv/played` and `POST /tv/mark` before they respond, once the play-state map is patched. */
+    fun dropFeedCaches(userId: String) {
         feedCache.remove(userId)
         channelRailCache.remove(userId)
         channelContentCache.removeIf { key, _ -> key.first == userId }

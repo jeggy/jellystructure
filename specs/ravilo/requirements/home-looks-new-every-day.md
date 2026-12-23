@@ -167,6 +167,20 @@ the viewer has **no map yet** (the cold window after a restart), a row whose que
 not served with every title (FR-205-3). When a stop invalidates the feed (`invalidatePlaystate`), a title the viewer just
 finished leaves an *unplayed* row on the next build, like any card leaving Continue.
 
+**Amended 2026-12-23 (DEB-10433, found by DEB-10223).** Two gaps that FR-7's cold window and Acceptance 1 and 2 left open:
+- **A cold viewer's first Home waits for the maps, once.** The first Home read of a viewer with no `PlaystateCache` map or
+  no Continue Watching list (the first sign-in of the day, or the first read after a restart) used to be built without
+  them: no *Continue Watching*, no `played` row, and a different Discover pick, because a pool counts its candidates
+  after FR-7 drops the `played` rows. A read 20 s later was right, so one viewer saw two Homes inside one period. Now
+  that read starts both refreshes at once and waits for them, at most **12 s**, before it builds. One refresh runs per
+  viewer however many reads arrive; a refresh that does not finish in time keeps running and lands in the cache, and
+  that viewer's next reads do not wait again for 30 s. If the maps are still absent when the wait ends, FR-7's rule above
+  stands (a `played` row is left out) and the next build, once they land, replaces it as before.
+- **A title just marked leaves the row on the very next read.** `PUT /tv/played` and `POST /tv/mark` drop the viewer's
+  cached feed, rail and channel pages **before** they respond (the play-state map is already patched by then), so a client
+  that reloads Home on the response builds from the new state. The slower refresh from Jellyfin and the `home_changed`
+  push still follow the response, as in `invalidatePlaystate`.
+
 Where there is no viewer (the admin's row preview, match counts, the franchise-count fill), a `played` condition is
 **treated as true**. The editor puts one line under the preview: *Varies per viewer: their played titles are left
 out.*
