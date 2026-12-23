@@ -260,6 +260,13 @@ service, so neither road above can work there. The road is now the stream itself
   and leaves the stream where it is, so nothing is counted twice.
 - A crash while parked leaves the stream in the middle; the next start of the sound parks it again.
 
+**Amended 2026-12-23 (DEB-10281, QA DEB-8501): the in-app readout is drawn.** Slice 4 left the readout of frame `shared-07` out and nothing drew it,
+so the only number on screen was the system overlay's, the parked stream's **50**. The player now draws the readout the round specified, on every
+key the engine takes as the speaker's (whichever road it came by), with the chrome up or down: top right inside the 64 px gutter, the speaker's name
+(the group's place name for a group), a bar and the speaker's percent, or *Muted* while the speaker's own flag is on. Each key shows it again and
+restarts a 2.5 s timer; it goes with the sound back on the TV. On *This TV* it draws nothing. The system's overlay may still draw for a key's one step,
+so the viewer can see two bars for an instant; the speaker's is the one that reads true.
+
 ### FR-9 — The delay sets itself; the viewer can still fine-tune it
 
 Not an owner question. The owner, 2026-12-14 08:41Z, on DEB-8494: *"You should just pick the one that works the best

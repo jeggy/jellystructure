@@ -24,6 +24,15 @@ data class SpeakerNotice(val speaker: String)
 data class SoundVolume(val percent: Int, val muted: Boolean)
 
 /**
+ * DEB-10281 (FR-8) — what the player draws under a volume key (frame `shared-07`): the speaker's name and its level. [revision] counts the keys, so a key
+ * that changes nothing (up at 100 %) still shows the readout again.
+ */
+data class VolumeReadout(val speaker: String, val volume: SoundVolume, val revision: Int)
+
+/** The readout's line for the level: the percent, or *Muted* when the speaker's own flag is on (the Speakers panel's wording). */
+fun volumeReadoutPercent(v: SoundVolume, mutedLabel: String): String = if (v.muted) mutedLabel else "${v.percent} %"
+
+/**
  * DEB-8494 (FR-6..FR-8) — where the player screen meets the engine that plays a film's sound on a Cast speaker. Only Android TV has an
  * engine ([controls] stays null elsewhere), so every other platform sees nothing here.
  */
@@ -86,6 +95,17 @@ object TvSpeakerSound {
     private val _volume = MutableStateFlow<SoundVolume?>(null)
     val volume: StateFlow<SoundVolume?> = _volume.asStateFlow()
     fun setVolumeShown(v: SoundVolume?) { _volume.value = v }
+
+    private val _readout = MutableStateFlow<VolumeReadout?>(null)
+    /** DEB-10281 (FR-8) — non-null from a volume key while the sound is on a speaker, until the player hides it ([hideReadout]). */
+    val readout: StateFlow<VolumeReadout?> = _readout.asStateFlow()
+    /** The engine took a volume key as the speaker's: the readout shows the level [volume] now holds, under the speaker's name. */
+    fun noteVolumeKey() {
+        val place = _place.value ?: return
+        val v = _volume.value ?: return
+        _readout.value = VolumeReadout(place.name, v, (_readout.value?.revision ?: 0) + 1)
+    }
+    fun hideReadout() { _readout.value = null }
 
     private val _drop = MutableStateFlow<SpeakerDrop?>(null)
     /** Non-null while the film is paused on the drop question (FR-7). */

@@ -116,7 +116,7 @@ internal class SpeakerSoundHost(
             field = v
             // The Speakers button, the picker's row and the session's `sound` all follow this (FR-1, FR-11).
             TvSpeakerSound.setPlace(v?.let { SoundPlace(it.id, it.name) })
-            if (v == null) { TvSpeakerSound.setVolumeShown(null); TvSpeakerSound.setDelayShown(0) }
+            if (v == null) { TvSpeakerSound.setVolumeShown(null); TvSpeakerSound.setDelayShown(0); TvSpeakerSound.hideReadout() }
         }
     @Volatile var delayMs: Int = 0
         private set(v) { field = v; TvSpeakerSound.setDelayShown(v) }
@@ -503,6 +503,7 @@ internal class SpeakerSoundHost(
         }
         volumePlayerState.set(e.volumePercent(), e.isMuted())
         publishVolume()
+        TvSpeakerSound.noteVolumeKey()   // DEB-10281 (FR-8): the in-app readout of the speaker's level, whichever road the key came by
         sessionPlayer?.volumeChanged()
         return true
     }
@@ -540,6 +541,7 @@ internal class SpeakerSoundHost(
         while (e.volumePercent() > percent + 2) e.stepVolume(false)
         volumePlayerState.set(e.volumePercent(), e.isMuted())
         publishVolume()
+        TvSpeakerSound.noteVolumeKey()
         sessionPlayer?.volumeChanged()
     }
 }

@@ -34,10 +34,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.components.DeskIcon
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.i18n.str
+import dev.jellystructure.ravilo.ui.seams.VolumeReadout
+import dev.jellystructure.ravilo.ui.seams.volumeReadoutPercent
 import dev.jellystructure.ravilo.ui.seams.SpeakerDrop
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
@@ -141,5 +147,35 @@ internal fun BoxScope.SpeakerSoundLine(speaker: String) {
         DeskIcon(DeskIcon.SPEAKER, Color.White.copy(alpha = 0.75f), size = 32.dp)
         Text(str("sound.speaker_unavailable", mapOf("speaker" to speaker)), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
         Text("${SOUND_NOTICE_MS / 1000} s", color = Color.White.copy(alpha = 0.5f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** DEB-10281 (FR-8) — how long the speaker's volume readout stays after the last key. */
+internal const val VOLUME_READOUT_MS = 2_500L
+
+/**
+ * DEB-10281 (FR-8; frame `tv-sound-shared-07-volume-key`) — the speaker's level under the remote's volume keys: top right, where the platform's own
+ * overlay sits, naming the room because the number the viewer is moving is not this TV's. The platform's overlay (the parked stream's level) can not
+ * be turned off, so this is the one that is right.
+ */
+@Composable
+internal fun BoxScope.SpeakerVolumeReadout(r: VolumeReadout) {
+    val colors = RaviloTheme.colors
+    val percent = r.volume.percent.coerceIn(0, 100)
+    Row(
+        Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 64.dp).width(520.dp)
+            .background(Color(0xDB080A11), RoundedCornerShape(18.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 28.dp, vertical = 22.dp)
+            .testTag("speaker-volume-readout"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        DeskIcon(DeskIcon.VOLUME, Color.White.copy(alpha = 0.75f), size = 32.dp)
+        Text(r.speaker, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 190.dp))
+        Box(Modifier.weight(1f).height(10.dp).background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))) {
+            Box(Modifier.fillMaxWidth(percent / 100f).height(10.dp).background(if (r.volume.muted) Color.White.copy(alpha = 0.4f) else colors.accentSecondary, RoundedCornerShape(6.dp)))
+        }
+        Text(volumeReadoutPercent(r.volume, str("tv.speakers_muted")), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Sora, textAlign = TextAlign.End, modifier = Modifier.width(96.dp))
     }
 }

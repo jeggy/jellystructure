@@ -121,7 +121,7 @@ class SpeakerSoundHostTest {
         TvSpeakerSound.controls = null
         TvSpeakerSound.showDrop(null)
         TvSpeakerSound.showNotice(null)
-        TvSpeakerSound.setPlace(null)
+        TvSpeakerSound.setPlace(null); TvSpeakerSound.hideReadout()
         TvSpeakerSound.chooser = null
         SpeakerClock.windowOffsetUs = 0L
         scope.cancel()
@@ -226,6 +226,26 @@ class SpeakerSoundHostTest {
         host.choose(null); idle()
         assertFalse(host.volumeKey(TvVolumeKey.UP))
         assertFalse(host.holdsSound())
+    }
+
+    @Test fun `a sound key shows the speaker's own level under its name, once per key, and the TV's own keys show nothing (DEB-10281, FR-8)`() {
+        assertFalse(host.volumeKey(TvVolumeKey.UP))
+        assertNull(TvSpeakerSound.readout.value, "This TV: the platform's overlay is the readout")
+
+        host.choose(speaker); idle()
+        assertNull(TvSpeakerSound.readout.value, "no key yet, no readout")
+        host.volumeKey(TvVolumeKey.UP)
+        val up = TvSpeakerSound.readout.value!!
+        assertEquals(speaker.name, up.speaker)
+        assertEquals(SoundVolume(55, false), up.volume)
+        host.volumeKey(TvVolumeKey.UP)
+        assertEquals(SoundVolume(60, false), TvSpeakerSound.readout.value!!.volume)
+        assertTrue(TvSpeakerSound.readout.value!!.revision > up.revision, "every key is a new readout, so the timer starts over")
+        host.volumeKey(TvVolumeKey.MUTE)
+        assertEquals(true, TvSpeakerSound.readout.value!!.volume.muted)
+
+        host.choose(null); idle()
+        assertNull(TvSpeakerSound.readout.value, "the sound back on the TV takes the readout down")
     }
 
     @Test fun `the media session's player is a remote playback whose volume keys reach the speaker`() {

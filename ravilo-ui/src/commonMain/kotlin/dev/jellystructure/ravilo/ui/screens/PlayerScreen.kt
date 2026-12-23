@@ -546,6 +546,12 @@ fun PlayerScreen(
             SpeakerSoundLine(n.speaker)
             LaunchedEffect(n) { kotlinx.coroutines.delay(SOUND_NOTICE_MS); dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.showNotice(null) }
         }
+        // FR-8 (DEB-10281) — the speaker's level under a volume key, shown with the chrome up or down; the platform's own overlay draws the parked stream's.
+        val readout by dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.readout.collectAsState()
+        readout?.let { r ->
+            SpeakerVolumeReadout(r)
+            LaunchedEffect(r.revision) { kotlinx.coroutines.delay(VOLUME_READOUT_MS); dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.hideReadout() }
+        }
     }
 }
 
