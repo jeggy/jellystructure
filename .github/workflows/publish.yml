@@ -37,6 +37,7 @@ permissions:
   # release via `gh release upload`.
   contents: write
   packages: write
+  actions: read   # ci.yml (called below) declares it for ci-macos.yml's `changed` job; a called workflow cannot hold more than its caller (DEB-10252: dropping this was a startup_failure)
 
 # Phase 231 — each run is a full CI (~2 h with the e2e and both image builds). DEB-2460/DEB-2435 — a run that has started
 # always finishes: a newer push no longer cancels it. GitHub keeps at most one pending run per group and a newer push replaces
