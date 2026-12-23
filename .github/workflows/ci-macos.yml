@@ -6,10 +6,11 @@ name: CI (Mac)
 # Called from two places (DEB-3603):
 #  - ci.yml, for a pull request and a release — BLOCKING. A Mac break must stop a RELEASE (publish.yml would otherwise attach
 #    every other platform's file and silently leave the .dmg out) and a PULL REQUEST (the cheapest place to see it).
-#  - publish.yml, for a push to main — ADVISORY, as a sibling of `ci` that no publish job `needs`. That pipeline also
+#  - ci-macos-push.yml, for a push to main — ADVISORY, a workflow of its own that nothing `needs`. Publish also
 #    publishes the backend image prod runs on, and a Compose/Swift break on a Mac, or a macOS runner that never arrives,
-#    must not hold that back (R331 §FR-R331-7 amended 2026-10-12, approved DEB-890). `continue-on-error` cannot do this:
-#    GitHub applies it to a job that FAILS, not to one that is CANCELLED, and a runner-queue timeout cancels.
+#    must not hold that back (R331 §FR-R331-7 amended 2026-10-12, approved DEB-890), nor make its run read `failure`
+#    (amended 2026-12-23, DEB-10252). `continue-on-error` cannot do this: GitHub applies it to a job that FAILS, not to
+#    one that is CANCELLED, and a runner-queue timeout cancels.
 on:
   workflow_call:
     inputs:

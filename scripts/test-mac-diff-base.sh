@@ -13,7 +13,7 @@ git checkout -q --detach "$d"
 git checkout -q -b side "$a"; echo x >g; git add g; git commit -qm side; side=$(git rev-parse HEAD)
 git checkout -q --detach "$d"
 
-export GITHUB_REPOSITORY=o/r GITHUB_WORKFLOW=Publish GITHUB_RUN_ID=99
+export GITHUB_REPOSITORY=o/r GITHUB_WORKFLOW="Mac build on main" GITHUB_RUN_ID=99
 # shellcheck source=mac-diff-base.sh
 source "$here/mac-diff-base.sh"
 
@@ -21,7 +21,7 @@ source "$here/mac-diff-base.sh"
 api() {
   case "$1" in
     actions/runs\?*) jq -n --rawfile r "$tmp/runs.txt" '{workflow_runs: ($r | split("\n") | map(select(length>0) | split(" ")
-        | {id: (.[0]|tonumber), name: "Publish", head_sha: .[1], conclusion: .[2]}))}' ;;
+        | {id: (.[0]|tonumber), name: "Mac build on main", head_sha: .[1], conclusion: .[2]}))}' ;;
     actions/runs/*/jobs*) id=${1#actions/runs/}; id=${id%%/*}; read -r ch mac <"$tmp/jobs-$id" || return 1
       jq -n --arg ch "$ch" --arg mac "$mac" '{jobs: [{name: "macos / changed", conclusion: (if $ch=="-" then null else $ch end)},
         {name: "macos / macos", conclusion: (if $mac=="-" then null else $mac end)}]}' ;;

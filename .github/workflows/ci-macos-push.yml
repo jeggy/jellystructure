@@ -1,0 +1,26 @@
+name: Mac build on main
+
+# R331 (FR-R331-7, amended 2026-12-23, DEB-10252) — the Mac build on a push to main, in a workflow of its own. ADVISORY by
+# construction: it was a sibling job of `ci` inside publish.yml (DEB-3603), and a macOS runner that never arrives (GitHub's
+# Apple Silicon pool; cancelled after 15 min, which `continue-on-error` does not cover) left every publish job running but
+# made the whole PUBLISH run read `failure`, and "CI green on that exact SHA" is the release and deploy gate. Here the
+# no-runner cancel stays on this run only. A pull request and a release still run ci-macos.yml inside ci.yml, blocking.
+#
+# The workflow's `name:` is fixed: scripts/mac-diff-base.sh looks the earlier runs up by it ($GITHUB_WORKFLOW). The job is
+# named `macos`, so its jobs stay `macos / changed` and `macos / macos`, which the same script reads.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read   # DEB-7140: ci-macos.yml's `changed` job reads earlier runs
+
+# Publish's rule (DEB-2460): a run that has started finishes, and a newer push replaces only the pending run.
+concurrency:
+  group: mac-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    uses: ./.github/workflows/ci-macos.yml

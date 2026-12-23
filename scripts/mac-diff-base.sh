@@ -5,7 +5,8 @@
 # one replaced while pending is cancelled — its Mac change would fall between two diffs and never be built.
 #
 # Prints the SHA, or nothing when none can be found (the caller then builds). Needs GH_TOKEN with `actions: read`,
-# GITHUB_REPOSITORY, GITHUB_WORKFLOW (the caller's name, "Publish") and GITHUB_RUN_ID; run inside a full checkout.
+# GITHUB_REPOSITORY, GITHUB_WORKFLOW (the caller's name, "Mac build on main",
+# which ci-macos-push.yml fixes and must not rename) and GITHUB_RUN_ID; run inside a full checkout.
 set -uo pipefail
 
 api() { curl -fsS -H "Authorization: Bearer ${GH_TOKEN:-}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/$1"; }
