@@ -58,6 +58,31 @@ class PlaybackStartIntegrationTest {
         assertTrue("series_id" !in ts2.frames("session_load").single { "film-9" in it })
     }
 
+    @Test fun `DEB-10345 a film or episode start on an app target carries the item's markers on the session_load and an item with none carries none`() = loopback("start-segments") {
+        starter.segmentsOf = { id ->
+            if (id == "ep-1" || id == "film-1") dev.jellystructure.shared.tv.TvSegmentMarkers(introStartMs = 2_600, introEndMs = 129_500) else null
+        }
+        kinds["ep-1"] = SessionKind.EPISODE
+        val phone = device("phone-g", "u-anna", "phone", "phone")
+        val tv = device("tv-g", "u-anna", "tv", "android_tv", name = "Den TV")
+        open(phone, "sessions,session_control", plays = "video,music,book")
+        val ts = open(tv, "sessions,session_control", plays = "video")
+        assertEquals(200, post("/tv/playback/sessions", """{"target_id":"tv-g","kind":"episode","items":["ep-1"],"start_ms":30000}""", phone).status)
+        waitFor("the TV gets the episode's session_load") { ts.frames("session_load").any { "ep-1" in it } }
+        val ep = ts.frames("session_load").single { "ep-1" in it }
+        assertTrue("\"segments\":{\"intro_start_ms\":2600,\"intro_end_ms\":129500" in ep, ep)
+        val tv2 = device("tv-h", "u-anna", "tv", "android_tv", name = "Bed TV")
+        val ts2 = open(tv2, "sessions,session_control", plays = "video")
+        assertEquals(200, post("/tv/playback/sessions", """{"target_id":"tv-h","kind":"film","items":["film-1"]}""", phone).status)
+        waitFor("the second TV gets the film's session_load") { ts2.frames("session_load").any { "film-1" in it } }
+        assertTrue("\"intro_end_ms\":129500" in ts2.frames("session_load").single { "film-1" in it })
+        val tv3 = device("tv-i", "u-anna", "tv", "android_tv", name = "Hall TV")
+        val ts3 = open(tv3, "sessions,session_control", plays = "video")
+        assertEquals(200, post("/tv/playback/sessions", """{"target_id":"tv-i","kind":"film","items":["film-9"]}""", phone).status)
+        waitFor("the third TV gets the unmarked film's session_load") { ts3.frames("session_load").any { "film-9" in it } }
+        assertTrue("segments" !in ts3.frames("session_load").single { "film-9" in it }, "an item with no markers writes none")
+    }
+
     @Test fun `DEB-9167 a report from a freshly signed-in app carries the address its socket stamped and the relay pick does not skip it`() = loopback("start-relay-fresh") {
         // `device()` hands back the row as sign-in made it, before the address stamp — what an events socket holds for its whole life.
         val signedIn = device("phone-fresh", "u-anna", "phone", "phone")

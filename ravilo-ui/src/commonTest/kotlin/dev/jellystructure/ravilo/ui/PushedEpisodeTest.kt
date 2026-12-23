@@ -9,7 +9,9 @@ import dev.jellystructure.shared.tv.MediaKind
 import dev.jellystructure.shared.tv.PlayItemEnvelope
 import dev.jellystructure.shared.tv.Season
 import dev.jellystructure.shared.tv.SeriesDetail
+import dev.jellystructure.shared.tv.SessionLoadEnvelope
 import dev.jellystructure.shared.tv.SessionQueueEntry
+import dev.jellystructure.shared.tv.TvSegmentMarkers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -133,5 +135,23 @@ class PushedEpisodeTest {
         val handover = ServerQueueHandover.Claim("session-1", listOf(SessionQueueEntry("s1e1"), SessionQueueEntry("s1e2")), 0)
         assertNull(seriesToLoadForPush(env, handover))
         assertNull(withLoadedSeries(playerDestForPush(env, handover, "Home"), "series-1", detail(), "en"))
+    }
+
+    @Test fun `FR-R370-14 a session_load's markers reach the player, so Skip Intro is offered on a start from another app`() {
+        val markers = TvSegmentMarkers(introStartMs = 2_600, introEndMs = 129_500, creditsStartMs = 1_300_000)
+        val env = SessionLoadEnvelope(
+            sessionId = "session-1", kind = "episode", items = listOf("s1e1"), startMs = 30_000, seriesId = "series-1", segments = markers,
+        )
+        val play = playItemForSessionLoad(env, "s1e1", null)
+        assertEquals(markers, play.segments)
+        assertEquals(30_000L, play.startPositionMs)
+        assertEquals(markers, playerDestForPush(play, null, "Home").segments, "both players read Dest.Player.segments")
+    }
+
+    @Test fun `FR-R370-14 a session_load from an older server carries no markers and the player shows no pill`() {
+        val env = SessionLoadEnvelope(sessionId = "session-1", kind = "episode", items = listOf("s1e1"), seriesId = "series-1")
+        val play = playItemForSessionLoad(env, "s1e1", null)
+        assertNull(play.segments)
+        assertEquals(TvSegmentMarkers(), playerDestForPush(play, null, "Home").segments)
     }
 }

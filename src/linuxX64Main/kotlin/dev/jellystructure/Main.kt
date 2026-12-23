@@ -918,7 +918,7 @@ fun main(): Unit = runBlocking {
             delay(24 * 3_600_000L)
         }
     }
-    val sessionPublisher = dev.jellystructure.tv.wirePlaybackSessions(db, rootScope, mediaStore, musicPipeline, raviloDeviceService, tvEventBus, playbackService, castService, broadcaster, configStore)
+    val sessionPublisher = dev.jellystructure.tv.wirePlaybackSessions(db, rootScope, mediaStore, musicPipeline, raviloDeviceService, tvEventBus, playbackService, castService, broadcaster, configStore, playPushResolver)
     // DEB-2627 (FR-5) — a live viewer is a row on the admin's list and a reason for background work to wait.
     sessionPublisher.liveRowsOf = { liveTvService.adminRows() }
     liveTvService.onLiveChanged = { sessionPublisher.adminChanged() }

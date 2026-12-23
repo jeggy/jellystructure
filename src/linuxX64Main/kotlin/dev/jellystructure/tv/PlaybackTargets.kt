@@ -222,6 +222,9 @@ class SessionStarter(
     /** DEB-9339 (R370 FR-R370-13) — an episode's series' Jellyfin id, for the `session_load` of an episode; null when unknown. */
     internal var seriesOf: suspend (episodeId: String) -> String? = { null }
 
+    /** DEB-10345 (R370 FR-R370-14) — a film's or an episode's intro/credits markers, for its `session_load`; null when none are known. */
+    internal var segmentsOf: suspend (itemId: String) -> dev.jellystructure.shared.tv.TvSegmentMarkers? = { null }
+
     /** Main: the music queue's facts for a relay LOAD (title, artist, cover …). */
     internal var trackItem: suspend (String) -> CastTrackItem? = { null }
 
@@ -297,7 +300,8 @@ class SessionStarter(
                 // FR-R380-11 — a book is named on the envelope, and its place is book time; FR-R380-17 — resolved from
                 // the store when the start carried none, exactly where the request's own number would have gone.
                 bookId = bookId, bookMs = (stored ?: req.startMs).takeIf { kind == SessionKind.AUDIOBOOK },
-                seriesId = if (kind == SessionKind.EPISODE) req.items.getOrNull(req.index)?.let { seriesOf(it) } else null)
+                seriesId = if (kind == SessionKind.EPISODE) req.items.getOrNull(req.index)?.let { seriesOf(it) } else null,
+                segments = if (kind == SessionKind.EPISODE || kind == SessionKind.FILM) req.items.getOrNull(req.index)?.let { segmentsOf(it) } else null)
             bus.notifyDevice(target.jellyfinUserId, target.deviceId, json.encodeToString(SessionLoadEnvelope.serializer(), env))
             Logger.info("Playback sessions: ${rec.id} start $kind on ${target.deviceId} from ${caller.deviceId} → session_load", "tv")
             // R380 (found live 2026-10-09) — music the caller plays itself moves to the place it started it on: its own
@@ -384,7 +388,8 @@ class SessionStarter(
             val env = SessionLoadEnvelope(sessionId = s.id, kind = s.kind, items = ids, index = index, startMs = startMs,
                 shuffle = s.options.shuffle, repeat = s.options.repeat ?: "off", title = s.current?.title, tracks = tracks,
                 senderName = senderNameOf(caller).takeIf { !admin }, bookId = s.bookId, bookMs = bookMs,
-                seriesId = if (s.kind == SessionKind.EPISODE) ids.getOrNull(index)?.let { seriesOf(it) } else null)
+                seriesId = if (s.kind == SessionKind.EPISODE) ids.getOrNull(index)?.let { seriesOf(it) } else null,
+                segments = if (video) ids.getOrNull(index)?.let { segmentsOf(it) } else null)
             bus.notifyDevice(app.device.jellyfinUserId, app.device.deviceId, json.encodeToString(SessionLoadEnvelope.serializer(), env))
             sessions.record(s.id, "moving", caller.deviceId, app.device.displayName)
             Logger.info("Playback sessions: ${s.id} move to ${app.device.deviceId} from ${caller.deviceId} → session_load at $startMs ms", "tv")

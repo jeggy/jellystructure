@@ -220,4 +220,13 @@ class SessionWireTest {
         // An older app ignores the key it does not know.
         assertNull(lenient.decodeFromString(SessionView.serializer(), old.dropLast(1) + ""","future":1}""").scrubPreviews)
     }
+
+    // DEB-10345 (R370 FR-R370-14) — a session_load's markers are optional both ways.
+    @Test fun aSessionLoadCarriesItsItemsMarkersAndAnOlderServersHasNone() {
+        val old = lenient.decodeFromString(SessionLoadEnvelope.serializer(), """{"session_id":"s","kind":"episode","items":["e"],"start_ms":30000}""")
+        assertNull(old.segments)
+        val withMarkers = lenient.decodeFromString(SessionLoadEnvelope.serializer(),
+            """{"session_id":"s","kind":"episode","items":["e"],"segments":{"intro_start_ms":2600,"intro_end_ms":129500}}""")
+        assertEquals(TvSegmentMarkers(introStartMs = 2_600, introEndMs = 129_500), withMarkers.segments)
+    }
 }

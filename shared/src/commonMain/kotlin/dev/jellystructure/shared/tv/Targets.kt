@@ -126,6 +126,12 @@ data class SessionLoadEnvelope(
      * not hold, and a server older than this.
      */
     @SerialName("series_id") val seriesId: String? = null,
+    /**
+     * DEB-10345 (R370 FR-R370-14) — a film or an episode: the intro/credits markers of `items[index]`, the object
+     * `play_item`'s `segments` is, so Skip Intro and the credits card work on a start from another app. Null for music
+     * and books, an id the library holds no markers for, and a server older than this.
+     */
+    val segments: TvSegmentMarkers? = null,
 )
 
 /**

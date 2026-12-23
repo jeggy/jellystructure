@@ -3,6 +3,7 @@ package dev.jellystructure.ravilo.ui
 import dev.jellystructure.ravilo.ui.screens.buildEpisodeContext
 import dev.jellystructure.ravilo.ui.sessions.ServerQueueHandover
 import dev.jellystructure.shared.tv.PlayItemEnvelope
+import dev.jellystructure.shared.tv.SessionLoadEnvelope
 import dev.jellystructure.shared.tv.TvSegmentMarkers
 
 /**
@@ -41,6 +42,25 @@ internal fun playerDestForPush(env: PlayItemEnvelope, handover: ServerQueueHando
         year = env.year.takeIf { env.kind == "movie" },   // DEB-10314 (DEB-9778 FR-2) — the calm chrome's line under the film's logo
     )
 }
+
+/**
+ * R370 (review item 8, FR-R370-7/-13/-14) — the `play_item` a video `session_load` opens the player with. [id] is the entry
+ * being opened and [next] the hand-over claimed for it. The envelope's own markers go on to the player (DEB-10345): the
+ * `session_load` is the only thing a start from another app tells this app, so a Skip Intro it does not carry is one the
+ * viewer never gets.
+ */
+internal fun playItemForSessionLoad(env: SessionLoadEnvelope, id: String, next: ServerQueueHandover.Claim?): PlayItemEnvelope = PlayItemEnvelope(
+    type = "play_item", jellyfinId = id, kind = if (env.kind == "episode") "episode" else "movie", title = env.title, startPositionMs = env.startMs,
+    nextId = next?.queue?.getOrNull(next.at + 1)?.id,
+    // DEB-9339 (R370 FR-R370-13) — an episode picked on its own names its series, so the push road loads it and the binge
+    // goes on past the one entry; a queue with a next entry chains itself.
+    seriesId = env.seriesId.takeIf { env.kind == "episode" && next?.queue?.getOrNull(next.at + 1) == null },
+    // R370 (FR-R370-8) — a handed-over shuffle's card says *UP NEXT · SHUFFLED*: the entry after this one is the shuffle's,
+    // not the next episode in order (R343 FR-R343-8).
+    shuffled = env.shuffle,
+    // DEB-10345 (R370 FR-R370-14) — Skip Intro and the credits card: the markers of the entry opened; null from an older server.
+    segments = env.segments,
+)
 
 /**
  * The series this push asks the app to load, or null when it asks for none (FR-R370-11): an episode with a `series_id`.

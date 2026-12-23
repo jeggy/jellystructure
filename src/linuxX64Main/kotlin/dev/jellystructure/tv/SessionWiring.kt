@@ -59,6 +59,7 @@ suspend fun wirePlaybackSessions(
     castService: CastService,
     broadcaster: WsBroadcaster,
     configStore: dev.jellystructure.config.ConfigStore,
+    playPush: PlayPushResolver? = null,
 ): SessionPublisher {
     val sessions = PlaybackSessions(db)
     // FR-R368-12 — a book's session is found by its book, not by the part it is on.
@@ -149,6 +150,7 @@ suspend fun wirePlaybackSessions(
     starter.bookPlace = { userId, bookId -> musicPipeline?.audiobooks?.store?.progress(userId, bookId) }
     starter.canSee = canSee   // DEB-2518 (FR-6)
     starter.seriesOf = { id -> mediaStore.resolvePlayPush(id)?.seriesId }   // DEB-9339 (R370 FR-R370-13)
+    starter.segmentsOf = { id -> playPush?.resolve(id)?.segments }   // DEB-10345 (R370 FR-R370-14)
     publisher.starter = starter
     // R372 — the old place stops once the new one plays (its stop report then goes through stopPlayback as ever).
     sessions.stopPlace = { s, from ->

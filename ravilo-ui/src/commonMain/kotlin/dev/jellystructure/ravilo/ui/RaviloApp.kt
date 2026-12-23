@@ -2228,16 +2228,7 @@ fun RaviloApp(
                                 dev.jellystructure.ravilo.ui.sessions.handoverQueue(apiClient, env.sessionId, env.items.ifEmpty { listOf(id) }),
                             )
                             val next = dev.jellystructure.ravilo.ui.sessions.ServerQueueHandover.claim(id)
-                            livePlayItem.emit(PlayItemEnvelope(
-                            type = "play_item", jellyfinId = id, kind = if (env.kind == "episode") "episode" else "movie", title = env.title, startPositionMs = env.startMs,
-                            nextId = next?.queue?.getOrNull(next.at + 1)?.id,
-                            // DEB-9339 (R370 FR-R370-13) — an episode picked on its own names its series, so the push road
-                            // loads it and the binge goes on past the one entry; a queue with a next entry chains itself.
-                            seriesId = env.seriesId.takeIf { env.kind == "episode" && next?.queue?.getOrNull(next.at + 1) == null },
-                            // R370 (FR-R370-8) — a handed-over shuffle's card says *UP NEXT · SHUFFLED*: the entry
-                            // after this one is the shuffle's, not the next episode in order (R343 FR-R343-8).
-                            shuffled = env.shuffle,
-                        )) } else println("R370: dropped session_load while off screen")
+                            livePlayItem.emit(playItemForSessionLoad(env, id, next)) } else println("R370: dropped session_load while off screen")
                         // FR-R380-11 — a kind this app has no arm for: refused on the session, naming the kind, never
                         // dropped in silence. The advertised set and the handled set are held equal by a test.
                         null -> dev.jellystructure.ravilo.ui.sessions.SessionRemote.reportLoadRefused(env.sessionId, env.kind)
