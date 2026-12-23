@@ -31,7 +31,8 @@ in the Decisions tab on 2026-12-22:
 - **Not here:** the player (DEB-9778); the focus look, which is already decided (white face, dark label, no ring, on
   every screen; owner, 2026-12-21); the title's own colour, which is not on the wire and belongs to DEB-9778's pick.
 - **No wire change.** Everything drawn is on the wire today: the quality, the season count, the runtime, per-season and
-  per-episode watched state and progress, the next air date, About (R325 FR-2).
+  per-episode watched state and progress, the next air date, About (R325 FR-2). *One exception, added 2026-12-23
+  (DEB-10262): the SDH badge's field, FR-21, which is additive.*
 - **Amends, in their own files (2026-12-22):** R343 FR-5 and FR-9; R350 FR-1; R325 FR-1; R296 FR-2 and FR-3;
   Continue Watching (DEB-5840) FR-6; newest-first series (DEB-2916) FR-12. For the phone (FR-18 to FR-20), those
   files' amendments carry a phone line, and phone downloads (DEB-3995) FR-5 and FR-8 are amended in their own file.
@@ -193,11 +194,9 @@ or more seasons. It does not read as a tab: it is filled, and there is only one.
 - **Right:** **About**, R325 FR-1's grid, unchanged in content.
 - **Down from the Details tab** focuses the first genre chip. With no genre the tab has no focus stop, and its content
   fits the screen.
-- *Build note (2026-12-22, DEB-10103):* **the SDH badge is not drawn.** The title's detail carries language codes only
-  (`audio_languages`, `subtitle_languages`); which subtitle track is SDH is known to the player's track list, not to the page,
-  so a badge here needs a wire field (`subtitle_sdh`, an added list of codes). That is a wire change and goes to the owner as its
-  own piece; until then each language is its flag and its name, as for any track. `player.badge_sdh` is added with the other
-  eight keys, so the badge is a one-line change when the field exists.
+- *Build note (2026-12-22, DEB-10103), superseded 2026-12-23 (DEB-10262):* the first build did not draw the SDH badge,
+  because the detail carried subtitle language codes only. Tróndur approved the wire field on DEB-10262, and **FR-21 now
+  says where the badge comes from and how it is drawn.** Until FR-21 is built, each language is its flag and its name.
 
 **FR-10 — More Like This and Cast & Crew** carry today's related row and cast row, unchanged in content and in what OK
 does. Down from the tab enters the row on its first item.
@@ -399,7 +398,7 @@ The phone is `LayoutFamily.PHONE`, which includes a desktop window narrower than
      one row per season with its *{w} of {n} watched* (not on a newest-first series), and the shown season is ticked.
      A tap chooses a season and closes the sheet.
    - **Details:** FR-9's items in **one column**: the cut synopsis, Genres (each chip opens its genre), Audio,
-     Subtitles, the watched count, then About. The SDH build note in FR-9 applies here too.
+     Subtitles, the watched count, then About. The SDH badge follows FR-21 here too.
    - **More Like This** and **Cast & Crew:** FR-10, unchanged.
 
 **FR-19 — Downloads on the phone** (DEB-3995).
@@ -491,3 +490,60 @@ They are drawn only where today's phone draws them: when the phone's config says
 18. A tap on *Season 2 ▾* opens the season sheet. A tap on *Season 1* shows Season 1 and closes the sheet.
 19. At 360 dp in Danish, *Fortsæt · S02E03* fits whole beside the two icon buttons, with *32 min tilbage* under the
     line. In Faroese, *Byrja av nýggjum* and *S01E01* go on two lines inside the button, and the code is whole.
+
+## Amendment 2026-12-23: the SDH badge (DEB-10262)
+
+FR-9 promised an *SDH* badge in *Details*, and both rounds drew it (*English*, then *English* with the badge). The
+first build left it out, because the detail did not say which subtitle track is SDH (DEB-10103). Tróndur approved one
+additive wire field for it on DEB-10262 on 2026-12-23. The owner was not asked, because the field breaks no installed
+app. This amendment replaces FR-9's build note.
+
+**FR-21 — The detail says which subtitle languages have an SDH track, and *Details* badges them.**
+
+- **The field.** `MovieDetail` and `SeriesDetail` (`shared/.../tv/Models.kt`) gain `subtitle_variants`: a list of
+  `{ "language": <code>, "sdh": <bool> }`. It is optional and defaults to an empty list. **`subtitle_languages` is
+  unchanged and still sent.** No other DTO changes: the browse card, the focus detail and the hero's flags carry no badge.
+- **What the server puts in it** (`DetailService.kt`). It sends one entry for each distinct pair of language and SDH
+  among the subtitle tracks that `subtitle_languages` already counts. Those are the same tracks, with the same lowercased
+  code, and a sidecar the player will not offer is left out of both (Phase 273 FR-273-17). Languages come in
+  `subtitle_languages`' order. Within a language, the plain entry comes before the SDH entry. A series takes the union
+  over its episodes, as `subtitle_languages` does.
+- **What counts as SDH.** A track is SDH when either:
+  - its sidecar marker says so (`Track.sdh`, Phase 200 FR-200-3), or
+  - its title matches `:shared`'s rule, `variantKind(title, forced) == VariantKind.SDH`.
+
+  The server calls the shared function rather than a copy of it, so the page and the player's track list read a title
+  the same way. **Not here:** ffprobe's `hearing_impaired` disposition. The stored track does not carry it, and adding
+  it would change the scan, so that is its own piece.
+- **How it is drawn**, under FR-9's *Subtitles*:
+  - When `subtitle_variants` is not empty, each entry is the language's flag and its name (R247). An SDH entry carries
+    the *SDH* badge (`player.badge_sdh`) after the name, at FR-12's floor on the TV and FR-20's on the phone.
+  - A language with both kinds of track is drawn twice: first the name alone, then the name with the badge.
+  - A language whose only tracks are SDH is drawn once, with the badge.
+  - When the field is empty, because the server is older or the title has no subtitles, the list is `subtitle_languages`
+    with no badge, as today.
+- **Where.** The badge is drawn on:
+  - TV, Ravilo Web and desktop: `MovieTabsPage.kt` and `SeriesTabsPage.kt`;
+  - the phone: FR-18 item 5, `PhoneTitleParts.kt`;
+  - the Samsung app: FR-14, `ravilo-screen/.../ScreenDetail.kt`.
+- **For a screen reader** (FR-17), an SDH entry speaks the language's name and then *SDH*.
+- **Backwards compatible.** An installed app ignores the field. A new app talking to an old server gets an empty field
+  and draws no badge.
+
+**Acceptance for FR-21:**
+
+20. Take a film with an embedded plain English subtitle and an offered English SDH sidecar (`<name>.en.sdh.srt`).
+    *Details* → *Subtitles* reads *English*, then *English* with the *SDH* badge, on the TV, Ravilo Web, the phone and
+    the Samsung app. When the same app talks to a server without FR-21, it shows *English* once, with no badge, and
+    nothing fails.
+21. `DetailServiceLanguageUnionTest` (or a sibling test) shows that `subtitle_variants` is right in five cases, and
+    that `subtitle_languages` is unchanged in each:
+    - a film;
+    - a series, taking the union across its episodes;
+    - a rejected sidecar, which is not counted;
+    - an embedded track titled *English SDH*, which counts as SDH;
+    - a language with SDH tracks only, which has one entry.
+22. A desktop test draws *Details* from a detail that has both entries, and from one with an empty `subtitle_variants`.
+
+**Build.** One piece, for Sjúrður: the DTO, the server and the three clients' drawing. It is not junior work, because
+it changes the wire. It shares no file with `PlayerScreen.kt`.
