@@ -288,6 +288,12 @@ scale and alpha animate. The two exceptions are the colour of a face taking focu
   - **Esc is Back.** On the desktop and the web it hides the chrome while paused (so the page never arrives for that pause, FR-6) and any key or the mouse brings
     it back with a new wait; it is the shipped rule, unchanged.
   - **⋯ closes like a sheet:** Back or a tap outside it closes it, it holds the chrome up while it is open, and a row closes it and does its work.
+  - **Amendment 2026-12-23 (DEB-10359, rulings on QA's two readings)** — settled, no code change:
+    - **A narrow Ravilo Web window is the phone's surface.** The web reads the phone layout at a handset-sized window (smallest side < 600 dp), as the shipped
+      player does, so there it draws the phone's chrome (upright: today's player; sideways: FR-9). Only the Mac and Linux are the desktop's *at any width*; the
+      line above that says Ravilo Web is the desktop's "at any width" means any width of a window that is not handset-sized.
+    - **Full screen is drawn only where the host has it.** Ravilo Web has it (the browser tab); the Mac and Linux windows have none (`PlayerFullscreen.available`
+      is false there, as it is for picture in picture), so their row ends at *Next*, or at *Audio & Subs* for a film. The row in desktop-01 is the web's.
 
 ### FR-11 — Words and names
 
