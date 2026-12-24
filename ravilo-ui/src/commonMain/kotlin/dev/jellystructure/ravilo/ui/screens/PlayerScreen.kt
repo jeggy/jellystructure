@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -691,6 +692,23 @@ private fun PlayerScreenEffects(s: PlayerScreenState) {
 
     // R372 — the key handler takes focus again when the TV's Speakers panel closes over it.
     LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { TvSpeakers.open }.collect { if (!it) runCatching { s.playerFR.requestFocus() } } }
+
+    // DEB-10460 (DEB-9778 FR-5, FR-10) — the key handler takes focus again when the Audio & Subs panel closes.
+    KeysReturnWhenPanelCloses(open = s.pickerOpen, keys = s.playerFR)
+}
+
+/**
+ * DEB-10460 (DEB-9778 FR-5 'Back from a list closes the panel', FR-10 'Esc is Back') — a click on a panel row focuses that row (a `clickable` is a focus
+ * target), and the row goes with the panel, so focus fell to nothing and the next Esc or Back had no handler to reach: the panel opened again and stayed
+ * open. Whenever [open] turns from true to false, [keys] (the player's own key handler) takes the focus back, for a choice, a click outside and Back alike.
+ */
+@Composable
+internal fun KeysReturnWhenPanelCloses(open: Boolean, keys: androidx.compose.ui.focus.FocusRequester) {
+    var wasOpen by remember { mutableStateOf(open) }
+    LaunchedEffect(open) {
+        if (wasOpen && !open) keys.requestFocusAwaiting()
+        wasOpen = open
+    }
 }
 
 /** The picture itself: the video surface, its shutter, and the browser hints. */
