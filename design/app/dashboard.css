@@ -55,7 +55,9 @@
 .ov-fix{font-size:.64rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--ink-soft)}
 .ov-fix.k-here{color:var(--ok)}
 .ov-fix.k-else{color:var(--acc-ink)}
-.ov-fix.k-info{color:var(--ink-dim)}
+.ov-fix.k-info{color:var(--ink-soft)}
+/* DEB-8258: --ok on white read 1.91:1; FR-1's light ok ink reads 5.48:1 */
+[data-theme="light"] .ov-fix.k-here { color: #0f7852; }
 .ov-act .btn.sm{padding:4px 10px;font-size:.76rem}
 .ov-dom{font-size:.64rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:1px 7px;border-radius:999px;border:1px solid var(--line-2);color:var(--ink-soft)}
 .ov-new{font-family:'JetBrains Mono',monospace;font-size:.6rem;color:var(--ink-dim);border:1px dashed var(--line-2);border-radius:4px;padding:0 4px}
