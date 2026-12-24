@@ -154,3 +154,34 @@ version leaves the field `null` and still decides readiness on device ids alone.
 - the v1.70 fixture reads `1.70.0`;
 - a fixture without a version reads `null` and still answers Ready for a covered DUID;
 - a Requested or Approved row carries `null`.
+
+## Amendment — 2026-12-24 (DEB-8406): the admin draws a TV's name decoded, as the phone does
+
+Høgni found it on QA row DEB-8282 (2026-12-12): FR-5's page shows a TV's friendly name with a literal entity, for
+example `[TV] Someone&apos;s TV`. Samsung's `:8001/api/v2/` HTML-escapes the name. The phone stores and sends it raw
+on purpose, and decodes it only to draw it (`samsung-tv-install-from-the-phone.md`, DEB-6188 FR-10, `fc9d7cbbb`).
+The admin page prints the stored text as it is.
+
+**FR-17 · A TV's name is drawn decoded.** FR-5's page draws each row's `name` through the same one-pass decode the
+phone uses:
+- the named references `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;` and `&nbsp;` are decoded;
+- so are the numeric references `&#n;` and `&#xh;`, for a code point from 1 to 0x10FFFF outside the surrogates;
+- one pass only, so `&amp;lt;` reads `&lt;`, not `<`;
+- an unknown or out-of-range entity stays as written.
+
+The decoded text is then HTML-escaped exactly as today, so a name that decodes to `<b>` draws as the text `<b>`,
+never as markup.
+
+The decoder moves from `ravilo-ui`'s `samsungtv/TvFacts.kt` into `:shared` (`dev.jellystructure.shared.tv`), so the
+phone and the admin call one function. The phone's behaviour does not change.
+
+Only the drawing changes. The stored row, the DUID match, the wire and both Copy buttons (they copy DUIDs only) are
+unchanged. No CSS, no migration.
+
+**Verification.**
+- `:shared:desktopTest`: a new `HtmlEntitiesTest` carries the decode cases now in `TvFactsTest`, which are every
+  named entity, decimal and hex references, an emoji above U+FFFF, the one-pass `&amp;lt;` case, and an unknown, a
+  zero and a surrogate reference left as written. A plain string comes back unchanged.
+- `:ravilo-ui:desktopTest --tests '*TvFactsTest*'` stays green with the function imported from `:shared`.
+- QA: in a desktop browser on the prod admin's *Samsung TV requests*, a row whose TV name holds an apostrophe reads
+  `'`, not `&apos;`.
