@@ -94,6 +94,8 @@ internal data class SoundTiming(
     val endWaitMs: Long = 1_000L,
     /** FR-8 (am. 2026-12-24) — a level or a mute this TV asked for stands in for the speaker's own this long at most, while the speaker's report of it is on its way. */
     val volumeEchoMs: Long = 2_000L,
+    /** FR-6 (am. 2026-12-24, DEB-10590) — a speaker that still says PLAYING this long under the film's pause is paused again; less is a report on its way, or a LOAD's moment of play. */
+    val pauseTakesMs: Long = 500L,
 )
 
 /**
@@ -145,6 +147,14 @@ internal class SpeakerSoundEngine(
     @Volatile private var playAskedAt = 0.0
     @Volatile private var playAskedBy = "launch"
     @Volatile private var playingSeen = false
+    /**
+     * FR-6 (am. 2026-12-24, DEB-10590) — when this TV last asked the speaker to pause, and the TV time of the first report in which the speaker
+     * said PLAYING under the film's pause since it last said anything else (negative = it has not).
+     */
+    @Volatile private var pauseAskedAt = 0.0
+    @Volatile private var playsUnderPauseSince = -1.0
+    /** A play and [holdAgain]'s pause come from two threads: the phase and the message that goes with it are one step. */
+    private val transport = Any()
     @Volatile private var loadAt = -1.0
     @Volatile private var pongSeen = false
     @Volatile private var everLocked = false
@@ -211,6 +221,7 @@ internal class SpeakerSoundEngine(
         lastPosMs = startMs
         lastPongAt = tvNowMs()
         playAskedAt = tvNowMs(); playAskedBy = "launch"
+        pauseAskedAt = tvNowMs(); playsUnderPauseSince = -1.0
         lastPing = Double.NEGATIVE_INFINITY
         frozenMs = startMs
         phase = if (playing) Phase.STARTING else Phase.PAUSED
@@ -224,7 +235,7 @@ internal class SpeakerSoundEngine(
             log("SOUND: LOAD sent to $speakerName: $url")
             // The phase as it is now, not as it was asked for: a play or a pause made while the link opened has already moved it (DEB-10445), and
             // a LOAD plays by itself.
-            if (phase == Phase.PAUSED) { link.sendSync { SyncMessage.Pause.encode() } }
+            if (phase == Phase.PAUSED) { pauseAskedAt = tvNowMs(); link.sendSync { SyncMessage.Pause.encode() } }
             watch()
         }
     }
@@ -236,9 +247,11 @@ internal class SpeakerSoundEngine(
         // No lock yet (the sound started paused, or was paused before its first one): this play is what asks the speaker to play, and its 8 s
         // start here (DEB-10541). A PLAYING from before the pause, a LOAD's own moment of play, is not this play's.
         if (!everLocked) { playingSeen = false; playAskedAt = tvNowMs(); playAskedBy = "play" }
-        phase = Phase.RUNNING
         log("SOUND: play, re-locking from ${frozenMs} ms")
-        link.sendSync { SyncMessage.Play.encode() }
+        synchronized(transport) {
+            phase = Phase.RUNNING
+            link.sendSync { SyncMessage.Play.encode() }
+        }
     }
 
     fun pause() {
@@ -246,6 +259,7 @@ internal class SpeakerSoundEngine(
         frozenMs = positionMs() ?: (lastPosMs - delayMs())
         phase = Phase.PAUSED
         synchronized(clock) { clock.relock(); endGap.reset() }
+        pauseAskedAt = tvNowMs(); playsUnderPauseSince = -1.0
         log("SOUND: pause at ${frozenMs} ms")
         link.sendSync { SyncMessage.Pause.encode() }
     }
@@ -445,6 +459,7 @@ internal class SpeakerSoundEngine(
         }
         // FR-19 — what the speaker reported on its way to FINISHED, each against FINISHED's own time on the receiver's clock.
         last?.let { reports -> log("SOUND: end reports on $speakerName: " + reports.joinToString(", ") { "${it.state} ${ms(it.posMs)} ms at ${ms(it.atMs)} ms" }) }
+        if (phase == Phase.PAUSED) holdAgain(m)
         if (phase != Phase.RUNNING && phase != Phase.STARTING) return
         var end: EndGapReader.End? = null
         val took = synchronized(clock) {
@@ -466,6 +481,29 @@ internal class SpeakerSoundEngine(
             log("SOUND: $word on $speakerName at $p ms: offset ${ms(clock.offsetMs ?: 0.0)} ms, rate ${rate(clock.rate)}, RTT p50 ${ms(p50)} / p95 ${ms(p95)} ms, delay ${delayMs()} ms")
             lockLine = word
             events(SoundEvent.Locked(p, relock))
+        }
+    }
+
+    /**
+     * FR-6 (am. 2026-12-24, DEB-10590) — the film is paused and the speaker says it plays: its LOAD played by itself, or something else started
+     * it. A report can be on its way from before the pause reached the speaker, and a LOAD may play for a moment before its pause takes, so a
+     * speaker is left [SoundTiming.pauseTakesMs] of it. One that plays on is paused again and put back at the film's place, and the play
+     * finds it where the picture is.
+     */
+    private fun holdAgain(m: SyncMessage.Pos) {
+        if (m.state != SyncState.PLAYING) { playsUnderPauseSince = -1.0; return }
+        val now = tvNowMs()
+        // When the speaker made the report, on the TV's clock; its arrival until the clocks are matched.
+        val made = synchronized(clock) { clock.offsetMs }?.let { m.rx - it } ?: now
+        if (playsUnderPauseSince < 0) playsUnderPauseSince = made
+        if (made - maxOf(playsUnderPauseSince, pauseAskedAt) < timing.pauseTakesMs) return
+        synchronized(transport) {
+            if (phase != Phase.PAUSED) return
+            val back = (frozenMs + delayMs()).coerceAtLeast(0L)
+            pauseAskedAt = now   // and again this long after, if it plays on
+            log("SOUND: $speakerName plays under the pause, at $lastPosMs ms; paused again and put back at $back ms")
+            link.sendSync { SyncMessage.Pause.encode() }
+            link.sendSync { SyncMessage.Seek(back / 1000.0).encode() }
         }
     }
 

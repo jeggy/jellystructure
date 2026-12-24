@@ -535,6 +535,28 @@ class CastSessionTest {
         s.close(); advanceUntilIdle()
     }
 
+    // DEB-10590 (DEB-8494 FR-4, FR-6) — the LOAD was queued from a job of its own and the sync frame by the call itself, so the `pause` a TV
+    // sends after the LOAD of a paused film could reach the speaker first, and the LOAD then played by itself.
+    @Test
+    fun `a frame asked for after a LOAD goes out after it, and requests go out in the order they were asked for`() = runTest {
+        val (device, s) = joined()
+        device.heard.clear()
+        s.load(obj("contentId" to "http://x/sound.m3u8"), 786.091, autoplay = true, customData = null)
+        s.sendSync { """{"type":"pause"}""" }
+        s.setVolume(0.35)
+        s.sendSync { """{"type":"seek","pos":786.091}""" }
+        s.setVolume(0.4)
+        runCurrent()
+        val sent = device.heard.map { m ->
+            val body = parsePayload(m.payloadUtf8)!!
+            CastParse.type(body)!!.lowercase() + ((body["volume"] as? JsonObject)?.get("level")?.jsonPrimitive?.content?.let { " $it" } ?: "")
+        }
+        assertEquals(listOf("load", "pause", "set_volume 0.35", "seek", "set_volume 0.4"), sent)
+        val ids = device.heard.map { reqId(parsePayload(it.payloadUtf8)) }.filter { it != 0 }
+        assertEquals(ids.sorted().distinct(), ids, "each request has an id of its own, rising in the order asked")
+        s.close(); advanceUntilIdle()
+    }
+
     /** DEB-8996 (FR-R372-2a) — only a LOAD_FAILED / INVALID_REQUEST that answers the latest LOAD is a refusal. */
     @Test fun `a refusal is the latest LOAD's own failure, never a cancel or an older request`() {
         fun body(s: String) = kotlinx.serialization.json.Json.parseToJsonElement(s) as kotlinx.serialization.json.JsonObject

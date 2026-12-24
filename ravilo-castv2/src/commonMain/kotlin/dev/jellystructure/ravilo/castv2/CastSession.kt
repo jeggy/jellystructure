@@ -22,6 +22,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -60,7 +63,12 @@ class CastSession(
     private val reader = CastFrameReader()
     private val lock = Mutex()
     private val pending = mutableMapOf<Int, CompletableDeferred<JsonObject>>()
-    private var nextRequestId = 1
+    /**
+     * DEB-10590 — handed out without suspending: a request is queued by the call that asks for it, so frames leave in the order they
+     * were asked for. A LOAD queued from a job of its own went out behind the sync `pause` its caller sent after it.
+     */
+    @OptIn(ExperimentalAtomicApi::class)
+    private val nextRequestId = AtomicInt(1)
     private var unanswered = 0
 
     private val _state = MutableStateFlow(State.CONNECTING)
@@ -202,11 +210,9 @@ class CastSession(
     fun load(media: JsonObject, currentTimeSec: Double, autoplay: Boolean, customData: JsonObject?): Int {
         val a = app ?: return 0
         val body = castLoadBody(a.sessionId, media, currentTimeSec, autoplay, customData)
-        scope.launch {
-            val id = lock.withLock { nextRequestId++ }
-            lastLoadId = id
-            post(CastNamespaces.MEDIA, a.transportId, JsonObject(body + ("requestId" to JsonPrimitive(id))))
-        }
+        val id = requestId()
+        lastLoadId = id
+        post(CastNamespaces.MEDIA, a.transportId, JsonObject(body + ("requestId" to JsonPrimitive(id))))
         return castFrameBytes(a.transportId, CastNamespaces.MEDIA, body, senderId)
     }
 
@@ -292,17 +298,18 @@ class CastSession(
         outbox.trySend { CastMessage(senderId, destination, namespace, body.toString()) }
     }
 
+    @OptIn(ExperimentalAtomicApi::class)
+    private fun requestId(): Int = nextRequestId.fetchAndIncrement()
+
     private fun postRequest(namespace: String, destination: String, body: JsonObject) {
-        scope.launch {
-            val id = lock.withLock { nextRequestId++ }
-            post(namespace, destination, JsonObject(body + ("requestId" to JsonPrimitive(id))))
-        }
+        post(namespace, destination, JsonObject(body + ("requestId" to JsonPrimitive(requestId()))))
     }
 
     private suspend fun request(namespace: String, destination: String, body: JsonObject): JsonObject? {
         if (_state.value == State.CLOSED) return null
         val answer = CompletableDeferred<JsonObject>()
-        val id = lock.withLock { (nextRequestId++).also { pending[it] = answer } }
+        val id = requestId()
+        lock.withLock { pending[id] = answer }
         post(namespace, destination, JsonObject(body + ("requestId" to JsonPrimitive(id))))
         return try {
             withTimeoutOrNull(requestTimeoutMs) { answer.await() }

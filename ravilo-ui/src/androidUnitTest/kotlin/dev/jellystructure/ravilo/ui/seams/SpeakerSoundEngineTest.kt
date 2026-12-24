@@ -291,6 +291,95 @@ class SpeakerSoundEngineTest {
         assertEquals(listOf(SoundEvent.Unavailable(UnavailableReason.OLD_RECEIVER)), unavailable())
     }
 
+    // ── DEB-10590 (FR-6, am. 2026-12-24): a speaker does not play under the film's pause ──
+
+    private fun holds() = log.filter { "plays under the pause" in it }
+
+    @Test fun `a speaker that plays on under a paused start is paused again and put back at the film's place`() {
+        delay = 120
+        start(playing = false, startMs = 786_000L)
+        repeat(3) { now += 10; pong() }
+        link.sent.clear()
+        now += 800; pos(filmSec = 786.0)        // the LOAD played by itself
+        now += 200; pos(filmSec = 786.2)
+        now += 200; pos(filmSec = 786.4)
+        assertEquals(emptyList(), transport(), "under half a second of PLAYING is not answered")
+        now += 200; pos(filmSec = 786.6)
+        assertEquals(listOf(SyncMessage.Pause, SyncMessage.Seek(786.12)), transport(), "paused again, and back where the picture is (its place plus the delay)")
+        assertEquals(listOf("SOUND: Stue plays under the pause, at 786600 ms; paused again and put back at 786120 ms"), holds())
+        assertEquals(786_000L, engine.positionMs(), "the picture did not move")
+        now += 50; pos(SyncState.PAUSED, 786.12)
+        assertTrue(ticks(30_000))
+        assertEquals(2, transport().size, "a speaker that stays paused is asked nothing more")
+        engine.play()
+        repeat(8) { now += 200; pos(filmSec = 786.12 + 0.2 * (it + 1)) }
+        val at = assertNotNull(engine.positionMs())
+        assertTrue(at in 787_500L..787_700L, "the film goes on from its pause, 1.6 s of play later: $at")
+    }
+
+    @Test fun `a moment of PLAYING under a pause is left alone, and two moments are not one`() {
+        start(playing = false)
+        repeat(3) { now += 10; pong() }
+        link.sent.clear()
+        repeat(2) {
+            now += 900; pos()                   // a LOAD may play for a moment before its pause takes
+            now += 400; pos()
+            now += 50; pos(SyncState.PAUSED)
+        }
+        assertEquals(emptyList(), transport())
+        assertEquals(emptyList(), holds())
+    }
+
+    @Test fun `reports made before the viewer's pause reached the speaker are not answered`() {
+        start(); lock()
+        engine.pause()
+        val paused = now
+        link.sent.clear()
+        now += 100; pos()
+        now += 300; pos()                       // 400 ms after the pause: still on its way
+        // Made 50 ms before the pause and 700 ms on the way: its `rx` says when, not its arrival.
+        now += 300; link.sink!!(SyncMessage.Pos(0, 10.0 + paused / 1000.0, paused - 50 + 1000, SyncState.PLAYING).encode())
+        now += 10; pos(SyncState.PAUSED)
+        assertEquals(emptyList(), transport())
+        assertEquals(emptyList(), holds())
+    }
+
+    @Test fun `a speaker started elsewhere under a pause is held at the pause's place for as long as it plays`() {
+        delay = 120
+        start(); lock()
+        val at = engine.positionMs()!!
+        engine.pause()
+        now += 100; pos(SyncState.PAUSED)
+        assertTrue(ticks(30_000))
+        link.sent.clear()
+        val back = SyncMessage.Seek((at + 120) / 1000.0)
+        repeat(3) { now += 200; pos() }         // 400 ms of PLAYING from its first report
+        assertEquals(emptyList(), transport())
+        now += 200; pos()
+        assertEquals(listOf(SyncMessage.Pause, back), transport())
+        repeat(2) { now += 200; pos() }         // it plays on: the half second counts again, from the ask
+        assertEquals(2, transport().size)
+        now += 200; pos()
+        assertEquals(listOf(SyncMessage.Pause, back, SyncMessage.Pause, back), transport(), "asked again, at the same place")
+        assertEquals(at, engine.positionMs(), "the picture holds its pause throughout")
+        now += 50; pos(SyncState.PAUSED, (at + 120) / 1000.0)
+        engine.play()
+        repeat(8) { now += 200; pos(filmSec = (at + 120) / 1000.0 + 0.2 * (it + 1)) }
+        val after = assertNotNull(engine.positionMs())
+        assertTrue(after in at + 1_500..at + 1_700, "the film goes on from its pause ($at): $after")
+        assertEquals(2, holds().size)
+    }
+
+    @Test fun `with no clock matched yet a report's arrival is its time`() {
+        start(playing = false)
+        link.sent.clear()
+        now += 900; pos()
+        now += 400; pos()
+        assertEquals(emptyList(), transport())
+        now += 100; pos()
+        assertEquals(listOf(SyncMessage.Pause, SyncMessage.Seek(10.0)), transport())
+    }
+
     @Test fun `pause holds the picture's place and play locks again from fresh reports`() {
         start(); lock()
         val at = engine.positionMs()!!
