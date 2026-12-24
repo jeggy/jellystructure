@@ -138,7 +138,7 @@ class SpeakerSoundEngineTest {
         now += 2_900; assertTrue(engine.tick())
         now += 200
         assertEquals(false, engine.tick())
-        assertEquals(SoundEvent.Unavailable(UnavailableReason.OLD_RECEIVER), events.single())
+        assertEquals(SoundEvent.Unavailable(UnavailableReason.OLD_RECEIVER), events.filterIsInstance<SoundEvent.Unavailable>().single())
         assertEquals(1, link.stopped)
         assertTrue(log.any { "an old receiver" in it })
     }
@@ -148,7 +148,7 @@ class SpeakerSoundEngineTest {
         repeat(3) { now += 10; pong() }
         now += 8_100
         assertEquals(false, engine.tick())
-        assertEquals(SoundEvent.Unavailable(UnavailableReason.NOT_PLAYING), events.single())
+        assertEquals(SoundEvent.Unavailable(UnavailableReason.NOT_PLAYING), events.filterIsInstance<SoundEvent.Unavailable>().single())
     }
 
     @Test fun `a receiver that cannot be launched is unavailable`() {
@@ -298,6 +298,7 @@ class SpeakerSoundEngineTest {
 
     @Test fun `a held key counts every step while the speaker's answers are on their way (DEB-10446, FR-8)`() {
         start(); lock()
+        events.removeAll { it == SoundEvent.VolumeChanged }   // the first look's seed (DEB-10544): the host is told the speaker's level once
         link.level = 0.30
         assertEquals(0.35, engine.stepVolume(true), 1e-9)
         now += 50
@@ -345,6 +346,45 @@ class SpeakerSoundEngineTest {
         now += 100; engine.tick()
         assertEquals(2, events.size)
         assertTrue(log.any { it == "SOUND: Stue is at 5%, muted (changed elsewhere)" })
+    }
+
+    @Test fun `a sound that waits under a pause follows a level set elsewhere with no lock (DEB-10544, FR-8)`() {
+        start(playing = false)                 // re-started under a pause: it never locks until the viewer plays
+        link.level = 0.10
+        now += 1_000; engine.tick()
+        events.clear(); log.clear()
+        now += 30_000
+        link.level = 0.30                      // a second sender sets it 30 s into the pause
+        engine.tick()
+        assertEquals(listOf<SoundEvent>(SoundEvent.VolumeChanged), events)
+        assertEquals(30, engine.volumePercent())
+        assertEquals(listOf("SOUND: Stue is at 30% (changed elsewhere)"), log.filter { "changed elsewhere" in it })
+        now += 1_000; engine.tick()
+        assertEquals(1, events.size, "once per change")
+    }
+
+    @Test fun `a sound paused after its lock follows a level set elsewhere (DEB-10544, FR-8)`() {
+        start(); lock()
+        now += 100; engine.tick()
+        engine.pause()
+        events.clear()
+        link.level = 0.40
+        now += 5_000; engine.tick()
+        assertEquals(listOf<SoundEvent>(SoundEvent.VolumeChanged), events)
+        assertTrue(log.any { it == "SOUND: Stue is at 40% (changed elsewhere)" })
+    }
+
+    @Test fun `a link that has reported no level is not looked at, and 0 percent is not a level (DEB-10544, FR-8)`() {
+        link.level = null
+        start(playing = false)
+        now += 1_000; engine.tick()
+        assertTrue(events.none { it == SoundEvent.VolumeChanged } && log.none { "changed elsewhere" in it })
+        link.level = 0.30                      // the first report is the level the TV starts from, not a change from 0 %
+        now += 1_000; engine.tick()
+        assertTrue(log.none { "changed elsewhere" in it }, log.toString())
+        link.level = 0.35
+        now += 1_000; engine.tick()
+        assertTrue(log.any { it == "SOUND: Stue is at 35% (changed elsewhere)" })
     }
 
     @Test fun `a film that finished lets the player play out`() {

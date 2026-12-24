@@ -545,7 +545,7 @@ internal class SpeakerSoundEngine(
         // FR-18 — at every lock, a while after it, and then once a minute of locked playing.
         lockLine?.let { lockLine = null; syncLine(it) }
         if (phase == Phase.RUNNING && locked && now >= nextSyncAt) syncLine(if (afterLock) "lock + ${timing.syncAfterLockMs / 1000} s" else "minute")
-        if (everLocked) watchVolume()   // FR-8 — the panel's *Volume* is published from the first lock on
+        if (everLocked || link.volumeLevel() != null) watchVolume()   // FR-8 (am. 2026-12-24, DEB-10544) — followed from the speaker's first report: a sound under a pause never locks
         link.lost()?.let { loss ->
             if (moveUntil >= 0 && now <= moveUntil) {
                 // FR-10 — the receiver moved onto the group: this link is done and the host finds the new one. Nothing is told to the speaker.
