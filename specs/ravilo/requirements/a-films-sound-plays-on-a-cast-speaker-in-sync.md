@@ -323,6 +323,19 @@ speaker to play, so the time of the pause is not the speaker's:
 - **Logging (FR-13).** The `SOUND: PLAYING on Stue at … ms` line ends `… ms after launch` or, when the 8 s were counted from a play,
   `… ms after play`.
 
+**Amended 2026-12-24 (DEB-10544, QA DEB-10507): the panel's *Volume* follows the speaker from its first report, locked or not.** On the Stue TV
+(`.debug` `1.85-24-gb87900277`, sound on the Gæsteværelse speaker) a sound re-started under a pause (`SOUND: launch … 52157 ms into the film`,
+film paused) never wrote `SOUND: <speaker> is at N% (changed elsewhere)` for five levels set from a second sender in the next 5 min, and the
+panel's *Volume* row read 10 % while the speaker was at 30 % and 40 %. Keys still stepped from the right level. A sound that was locked before
+its pause (the same speaker, a second engine) logged each change and moved the row within 1.5 s. The engine looked at the speaker's level only
+once it had locked, and a sound that starts paused, or is paused before its first lock, has none until the viewer plays. The amendment of
+DEB-10446 above said "once the sound is locked"; that was written for a sound that plays, and this replaces it:
+- **The speaker's level is followed from its first report (FR-8).** From the moment the speaker has reported a level, and for as long as the
+  sound is on it (playing, paused, or waiting for its lock), a change of that level or of the mute flag that no key of this TV's made is told to
+  the panel's *Volume* row and the media session within a second, and written as `SOUND: Stue is at 5% (changed elsewhere)` (FR-13), once per
+  change. A change is never raised as a readout. A link that has reported no level is not looked at: there is nothing to compare with, and 0 %
+  is not a level.
+
 **Amended 2026-12-24 (DEB-10516, found on DEB-10445): the decode watch's line names the counts it judged.** On the Stue TV (`.debug`
 `9bc41ea4a`, sound on the Stue speaker, the generated 2 h 15 min A/V-sync clip as a direct play) the server recorded `h264 decode failed at 18k`
 and the play went to the ladder 2 min in, with 121 frames dropped of 11 086 rendered over the whole play (1.1 %). While the sound is on a
@@ -479,6 +492,9 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
 - **The 8 s under a pause** (`:ravilo-ui:testDebugUnitTest`, *2026-12-24, DEB-10541*): a sound started paused and played 15 s, 30 s and
   60 s later locks and is not given up on; a pause made before the first lock is the same; after the play a speaker with no PLAYING in
   8 s, or PLAYING and no lock in 12 s, is unavailable, and a PLAYING from before the pause does not stand in for one.
+- **The speaker's level before the lock** (`:ravilo-ui:testDebugUnitTest`, *2026-12-24, DEB-10544*): a sound started paused, with no lock, and a level
+  set elsewhere 30 s into the pause is logged once as `changed elsewhere` and reaches the host once; the same for a sound paused after its lock; a
+  link with no level reports nothing.
 - **The panel model** (`:ravilo-ui:desktopTest`, pure functions as `tvSpeakersKey` is):
   - the *Sound plays on* row shows in the audio list when a usable speaker exists and the capability is present,
     and not otherwise; the Speakers button shows only while the sound is on a speaker;
