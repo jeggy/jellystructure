@@ -168,8 +168,10 @@ internal class SpeakerSoundHost(
     /** FR-10 — the group's rooms by Cast id as the server last said, and in the order they joined; empty on one speaker. */
     private var roomIds: List<String> = emptyList()
     private var retrying = false
-    /** The film's audio row the speaker plays; null = the picked one. */
+    /** The audio row last picked in this film's player, whichever place the sound was on; null = none yet, and the sound's source asks for the screen's own. */
     private var audioRow: Int? = null
+    /** Jellyfin's number of the audio track in the stream [engine] plays, as the server answered it. */
+    private var soundIndex: Int? = null
 
     /** The sound is on a speaker (or being put there): the TV's own audio is off, and the remote's sound keys are the speaker's. */
     val onSpeaker: Boolean get() = device != null && SpeakerClock.wanted
@@ -275,15 +277,22 @@ internal class SpeakerSoundHost(
         val app = appId() ?: return failToTv("no receiver app id", positionMs)
         val src = TvSpeakerSound.source ?: return failToTv("no sound source", positionMs)
         starting?.cancel()
-        val row = audioRow
+        // DEB-10542 — read here, on the application thread: the row's number comes from ExoPlayer's tracks, which throw on any other thread, and
+        // read inside the request below that was every start with a picked row answered "no sound stream" with no request made.
+        val index = audioRow?.let(port::jellyfinAudioIndex)
         // FR-17 — the request names the two models (one speaker, never a group's), so the answer can carry what viewers have taught for the pair.
         TvSpeakerSound.soundModels = if (roomIds.size > 1) null else SoundModels(tvModel().orEmpty(), d.model.orEmpty()).takeIf { it.tvModel.isNotBlank() && it.speakerModel.isNotBlank() }
         starting = scope.launch {
-            val stream = runCatching { src(row?.let(port::jellyfinAudioIndex)) }.getOrNull()
+            val me = coroutineContext[Job]
+            val asked = runCatching { src(index) }
             port.mainHandler.post {
-                if (device !== d) return@post
-                if (stream == null) return@post failToTv("the server has no sound stream for this track", positionMs)
+                // A start that was replaced or called off while it asked answers nobody: the newer one, or the TV, has the sound.
+                if (device !== d || starting !== me) return@post
+                starting = null
+                val stream = asked.getOrElse { return@post failToTv("the sound stream's request failed (${it::class.simpleName}: ${it.message?.take(200)})", positionMs) }
+                    ?: return@post failToTv("the server has no sound stream for this track", positionMs)
                 correctionMs = SpeakerSoundDelay.correctionFrom(stream.delayCorrectionMs)
+                soundIndex = stream.audioStreamIndex
                 begin(d, app, stream.url, positionMs, playing)
             }
         }
@@ -390,17 +399,25 @@ internal class SpeakerSoundHost(
     /** DEB-10543 — the viewer's play or seek left the picture waiting for [e]'s lock: that wait is the action's, not a stall of the speaker's. */
     private fun askedForLock(e: SpeakerSoundEngine) { if (e.isActive && e.positionUs() == null) SpeakerClock.lockAsked = true }
 
-    /** A new track picked in Audio & Subs: the speaker gets that track's stream, a re-start (FR-3, FR-6). */
+    /**
+     * A track picked in Audio & Subs, or by the screen itself a moment after a load: **another** track than the speaker plays is that track's
+     * stream on the speaker, a re-start (FR-3, FR-6). The track it plays already is nothing to do (DEB-10542: the screen's own pick after every
+     * load was a second start of the sound a second into the film).
+     */
     fun audioPicked(row: Int) {
-        if (device == null || row == audioRow) return
+        val was = audioRow
         audioRow = row
-        scheduleStart { port.exo?.let { it.currentPosition to it.playWhenReady } }
+        if (device == null || row == was) return
+        scheduleStart { if (playsRow(row)) null else port.exo?.let { it.currentPosition to it.playWhenReady } }
     }
+
+    /** The speaker plays [row]'s track now, with no other start on its way. */
+    private fun playsRow(row: Int): Boolean = engine != null && starting == null && soundIndex != null && port.jellyfinAudioIndex(row) == soundIndex
 
     /** A new film loaded into the same player (the next episode, a restream): a start, with the sound on the same speaker (FR-6). */
     fun loaded(startPositionMs: Long, playing: Boolean) {
+        audioRow = null   // a row is a row of the film it was picked in
         if (device == null) return
-        audioRow = null
         // The outgoing film's clock must not time the incoming film's frames: no engine, no position, the buffering state, until the new lock.
         endWaitOver()
         engine?.let { e -> if (e.isActive) keysEngine = e; e.detach() }
@@ -453,7 +470,7 @@ internal class SpeakerSoundHost(
     /** Leaving the player, or the app off screen: nothing lingers on the speaker (FR-6), and the sitting ends. */
     fun close(why: String) {
         pendingStart?.let(port.mainHandler::removeCallbacks); pendingStart = null
-        starting?.cancel()
+        starting?.cancel(); starting = null
         stopEngine(why)
         soundLink?.close()
         soundLink = null
@@ -572,7 +589,7 @@ internal class SpeakerSoundHost(
     private fun playOnTvAt(positionMs: Long, why: String, resume: Boolean = port.exo?.playWhenReady ?: true) {
         val had = SpeakerClock.wanted
         pendingStart?.let(port.mainHandler::removeCallbacks); pendingStart = null
-        starting?.cancel()
+        starting?.cancel(); starting = null
         stopEngine(why)
         soundLink?.close()
         soundLink = null

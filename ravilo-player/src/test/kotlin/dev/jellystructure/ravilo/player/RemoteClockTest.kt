@@ -97,6 +97,34 @@ class RemoteClockTest {
         p.release()
     }
 
+    // DEB-10542 — the place the speaker last reported is the film before's (or the place before a seek): the player is where it was put.
+    @Test fun `the next film is at its own start while its sound has no position, and a seek is at its target`() {
+        val remote = Remote().apply { heard = true; offsetUs = 300_000_000L - clock.elapsedRealtime() * 1000 }
+        val p = player(remote)
+        p.playWhenReady = true
+        p.prepare()
+        TestPlayerRunHelper.runUntilPlaybackState(p, Player.STATE_READY)
+        TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(p)
+        assertTrue("the first film follows its speaker: ${remote.rendered}", remote.rendered - RENDERER_OFFSET_US >= 300_000_000L)
+
+        // The next episode in the same player, its sound not locked yet.
+        remote.heard = false
+        remote.rendered = -1L
+        p.setMediaSource(FakeMediaSource(FakeTimeline(FakeTimeline.TimelineWindowDefinition(true, false, 600_000_000L)), video))
+        p.seekTo(0L)
+        p.prepare()
+        repeat(5) { TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(p); shadowOf(Looper.getMainLooper()).idle() }
+        assertEquals(Player.STATE_BUFFERING, p.playbackState)
+        assertEquals("the first frame asked for is the new film's first", 0L, remote.rendered - RENDERER_OFFSET_US)
+        assertEquals("and the player says so", 0L, p.currentPosition)
+
+        p.seekTo(42_000L)
+        repeat(5) { TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(p); shadowOf(Looper.getMainLooper()).idle() }
+        assertEquals(42_000_000L, remote.rendered - RENDERER_OFFSET_US)
+        assertEquals(42_000L, p.currentPosition)
+        p.release()
+    }
+
     @Test fun `a speaker that has finished lets the player's own clock play out the last frames`() {
         val remote = Remote().apply { heard = true; offsetUs = 5_000_000L - clock.elapsedRealtime() * 1000 }
         val p = player(remote)

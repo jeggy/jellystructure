@@ -26,8 +26,10 @@ import dev.jellystructure.shared.tv.SoundDelayVote
 import dev.jellystructure.shared.tv.SoundStream
 import dev.jellystructure.shared.tv.SyncMessage
 import dev.jellystructure.shared.tv.SyncState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Before
@@ -351,6 +353,120 @@ class SpeakerSoundHostTest {
         assertFalse(host.volumeKey(TvVolumeKey.UP))
         assertTrue(link.volumes.isEmpty(), "nothing is asked of a speaker that is not there")
         assertNull(TvSpeakerSound.readout.value, "and no level is drawn that was not set")
+    }
+
+    // ── DEB-10542: a start with a picked row — the screen picks the viewer's track a moment after every load ──
+
+    private fun stream(index: Int) = SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, index)
+
+    /** The numbers the server is asked for from here on (null = the screen's own track), each answered with that track's stream. */
+    private fun askedIndexes(): MutableList<Int?> = java.util.concurrent.CopyOnWriteArrayList<Int?>().also { asked ->
+        TvSpeakerSound.source = { asked += it; stream(it ?: 1) }
+    }
+
+    @Test fun `the track the screen picks after a load is the one the speaker plays already - the next episode's sound is started once (DEB-10542, FR-6)`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.loaded(0L, playing = true)                  // the next episode
+        idleFor(500)
+        assertEquals(2, link.loads)
+        host.audioPicked(0)                              // the tracks are known: the screen selects the viewer's, row 0, whose stream the speaker has
+        idleFor(500)
+        assertEquals(2, link.loads, "one start an episode")
+        assertTrue(host.onSpeaker)
+        assertTrue(logged.none { "is not used" in it }, logged.takeLast(4).toString())
+    }
+
+    @Test fun `a track picked inside a load's wait makes the one start, of that track`() {
+        val asked = askedIndexes()
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.loaded(0L, playing = true)
+        host.audioPicked(1)
+        idleFor(500)
+        assertEquals(listOf<Int?>(null, 2), asked.toList(), "the first pick, then the next episode with row 1's number")
+        assertEquals(2, link.loads)
+        assertTrue(host.onSpeaker)
+    }
+
+    @Test fun `another track picked in Audio & Subs is that track's stream on the speaker, and the same track again is nothing (FR-3)`() {
+        val asked = askedIndexes()
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.audioPicked(1)
+        idleFor(500)
+        assertEquals(listOf<Int?>(null, 2), asked.toList())
+        assertEquals(2, link.loads)
+        assertTrue(host.onSpeaker)
+        host.audioPicked(1)
+        idleFor(500)
+        assertEquals(2, link.loads)
+        host.audioPicked(0)
+        idleFor(500)
+        assertEquals(listOf<Int?>(null, 2, 1), asked.toList())
+        assertEquals(3, link.loads)
+    }
+
+    @Test fun `a picked row's number is read on the application thread, where the player's tracks can be read (DEB-10542)`() {
+        // As on a TV: the request is made off the application thread, and the row's number comes from ExoPlayer's tracks, which throw on any other.
+        val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val offMain = CoroutineScope(worker.asCoroutineDispatcher())
+        val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val tracksPort = object : SoundPlayerPort by port {
+            override fun jellyfinAudioIndex(row: Int): Int? { player.currentTracks; return row + 1 }
+        }
+        fun settle() = repeat(3) { worker.submit {}.get(); idle() }
+        host.close("replaced by a host that works off the application thread")
+        host = SpeakerSoundHost(tracksPort, offMain, { now }, { lines += it }, { "RECEIVER" }, { _, _ -> link }, SoundTiming(tickMs = 1_000_000L), delays, { speaker }, latency = { null })
+        val asked = askedIndexes()
+        try {
+            host.choose(speaker); settle()
+            assertEquals(1, link.loads)
+            host.audioPicked(1)
+            idleFor(500); settle()
+            assertEquals(listOf<Int?>(null, 2), asked.toList(), lines.takeLast(4).toString())
+            assertEquals(2, link.loads, lines.takeLast(4).toString())
+            assertTrue(host.onSpeaker)
+        } finally {
+            host.close("test over")
+            offMain.cancel()
+            worker.shutdownNow()
+        }
+    }
+
+    @Test fun `a start replaced while it asks the server says nothing - the newer one is the start`() {
+        val answers = mutableListOf<CompletableDeferred<SoundStream?>>()
+        TvSpeakerSound.source = { CompletableDeferred<SoundStream?>().also { answers += it }.await() }
+        host.choose(speaker); idle()                     // asking the server…
+        host.audioPicked(1)
+        idleFor(500)                                     // …when the screen's pick replaces it: the first request is called off
+        assertEquals(2, answers.size)
+        idle()
+        assertEquals(speaker, host.device, "a request that was called off is not a server with no stream")
+        answers[1].complete(stream(2)); idle()
+        assertEquals(1, link.loads)
+        assertTrue(host.onSpeaker)
+        assertTrue(logged.none { "is not used" in it }, logged.toString())
+    }
+
+    @Test fun `a request for the sound that fails leaves the sound on the TV, and the log says why`() {
+        TvSpeakerSound.source = { throw IllegalStateException("HTTP 500: no") }
+        host.choose(speaker); idle()
+        assertFalse(host.onSpeaker)
+        assertEquals(0, link.loads)
+        assertEquals(SpeakerNotice("Stue"), TvSpeakerSound.notice.value)
+        assertTrue("SOUND: Stue is not used: the sound stream's request failed (IllegalStateException: HTTP 500: no); the sound is on the TV" in logged, logged.toString())
+    }
+
+    @Test fun `a track picked with the sound on the TV is the one a speaker chosen later plays, and a new film forgets it`() {
+        val asked = askedIndexes()
+        host.audioPicked(2)
+        idleFor(500)
+        assertTrue(asked.isEmpty(), "on the TV a pick starts nothing")
+        host.choose(speaker); idle()
+        assertEquals(listOf<Int?>(3), asked.toList())
+        host.choose(null); idle()
+        host.loaded(0L, playing = true)                  // the next episode, on the TV
+        idleFor(500)
+        host.choose(speaker); idle()
+        assertEquals(listOf<Int?>(3, null), asked.toList(), "a row is a row of the film it was picked in")
     }
 
     @Test fun `the media session's player is a remote playback whose volume keys reach the speaker`() {

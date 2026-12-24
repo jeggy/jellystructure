@@ -24,6 +24,12 @@ class RemoteClockPort(val active: () -> Boolean, val positionUs: () -> Long?, va
 internal class RemoteMediaClock(private val port: RemoteClockPort) : MediaClock {
     private var held = 0L
 
+    /**
+     * The player was put at [positionUs] (the renderers' time): a start, a seek, the next film. Until the speaker has a position that is where the
+     * clock is — the place the speaker last reported is the film before's, or the place before the seek (DEB-10542).
+     */
+    fun resetTo(positionUs: Long) { held = positionUs }
+
     /** What ExoPlayer adds to a stream's timestamps to make them the renderers' time (`onStreamChanged`'s offset): the player's positions are in it, the speaker's are the film's own. */
     @Volatile var streamOffsetUs = 0L
 
@@ -57,6 +63,7 @@ internal class RemoteClockRenderer(private val port: RemoteClockPort) : BaseRend
     }
 
     public override fun onEnabled(joining: Boolean, mayRenderStartOfStream: Boolean) { clockEnabled = port.active() }
+    override fun onPositionReset(positionUs: Long, joining: Boolean) { clock.resetTo(positionUs) }
     override fun onDisabled() { clockEnabled = false }
 
     override fun supportsFormat(format: Format): Int = RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE)
