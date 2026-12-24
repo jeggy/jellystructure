@@ -375,6 +375,32 @@ FR-6 and FR-7 say that the picture holds; neither said what the hold is counted 
 - **What QA reads.** After three pauses and plays on a direct play: `waits` holds `speaker_lock: 3`, `stalls_json` has no entry at the
   paused positions, there is no `recovery: direct play stalled` line and `playback_qoe` still reads `encoder=direct`.
 
+**Amended 2026-12-24 (DEB-10590, QA DEB-10547): a speaker does not play under the film's pause.** On the Soveværelse TV (`.debug`
+`1.85-31-gc8efedc66`, sound on the Stue speaker, the generated 2 h 15 min A/V-sync clip) a sound started under a pause played by itself in
+5 of 11 starts: `SOUND: PLAYING on Stue … 825–3157 ms after launch` with the film paused, and nothing paused it again. The speaker played on
+for the length of the pause, and at the viewer's play the picture locked onto it: in one start the film went from 13:06 to 13:50 in one step
+(`dropped 1101`). The amendment of DEB-10445 above already says that the speaker loads paused at the film's place. Two things were missing
+under it:
+- **What the TV asks of the speaker leaves in the order it was asked (FR-4, FR-6).** The TV sends the LOAD and then its `pause`. The LOAD
+  was queued from a job of its own and the `pause` by the call itself, so the `pause` could leave first and be lost to the LOAD, which then
+  played, as a LOAD does. Every frame of a session (the LOAD, the media and volume requests, the sync messages) is now queued by the call
+  that asks for it. This restores the text above and changes no promise.
+- **A speaker that plays under the pause is paused again and put back (FR-6, new).** While the film is paused, a speaker that has reported
+  PLAYING for 500 ms is sent `pause` and a `seek` to the film's place (the held position plus the delay, FR-5), and again every 500 ms for as
+  long as it says PLAYING. The 500 ms are counted on the TV's clock from the speaker's first PLAYING report, and never from before the TV's
+  last `pause` to it; a report's time is its `rx` once the clocks are matched (FR-5) and its arrival until then. A shorter PLAYING is left
+  alone: reports made before the pause reached the speaker are still on their way, and a LOAD may play for a moment before its pause takes.
+  The picture does not move, and it does not matter what started the speaker: the LOAD, another sender or a hand on the speaker. Play starts
+  both, as before.
+- **Logging (FR-13).** `SOUND: Stue plays under the pause, at <position> ms; paused again and put back at <place> ms`, once per ask. The
+  `PLAYING on Stue … after launch` line is still written when a paused start plays.
+- **Not measured.** The order of the two frames was read in the code, not captured on the wire. The 6 starts that stayed paused say that a
+  `pause` that follows the LOAD is kept by the receiver. If a retest shows the `plays under the pause` line after a start, the LOAD's own
+  play is the cause, and the next step is a LOAD that does not play (the receiver starts every sound-for-a-TV LOAD playing, FR-4). That is a
+  receiver change and is not made here.
+- **What QA reads.** Eight starts under a pause, with waits of 15–60 s: no `PLAYING on Stue … after launch` before the play, no `plays under
+  the pause` line, and a second after the play the film's time is within 1 s of its time at the pause.
+
 ### FR-9 — The delay sets itself; the viewer can still fine-tune it
 
 Not an owner question. The owner, 2026-12-14 08:41Z, on DEB-8494: *"You should just pick the one that works the best
@@ -518,6 +544,11 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
 - **The speaker's level before the lock** (`:ravilo-ui:testDebugUnitTest`, *2026-12-24, DEB-10544*): a sound started paused, with no lock, and a level
   set elsewhere 30 s into the pause is logged once as `changed elsewhere` and reaches the host once; the same for a sound paused after its lock; a
   link with no level reports nothing.
+- **The speaker under a pause** (*2026-12-24, DEB-10590*):
+  - `:ravilo-castv2:jvmTest`: a sync frame asked for after a LOAD leaves after it, and requests leave in the order they were asked for;
+  - `:ravilo-ui:testDebugUnitTest`: a speaker that plays on under a paused start is paused again and put back at the film's place plus the
+    delay, and the play locks there; a moment of PLAYING, and reports made before the pause, are left alone; a speaker started elsewhere 30 s
+    into a pause is held at the pause's place, again for as long as it plays.
 - **The panel model** (`:ravilo-ui:desktopTest`, pure functions as `tvSpeakersKey` is):
   - the *Sound plays on* row shows in the audio list when a usable speaker exists and the capability is present,
     and not otherwise; the Speakers button shows only while the sound is on a speaker;
