@@ -100,3 +100,24 @@ file that shares its bytes with a torrent through a hard link. Owner, DEB-3493, 
 as a new library file, and the torrent's copy is left untouched. The repair is still refused when the library path is
 itself a torrent's content path. The card shows the extra disk the repair uses before it runs, and a refusal shows the
 server's reason. The requirements are 315's FR-315-6 to FR-315-8 (amendment of the same date).
+
+## Amendment 2026-12-24 — a picture ffprobe marks as attached is never flagged (DEB-10571)
+
+The design above says the stored track needs no `attached_pic`. That was wrong, and the non-goal it was meant to keep
+failed because of it. ffprobe reports an MKV's image attachment (a `cover.jpg` in the attachments, the usual place
+for cover art) as a `video` stream with `disposition.attached_pic=1`, so the codec rule flagged every film that
+carries one. On 2026-12-24 that was 10 films, every one `attached_pic=1`, and not one real case. The **Fix cover
+track** card offered a full remux of a large file that would gain nothing. The acceptance line *"attached-picture/
+attachment ⇒ not"* was never met.
+
+- **FR-144-A1** A video track records whether ffprobe marks it an attached picture (`Track.attachedPic`: `true` or
+  `false` on a video track read after this change, `null` on any other track and on a video track stored before it).
+  The field is additive: no client reads it, and an older one ignores it.
+- **FR-144-A2** An image-codec video track counts as cover-as-video only when it is **not** marked attached
+  (`attachedPic != true`), in the triage count, the repair's specifier and the admin detail card alike. A track
+  stored before FR-144-A1 (`null`) still counts until it is read again, so a real case is never hidden because it
+  had not yet been read.
+- **FR-144-A3** The hourly track pass (DEB-8897) also reads again any file whose stored tracks hold an image-codec
+  video track with `attachedPic == null`, once, even when the file has not changed. Its `tracks_reprobe` history row
+  says the tracks were read again for the cover-art flag, not that the file changed. After that read the flag is
+  set, and the file costs one `stat` per pass again.
