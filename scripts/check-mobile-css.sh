@@ -91,6 +91,8 @@ check "$APP" "touch tier chip ✕ above the chip overlay, selector (.chip .rm)" 
 check "$APP" "touch tier chip ✕ hit area (.rm::after, .genre-rm::after)" "html .chip .rm::after,"
 check "$APP" "touch tier nav item / summary / range floor" "html input[type=\"range\"] { min-height: 44px; }"
 check "$APP" "touch tier bare checkbox label row" "html label:has(> input[type=\"checkbox\"]) { min-height: 44px; align-items: center; }"
+check "$APP" "touch tier bare checkbox keeps its size beside a long label (flex: none)" "html input[type=\"checkbox\"] { width: 22px; height: 22px; flex: none; }"
+check "$APP" "touch tier file-fix tick 44 x 44 hit area" "html .tick-hit { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }"
 check "$APP" "touch tier in-line hit areas (.ov-more, a.badge.info)" "html a.badge.info::after {"
 
 # DEB-8242 (FR-4, FR-5) — a title page on a phone: the one-line tab strip and the Option 1 header.

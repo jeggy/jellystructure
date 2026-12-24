@@ -711,7 +711,9 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
   html summary { box-sizing: border-box; align-content: center; }
   html .row-limit-sel { font-size: 16px; min-height: 44px; }
   /* A bare checkbox: the box is 22 px and its label row is the 44 px target (as `.usr-ctl-lbl` above). */
-  html input[type="checkbox"] { width: 22px; height: 22px; }
+  html input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
+  /* The file-fix rename tick has no label row: its wrapper is the 44 x 44 target (FR-2, icon-only rule). */
+  html .tick-hit { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   html label:has(> input[type="checkbox"]) { min-height: 44px; align-items: center; }
   /* FR-8 — a control inside a line of text keeps the line: a hit area, not a taller box. */
   html .ov-more,

@@ -127,7 +127,7 @@ private fun rowsHtml(kind: String, rows: List<FileFixRow>): String {
     return (if (renames) """<div class="row center tiny" style="gap:8px;margin-bottom:6px;flex-wrap:wrap"><span class="muted">Tick the films to rename after their folder. Only the name changes: a torrent seeding it through a hard link goes on seeding, and Radarr is told.</span><span class="spacer"></span><button class="btn sm ff-rename" data-k="$kind">Rename the ticked and add their versions</button></div>""" else "") +
         """<table class="tbl tiny" style="width:100%"><thead><tr>${if (renames) "<th></th>" else ""}<th>Title</th><th>State</th><th>What</th></tr></thead><tbody>""" +
         rows.joinToString("") { r ->
-            val tick = if (!renames) "" else if (r.state == "needs_rename") """<td><input type="checkbox" class="ff-tick" data-k="$kind" data-path="${r.path.esc()}"></td>""" else "<td></td>"
+            val tick = if (!renames) "" else if (r.state == "needs_rename") """<td><label class="tick-hit"><input type="checkbox" class="ff-tick" data-k="$kind" data-path="${r.path.esc()}"></label></td>""" else "<td></td>"
             """<tr>$tick<td><a href="#/media/${r.mediaId.esc()}">${r.label.esc()}</a><div class="muted mono" style="font-size:.7rem">${r.path.substringAfterLast('/').esc()}</div></td>""" +
                 """<td>${r.state.replace('_', ' ').esc()}</td><td>${r.detail.esc()}</td></tr>"""
         } + "</tbody></table>" + if (rows.size >= 300) """<div class="tiny muted">The first 300.</div>""" else ""
