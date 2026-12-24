@@ -95,6 +95,30 @@ class TrackReprobeTest {
     }
 
     @Test
+    fun anUnchangedFileWhoseImageTrackPredatesTheAttachedFlagIsReadOnceForIt() = runBlocking {
+        // DEB-10571 (FR-144-A3) — a cover.jpg attachment stored as `mjpeg` video before Track.attachedPic existed.
+        val r = rig("coverflag")
+        val cover = Track(streamIndex = 9, specifier = "0:v:1", kind = TrackKind.VIDEO, codec = "mjpeg", language = null, title = null, default = false, forced = false)
+        val stored = tracks("eng") + cover
+        r.store.addOrUpdate(film("a", stored, stampOf(100, 10, 5)))
+        r.store.addOrUpdate(film("b", tracks("eng"), stampOf(100, 10, 5)))
+        val read = tracks("eng").map { if (it.kind == TrackKind.VIDEO) it.copy(attachedPic = false) else it } + cover.copy(attachedPic = true)
+        r.disk.put("/movies/a.mkv", 100, 10, 5, ProbedTracks(read, false))
+        r.disk.put("/movies/b.mkv", 100, 10, 5)
+        assertEquals(1, TriageDetection.coverAsVideoCount(r.store.get("a")!!), "before the read the warning stands")
+        r.reprobe.pass()
+        assertEquals(listOf("/movies/a.mkv"), r.disk.probed, "only the file with an unread image track is read; the other costs a stat")
+        assertEquals(0, TriageDetection.coverAsVideoCount(r.store.get("a")!!), "the attached picture no longer warns")
+        assertEquals(5_000L, r.store.get("a")!!.probeStamp!!.probedAt)
+        val row = r.history.forItem("a").single { it.action == "tracks_reprobe" }.detail
+        assertTrue("reason=tracks read again for the cover-art flag" in row, row)
+        assertTrue("file changed" !in row, row)
+        r.disk.probed.clear()
+        r.reprobe.pass()
+        assertEquals(emptyList(), r.disk.probed, "read once: the flag is set, so the next pass costs a stat")
+    }
+
+    @Test
     fun aStampThatMovesDuringTheProbeStoresNothing() = runBlocking {
         val r = rig("moves")
         r.store.addOrUpdate(film("a", tracks("eng"), stampOf(100, 10, 5)))

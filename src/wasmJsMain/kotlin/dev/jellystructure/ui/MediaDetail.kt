@@ -52,9 +52,10 @@ private const val MONO_CODE_STYLE = "font-family:'JetBrains Mono',monospace;font
 // with the backend's TriageDetection.IMAGE_VIDEO_CODECS.
 private val IMAGE_VIDEO_CODECS = setOf("png", "mjpeg", "mjpg", "jpeg", "jpg", "bmp", "gif", "webp", "tiff")
 
-/** The specifier of a cover-image track muxed as video (alongside a real video), or null. */
+/** The specifier of a cover-image track muxed as video (alongside a real video), or null. A picture ffprobe marks as
+ *  attached (an MKV attachment) is not one (DEB-10571, FR-144-A2) — the same rule as the backend's TriageDetection. */
 private fun coverVideoSpecifier(tracks: List<Track>): String? {
-    val videos = tracks.filter { it.kind == TrackKind.VIDEO }
+    val videos = tracks.filter { it.kind == TrackKind.VIDEO && it.attachedPic != true }
     if (videos.none { it.codec.lowercase() !in IMAGE_VIDEO_CODECS }) return null
     return videos.firstOrNull { it.codec.lowercase() in IMAGE_VIDEO_CODECS }?.specifier
 }

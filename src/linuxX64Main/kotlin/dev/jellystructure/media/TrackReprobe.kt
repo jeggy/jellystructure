@@ -86,6 +86,9 @@ fun majorityLanguage(episodes: List<Episode>): String? {
     return votes.maxByOrNull { it.value }?.key
 }
 
+/** One file as the pass sees it: its path, the stamp its tracks were read at, whether FR-3 can adopt it, and the tracks stored for it. */
+private data class FileView(val path: String, val stored: ProbeStamp?, val adoptable: Boolean, val tracks: List<Track>)
+
 /** What the pass (or a Re-probe) stores for one file: the new stamp, and the tracks when it read them — null tracks is FR-3's *adopt*, which stores the stamp alone. */
 class ReadFacts(val stamp: ProbeStamp, val tracks: List<Track>?)
 
@@ -205,15 +208,19 @@ class TrackReprobe(
         // path → the holders' view of it: the stored stamp (null = none) and whether FR-3 can adopt it.
         val toProbe = LinkedHashSet<String>()
         val toAdopt = LinkedHashMap<String, ProbeStamp>()
+        // DEB-10571 (FR-144-A3) — the files read again only to learn the cover-art flag: their history row says so, not "file changed".
+        val flagRereads = HashSet<String>()
         for (item in items) {
-            val files: List<Triple<String, ProbeStamp?, Boolean>> =
-                if (item.kind == MediaKind.TV_SHOW) item.episodes.map { Triple(it.path, it.probeStamp, false) }   // FR-3 — no timestamp proves an episode's probe: syncSeason(probeFiles = false) writes without one
-                else listOf(Triple(item.path, item.probeStamp, item.tracks.isNotEmpty()))
-            for ((p, stored, adoptable) in files) {
+            val files: List<FileView> =
+                if (item.kind == MediaKind.TV_SHOW) item.episodes.map { FileView(it.path, it.probeStamp, false, it.tracks) }   // FR-3 — no timestamp proves an episode's probe: syncSeason(probeFiles = false) writes without one
+                else listOf(FileView(item.path, item.probeStamp, item.tracks.isNotEmpty(), item.tracks))
+            for ((p, stored, adoptable, storedTracks) in files) {
                 if (wanted != null && p !in wanted) continue
                 val now = stat(p) ?: continue   // FR-2.5 — a vanished file is the scan's
                 val current = ProbeStamp(now.size, now.mtime, now.inode, io.nowSec())
+                val unchanged = stored != null && stored.describes(current)
                 when {
+                    unchanged && TriageDetection.coverFlagUnread(storedTracks) -> { toProbe += p; flagRereads += p }
                     stored != null -> if (!stored.describes(current)) toProbe += p
                     // FR-3 — the last probe of this film's file is its `scannedAt`; later than the file's mtime, the tracks were read after it last changed.
                     adoptable && item.scannedAt > now.mtime -> toAdopt[p] = current.copy(probedAt = item.scannedAt)
@@ -243,11 +250,23 @@ class TrackReprobe(
             for (p in files) if (wanted == null || p in wanted) stat(p)?.let { sizes[p] = it.size }
         }
         val written = store.setFileFacts(sizes, facts)
-        if (written.changes.isNotEmpty()) afterWrite(written.changes)
+        val flagKeys = flagRereadKeys(items, flagRereads)
+        if (written.changes.isNotEmpty()) afterWrite(written.changes, flagKeys)
         val millis = started.elapsedNow().inWholeMilliseconds
         if (toAdopt.isNotEmpty() || probed > 0 || unsettled > 0)
             Logger.info("Tracks: ${toAdopt.size} file(s) adopted, $probed read${if (unsettled > 0) ", $unsettled not settled (tried again next pass)" else ""}, ${written.changes.size} changed, ${millis} ms", "media")
         return PassResult(written.titles, toAdopt.size, probed, written.changes.size, millis)
+    }
+
+    /** The (item id, episode filename) of each file in [paths], as a [ProbeChange] names it (a film's filename is null). */
+    private fun flagRereadKeys(items: List<MediaItem>, paths: Set<String>): Set<Pair<String, String?>> {
+        if (paths.isEmpty()) return emptySet()
+        val keys = HashSet<Pair<String, String?>>()
+        for (item in items) {
+            if (item.kind == MediaKind.TV_SHOW) item.episodes.filter { it.path in paths }.forEach { keys += item.id to it.filename }
+            else if (item.path in paths) keys += item.id to null
+        }
+        return keys
     }
 
     /**
@@ -263,7 +282,7 @@ class TrackReprobe(
     }
 
     /** FR-2.4 and FR-4 — one `tracks_reprobe` row per title naming the languages before and after, then the cascade's follow-through. */
-    private suspend fun afterWrite(changes: List<ProbeChange>) {
+    private suspend fun afterWrite(changes: List<ProbeChange>, flagRereads: Set<Pair<String, String?>> = emptySet()) {
         val cfg = config()
         for ((itemId, own) in changes.groupBy { it.itemId }) {
             val item = store.get(itemId)
@@ -277,7 +296,9 @@ class TrackReprobe(
                 is LanguageFollow.Fetch -> "metadata fetched again in the new language"
                 is LanguageFollow.NotFollowed -> "language change not followed: ${follow.reason}"
             }
-            history.record(itemId, "tracks_reprobe", "reason=file changed; $words; $tail")
+            // DEB-10571 (FR-144-A3) — a title whose every read was the one-off read for the cover-art flag did not change on disk.
+            val reason = if (own.all { (it.itemId to it.epFilename) in flagRereads }) "tracks read again for the cover-art flag" else "file changed"
+            history.record(itemId, "tracks_reprobe", "reason=$reason; $words; $tail")
             if (follow is LanguageFollow.Fetch) follower?.start(itemId, follow.seasons, follow.series)
         }
     }

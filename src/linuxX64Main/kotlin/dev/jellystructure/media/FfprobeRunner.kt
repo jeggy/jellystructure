@@ -55,6 +55,7 @@ private data class FfprobeStream(
 private data class FfprobeDisposition(
     val default: Int = 0,
     val forced: Int = 0,
+    @SerialName("attached_pic") val attachedPic: Int = 0,   // DEB-10571 (FR-144-A1)
 )
 
 @Serializable
@@ -178,6 +179,7 @@ object FfprobeRunner {
                     title = stream.tags["title"]?.takeIf { it.isNotBlank() },
                     default = stream.disposition.default != 0,
                     forced = stream.disposition.forced != 0,
+                    attachedPic = if (kind == TrackKind.VIDEO) stream.disposition.attachedPic != 0 else null,   // DEB-10571 (FR-144-A1)
                     width = if (kind == TrackKind.VIDEO) stream.width else null,
                     height = if (kind == TrackKind.VIDEO) stream.height else null,
                     videoRange = videoRange,

@@ -112,7 +112,7 @@ attachment ⇒ not"* was never met.
 
 - **FR-144-A1** A video track records whether ffprobe marks it an attached picture (`Track.attachedPic`: `true` or
   `false` on a video track read after this change, `null` on any other track and on a video track stored before it).
-  The field is additive: no client reads it, and an older one ignores it.
+  The field is additive: the admin frontend reads it, no Ravilo client does, and an older one ignores it.
 - **FR-144-A2** An image-codec video track counts as cover-as-video only when it is **not** marked attached
   (`attachedPic != true`), in the triage count, the repair's specifier and the admin detail card alike. A track
   stored before FR-144-A1 (`null`) still counts until it is read again, so a real case is never hidden because it

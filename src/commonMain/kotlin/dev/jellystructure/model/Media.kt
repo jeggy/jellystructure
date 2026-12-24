@@ -150,6 +150,11 @@ data class Track(
      *  deferred SDH-detection prerequisite, supplied here for free). Always false for an embedded
      *  track — ffprobe has no SDH signal of its own. */
     val sdh: Boolean = false,
+    /** Phase 144 amendment (DEB-10571, FR-144-A1): only set for kind == VIDEO — whether ffprobe marks the stream an attached
+     *  picture (`disposition.attached_pic`). An MKV's image attachment (cover art kept where it belongs) reads in ffprobe as
+     *  a video stream with this flag, and is not a track any player selects. Null on every other kind, and on a video track
+     *  stored before the field existed: *not read*, never *not attached*. */
+    val attachedPic: Boolean? = null,
 )
 
 /** Phase 222 (FR-222-3) — the one place a unit's measured length is read from: the video track's
