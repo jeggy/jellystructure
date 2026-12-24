@@ -17,8 +17,10 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
  * @param variantBpsOf the video variant playing now, for the stall's record.
  * @param variantHeightOf that variant's height, and [pendingSubtitlesOf] how many app-fed subtitle fetches were pending
  *  (DEB-2205 FR-8): both only describe the moment on the stall's entry.
- * @param onStallBegan called (outside the lock) when a wait that counts as a stall begins: the buffer ran dry mid-play
+ * @param onStallBegan called (outside the lock) when a wait that counts as a stall of the path begins: the buffer ran dry mid-play
  *  (DEB-2205 FR-5.1 starts its 3 s timer from it).
+ * @param speakerHoldOf what the picture waits for when a wait begins with the sound on a Cast speaker and its clock holding the
+ *  picture (DEB-10543); null when the clock does not hold it, and on every player with no speaker sound.
  */
 internal class QoeCounterFeed(
     private val counter: QoeCounter,
@@ -29,6 +31,7 @@ internal class QoeCounterFeed(
     private val variantHeightOf: () -> Int? = { null },
     private val pendingSubtitlesOf: () -> Int? = { null },
     private val onStallBegan: () -> Unit = {},
+    private val speakerHoldOf: () -> QoeCounter.SpeakerHold? = { null },
 ) : AnalyticsListener {
     override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
         synchronized(lock) { counter.firstFrame(eventTime.realtimeMs) }
@@ -47,7 +50,8 @@ internal class QoeCounterFeed(
         when (state) {
             Player.STATE_BUFFERING -> {
                 val pos = positionOf() ?: eventTime.currentPlaybackPositionMs
-                val stall = synchronized(lock) { counter.buffering(eventTime.realtimeMs, pos, bufferedAheadOf(), variantBpsOf(), variantHeightOf(), pendingSubtitlesOf()) }
+                val hold = speakerHoldOf()
+                val stall = synchronized(lock) { counter.buffering(eventTime.realtimeMs, pos, bufferedAheadOf(), variantBpsOf(), variantHeightOf(), pendingSubtitlesOf(), hold) }
                 if (stall) onStallBegan()
             }
             Player.STATE_READY -> synchronized(lock) { counter.ready(eventTime.realtimeMs) }

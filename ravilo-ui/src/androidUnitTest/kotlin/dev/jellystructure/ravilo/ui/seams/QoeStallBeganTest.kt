@@ -34,4 +34,29 @@ class QoeStallBeganTest {
         feed.onPlaybackStateChanged(at(121_000), Player.STATE_READY)
         assertEquals(false, counter.inStall(), "the timer finds it ended")
     }
+
+    /** DEB-10543 — a wait that begins while the picture waits for a Cast speaker's clock never starts FR-5.1's timer. */
+    @Test fun `a wait for a speaker's clock does not begin a stall of the path, asked for or not`() {
+        var hold: QoeCounter.SpeakerHold? = null
+        val feed = QoeCounterFeed(counter, Any(), onStallBegan = { began++ }, speakerHoldOf = { hold })
+        counter.beginItem("film"); counter.load(0)
+        feed.onPlaybackStateChanged(at(0), Player.STATE_BUFFERING)
+        feed.onPlaybackStateChanged(at(900), Player.STATE_READY)
+        feed.onRenderedFirstFrame(at(950), Any(), 950)
+
+        hold = QoeCounter.SpeakerHold.LOCK   // the viewer's play after a pause: the speaker re-locks
+        feed.onPlaybackStateChanged(at(60_000), Player.STATE_BUFFERING)
+        feed.onPlaybackStateChanged(at(61_300), Player.STATE_READY)
+        hold = QoeCounter.SpeakerHold.STALL  // the speaker reported BUFFERING
+        feed.onPlaybackStateChanged(at(90_000), Player.STATE_BUFFERING)
+        assertEquals(false, counter.inStall())
+        feed.onPlaybackStateChanged(at(94_000), Player.STATE_READY)
+        assertEquals(0, began)
+        assertEquals(1, counter.waitCounts()["speaker_lock"])
+        assertEquals(listOf("speaker"), counter.stallEvents().map { it.cause })
+
+        hold = null                          // the lock is held: a wait now is for data
+        feed.onPlaybackStateChanged(at(120_000), Player.STATE_BUFFERING)
+        assertEquals(1, began, "the buffer ran dry")
+    }
 }

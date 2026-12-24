@@ -19,6 +19,9 @@ import dev.jellystructure.shared.tv.QoeStall
  * - A wait (buffering) after the load's first frame is a **stall** unless a seek, a track switch, a variant switch, an
  *   engine rebuild (R292's return from the background, R379's decoder restart) or a surface recovery (R220) explains it;
  *   each of those is counted under its own name in [waits], never hidden, never a stall.
+ * - DEB-10543 — a wait that begins while the picture waits for a Cast speaker's clock ([SpeakerHold]) is never the path's:
+ *   the lock after the viewer's own play is a wait named `speaker_lock`, and a hold the speaker made by itself is a stall
+ *   whose cause is `speaker`, which no delivery rule reads.
  */
 class QoeCounter {
     private var itemKey: String? = null
@@ -45,6 +48,7 @@ class QoeCounter {
     private var waitVariantBps: Long? = null
     private var waitVariantHeight: Int? = null
     private var waitPendingSubtitles: Int? = null
+    private var waitStallCause = STALL_BUFFER_EMPTY
 
     /** A new item resets its counts; the same item again (a restream) keeps them. Returns true for a new item. */
     fun beginItem(key: String): Boolean {
@@ -93,16 +97,20 @@ class QoeCounter {
     /** A different video variant reached the playhead (308): a wait within [VARIANT_WINDOW_MS] of it is the switch. */
     fun variantSwitched(nowMs: Long) { variantSwitchAtMs = nowMs }
 
-    /** The player started waiting for data. Returns true when this wait is a stall (it will be counted). [variantHeight] and [pendingSubtitleLoads] (DEB-2205 FR-8) only describe the
-     *  moment on the stall's record; null = the player does not know. */
+    /** The player started waiting. Returns true when this wait is a stall of the delivery path: the buffer ran dry mid-play (it will be counted as `buffer_empty`).
+     *  [variantHeight] and [pendingSubtitleLoads] (DEB-2205 FR-8) only describe the moment on the stall's record; null = the player does not know.
+     *  [speakerHold] (DEB-10543) says what the picture waits for when it is a Cast speaker's clock and not data; null = it is not. */
     fun buffering(
         nowMs: Long, positionMs: Long, bufferedAheadMs: Long, variantBps: Long?,
-        variantHeight: Int? = null, pendingSubtitleLoads: Int? = null,
+        variantHeight: Int? = null, pendingSubtitleLoads: Int? = null, speakerHold: SpeakerHold? = null,
     ): Boolean {
         if (waitStartMs >= 0) return false   // already waiting
         val cause = when {
             !firstFrameRendered -> if (pendingCause == CAUSE_REBUILD) CAUSE_REBUILD else CAUSE_START
             pendingCause != null -> pendingCause
+            // The speaker's clock is a fact about this wait, a variant switch a guess from its time: the fact goes first.
+            speakerHold == SpeakerHold.LOCK -> CAUSE_SPEAKER_LOCK
+            speakerHold == SpeakerHold.STALL -> null
             nowMs - variantSwitchAtMs in 0..VARIANT_WINDOW_MS -> CAUSE_VARIANT
             else -> null
         }
@@ -112,6 +120,7 @@ class QoeCounter {
             waitIsStall = false
         } else {
             waitIsStall = true
+            waitStallCause = if (speakerHold == SpeakerHold.STALL) STALL_SPEAKER else STALL_BUFFER_EMPTY
             waitPositionMs = positionMs
             waitBufferedMs = bufferedAheadMs.coerceAtLeast(0)
             waitVariantBps = variantBps
@@ -119,11 +128,11 @@ class QoeCounter {
             waitPendingSubtitles = pendingSubtitleLoads
         }
         waitStartMs = nowMs
-        return waitIsStall
+        return inStall()
     }
 
-    /** DEB-2205 (FR-5.1) — true while the player is waiting on a wait that counts as a stall (the buffer ran dry mid-play). */
-    fun inStall(): Boolean = waitStartMs >= 0 && waitIsStall
+    /** DEB-2205 (FR-5.1) — true while the player is waiting on a stall of the delivery path (the buffer ran dry mid-play); a Cast speaker's stall is not one (DEB-10543). */
+    fun inStall(): Boolean = waitStartMs >= 0 && waitIsStall && waitStallCause == STALL_BUFFER_EMPTY
 
     /** The player is playing again: a stall ends and is counted. */
     fun ready(nowMs: Long) {
@@ -142,7 +151,7 @@ class QoeCounter {
                 durationMs = duration,
                 phase = if (after < START_PHASE_MS) "start" else "mid",
                 variantBps = waitVariantBps,
-                cause = STALL_BUFFER_EMPTY,
+                cause = waitStallCause,
                 bufferAheadMs = waitBufferedMs,
                 rungHeight = waitVariantHeight,
                 rungBps = waitVariantBps,
@@ -171,6 +180,13 @@ class QoeCounter {
         waitIsStall = false
     }
 
+    /**
+     * DEB-10543 (DEB-8494 FR-6, FR-7) — why the picture waits for a Cast speaker's clock when a wait begins. [LOCK]: a lock the viewer's
+     * action asked for (a play after a pause, a seek, a start or re-start of the sound). [STALL]: nobody asked; the speaker reported
+     * BUFFERING or its lock was lost while the film played.
+     */
+    enum class SpeakerHold { LOCK, STALL }
+
     companion object {
         const val CAUSE_START = "start"
         const val CAUSE_SEEK = "seek"
@@ -178,8 +194,12 @@ class QoeCounter {
         const val CAUSE_VARIANT = "variant_switch"
         const val CAUSE_REBUILD = "rebuild"
         const val CAUSE_RECOVERY = "recovery"
-        /** DEB-2205 (FR-1) — the `cause` of a stall entry whose buffer ran dry (the only kind this counter sees). */
+        /** DEB-10543 (DEB-8494 FR-6) — the wait for a Cast speaker's lock that the viewer's own action asked for (a play after a pause, a start of the sound). */
+        const val CAUSE_SPEAKER_LOCK = "speaker_lock"
+        /** DEB-2205 (FR-1) — the `cause` of a stall entry whose buffer ran dry. */
         const val STALL_BUFFER_EMPTY = "buffer_empty"
+        /** DEB-10543 (DEB-8494 FR-7) — the `cause` of a stall entry where the picture stood for a Cast speaker that stalled or lost its lock. Never a delivery stall. */
+        const val STALL_SPEAKER = "speaker"
         /** FR-R381-3 — a stall this soon after the item's first frame is in the `start` phase. */
         const val START_PHASE_MS = 10_000L
         /** A wait this soon after a variant switch belongs to the switch. */

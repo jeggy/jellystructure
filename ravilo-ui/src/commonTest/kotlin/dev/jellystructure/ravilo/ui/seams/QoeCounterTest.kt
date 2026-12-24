@@ -1,7 +1,12 @@
 package dev.jellystructure.ravilo.ui.seams
 
+import dev.jellystructure.ravilo.ui.screens.shouldMoveToLadder
+import dev.jellystructure.shared.tv.StallRule
+import dev.jellystructure.shared.tv.isDeliveryStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** R381 (FR-R381-6, tests 1–2) — the counter as a pure state machine, driven by event sequences. */
@@ -173,5 +178,75 @@ class QoeCounterTest {
         assertEquals(true, c.buffering(100_000, 99_000, 0, null))
         c.interrupted()
         assertEquals(false, c.inStall(), "a pause ends it")
+    }
+
+    // ── DEB-10543 (DEB-8494 FR-6, FR-7) — a wait for a Cast speaker's clock is never a stall of the path ──
+    @Test
+    fun `the lock after the viewer's play with the sound on a speaker is that play's wait, three times over`() {
+        val c = QoeCounter().start("film", 0)
+        // The finding's play: OK pauses, OK plays, and the picture holds 1.3 s for the speaker's lock with 50 s buffered ahead.
+        for (i in 0 until 3) {
+            val at = 300_000L + i * 20_000L
+            assertFalse(c.buffering(at, at, 50_000, 40_000_000L, speakerHold = QoeCounter.SpeakerHold.LOCK), "play $i: not a stall of the path")
+            assertFalse(c.inStall(), "play $i: nothing for the in-place cap's timer to find")
+            c.ready(at + 1_300)
+        }
+        assertEquals(0, c.rebufferCount)
+        assertEquals(0L, c.rebufferMs)
+        assertTrue(c.stallEvents().isEmpty(), "no stalls_json entry")
+        assertEquals(3, c.waitCounts()["speaker_lock"])
+        assertFalse(shouldMoveToLadder(directPlay = true, alreadyMoved = false, stalls = c.stallEvents()))
+    }
+
+    @Test
+    fun `the same waits on a counter that is not told of the speaker are what the finding measured`() {
+        val c = QoeCounter().start("film", 0)
+        for (i in 0 until 3) { val at = 300_000L + i * 20_000L; c.buffering(at, at, 50_000, 40_000_000L); c.ready(at + 1_300) }
+        assertEquals(listOf("buffer_empty", "buffer_empty", "buffer_empty"), c.stallEvents().map { it.cause })
+        assertTrue(shouldMoveToLadder(directPlay = true, alreadyMoved = false, stalls = c.stallEvents()), "two within 60 s moved the direct play to the ladder")
+    }
+
+    @Test
+    fun `a hold the speaker made by itself is a stop with its own cause that no delivery rule reads`() {
+        val c = QoeCounter().start("film", 0)
+        assertFalse(c.buffering(300_000, 299_000, 48_000, 40_000_000L, 2160, 0, QoeCounter.SpeakerHold.STALL), "the in-place cap is not armed")
+        assertFalse(c.inStall())
+        c.ready(301_500)
+        c.buffering(330_000, 329_000, 47_000, 40_000_000L, speakerHold = QoeCounter.SpeakerHold.STALL); c.ready(332_500)
+        assertEquals(2, c.rebufferCount, "the viewer saw the picture stand twice: the badge fires")
+        assertEquals(4_000L, c.rebufferMs)
+        val stops = c.stallEvents()
+        assertEquals(listOf("speaker", "speaker"), stops.map { it.cause })
+        assertEquals(299_000L, stops[0].positionMs)
+        assertEquals(48_000L, stops[0].bufferAheadMs)
+        assertEquals(2160, stops[0].rungHeight)
+        assertTrue(stops.none { it.isDeliveryStall })
+        assertTrue(StallRule.counting(stops).isEmpty(), "one of 2.5 s and two within a minute: either would count if it were the path's")
+        assertFalse(shouldMoveToLadder(directPlay = true, alreadyMoved = false, stalls = stops))
+    }
+
+    @Test
+    fun `on a speaker a wait with a name keeps it and a buffer that runs dry under a held lock is still the path's`() {
+        val c = QoeCounter().start("film", 0)
+        c.seek(); c.buffering(60_000, 900_000, 0, null, speakerHold = QoeCounter.SpeakerHold.LOCK); c.ready(61_500)
+        assertEquals(1, c.waitCounts()["seek"])
+        assertNull(c.waitCounts()["speaker_lock"])
+        // The lock is held and the speaker plays: the clock does not hold the picture, so the player tells no hold.
+        assertTrue(c.buffering(120_000, 950_000, 200, null, speakerHold = null))
+        assertTrue(c.inStall())
+        c.ready(123_000)
+        assertEquals("buffer_empty", c.stallEvents().single().cause)
+        assertTrue(StallRule.anyCounts(c.stallEvents()))
+    }
+
+    @Test
+    fun `a speaker's stall just after a variant switch is the speaker's, and a stall after it is the path's again`() {
+        val c = QoeCounter().start("film", 0)
+        c.variantSwitched(100_000)
+        c.buffering(101_000, 100_500, 30_000, null, speakerHold = QoeCounter.SpeakerHold.STALL); c.ready(102_200)
+        assertNull(c.waitCounts()["variant_switch"])
+        assertTrue(c.buffering(200_000, 199_000, 0, null), "the cause is the wait's own, not the last one's")
+        c.ready(200_800)
+        assertEquals(listOf("speaker", "buffer_empty"), c.stallEvents().map { it.cause })
     }
 }

@@ -331,6 +331,7 @@ actual class RaviloPlayer actual constructor() {
         variantHeightOf = { qoeVariantHeight },
         pendingSubtitlesOf = { appFed.pendingLoads },   // DEB-2205 (FR-8)
         onStallBegan = { mainHandler.postDelayed(inPlaceCap, IN_PLACE_CAP_AFTER_MS) },   // DEB-2205 (FR-5.1)
+        speakerHoldOf = { SpeakerClock.hold() },   // DEB-10543: a wait for a Cast speaker's clock is never a stall of the path
     )
 
     // R218 (FR-R218-1) — fed by this same qoeListener's callbacks below, but distinct fields from the

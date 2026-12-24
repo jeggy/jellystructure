@@ -260,7 +260,7 @@ data class PlaybackQoeReport(
     @SerialName("session_rebuffer_count") val sessionRebufferCount: Int = 0,
     @SerialName("session_rebuffer_ms") val sessionRebufferMs: Long = 0,
     /** R381 (FR-R381-2) — waits that are not stalls, by cause (`start`, `seek`, `track_switch`, `variant_switch`,
-     *  `rebuild`, `recovery`): counted, never hidden, never a stall. */
+     *  `rebuild`, `recovery`, and DEB-10543's `speaker_lock`): counted, never hidden, never a stall. */
     val waits: Map<String, Int> = emptyMap(),
     /** DEB-2205 (FR-1) — the stops after the first frame where the position did not move with buffer in hand (a frozen
      *  picture, `cause: frozen_with_buffer` in [stalls]): how many, and how long in total. [rebufferCount] keeps the
@@ -313,8 +313,8 @@ data class QoeStall(
     /** `start` within 10 s of the first frame, `mid` after. */
     val phase: String,
     @SerialName("variant_bps") val variantBps: Long? = null,
-    /** DEB-2205 (FR-1, FR-8) — why the picture stopped: `buffer_empty`, `frozen_with_buffer`, `decode` or `recovery`.
-     *  Absent on an older app's entries. Additive. */
+    /** DEB-2205 (FR-1, FR-8) — why the picture stopped: `buffer_empty`, `frozen_with_buffer`, `decode`, `recovery` or
+     *  (DEB-10543) `speaker`. Absent on an older app's entries. Additive. */
     val cause: String? = null,
     /** DEB-2205 (FR-8) — how much was buffered ahead of the playhead when the stop began (same figure as [bufferedMs],
      *  under the name the spec uses). Additive. */
@@ -335,11 +335,13 @@ object QoeStallCause {
     const val FROZEN_WITH_BUFFER = "frozen_with_buffer"
     const val DECODE = "decode"
     const val RECOVERY = "recovery"
+    /** DEB-10543 (DEB-8494 FR-7) — the picture stood because the Cast speaker its clock follows stalled or lost its lock mid-play. */
+    const val SPEAKER = "speaker"
 }
 
 /** DEB-2205 (FR-1) — true for a stall the delivery path caused: [QoeStallCause.BUFFER_EMPTY], or an older app's entry
- *  with no cause (every entry it sends is one). A frozen picture, a decode signal or a recovery says nothing about what
- *  the path can carry, so neither the stream record (FR-309-1) nor [StallRule] counts it. */
+ *  with no cause (every entry it sends is one). A frozen picture, a decode signal, a recovery or a Cast speaker's stall
+ *  says nothing about what the path can carry, so neither the stream record (FR-309-1) nor [StallRule] counts it. */
 val QoeStall.isDeliveryStall: Boolean get() = cause == null || cause == QoeStallCause.BUFFER_EMPTY
 
 /** R381 (FR-R381-7) — the next item's stream, prepared ahead of time with none of a start's side effects: nothing is

@@ -37,6 +37,23 @@ object SpeakerClock {
     val active: () -> Boolean = { wanted }
     val positionUs: () -> Long? = { engine?.positionUs()?.let { it + windowOffsetUs } }
     val finished: () -> Boolean = { engine?.isFinished == true }
+
+    /**
+     * DEB-10543 (FR-6, FR-7, am. 2026-12-24) — the lock the picture waits for was asked for: a start of the sound, or the viewer's play or
+     * seek. The host sets it when it asks and the lock clears it, so a hold that finds it unset is one the speaker made by itself.
+     */
+    @Volatile internal var lockAsked = false
+
+    /**
+     * DEB-10543 — what the picture waits for when the speaker's clock holds it (the clock's renderer is not ready: no position, and the
+     * sound has not finished), for the player's stall counter: such a wait is never the path's. Null when the clock does not hold the picture.
+     */
+    internal fun hold(): QoeCounter.SpeakerHold? {
+        if (!wanted) return null
+        val e = engine?.takeIf { it.isActive } ?: return QoeCounter.SpeakerHold.LOCK   // a start of the sound is on its way (FR-6)
+        if (e.isFinished || e.positionUs() != null) return null
+        return if (lockAsked) QoeCounter.SpeakerHold.LOCK else QoeCounter.SpeakerHold.STALL
+    }
 }
 
 /** FR-9, FR-10 — what the Audio delay is kept under: the leader's own id on one speaker, and the *set of rooms* once the sound is on a group (the same rooms in any order are one set). */
@@ -275,6 +292,7 @@ internal class SpeakerSoundHost(
     private fun begin(d: CastDevice, app: String, path: String, positionMs: Long, playing: Boolean) {
         val l = soundLink ?: link(d, app).also { soundLink = it }
         endWaitOver()
+        SpeakerClock.lockAsked = true   // a start: the wait for its lock is the start's own (DEB-10543)
         engine?.detach()
         keysEngine = null
         setAutoDelay(d)
@@ -365,9 +383,12 @@ internal class SpeakerSoundHost(
 
     // ── the player's transport (FR-6: both, always) ──
 
-    fun play() { engine?.play() }
+    fun play() { engine?.let { it.play(); askedForLock(it) } }
     fun pause() { engine?.pause() }
-    fun seek(ms: Long) { engine?.seek(ms) }
+    fun seek(ms: Long) { engine?.let { it.seek(ms); askedForLock(it) } }
+
+    /** DEB-10543 — the viewer's play or seek left the picture waiting for [e]'s lock: that wait is the action's, not a stall of the speaker's. */
+    private fun askedForLock(e: SpeakerSoundEngine) { if (e.isActive && e.positionUs() == null) SpeakerClock.lockAsked = true }
 
     /** A new track picked in Audio & Subs: the speaker gets that track's stream, a re-start (FR-3, FR-6). */
     fun audioPicked(row: Int) {
@@ -446,6 +467,7 @@ internal class SpeakerSoundHost(
         correctionMs = 0
         SpeakerClock.wanted = false
         SpeakerClock.engine = null
+        SpeakerClock.lockAsked = false
         keys?.release()
         TvSpeakerSound.showDrop(null)
         TvSpeakerSound.controls = null
@@ -461,6 +483,7 @@ internal class SpeakerSoundHost(
     // ── what the speaker does (FR-7) ──
 
     private fun onEvent(ev: SoundEvent) {
+        if (ev is SoundEvent.Locked) SpeakerClock.lockAsked = false   // what was asked for is here; a hold from now on is the speaker's own (DEB-10543)
         port.mainHandler.post {
             when (ev) {
                 SoundEvent.Moved -> moved()
@@ -558,6 +581,7 @@ internal class SpeakerSoundHost(
         retrying = false
         SpeakerClock.wanted = false
         SpeakerClock.engine = null
+        SpeakerClock.lockAsked = false
         keys?.release()
         TvSpeakerSound.controls = null
         if (!had) return
