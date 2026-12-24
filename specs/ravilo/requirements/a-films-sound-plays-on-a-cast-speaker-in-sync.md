@@ -267,6 +267,24 @@ key the engine takes as the speaker's (whichever road it came by), with the chro
 restarts a 2.5 s timer; it goes with the sound back on the TV. On *This TV* it draws nothing. The system's overlay may still draw for a key's one step,
 so the viewer can see two bars for an instant; the speaker's is the one that reads true.
 
+**Amended 2026-12-24 (DEB-10446, QA DEB-10325): a key steps from the level the speaker is at.** The engine kept the level it had last asked for and
+stepped every later key from that. A level set anywhere else (another app, the speaker's own buttons, a voice command) was lost at the next key: on
+the Stue speaker, stepped to 35 % by the TV and then set to 5 % from a second sender, one volume up put it at **40 %** and the readout said 40 %.
+Nothing above said which level a key steps from, so this is new text, and it holds for both roads into `volumeKey` and for the panel's *Volume* row:
+- **The level is the speaker's own.** A volume key, and ◀▶ on the panel's *Volume* row, step 5 % from the level the speaker last reported
+  (its `RECEIVER_STATUS`, which a speaker sends to every sender on each change). From 5 %, one volume up is 10 %.
+- **The mute is the speaker's own flag.** The mute key, and OK on the *Volume* row, flip the flag the speaker last reported. A speaker muted
+  elsewhere is unmuted by one press, and by a level key, as before.
+- **A held key still counts every step.** A level or a mute this TV asked for stands in for the speaker's until the speaker reports it, for 2 s
+  at most. The speaker's answer to one step is on its way while the next key lands; without this a held key would lose steps. After the 2 s the
+  speaker's report is the level, whatever it says.
+- **What the TV shows follows.** The readout shows the level the key left the speaker at. The panel's *Volume* row and the level the media
+  session reports follow a change made elsewhere within a second of the speaker reporting it, once the sound is locked. A change made elsewhere
+  does not raise the readout: that is a key's.
+- **Logging (FR-13).** The key's line names the level it stepped from when that was not the TV's own last one: `SOUND: volume 10% on Stue (the
+  speaker was at 5%)`. A change seen with no key is `SOUND: Stue is at 5% (changed elsewhere)`.
+- A link that reports no level (none has been seen) keeps the old rule: the TV's own last level, 50 % before any.
+
 ### FR-9 — The delay sets itself; the viewer can still fine-tune it
 
 Not an owner question. The owner, 2026-12-14 08:41Z, on DEB-8494: *"You should just pick the one that works the best
@@ -401,6 +419,9 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
   - audio is off while the sound is on a speaker and back on at a drop, at the same position.
 - **The volume keys** (`:ravilo-ui:testDebugUnitTest`): with the sound on a speaker, volume up/down/mute reach the
   speaker's volume command and are consumed. On *This TV* they pass through untouched.
+  - *2026-12-24 (DEB-10446):* a key steps from the level the speaker reports now, not from the one the TV last asked for (35 %, then 5 % set
+    elsewhere, one up is 10 %); a held key counts every step while the answers are on their way; the mute key flips the speaker's own flag; a
+    change made elsewhere reaches the panel's *Volume* row and raises no readout.
 - **The panel model** (`:ravilo-ui:desktopTest`, pure functions as `tvSpeakersKey` is):
   - the *Sound plays on* row shows in the audio list when a usable speaker exists and the capability is present,
     and not otherwise; the Speakers button shows only while the sound is on a speaker;
@@ -449,6 +470,8 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
       with one level readout on screen, never two;
     - the TV's own volume is where it was before the sound went to the speaker once the sound is back on the TV (parked in the middle meanwhile, 2026-12-22 amendment);
     - the D-pad road (Speakers → *Volume*, ◀▶, OK) does the same;
+    - *2026-12-24 (DEB-10446):* with the speaker set to 5 % from a second sender, one volume up leaves the speaker at 10 % and the readout
+      says 10 %, not the TV's earlier level plus 5;
     - play/pause and seek from the remote act on both.
 - **D. Gateway:** with the phone's Ravilo open, *Add a speaker…* adds Gæsteværelse from the TV.
   - the sound on Stue does not stop;
