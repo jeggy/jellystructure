@@ -218,6 +218,14 @@ internal class SpeakerSoundHost(
 
     private fun publishVolume() { engine?.let { TvSpeakerSound.setVolumeShown(SoundVolume(it.volumePercent(), it.isMuted())) } }
 
+    /** FR-8 — what the TV shows of the speaker's volume is the speaker's own, as the engine reads it now: the panel's *Volume* row and the media session's level. */
+    private fun volumeFollows() {
+        val e = engine ?: return
+        volumePlayerState.set(e.volumePercent(), e.isMuted())
+        publishVolume()
+        sessionPlayer?.volumeChanged()
+    }
+
     // ── the choice (slice 4's panel, a debug broadcast until then) ──
 
     /** The sound goes to [speaker] from the film's place now; null puts it back on the TV. */
@@ -448,6 +456,7 @@ internal class SpeakerSoundHost(
                 is SoundEvent.Locked -> publishVolume()   // the picture follows with no help; the panel's *Volume* reads the speaker's level from here
                 SoundEvent.Stalled -> {}   // the clock's own: the picture holds with no help
                 SoundEvent.Finished -> speakerFinished()
+                SoundEvent.VolumeChanged -> if (onSpeaker) volumeFollows()   // DEB-10446 (FR-8): changed elsewhere; no readout, that is a key's
                 is SoundEvent.Dropped -> dropped(ev)
                 is SoundEvent.Unavailable -> {
                     val at = port.exo?.currentPosition ?: 0L
@@ -562,10 +571,8 @@ internal class SpeakerSoundHost(
             TvVolumeKey.DOWN -> e.stepVolume(false)
             TvVolumeKey.MUTE -> e.toggleMute()
         }
-        volumePlayerState.set(e.volumePercent(), e.isMuted())
-        publishVolume()
+        volumeFollows()
         TvSpeakerSound.noteVolumeKey()   // DEB-10281 (FR-8): the in-app readout of the speaker's level, whichever road the key came by
-        sessionPlayer?.volumeChanged()
         return true
     }
 
@@ -600,10 +607,8 @@ internal class SpeakerSoundHost(
         val e = engine ?: return
         while (e.volumePercent() < percent - 2) e.stepVolume(true)
         while (e.volumePercent() > percent + 2) e.stepVolume(false)
-        volumePlayerState.set(e.volumePercent(), e.isMuted())
-        publishVolume()
+        volumeFollows()
         TvSpeakerSound.noteVolumeKey()
-        sessionPlayer?.volumeChanged()
     }
 }
 

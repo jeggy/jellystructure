@@ -56,6 +56,7 @@ internal class CastSoundLink(
     }
 
     override fun volumeLevel(): Double? = session?.receiver?.value?.volumeLevel
+    override fun volumeMuted(): Boolean? = session?.receiver?.value?.muted
     override fun setVolume(level: Double) { session?.setVolume(level) }
     override fun setMuted(muted: Boolean) { session?.setMuted(muted) }
 

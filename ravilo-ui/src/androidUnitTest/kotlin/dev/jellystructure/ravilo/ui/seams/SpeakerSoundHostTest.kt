@@ -61,7 +61,8 @@ class SpeakerSoundHostTest {
         override fun sendSync(payload: () -> String) {}
         override fun onSync(sink: ((String) -> Unit)?) { this.sink = sink }
         override fun lost() = loss
-        override fun volumeLevel() = 0.5
+        var level = 0.5
+        override fun volumeLevel() = level
         override fun setVolume(level: Double) { volumes += level }
         override fun setMuted(muted: Boolean) { mutes += muted }
         override fun stopApp() { stopped++ }
@@ -247,6 +248,27 @@ class SpeakerSoundHostTest {
 
         host.choose(null); idle()
         assertNull(TvSpeakerSound.readout.value, "the sound back on the TV takes the readout down")
+    }
+
+    @Test fun `a level set elsewhere reaches the panel's Volume row with no readout, and the next key steps from it (DEB-10446, FR-8)`() {
+        host.choose(speaker); idle(); lockAt(5_000L); idle()
+        val wrapped = host.wrapForSession(player)
+        host.sessionBuilt(); idle()
+        host.volumeKey(TvVolumeKey.UP)
+        assertEquals(SoundVolume(55, false), TvSpeakerSound.volume.value)
+        link.level = 0.55                        // the speaker reports the step
+        now += 100; host.currentEngine!!.tick(); idle()
+        val shown = TvSpeakerSound.readout.value!!
+
+        link.level = 0.05                        // a second sender turns the speaker down
+        now += 3_000; host.currentEngine!!.tick(); idle()
+        assertEquals(SoundVolume(5, false), TvSpeakerSound.volume.value, "the panel's Volume row is the speaker's own level")
+        assertEquals(5, wrapped.deviceVolume, "and so is the media session's")
+        assertEquals(shown, TvSpeakerSound.readout.value, "no key, no new readout")
+
+        host.volumeKey(TvVolumeKey.UP)
+        assertEquals(0.10, link.volumes.last(), 1e-9, "5 % and one up: the speaker is asked for 10 %, not 60 %")
+        assertEquals(SoundVolume(10, false), TvSpeakerSound.readout.value!!.volume)
     }
 
     @Test fun `the media session's player is a remote playback whose volume keys reach the speaker`() {

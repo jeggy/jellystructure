@@ -26,6 +26,7 @@ class SpeakerSoundEngineTest {
         var sink: ((String) -> Unit)? = null
         var openAnswer = true
         var level: Double? = 0.5
+        var muted: Boolean? = null
         val volumes = mutableListOf<Double>()
         val muteCalls = mutableListOf<Boolean>()
         override suspend fun open() = openAnswer
@@ -34,6 +35,7 @@ class SpeakerSoundEngineTest {
         override fun onSync(sink: ((String) -> Unit)?) { this.sink = sink }
         override fun lost() = loss
         override fun volumeLevel() = level
+        override fun volumeMuted() = muted
         override fun setVolume(level: Double) { volumes += level }
         override fun setMuted(muted: Boolean) { muteCalls += muted }
         override fun stopApp() { stopped++ }
@@ -236,6 +238,75 @@ class SpeakerSoundEngineTest {
         assertEquals(listOf(true), link.muteCalls)
         engine.stepVolume(false)   // a level key unmutes
         assertEquals(listOf(true, false), link.muteCalls)
+    }
+
+    @Test fun `a key steps from the level the speaker is at now, not from the one this TV last asked for (DEB-10446, FR-8)`() {
+        start(); lock()
+        link.level = 0.30
+        assertEquals(0.35, engine.stepVolume(true), 1e-9)
+        link.level = 0.35                      // the speaker reports the step
+        now += 100; engine.tick()
+        link.level = 0.05                      // a second sender turns it down, inside the 2 s the TV's own ask could stand in for
+        now += 300
+        assertEquals(0.10, engine.stepVolume(true), 1e-9, "5 % and one up is 10 %, not 35 % and one up")
+        assertEquals(10, engine.volumePercent(), "the readout's number is that level")
+        assertTrue(log.any { it == "SOUND: volume 10% on Stue (the speaker was at 5%)" }, log.takeLast(3).toString())
+
+        // The speaker never reported the 10 % (a speaker that rounds to its own steps): after 2 s its report is the level, whatever it says.
+        link.level = 0.62
+        now += timing.volumeEchoMs
+        assertEquals(0.55, engine.stepVolume(false), 1e-9)
+    }
+
+    @Test fun `a held key counts every step while the speaker's answers are on their way (DEB-10446, FR-8)`() {
+        start(); lock()
+        link.level = 0.30
+        assertEquals(0.35, engine.stepVolume(true), 1e-9)
+        now += 50
+        assertEquals(0.40, engine.stepVolume(true), 1e-9, "the speaker still says 30 %: the step is from the 35 % just asked for")
+        link.level = 0.35                      // the first step's report lands between two repeats
+        now += 50; engine.tick()
+        assertEquals(0.45, engine.stepVolume(true), 1e-9)
+        assertEquals(45, engine.volumePercent())
+        assertEquals(listOf(0.35, 0.40, 0.45), link.volumes)
+        assertTrue(events.none { it == SoundEvent.VolumeChanged } && log.none { "changed elsewhere" in it }, "the TV's own steps are not a change made elsewhere")
+    }
+
+    @Test fun `the mute key flips the speaker's own flag, and a level key unmutes a speaker muted elsewhere (DEB-10446, FR-8)`() {
+        start(); lock()
+        link.muted = true                      // muted from another app
+        assertTrue(engine.isMuted())
+        assertEquals(false, engine.toggleMute(), "one press unmutes: the flag is the speaker's, not this TV's own")
+        assertEquals(listOf(false), link.muteCalls)
+        link.muted = false
+        now += 100; engine.tick()
+        link.muted = true
+        now += 100
+        engine.stepVolume(true)
+        assertEquals(listOf(false, false), link.muteCalls, "a level key unmutes")
+    }
+
+    @Test fun `a level changed elsewhere is told to the host once, a key of this TV's is not (DEB-10446, FR-8)`() {
+        start(); lock()
+        link.level = 0.35; link.muted = false
+        now += 100; engine.tick()
+        events.clear()
+        now += 100; engine.tick()
+        assertTrue(events.isEmpty(), "nothing moved")
+        engine.stepVolume(true)
+        link.level = 0.40
+        now += 100; engine.tick()
+        assertTrue(events.isEmpty(), "the TV's own key: the host already showed it")
+        link.level = 0.05
+        now += 100; engine.tick()
+        now += 100; engine.tick()
+        assertEquals(listOf<SoundEvent>(SoundEvent.VolumeChanged), events)
+        assertEquals(5, engine.volumePercent())
+        assertTrue(log.any { it == "SOUND: Stue is at 5% (changed elsewhere)" }, log.takeLast(3).toString())
+        link.muted = true
+        now += 100; engine.tick()
+        assertEquals(2, events.size)
+        assertTrue(log.any { it == "SOUND: Stue is at 5%, muted (changed elsewhere)" })
     }
 
     @Test fun `a film that finished lets the player play out`() {

@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** DEB-8494 (FR-7) — why a speaker was given up on mid-film. The word is what the log prints. */
@@ -41,6 +42,8 @@ internal sealed interface SoundEvent {
     data class Unavailable(val reason: UnavailableReason) : SoundEvent
     /** FR-19 — the speaker said its stream played to the end: all of the film's sound has left its queue. */
     data object Finished : SoundEvent
+    /** FR-8 (am. 2026-12-24, DEB-10446) — the speaker's level or mute moved with no key from this TV: what the TV shows of it follows. */
+    data object VolumeChanged : SoundEvent
 }
 
 /** The one conversation with a speaker's receiver, as the engine needs it; [CastSoundLink] is the real one over `:ravilo-castv2`. */
@@ -54,7 +57,10 @@ internal interface SoundLink {
     fun onSync(sink: ((String) -> Unit)?)
     /** Non-null once the link is gone: the closing reason, and whether the device itself said the app ended (`appGone`). */
     fun lost(): LinkLoss?
+    /** The level in the speaker's last status, 0.0–1.0; null when it has sent none. */
     fun volumeLevel(): Double?
+    /** The mute flag in the speaker's last status; null when the link does not say. */
+    fun volumeMuted(): Boolean? = null
     fun setVolume(level: Double)
     fun setMuted(muted: Boolean)
     /** Stop the app on the speaker and close. */
@@ -86,6 +92,8 @@ internal data class SoundTiming(
     val syncEveryMs: Long = 60_000L,
     /** FR-19 — at the film's end the sound is not stopped before the speaker's FINISHED, for this long at most. */
     val endWaitMs: Long = 1_000L,
+    /** FR-8 (am. 2026-12-24) — a level or a mute this TV asked for stands in for the speaker's own this long at most, while the speaker's report of it is on its way. */
+    val volumeEchoMs: Long = 2_000L,
 )
 
 /**
@@ -270,6 +278,7 @@ internal class SpeakerSoundEngine(
         old.close()
         link = newLink
         newLink.onSync { onFrame(it) }
+        synchronized(volumeLock) { askedLevel = null; askedMuted = null; ownLevel = null; seenVolume = null }   // the group's volume is its own
         moveUntil = -1.0
         lastPongAt = tvNowMs()
         lastPing = Double.NEGATIVE_INFINITY
@@ -312,30 +321,85 @@ internal class SpeakerSoundEngine(
 
     // ── the speaker's volume (FR-8) ──
 
-    private var level: Double? = null
-    private var muted = false
+    private val volumeLock = Any()
+    /** What this TV last asked the speaker for, standing in for the speaker's own until the speaker reports it ([SoundTiming.volumeEchoMs] at most). */
+    private var askedLevel: Double? = null
+    private var askedLevelAt = 0.0
+    private var askedMuted: Boolean? = null
+    private var askedMutedAt = 0.0
+    /** The last level this TV asked for, for the key's log line alone. */
+    private var ownLevel: Double? = null
+    /** What [tick] last saw of the speaker's volume, to tell a change made elsewhere. */
+    private var seenVolume: SeenVolume? = null
 
-    /** One 5 % step per press; a held key repeats the call. Returns the level the speaker was asked for, 0.0–1.0. */
-    fun stepVolume(up: Boolean): Double {
-        val now = (level ?: link.volumeLevel() ?: 0.5)
-        val next = ((now * 20.0).roundToInt() + if (up) 1 else -1).coerceIn(0, 20) / 20.0
-        level = next
-        if (muted) { muted = false; link.setMuted(false) }
-        link.setVolume(next)
-        log("SOUND: volume ${(next * 100).roundToInt()}% on $speakerName")
-        return next
+    private data class SeenVolume(val percent: Int, val muted: Boolean)
+
+    /**
+     * FR-8 (am. 2026-12-24, DEB-10446) — the level the speaker is at: its own last report. A level this TV asked for stands in until the
+     * speaker has reported it, so a held key counts every step. Null when neither is known. Called under [volumeLock].
+     */
+    private fun levelNow(): Double? {
+        val said = link.volumeLevel()
+        val asked = askedLevel ?: return said
+        if (said == null) return asked
+        if (abs(said - asked) < SAME_LEVEL || tvNowMs() - askedLevelAt >= timing.volumeEchoMs) { askedLevel = null; return said }
+        return asked
     }
 
-    fun toggleMute(): Boolean {
-        muted = !muted
-        link.setMuted(muted)
+    /** The speaker's own mute flag, as [levelNow] is its level; a link that does not say leaves it this TV's own. */
+    private fun mutedNow(): Boolean {
+        val said = link.volumeMuted()
+        val asked = askedMuted ?: return said ?: false
+        if (said == null) return asked
+        if (said == asked || tvNowMs() - askedMutedAt >= timing.volumeEchoMs) { askedMuted = null; return said }
+        return asked
+    }
+
+    private fun percent(level: Double?) = ((level ?: 0.0) * 100).roundToInt()
+
+    private fun askMuted(muted: Boolean) { askedMuted = muted; askedMutedAt = tvNowMs(); link.setMuted(muted) }
+
+    /** One 5 % step per press from the level the speaker is at; a held key repeats the call. Returns the level the speaker was asked for, 0.0–1.0. */
+    fun stepVolume(up: Boolean): Double = synchronized(volumeLock) {
+        val from = levelNow()
+        val next = (((from ?: 0.5) * 20.0).roundToInt() + if (up) 1 else -1).coerceIn(0, 20) / 20.0
+        val notOurs = from != null && ownLevel?.let { abs(it - from) < SAME_LEVEL } != true
+        if (mutedNow()) askMuted(false)
+        askedLevel = next; askedLevelAt = tvNowMs(); ownLevel = next
+        link.setVolume(next)
+        seenVolume = SeenVolume(percent(next), false)
+        log("SOUND: volume ${percent(next)}% on $speakerName" + if (notOurs) " (the speaker was at ${percent(from)}%)" else "")
+        next
+    }
+
+    fun toggleMute(): Boolean = synchronized(volumeLock) {
+        val muted = !mutedNow()
+        askMuted(muted)
+        seenVolume = SeenVolume(percent(levelNow()), muted)
         log("SOUND: ${if (muted) "mute" else "unmute"} on $speakerName")
-        return muted
+        muted
     }
 
     /** The level the speaker is at, 0–100, for the player's one readout. */
-    fun volumePercent(): Int = ((level ?: link.volumeLevel() ?: 0.0) * 100).roundToInt()
-    fun isMuted(): Boolean = muted
+    fun volumePercent(): Int = synchronized(volumeLock) { percent(levelNow()) }
+    fun isMuted(): Boolean = synchronized(volumeLock) { mutedNow() }
+
+    /** FR-8 (am. 2026-12-24) — the level or the mute is not what [tick] last saw, and no key of this TV's moved it: the host is told. */
+    private fun watchVolume() {
+        val changed = synchronized(volumeLock) {
+            val now = SeenVolume(percent(levelNow()), mutedNow())
+            val before = seenVolume
+            seenVolume = now
+            if (before != null && before != now) log("SOUND: $speakerName is at ${now.percent}%${if (now.muted) ", muted" else ""} (changed elsewhere)")
+            before != now
+        }
+        if (changed) events(SoundEvent.VolumeChanged)
+    }
+
+    private companion object {
+        /** Two levels closer than this are one: a speaker reports the level it was asked for as a 32-bit float. */
+        const val SAME_LEVEL = 0.005
+    }
 
     // ── the conversation ──
 
@@ -479,6 +543,7 @@ internal class SpeakerSoundEngine(
         // FR-18 — at every lock, a while after it, and then once a minute of locked playing.
         lockLine?.let { lockLine = null; syncLine(it) }
         if (phase == Phase.RUNNING && locked && now >= nextSyncAt) syncLine(if (afterLock) "lock + ${timing.syncAfterLockMs / 1000} s" else "minute")
+        if (everLocked) watchVolume()   // FR-8 — the panel's *Volume* is published from the first lock on
         link.lost()?.let { loss ->
             if (moveUntil >= 0 && now <= moveUntil) {
                 // FR-10 — the receiver moved onto the group: this link is done and the host finds the new one. Nothing is told to the speaker.
