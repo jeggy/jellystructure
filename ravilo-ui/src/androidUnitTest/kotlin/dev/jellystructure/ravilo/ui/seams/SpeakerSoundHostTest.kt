@@ -72,7 +72,9 @@ class SpeakerSoundHostTest {
 
     private val video = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(1280).setHeight(720).build()
     private val audio = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).build()
-    private val clock = FakeClock(true)
+    // Not auto-advancing: under Robolectric a FakeClock moves the main looper's clock with its own, so a fake player that plays by itself ran the
+    // host's own timers (the end wait, a start's debounce) from its playback thread, by as much as the two threads' race gave it. Only a test moves it.
+    private val clock = FakeClock(false)
     private val main = Handler(Looper.getMainLooper())
     private val link = FakeLink()
     private var now = 0.0
