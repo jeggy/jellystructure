@@ -207,6 +207,90 @@ class SpeakerSoundEngineTest {
         assertEquals(listOf<SyncMessage>(SyncMessage.Pause), transport(), "a pause sent before the LOAD is lost to it")
     }
 
+    // ── DEB-10541 (FR-2, am. 2026-12-24): a sound that waits under a pause has its 8 s from the play ──
+
+    private fun unavailable() = events.filterIsInstance<SoundEvent.Unavailable>()
+
+    /** The engine's own look every 100 ms for [ms], as its loop makes it, the receiver [answering] its pings; false once the engine has ended. */
+    private fun ticks(ms: Int, answering: Boolean = true): Boolean {
+        repeat(ms / 100) { now += 100; if (!engine.tick()) return false; if (answering) pong() }
+        return true
+    }
+
+    @Test fun `a sound started under a pause is not given up on at the play, however long the pause was`() {
+        for (pauseMs in listOf(15_000, 30_000, 60_000)) {
+            events.clear(); log.clear()
+            start(playing = false)
+            repeat(3) { now += 10; pong() }
+            assertTrue(ticks(pauseMs), "nothing is watched for while the film is paused")
+            engine.play()
+            val played = now
+            assertTrue(ticks(100), "the first look after a play ${pauseMs / 1000} s after the launch: $log")
+            now += 35; pos()
+            assertTrue(log.last().endsWith(" ms after play") && " ${(now - played).toLong()} ms after " in log.last(), "the line counts from the play: ${log.last()}")
+            repeat(8) { now += 200; pos(); assertTrue(engine.tick()) }
+            assertNotNull(engine.positionUs(), "locked after a ${pauseMs / 1000} s pause")
+            assertEquals(1, events.count { it is SoundEvent.Locked })
+            assertEquals(emptyList(), unavailable())
+            assertEquals(0, link.stopped, "the receiver is not told to go")
+            engine.detach()
+        }
+    }
+
+    @Test fun `a pause made before the first lock does not use up the speaker's 8 s either`() {
+        start()
+        repeat(3) { now += 10; pong() }
+        now += 500; pos()                       // PLAYING, and the viewer pauses before the fit
+        engine.pause()
+        assertTrue(ticks(30_000))
+        engine.play()
+        assertTrue(ticks(100), log.takeLast(2).toString())
+        repeat(8) { now += 200; pos(); assertTrue(engine.tick()) }
+        assertNotNull(engine.positionUs())
+        assertEquals(emptyList(), unavailable())
+    }
+
+    @Test fun `after the play a speaker that is not PLAYING within 8 s is unavailable`() {
+        start(playing = false)
+        repeat(3) { now += 10; pong() }
+        assertTrue(ticks(30_000))
+        engine.play()
+        assertTrue(ticks(8_000), "8 s from the play, not from the launch")
+        assertEquals(false, ticks(100))
+        assertEquals(listOf(SoundEvent.Unavailable(UnavailableReason.NOT_PLAYING)), unavailable())
+        assertEquals(1, link.stopped)
+    }
+
+    @Test fun `after the play a speaker that is PLAYING and has no lock in 12 s is unavailable`() {
+        start(playing = false)
+        assertTrue(ticks(30_000))
+        engine.play()
+        now += 35; pos()                        // PLAYING, and then no report more: one is not a fit
+        assertTrue(ticks(11_900))
+        assertEquals(false, ticks(100))
+        assertEquals(listOf(SoundEvent.Unavailable(UnavailableReason.NOT_PLAYING)), unavailable())
+    }
+
+    @Test fun `a PLAYING the speaker reported before the pause does not stand in for one after the play`() {
+        start(playing = false)
+        repeat(3) { now += 10; pong() }
+        now += 100; pos()                       // a LOAD plays by itself: the speaker played for a moment before the start's pause reached it
+        now += 100; pos(SyncState.PAUSED)
+        assertTrue(ticks(30_000))
+        engine.play()
+        assertTrue(ticks(8_000))
+        assertEquals(false, ticks(100), "8 s with no PLAYING after the play, not the 12 s of a speaker that is playing")
+        assertEquals(listOf(SoundEvent.Unavailable(UnavailableReason.NOT_PLAYING)), unavailable())
+    }
+
+    @Test fun `a receiver that never answered ping under a pause is an old receiver at the play`() {
+        start(playing = false)
+        assertTrue(ticks(30_000, answering = false), "paused: the film has no sound to miss yet")
+        engine.play()
+        assertEquals(false, ticks(100, answering = false))
+        assertEquals(listOf(SoundEvent.Unavailable(UnavailableReason.OLD_RECEIVER)), unavailable())
+    }
+
     @Test fun `pause holds the picture's place and play locks again from fresh reports`() {
         start(); lock()
         val at = engine.positionMs()!!

@@ -138,7 +138,12 @@ internal class SpeakerSoundEngine(
     @Volatile private var frozenMs = 0L
     @Volatile private var finished = false
     @Volatile private var stalledSince = -1.0
-    @Volatile private var startedAt = 0.0
+    /**
+     * FR-2 (am. 2026-12-24, DEB-10541) — when the speaker was last asked to play with no lock yet: the launch, or the play that ended a pause the
+     * sound waited under. The 8 s to PLAYING and the lock's grace count from here, so a pause's own time is never the speaker's.
+     */
+    @Volatile private var playAskedAt = 0.0
+    @Volatile private var playAskedBy = "launch"
     @Volatile private var playingSeen = false
     @Volatile private var loadAt = -1.0
     @Volatile private var pongSeen = false
@@ -205,7 +210,7 @@ internal class SpeakerSoundEngine(
         finished = false; stalledSince = -1.0; playingSeen = false; pongSeen = false; everLocked = false; loadAt = -1.0
         lastPosMs = startMs
         lastPongAt = tvNowMs()
-        startedAt = tvNowMs()
+        playAskedAt = tvNowMs(); playAskedBy = "launch"
         lastPing = Double.NEGATIVE_INFINITY
         frozenMs = startMs
         phase = if (playing) Phase.STARTING else Phase.PAUSED
@@ -228,6 +233,9 @@ internal class SpeakerSoundEngine(
     fun play() {
         if (phase != Phase.PAUSED) return
         synchronized(clock) { clock.relock(); endGap.reset() }; stalledSince = -1.0
+        // No lock yet (the sound started paused, or was paused before its first one): this play is what asks the speaker to play, and its 8 s
+        // start here (DEB-10541). A PLAYING from before the pause, a LOAD's own moment of play, is not this play's.
+        if (!everLocked) { playingSeen = false; playAskedAt = tvNowMs(); playAskedBy = "play" }
         phase = Phase.RUNNING
         log("SOUND: play, re-locking from ${frozenMs} ms")
         link.sendSync { SyncMessage.Play.encode() }
@@ -426,7 +434,7 @@ internal class SpeakerSoundEngine(
         val last = synchronized(clock) { endReports.onPos(m) }
         when (m.state) {
             SyncState.PLAYING -> {
-                if (!playingSeen) { playingSeen = true; log("SOUND: PLAYING on $speakerName at $lastPosMs ms, ${(tvNowMs() - startedAt).toLong()} ms after launch") }
+                if (!playingSeen) { playingSeen = true; log("SOUND: PLAYING on $speakerName at $lastPosMs ms, ${(tvNowMs() - playAskedAt).toLong()} ms after $playAskedBy") }
                 if (stalledSince >= 0) { stalledSince = -1.0; log("SOUND: $speakerName resumed after a stall") }
             }
             SyncState.BUFFERING -> if (phase == Phase.RUNNING || phase == Phase.STARTING) {
@@ -560,8 +568,8 @@ internal class SpeakerSoundEngine(
         }
         if (!everLocked && phase != Phase.PAUSED) {
             if (!pongSeen && loadAt >= 0 && now - loadAt > timing.oldReceiverMs) { unavailable(UnavailableReason.OLD_RECEIVER); return false }
-            if (!playingSeen && now - startedAt > timing.notPlayingMs) { unavailable(UnavailableReason.NOT_PLAYING); return false }
-            if (playingSeen && now - startedAt > timing.notPlayingMs + timing.lockGraceMs) { unavailable(UnavailableReason.NOT_PLAYING); return false }
+            if (!playingSeen && now - playAskedAt > timing.notPlayingMs) { unavailable(UnavailableReason.NOT_PLAYING); return false }
+            if (playingSeen && now - playAskedAt > timing.notPlayingMs + timing.lockGraceMs) { unavailable(UnavailableReason.NOT_PLAYING); return false }
         } else if (phase == Phase.RUNNING) {
             if (stalledSince >= 0 && now - stalledSince > timing.stallDropMs) { drop(DropReason.STALL, "BUFFERING for ${((now - stalledSince) / 1000).toInt()} s"); return false }
             if (now - lastPongAt > timing.pingsStoppedMs) { drop(DropReason.PINGS_STOPPED, ""); return false }
