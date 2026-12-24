@@ -337,3 +337,20 @@ FR-R237-3 named the two actions and not how a viewer reaches the second, nor wha
 
 Covered by `PlayerStartPhaseTest` (`startScreenShown`, `playerChromeShown`) and by the card's own Right/Left walk in
 `PlayerErrorCardFocusTest` (desktop). Real-TV D-pad behaviour goes to the QA row.
+
+## Amendment 2026-12-25 (DEB-10617, FR-R237-9)
+
+Found from a flaky CI test (`PlayerStoreNightSoundTest`, DEB-10617), then read in the code. A restream the viewer asks for
+(an audio pick, a subtitle burned in or taken out, another picture version, AirPlay's HLS) cancels the one still in flight.
+The cancelled one wraps its request in `runCatching`, which also catches the cancellation, so it writes `Error` as if
+its request had failed. Usually the newer restream's `Loading` and then `Ready` overwrite that
+`Error`, and the viewer sees the failed-start card flash for the length of one request. If the cancelled write lands after
+the newer `Ready`, the card stays. The failure watch is not armed for the new stream, and *Try again* asks again for a
+stream that was already playing. The replacement behind the picture (DEB-3103) already lets the cancellation through (`attempt`).
+R207 (the detail pages) and DEB-9331 FR-4a (search) fixed the same mistake on their pages. The film player's restream is
+the one left.
+
+- **FR-R237-9 — A restream the viewer overtook is not a failure.** A restream that a newer one replaced writes nothing:
+  no `Error`, no `Ready` for its own ticket, and it arms no failure watch. Only the newest restream the viewer asked for
+  decides the state. A restream that really fails (refused, unreachable, the server's error) is still FR-R237-1's error,
+  unchanged. Nothing else changes: same requests, no new string, no wire change.
