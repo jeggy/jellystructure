@@ -168,6 +168,15 @@ stall's move to the ladder.
   (FR-2 restarts it), then from Jellyfin, then ends on R237's error. Every road in the first bullet uses this one path: the
   encoder failure, the hand-over to the ladder (both forms), the freeze recovery, the stall's move to the ladder, and the
   rung step of 309 (FR-309-9). A viewer's own pick still goes through `Loading`.
+- *2026-12-24, DEB-10445 (QA DEB-10325) — a replacement keeps a pause.* Nothing above said what a replacement does to a film that is
+  paused, and the screen played every stream it was handed. On a BRAVIA (Android TV `.debug` `9bc41ea4a`) a decode hand-over
+  (DEB-2205, FR-3) was under way when the viewer pressed pause; the new stream reached the player about 2 s later and the film played on
+  by itself. The rule, for every player (the hand-off is the common screen's):
+  - **A replacement never changes whether the film plays.** One that reaches the player while the film is paused leaves it paused, at the
+    replacement's place, with the picture held. The viewer's own play starts it.
+  - **Paused is the viewer's pause** (and a pause the app made for a question it is asking, such as *Still watching?*). A film that has
+    ended, or whose stream has failed, is not paused: its replacement plays, as before.
+  - A viewer's own audio, subtitle or version pick plays when its stream is ready, as before.
 
 ### FR-7 — The best picture the path can carry, soon
 
@@ -219,6 +228,11 @@ Restores DEB-2205's FR-8 on the roads that skip it.
   `stall_to_ladder`, `step_cap`. The clock starts at the switch, not at the decision, because the old stream plays on until
   then. FR-1's rule stays: a stop under 1 s is not a stop, so a replacement shorter than that writes its log line and no entry;
   one that stopped the picture for a second or more is the entry. Every replacement writes the log line.
+- *2026-12-24, DEB-10445 — a paused film's replacement is not a stop.* The entry's clock ends at the new stream's first movement, and
+  a paused film does not move: with FR-6's rule above its replacement would be written as 60 s of *no picture*, or as a stop the length of
+  the viewer's pause. So a replacement whose film is paused when the watch next looks (paused at the switch, or paused before the new
+  stream moved) ends there. It writes its log line, which says `(paused <n> ms after the switch)` in place of the rung it landed on, and
+  **no entry**: the stop on screen is the viewer's pause. Paused is FR-6's meaning, so a stream that failed still runs the 60 s.
 - *2026-11-01, DEB-3332 — every rung change says why, in the log.* Android, and the log only: no field, no `stalls_json` entry, nothing
   on the wire. Until now only an abandon wrote a line, so a fall could be told from a dim link only by reading a decoder's crop, and
   not at all from a report. Two lines, because a rung is picked a buffer's length before it is seen:

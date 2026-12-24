@@ -285,6 +285,29 @@ Nothing above said which level a key steps from, so this is new text, and it hol
   speaker was at 5%)`. A change seen with no key is `SOUND: Stue is at 5% (changed elsewhere)`.
 - A link that reports no level (none has been seen) keeps the old rule: the TV's own last level, 50 % before any.
 
+**Amended 2026-12-24 (DEB-10445, QA DEB-10325): a re-start of the sound keeps the film's pause, and a key during a re-start is the speaker's.**
+On the Stue TV (`.debug` `9bc41ea4a`) the viewer paused at 120 385 ms while the film's stream was being replaced under it
+(`trouble-never-reaches-the-viewer.md` FR-6, amended the same day: the film now stays paused). The player's load re-started the sound **as
+playing** (`SOUND: launch on Stue, 120385 ms into the film`), and a volume key 1.9 s after the pause fell in the re-start's gap, where the
+engine of the old stream was gone and the new one not yet made: no `SOUND: volume` line, no readout, and the speaker stayed at 15 %. FR-6
+said a load is *a start*, and FR-8 said nothing of a re-start, so this is new text:
+- **A re-start follows the film (FR-6).** When the sound is re-started on the sitting's speaker (a stream loaded into the same player, a
+  picked track, another speaker chosen), it starts in the film's play state **as it is when the sound starts**: for a paused film the
+  speaker loads paused at the film's place, and play starts both. A play or a pause made while the re-start is on its way is not lost.
+  The next episode still starts playing: its film does.
+- **A key during a re-start is the speaker's (FR-8).** From a load to the new stream's LOAD the speaker is still the sitting's and its
+  connection is open. A volume or mute key in that time sets the speaker, writes its `SOUND: volume|mute|unmute` line and draws the
+  readout, as at any other time. This does not reach past the sound's end: after the film ended, the speaker dropped or the sound went back
+  to the TV, the keys are whatever they were before.
+- **The readout's timer hides only its own key's readout.** Each key restarts the 2.5 s. A key that lands as the previous key's timer runs
+  out keeps its own 2.5 s: the old timer no longer hides it. (Found by reading the code, not measured on a set.)
+- **Logging (FR-13).** When the player draws a key's readout it writes `SOUND: readout drawn for Stue: 35%` (or `muted`), so a test can
+  time the key's line against the picture.
+- **Not explained here.** In the same sitting a mute and an unmute, 13 s after the previous key, both reached the speaker (`SOUND: mute on
+  Stue`, `SOUND: unmute on Stue`, the speaker's flag followed) and no readout was in the shots taken 0.8 s after each; the same pair ten
+  seconds later drew at once. The key's line and the readout's state are set in one step, and no stream was replaced near those keys.
+  Whether the readout was late or never drawn is not known; the line above is there to tell the next time.
+
 ### FR-9 — The delay sets itself; the viewer can still fine-tune it
 
 Not an owner question. The owner, 2026-12-14 08:41Z, on DEB-8494: *"You should just pick the one that works the best
