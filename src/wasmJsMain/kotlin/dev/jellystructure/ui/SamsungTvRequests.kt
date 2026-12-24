@@ -6,6 +6,7 @@ import dev.jellystructure.api.httpClient
 import dev.jellystructure.jobs.JobEvent
 import dev.jellystructure.ravilo.i18n.t
 import dev.jellystructure.shared.tv.SamsungTvAdminList
+import dev.jellystructure.shared.tv.decodeHtmlEntities
 import dev.jellystructure.shared.tv.SamsungTvDecision
 import dev.jellystructure.shared.tv.SamsungTvAdminRequest
 import io.ktor.client.call.body
@@ -182,7 +183,7 @@ private fun samsungGroups(rows: List<SamsungTvAdminRequest>): String {
 
 private fun samsungRow(row: SamsungTvAdminRequest): String = """
   <div class="card" style="padding:16px;margin-bottom:12px" data-samsung-row="${row.id}">
-    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><strong>${row.name.esc()}</strong><span class="badge info">${samsungText("state_${row.state.lowercase()}").esc()}</span><span class="spacer"></span><span class="tiny muted">${samsungDate(row.createdAt).esc()}</span></div>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><strong>${decodeHtmlEntities(row.name).esc()}</strong><span class="badge info">${samsungText("state_${row.state.lowercase()}").esc()}</span><span class="spacer"></span><span class="tiny muted">${samsungDate(row.createdAt).esc()}</span></div>
     <div class="tiny muted">${samsungText("requester").esc()}: ${(if (row.requesterRemoved) samsungText("removed_viewer") else row.requesterName).esc()} · ${samsungText("model").esc()}: ${row.model.esc()} · Tizen ${row.tizenVersion.esc()}</div>
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><code class="wrap-any">${row.duid.esc()}</code><button class="btn sm ghost" data-samsung-copy="${row.duid.esc()}" aria-label="${samsungText("copy_duid").esc()}">${samsungText("copy").esc()}</button></div>
     ${row.decidedAt?.let { """<div class="tiny muted">${samsungText("decided").esc()}: ${samsungDate(it).esc()} · ${row.decidedBy?.esc() ?: "—"}</div>""" } ?: ""}

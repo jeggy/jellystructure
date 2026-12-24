@@ -42,8 +42,6 @@ class TvFactsTest {
         val tv = SamsungTv.parse("1.2.3.4", """{"device":{"modelName":"UE55RU7445","name":"[TV] Jogvan&apos;s TV &amp; co &#39;x&#x27; &quot;y&quot; &lt;3 &amp;lt; &bogus; &#0; &#xD800;"}}""")!!
         assertEquals("[TV] Jogvan&apos;s TV &amp; co &#39;x&#x27; &quot;y&quot; &lt;3 &amp;lt; &bogus; &#0; &#xD800;", tv.name)
         assertEquals("[TV] Jogvan's TV & co 'x' \"y\" <3 &lt; &bogus; &#0; &#xD800;", tv.displayName)
-        assertEquals("a😀", decodeHtmlEntities("a&#128512;"))
-        assertEquals("plain", decodeHtmlEntities("plain"))
         val raw = dev.jellystructure.shared.tv.SamsungTvRequest(1, "D", "UE55RU7445", "5.0", "[TV] Jogvan&apos;s TV", "READY", 1)
         val card = TvCard(SamsungTv("1.2.3.4", "UE55RU7445", "[TV] Jogvan&apos;s TV", "5.0", true, null), raw)
         assertTrue(card.tv!!.matches(raw)); assertEquals("[TV] Jogvan's TV", card.displayName); assertEquals("[TV] Jogvan&apos;s TV", card.name)

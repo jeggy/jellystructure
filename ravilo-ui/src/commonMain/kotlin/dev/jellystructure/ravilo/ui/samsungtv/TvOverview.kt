@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.samsungtv
 
 import dev.jellystructure.shared.tv.SamsungTvRequest
+import dev.jellystructure.shared.tv.decodeHtmlEntities
 
 /** DEB-5905 (FR-10f) — the pill on a card, from the viewer's request for that TV and from nothing else. */
 enum class Badge { APPROVED, WAITING, REJECTED, NOT_SET_UP }
