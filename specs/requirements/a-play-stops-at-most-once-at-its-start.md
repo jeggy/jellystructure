@@ -95,6 +95,15 @@ and a Danish sidecar `.srt` added later.
 - The admin's existing `--warn` QoE badge (177 FR-177-5) fires on **≥ 1 stop**. No new surface.
 - **Target:** zero stops on a play whose path has carried the same bitrate before. A play that stops twice is a
   defect to file, as the owner said.
+- *Amendment 2026-12-24 (DEB-10543, QA DEB-10515):* while a film's sound is on a Cast speaker the TV's picture follows the
+  speaker's clock (`specs/ravilo/requirements/a-films-sound-plays-on-a-cast-speaker-in-sync.md`, DEB-8494 FR-5 to FR-7), and
+  a wait for that clock says nothing about the path. On a BRAVIA every pause and play was entered as `buffer_empty`, and
+  the second moved a direct play with 72 s buffered to the ladder.
+  - The wait after the viewer's **play**, and after a start of the sound on the speaker, is that action's start like a
+    seek's, and is not a stop. `waits` counts it under `speaker_lock`.
+  - A hold the speaker caused while the film played is a stop with a fifth `cause`, **`speaker`**. It counts in
+    `rebuffer_count` / `rebuffer_ms` and fires the badge. It is a stop for FR-3's lift like any other.
+  - Neither is a delivery stall: FR-4's rule, the stream record (FR-309-1) and FR-5.1's cap do not read them.
 
 ### FR-2 — Direct play whenever the path can carry it
 

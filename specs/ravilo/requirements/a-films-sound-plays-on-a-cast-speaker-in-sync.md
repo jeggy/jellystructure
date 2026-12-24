@@ -352,6 +352,29 @@ server records are unchanged**.
   drops frames in bursts at its locks and the TV's does not, the watch must not count them as the decoder's, and this note gets its
   fix; if the two drop alike, the decoder's signal was real and the row closes.
 
+**Amended 2026-12-24 (DEB-10543, QA DEB-10515): a hold for the speaker's clock is never the path's stall.** On the Soveværelse TV
+(`.debug` `1.85-24-gb87900277`, sound on the Stue speaker, a direct play) every pause and play wrote a `stalls_json` entry
+`cause: buffer_empty` of 1.2–1.4 s at the paused position with about 50 s buffered ahead, 19 in a row. The second one within a minute moved
+the play to the ladder (`recovery: direct play stalled (2 counting) with 72 s buffered → the ladder 720p@219k hevc (DEB-2205 FR-4)
+[stall_to_ladder]`) and `playback_qoe` read `encoder=ours` from there. The hold itself is FR-6's: play re-locks as a start does, and the TV
+shows its buffering state until the lock. The player's stall counter took that state for a buffer run dry, and the rule of
+`specs/requirements/a-play-stops-at-most-once-at-its-start.md` (DEB-2205 FR-1: two stalls within 60 s count) read the entries as the path's.
+FR-6 and FR-7 say that the picture holds; neither said what the hold is counted as:
+- **The wait for a lock the viewer asked for is that action's start, not a stop (FR-6).** A play after a pause, and a start or re-start of
+  the sound on a speaker (the choice, another speaker, a track pick, *Try again*, a room leaving), hold the picture until the lock. That
+  wait writes no `stalls_json` entry and counts in neither `rebuffer_count` nor `rebuffer_ms`. The report's `waits` counts it under
+  `speaker_lock`; a wait that already has a name (`start`, `seek`, `track_switch`, `recovery`) keeps it.
+- **A hold nobody asked for is a stop, and it is the speaker's (FR-7).** The speaker reported BUFFERING, or the lock was lost while the film
+  played (the speaker's position jumped, or its answers stopped). The viewer saw the picture stand, so it leaves a `stalls_json` entry with
+  the position, the length and the buffer ahead like any other, under a cause of its own, **`speaker`**. It counts in `rebuffer_count` /
+  `rebuffer_ms`, so the admin's badge fires and the report is posted at once.
+- **Neither is ever the path's.** A wait that begins while the picture waits for the speaker's clock never moves a direct play to the ladder
+  (DEB-2205 FR-4), never lowers what the device's stream record says the path can carry, and never arms the in-place cap (DEB-2205 FR-5.1).
+  A buffer that does run dry while the sound is on a speaker (the lock held, the speaker playing) is `buffer_empty` as before, with
+  everything that follows from it.
+- **What QA reads.** After three pauses and plays on a direct play: `waits` holds `speaker_lock: 3`, `stalls_json` has no entry at the
+  paused positions, there is no `recovery: direct play stalled` line and `playback_qoe` still reads `encoder=direct`.
+
 ### FR-9 — The delay sets itself; the viewer can still fine-tune it
 
 Not an owner question. The owner, 2026-12-14 08:41Z, on DEB-8494: *"You should just pick the one that works the best
