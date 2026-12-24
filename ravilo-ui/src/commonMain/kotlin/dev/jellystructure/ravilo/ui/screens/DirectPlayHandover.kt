@@ -24,6 +24,9 @@ internal const val DECODE_FROZEN_BUFFER_MS = 5_000L
 
 internal enum class DecodeSignal { DROPPED_FRAMES, FROZEN_WITH_BUFFER }
 
+/** DEB-10516 — one judged window of [DecodeHealthMonitor]: [ms] long, [dropped] frames dropped and [rendered] frames rendered inside it. */
+internal data class DecodeWindow(val ms: Long, val dropped: Long, val rendered: Long)
+
 /**
  * FR-3 (a) — dropped frames above 2 % of the rendered ones over any 10 s window. Fed the renderer's cumulative counts every
  * tick; [reset] on a new item, a new stream and whenever the play is not playing (a pause or a seek would mix two plays).
@@ -32,13 +35,18 @@ internal class DecodeHealthMonitor {
     private class Sample(val atMs: Long, val dropped: Long, val rendered: Long)
     private val samples = ArrayDeque<Sample>()
 
-    fun reset() = samples.clear()
+    /** DEB-10516 — the counts the last full window was judged on: its length, the frames dropped in it and the frames rendered in it. */
+    var lastWindow: DecodeWindow? = null
+        private set
+
+    fun reset() { samples.clear(); lastWindow = null }
 
     /** [playing]: the first frame is out, the viewer wants it playing and the player is neither seeking nor starting. */
     fun observe(nowMs: Long, dropped: Long, rendered: Long, playing: Boolean): DecodeSignal? {
         if (!playing || rendered < (samples.lastOrNull()?.rendered ?: 0L) || dropped < (samples.lastOrNull()?.dropped ?: 0L)) {
             // Not playing, or the counters went back (a new decoder): start the window again from here.
             samples.clear()
+            lastWindow = null
             if (playing) samples.addLast(Sample(nowMs, dropped, rendered))
             return null
         }
@@ -49,6 +57,7 @@ internal class DecodeHealthMonitor {
         if (nowMs - oldest.atMs < DECODE_DROP_WINDOW_MS) return null
         val renderedIn = rendered - oldest.rendered
         val droppedIn = dropped - oldest.dropped
+        lastWindow = DecodeWindow(nowMs - oldest.atMs, droppedIn, renderedIn)
         return if (renderedIn >= DECODE_MIN_RENDERED && droppedIn > DECODE_DROP_SHARE * renderedIn) DecodeSignal.DROPPED_FRAMES else null
     }
 }

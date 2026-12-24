@@ -30,6 +30,20 @@ class DirectPlayHandoverTest {
         assertTrue(at >= DECODE_DROP_WINDOW_MS, "needs the full ten seconds first, was $at")
     }
 
+    @Test fun `the window a signal was judged on is readable for the log line (DEB-10516)`() {
+        val m = DecodeHealthMonitor()
+        assertNull(m.lastWindow)
+        val (sig, at, counts) = feed(m, seconds = 30, dropsPerSecond = 1)
+        assertEquals(DecodeSignal.DROPPED_FRAMES, sig)
+        val w = m.lastWindow ?: error("a judged window")
+        assertEquals(DECODE_DROP_WINDOW_MS, w.ms)
+        assertEquals(10L, w.dropped)
+        assertEquals(230L, w.rendered)
+        assertEquals(at / 1_000L, counts.first)   // one dropped a second: the window is the last ten of them
+        m.reset()
+        assertNull(m.lastWindow)
+    }
+
     @Test fun `two percent or less is not`() {
         // 4 drops in 240 rendered-or-dropped frames: 1.7 % of the rendered.
         val m = DecodeHealthMonitor()

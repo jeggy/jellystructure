@@ -1233,7 +1233,8 @@ class PlayerStore(
         val recovery = PendingRecovery(nowMs, w.positionMs, w.bufferedAheadMs.coerceAtLeast(0), snap.variantHeight, snap.variantBandwidthBps, snap.variantCodec,
             "the ladder", ReplacementReason.DECODE_FAILED,
             handover = "decode failed (${if (signal == DecodeSignal.DROPPED_FRAMES) "dropped frames over 10 s" else "picture frozen with buffer in hand"}) on ${snap.variantCodec ?: "the direct play"}")
-        println("[player] DEB-2205 FR-3: the direct play's decode failed (${signal.name.lowercase()}) at ${w.positionMs}ms — handing over to the ladder now")
+        val window = decodeMonitor.lastWindow?.let { " [last window: ${it.dropped} dropped of ${it.rendered} rendered over ${it.ms} ms]" } ?: ""
+        println("[player] DEB-2205 FR-3: the direct play's decode failed (${signal.name.lowercase()}) at ${w.positionMs}ms$window, ${snap.droppedFrames} dropped of ${snap.renderedFrames} rendered in all — handing over to the ladder now")
         restreamAfterPost(item, t, w.positionMs, recovery, oldStreamDead = true)
     }
 

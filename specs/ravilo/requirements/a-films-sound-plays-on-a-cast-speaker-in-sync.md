@@ -308,6 +308,22 @@ said a load is *a start*, and FR-8 said nothing of a re-start, so this is new te
   seconds later drew at once. The key's line and the readout's state are set in one step, and no stream was replaced near those keys.
   Whether the readout was late or never drawn is not known; the line above is there to tell the next time.
 
+**Amended 2026-12-24 (DEB-10516, found on DEB-10445): the decode watch's line names the counts it judged.** On the Stue TV (`.debug`
+`9bc41ea4a`, sound on the Stue speaker, the generated 2 h 15 min A/V-sync clip as a direct play) the server recorded `h264 decode failed at 18k`
+and the play went to the ladder 2 min in, with 121 frames dropped of 11 086 rendered over the whole play (1.1 %). While the sound is on a
+speaker the picture is released against the speaker's clock (FR-5), so a step in that clock drops the frames it leaves behind, and
+`onDroppedVideoFrames` counts those like a decoder's drops. The watch's rule (`specs/requirements/a-play-stops-at-most-once-at-its-start.md`, DEB-2205 FR-3:
+dropped above 2 % of rendered over 10 s) is about 5 frames in a 24 fps window. Whether that play's signal was the decoder or the clock's
+step was not kept: the client's line named only the signal. This is a logging change and nothing else; **the rule's thresholds and what the
+server records are unchanged**.
+- **Logging (FR-13).** The player's `[player] DEB-2205 FR-3: the direct play's decode failed (dropped_frames) at <position>ms` line now also
+  names the last judged window (`[last window: <dropped> dropped of <rendered> rendered over <ms> ms]`, left out for the frozen-picture
+  signal when no window has been judged yet) and the play's totals (`<n> dropped of <m> rendered in all`).
+- **Still to read, on a device (DEB-10516).** The same clip on the BRAVIA twice, sound on the TV and sound on the speaker, 10 min each:
+  the totals from `playback_qoe`, and on the speaker the `dropped` of each minute's `SOUND: sync` line (FR-18). If the speaker's play
+  drops frames in bursts at its locks and the TV's does not, the watch must not count them as the decoder's, and this note gets its
+  fix; if the two drop alike, the decoder's signal was real and the row closes.
+
 ### FR-9 — The delay sets itself; the viewer can still fine-tune it
 
 Not an owner question. The owner, 2026-12-14 08:41Z, on DEB-8494: *"You should just pick the one that works the best
