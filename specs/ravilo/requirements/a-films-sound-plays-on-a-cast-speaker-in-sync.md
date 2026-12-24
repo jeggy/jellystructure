@@ -308,6 +308,21 @@ said a load is *a start*, and FR-8 said nothing of a re-start, so this is new te
   seconds later drew at once. The key's line and the readout's state are set in one step, and no stream was replaced near those keys.
   Whether the readout was late or never drawn is not known; the line above is there to tell the next time.
 
+**Amended 2026-12-24 (DEB-10541, QA DEB-10515): a sound that waits under a pause has its 8 s from the play.** On the Soveværelse TV
+(`.debug` `b87900277`, sound on the Stue speaker) a sound re-started under a pause was given up on at the viewer's play whenever the
+pause had lasted longer than the limit: launch 13:26:00.343, play 13:26:25.364, `PLAYING on Stue` 35 ms later, `Stue is not available: not
+PLAYING within 8 s` 86 ms after the play, and the sound was on the TV. A play 5.5 s and 8.6 s after the launch kept the speaker. FR-2's 8 s
+(and the 4 s more to the lock) were counted from the launch, and FR-2 was written when every launch played; under a pause nothing asks the
+speaker to play, so the time of the pause is not the speaker's:
+- **The 8 s count from the moment the speaker is asked to play (FR-2).** For a sound that starts playing that is its launch, as before.
+  For a sound with no lock yet that waits under a pause (it started paused, or the viewer paused before its first lock) it is the
+  viewer's play, however long the pause was. From that play the speaker has 8 s to report PLAYING and 4 s more to lock, and a speaker
+  that does neither is *unavailable* as before. A PLAYING the speaker reported before the pause does not count for the play.
+- **What a pause does not excuse.** A receiver that never answered `ping` (FR-12's 3 s) is still found at the play, and a launch that
+  cannot connect is still bounded at its 8 s, paused or not.
+- **Logging (FR-13).** The `SOUND: PLAYING on Stue at … ms` line ends `… ms after launch` or, when the 8 s were counted from a play,
+  `… ms after play`.
+
 **Amended 2026-12-24 (DEB-10516, found on DEB-10445): the decode watch's line names the counts it judged.** On the Stue TV (`.debug`
 `9bc41ea4a`, sound on the Stue speaker, the generated 2 h 15 min A/V-sync clip as a direct play) the server recorded `h264 decode failed at 18k`
 and the play went to the ladder 2 min in, with 121 frames dropped of 11 086 rendered over the whole play (1.1 %). While the sound is on a
@@ -461,6 +476,9 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
   - *2026-12-24 (DEB-10446):* a key steps from the level the speaker reports now, not from the one the TV last asked for (35 %, then 5 % set
     elsewhere, one up is 10 %); a held key counts every step while the answers are on their way; the mute key flips the speaker's own flag; a
     change made elsewhere reaches the panel's *Volume* row and raises no readout.
+- **The 8 s under a pause** (`:ravilo-ui:testDebugUnitTest`, *2026-12-24, DEB-10541*): a sound started paused and played 15 s, 30 s and
+  60 s later locks and is not given up on; a pause made before the first lock is the same; after the play a speaker with no PLAYING in
+  8 s, or PLAYING and no lock in 12 s, is unavailable, and a PLAYING from before the pause does not stand in for one.
 - **The panel model** (`:ravilo-ui:desktopTest`, pure functions as `tvSpeakersKey` is):
   - the *Sound plays on* row shows in the audio list when a usable speaker exists and the capability is present,
     and not otherwise; the Speakers button shows only while the sound is on a speaker;
