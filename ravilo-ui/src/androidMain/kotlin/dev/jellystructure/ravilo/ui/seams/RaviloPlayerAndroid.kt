@@ -625,7 +625,9 @@ actual class RaviloPlayer actual constructor() {
         }
         p.seekTo(startPositionMs)
         p.prepare()
-        sound?.loaded(startPositionMs, playing = true)   // DEB-8494 (FR-6) — the next episode is a start, with the sound on the same speaker
+        // DEB-8494 (FR-6) — the next episode is a start, with the sound on the same speaker. DEB-10445 (am. 2026-12-24) — in the film's play state:
+        // a stream replaced under a paused film re-starts its sound paused (a load leaves playWhenReady as it was).
+        sound?.loaded(startPositionMs, playing = p.playWhenReady)
         ensureMediaSession() // touch/recreate the session so it's active for the OS while this item plays (R44)
     }
 

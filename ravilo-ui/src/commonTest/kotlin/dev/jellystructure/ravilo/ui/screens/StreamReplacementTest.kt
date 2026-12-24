@@ -88,6 +88,41 @@ class StreamReplacementTest {
         assertTrue("no picture within" in e.line, e.line)
     }
 
+    // ── FR-8 (am. 2026-12-24, DEB-10445): a paused film's replacement is not a stop ──
+    private fun paused(positionMs: Long) = PlayerWatch(positionMs, wantsToPlay = false, waiting = false, firstFrame = true, bufferedAheadMs = 5_000L, paused = true)
+
+    @Test fun `a replacement that lands on a paused film ends at once with its line and no entry`() {
+        val r = recovery(ReplacementReason.DECODE_FAILED, awaiting = true)
+        assertNull(end(r, paused(60_000L), 104_000L))                        // before the switch nothing is read, paused or not
+        r.switched(nowMs = 104_000L, positionMs = 60_000L)
+        val e = assertNotNull(end(r, paused(60_000L), 104_500L))
+        assertNull(e.stall)
+        assertTrue("(paused 500 ms after the switch)" in e.line && "[decode_failed]" in e.line, e.line)
+    }
+
+    @Test fun `a pause before the new stream moved ends the recovery with no entry however long it had held`() {
+        val r = recovery(ReplacementReason.FROZEN)
+        assertNull(end(r, waiting(60_000L), 101_800L))                       // still playing: the recovery waits for movement
+        val e = assertNotNull(end(r, paused(60_000L), 102_300L))
+        assertNull(e.stall)
+        assertTrue("(paused 2300 ms after the switch)" in e.line, e.line)
+    }
+
+    @Test fun `a film that is not playing because its stream failed is not paused - it still runs the 60 s`() {
+        val failed = PlayerWatch(60_000L, wantsToPlay = false, waiting = false, firstFrame = true, bufferedAheadMs = 0L)
+        val r = recovery(ReplacementReason.ENCODER_FAILED)
+        assertNull(end(r, failed, 130_000L))
+        val e = assertNotNull(end(r, failed, 100_000L + RECOVERY_WATCH_MS + 1))
+        assertNotNull(e.stall)
+        assertTrue("no picture within" in e.line, e.line)
+    }
+
+    @Test fun `a new stream that moved is a recovery as before whatever the watch says of a pause`() {
+        val moved = PlayerWatch(61_000L, wantsToPlay = true, waiting = false, firstFrame = true, bufferedAheadMs = 5_000L, paused = true)
+        val e = assertNotNull(end(recovery(), moved, 101_500L))
+        assertEquals(1_500L, e.stall!!.durationMs)
+    }
+
     @Test fun `every road has its own reason code`() {
         val all = listOf(
             ReplacementReason.ENCODER_FAILED, ReplacementReason.ENCODER_STUCK, ReplacementReason.FROZEN, ReplacementReason.DECODE_FAILED,
@@ -115,5 +150,23 @@ class StreamReplacementTest {
 
     @Test fun `a restream the viewer asked for still raises the chrome`() {
         assertEquals(true, loadWakesChrome(replacement = false))
+    }
+
+    // ── FR-6 (am. 2026-12-24, DEB-10445): a replacement keeps a pause ──
+    @Test fun `a replacement that lands on a paused film does not play it`() {
+        assertEquals(false, loadPlays(replacement = true, paused = true))
+    }
+
+    @Test fun `a replacement of a playing film plays, and the viewer's own restream plays paused or not`() {
+        assertEquals(true, loadPlays(replacement = true, paused = false))
+        assertEquals(true, loadPlays(replacement = false, paused = true))
+        assertEquals(true, loadPlays(replacement = false, paused = false))
+    }
+
+    @Test fun `paused is the viewer's pause - a film that ended or whose stream failed is not paused`() {
+        assertEquals(true, pausedNow(isPlaying = false, isEnded = false, failed = false))
+        assertEquals(false, pausedNow(isPlaying = true, isEnded = false, failed = false))
+        assertEquals(false, pausedNow(isPlaying = false, isEnded = true, failed = false))
+        assertEquals(false, pausedNow(isPlaying = false, isEnded = false, failed = true))
     }
 }

@@ -1089,6 +1089,8 @@ internal class PlayerScreenState(
         player.beginQoeItem(itemId)
         // DEB-8494 (FR-6) — where this film's sound for a speaker comes from, for a start, a seek's re-start, a track change and the next episode.
         dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.source = { idx -> store.soundStream(itemId, idx ?: bk.ticketAudio.getOrNull(selectedAudio)?.index, dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.soundModels) }
+        // DEB-10445 (DEB-3093 FR-6, am. 2026-12-24) — read before the load: a replacement that lands on a paused film leaves it paused.
+        val pausedBefore = pausedNow(player.isPlaying, player.isEnded, player.playbackFailed)
         player.load(streamUrl, s.ticket.startPositionMs, s.ticket.subtitles, s.ticket.audio, title = itemTitle, subtitle = itemKicker, artworkUrl = artworkUrl)
         // R282 (FR-R282-1/-4) — relate the two subtitle mechanisms, here, on every ticket. A burn-in ticket turns the text
         // renderer OFF unconditionally: the reload reuses this ExoPlayer, whose text selection survives load(), so a text
@@ -1124,8 +1126,13 @@ internal class PlayerScreenState(
         }
         if (bk.latchedForItemId == itemId) {
             // A restream after the start (a subtitle burn-in, a manual audio pick): as before R290.
-            player.play()
-            isPlaying = true
+            if (loadPlays(s.replacement, pausedBefore)) {
+                player.play()
+                isPlaying = true
+            } else {
+                player.pause()   // a load plays by itself on some players (mpv); the viewer's pause holds
+                isPlaying = false
+            }
             if (loadWakesChrome(s.replacement)) wake()   // DEB-3893 (DEB-3093 FR-6) — a replacement the viewer did not ask for shows no chrome
         } else {
             // R290 (FR-R290-4, dev review item 4) — prepare, resolve, then play: ExoPlayer renders the first frame on READY
@@ -1200,6 +1207,8 @@ internal class PlayerScreenState(
             positionMs, isPlaying, isBuffering || isSeeking, hasRenderedFirstFrame,
             if (bufferedMs > 0) (bufferedMs - positionMs).coerceAtLeast(0) else -1L, videoOutputRecovering,
             durationMs, player.seekCount,
+            // DEB-10445 (DEB-3093 FR-8) — a pause after the start; the start's own hold before the latch is not one.
+            paused = bk.latchedForItemId == itemId && pausedNow(isPlaying, player.isEnded, player.playbackFailed),
         )
         audioTracks = sessionAudioTracks(bk.sessionAudio, bk.sessionAudioIndex, player.audioTracks)
         subtitleTracks = player.subtitleTracks

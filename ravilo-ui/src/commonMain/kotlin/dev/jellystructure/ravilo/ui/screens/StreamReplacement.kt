@@ -31,6 +31,18 @@ internal fun replacementDrawsNothing(heldSinceMs: Long?, nowMs: Long): Boolean =
 internal fun loadWakesChrome(replacement: Boolean): Boolean = !replacement
 
 /**
+ * FR-6 (am. 2026-12-24, DEB-10445) — whether the screen plays a restream it hands to the player. A [replacement] the viewer did not ask for
+ * never changes whether the film plays: one that lands on a [paused] film leaves it paused. The viewer's own restream plays, as before.
+ */
+internal fun loadPlays(replacement: Boolean, paused: Boolean): Boolean = !(replacement && paused)
+
+/**
+ * FR-6 (am. 2026-12-24) — the film is paused: it is not playing, and not because it ended or its stream failed. `isPlaying` alone is false
+ * for those two as well, and their replacement must play.
+ */
+internal fun pausedNow(isPlaying: Boolean, isEnded: Boolean, failed: Boolean): Boolean = !isPlaying && !isEnded && !failed
+
+/**
  * FR-6 — what to do after the [failedAttempts]th failed call (1 for the first): the delay before the next, or null to give up.
  * With picture in the buffer it never gives up (the viewer sees nothing). With the buffer empty it gives up once every retry has run,
  * which is when the error screen is the truth.
@@ -87,6 +99,8 @@ internal class RecoveryEnd(val line: String, val stall: QoeStall?)
  * FR-8 — one tick of a recovery's own watch. Null while it is still waiting: before the switch, or before the new stream has moved
  * (more than half a second past the switch) and [RECOVERY_WATCH_MS] has not run out. An entry is written only for a stop of
  * [FROZEN_STOP_MS] or more (FR-1: a replacement under 1 s is not a stop), cause `recovery`, with the rung it left and its reason.
+ * A film that is paused does not move, and its pause is not this replacement's stop (am. 2026-12-24, DEB-10445): the recovery ends at the
+ * first tick that finds it paused, with its line and no entry.
  */
 internal fun finishRecovery(
     r: PendingRecovery, w: PlayerWatch, nowMs: Long, landedHeight: Int?, landedBps: Long?, landedCodec: String?,
@@ -94,13 +108,15 @@ internal fun finishRecovery(
 ): RecoveryEnd? {
     if (r.awaitingSwitch) return null
     val moved = w.firstFrame && !w.waiting && w.wantsToPlay && w.positionMs > r.positionMs + 500
-    if (!moved && nowMs - r.startedAtMs <= RECOVERY_WATCH_MS) return null
+    val paused = !moved && w.paused
+    if (!moved && !paused && nowMs - r.startedAtMs <= RECOVERY_WATCH_MS) return null
     val duration = nowMs - r.startedAtMs
     // FR-5.4 — one line per recovery, naming the rung that froze and the one it landed on.
     val landed = if (moved) "${r.target} ${rungWords(landedHeight, landedBps)}${landedCodec?.let { " $it" } ?: ""}"
+        else if (paused) "${r.target} (paused $duration ms after the switch)"
         else "${r.target} (no picture within ${RECOVERY_WATCH_MS / 1000} s)"
     val line = r.handover?.let { handoverLine(it, r.bufferAheadMs, landed) } ?: recoveryLine(r.frozenHeight, r.frozenBps, r.frozenCodec, r.bufferAheadMs, landed)
-    val stall = if (duration >= FROZEN_STOP_MS) {   // a stream that never moved within the window is a stop too
+    val stall = if (duration >= FROZEN_STOP_MS && !paused) {   // a stream that never moved within the window is a stop too
         val after = afterFirstFrame(r.startedAtMs)
         QoeStall(
             afterFirstFrameMs = after, positionMs = r.positionMs, bufferedMs = r.bufferAheadMs, durationMs = duration,

@@ -553,7 +553,14 @@ fun PlayerScreen(
         val readout by dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.readout.collectAsState()
         readout?.let { r ->
             SpeakerVolumeReadout(r)
-            LaunchedEffect(r.revision) { kotlinx.coroutines.delay(VOLUME_READOUT_MS); dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.hideReadout() }
+            // DEB-10445 (am. 2026-12-24) — each key's own 2.5 s: the timer hides the readout it timed, never a later key's. The line is written
+            // once the readout's first frame is out, so a test can time the key against the picture.
+            LaunchedEffect(r.revision) {
+                androidx.compose.runtime.withFrameNanos { }
+                dev.jellystructure.ravilo.ui.seams.sessionLog(dev.jellystructure.ravilo.ui.seams.volumeReadoutLine(r))
+                kotlinx.coroutines.delay(VOLUME_READOUT_MS)
+                dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.readoutTimedOut(r.revision)
+            }
         }
     }
 }

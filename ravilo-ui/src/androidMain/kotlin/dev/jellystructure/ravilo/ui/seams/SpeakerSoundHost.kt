@@ -139,6 +139,13 @@ internal class SpeakerSoundHost(
     private var engine: SpeakerSoundEngine? = null
     /** For a test to drive the engine's own tick. */
     internal val currentEngine: SpeakerSoundEngine? get() = engine
+    /**
+     * DEB-10445 (FR-8, am. 2026-12-24) — the engine [loaded] detached, kept for the remote's sound keys until the re-start's own engine is made:
+     * the speaker and its connection are the same ones, and a key in that gap moved nothing and drew no readout.
+     */
+    private var keysEngine: SpeakerSoundEngine? = null
+    /** The engine a sound key acts through: the film's, or through a re-start's gap the one before it, while its connection stands. */
+    private val volumeEngine: SpeakerSoundEngine? get() = engine ?: keysEngine?.takeIf { soundLink?.let { l -> l.lost() == null } == true }
     private var starting: Job? = null
     private var roomsJob: Job? = null
     /** FR-10 — the group's rooms by Cast id as the server last said, and in the order they joined; empty on one speaker. */
@@ -216,11 +223,11 @@ internal class SpeakerSoundHost(
         }
     }
 
-    private fun publishVolume() { engine?.let { TvSpeakerSound.setVolumeShown(SoundVolume(it.volumePercent(), it.isMuted())) } }
+    private fun publishVolume() { volumeEngine?.let { TvSpeakerSound.setVolumeShown(SoundVolume(it.volumePercent(), it.isMuted())) } }
 
     /** FR-8 — what the TV shows of the speaker's volume is the speaker's own, as the engine reads it now: the panel's *Volume* row and the media session's level. */
     private fun volumeFollows() {
-        val e = engine ?: return
+        val e = volumeEngine ?: return
         volumePlayerState.set(e.volumePercent(), e.isMuted())
         publishVolume()
         sessionPlayer?.volumeChanged()
@@ -235,7 +242,7 @@ internal class SpeakerSoundHost(
         if (speaker == null) return playOnTvAt(e?.currentPosition ?: 0L, why = "chosen")
         if (device != null && device?.id != speaker.id) {
             // Another speaker: the first one's receiver is told to stop and its link is not reused for the next (a link belongs to one device).
-            engine?.stop("another speaker was chosen"); engine = null
+            engine?.stop("another speaker was chosen"); engine = null; keysEngine = null
             soundLink?.close(); soundLink = null
             roomIds = emptyList()
         }
@@ -269,6 +276,7 @@ internal class SpeakerSoundHost(
         val l = soundLink ?: link(d, app).also { soundLink = it }
         endWaitOver()
         engine?.detach()
+        keysEngine = null
         setAutoDelay(d)
         val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { autoDelayMs + delayMs }, log, ::onEvent, timing, port::droppedVideoFrames, { vsync }, d.model)
         engine = e
@@ -281,7 +289,9 @@ internal class SpeakerSoundHost(
         // Already on a speaker the renderers hold the clock: a new engine with no lock yet is the buffering state by itself.
         if (!wasOnSpeaker) { port.restartAt(positionMs); sessionFollows(); keys?.engage() }
         val url = if (path.startsWith("http")) path else raviloBaseUrl().trimEnd('/') + path
-        e.start(url, positionMs, newCastQueueId(), playing)
+        // DEB-10445 (FR-6, am. 2026-12-24) — in the film's play state as it is now: a play or a pause made since this start was asked for (the
+        // debounce, the sound stream's request) found no engine to tell, and is not lost.
+        e.start(url, positionMs, newCastQueueId(), port.exo?.playWhenReady ?: playing)
         TvSpeakerSound.controls = this
         watchSettle()
     }
@@ -372,7 +382,7 @@ internal class SpeakerSoundHost(
         audioRow = null
         // The outgoing film's clock must not time the incoming film's frames: no engine, no position, the buffering state, until the new lock.
         endWaitOver()
-        engine?.detach()
+        engine?.let { e -> if (e.isActive) keysEngine = e; e.detach() }
         engine = null
         SpeakerClock.engine = null
         scheduleStart { startPositionMs to playing }
@@ -445,6 +455,7 @@ internal class SpeakerSoundHost(
         endWaitOver()
         engine?.stop(why)
         engine = null
+        keysEngine = null
     }
 
     // ── what the speaker does (FR-7) ──
@@ -564,7 +575,7 @@ internal class SpeakerSoundHost(
     override fun holdsSound(): Boolean = onSpeaker
 
     override fun volumeKey(key: TvVolumeKey): Boolean {
-        val e = engine ?: return false
+        val e = volumeEngine ?: return false
         if (!onSpeaker) return false
         when (key) {
             TvVolumeKey.UP -> e.stepVolume(true)
@@ -601,10 +612,10 @@ internal class SpeakerSoundHost(
     internal fun sessionNote(text: String) { log("SOUND: media session — $text") }
 
     internal fun sessionStep(up: Boolean) { sessionNote("the OS routed a volume ${if (up) "up" else "down"} key to the speaker"); volumeKey(if (up) TvVolumeKey.UP else TvVolumeKey.DOWN) }
-    internal fun sessionMute(muted: Boolean) { sessionNote("the OS routed ${if (muted) "mute" else "unmute"} to the speaker"); if (engine?.isMuted() != muted) volumeKey(TvVolumeKey.MUTE) }
+    internal fun sessionMute(muted: Boolean) { sessionNote("the OS routed ${if (muted) "mute" else "unmute"} to the speaker"); if (volumeEngine?.isMuted() != muted) volumeKey(TvVolumeKey.MUTE) }
     internal fun sessionSet(percent: Int) {
         sessionNote("the OS set the speaker's volume to $percent %")
-        val e = engine ?: return
+        val e = volumeEngine ?: return
         while (e.volumePercent() < percent - 2) e.stepVolume(true)
         while (e.volumePercent() > percent + 2) e.stepVolume(false)
         volumeFollows()

@@ -25,6 +25,8 @@ data class PlayerWatch(
     val durationMs: Long = 0L,
     /** DEB-5055 (FR-4): the viewer's seeks in this stream, counted; 0 where the platform does not count them. FR-4 reads it changing. */
     val seeks: Long = 0L,
+    /** DEB-10445 (DEB-3093 FR-6, FR-8): the film is paused, which [wantsToPlay] false does not say by itself (it is false for an ended or failed film too). */
+    val paused: Boolean = false,
 )
 
 /** FR-1 — a stop is a position that does not move for this long while the player intends to play. */

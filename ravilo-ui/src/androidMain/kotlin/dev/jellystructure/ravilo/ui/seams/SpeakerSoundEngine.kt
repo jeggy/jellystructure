@@ -217,7 +217,9 @@ internal class SpeakerSoundEngine(
             link.load(url, startMs / 1000.0, sessionId)
             loadAt = tvNowMs()
             log("SOUND: LOAD sent to $speakerName: $url")
-            if (!playing) { link.sendSync { SyncMessage.Pause.encode() } }
+            // The phase as it is now, not as it was asked for: a play or a pause made while the link opened has already moved it (DEB-10445), and
+            // a LOAD plays by itself.
+            if (phase == Phase.PAUSED) { link.sendSync { SyncMessage.Pause.encode() } }
             watch()
         }
     }

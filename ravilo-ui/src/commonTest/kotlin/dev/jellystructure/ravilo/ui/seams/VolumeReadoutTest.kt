@@ -33,4 +33,34 @@ class VolumeReadoutTest {
         TvSpeakerSound.hideReadout()
         assertNull(TvSpeakerSound.readout.value)
     }
+
+    // ── DEB-10445 (FR-8, am. 2026-12-24) ──
+    private fun key(): VolumeReadout { TvSpeakerSound.noteVolumeKey(); return TvSpeakerSound.readout.value!! }
+
+    @Test fun `a key's timer hides its own readout and never a later key's`() {
+        TvSpeakerSound.setPlace(SoundPlace("dev-1", "Stue"))
+        TvSpeakerSound.setVolumeShown(SoundVolume(35, false))
+        val first = key()
+        val second = key()
+        TvSpeakerSound.readoutTimedOut(first.revision)   // the first key's 2.5 s run out just after the second key landed
+        assertEquals(second, TvSpeakerSound.readout.value)
+        TvSpeakerSound.readoutTimedOut(second.revision)
+        assertNull(TvSpeakerSound.readout.value)
+    }
+
+    @Test fun `a key after the readout went is a readout no earlier timer can hide`() {
+        TvSpeakerSound.setPlace(SoundPlace("dev-1", "Stue"))
+        TvSpeakerSound.setVolumeShown(SoundVolume(35, false))
+        val first = key()
+        TvSpeakerSound.readoutTimedOut(first.revision)
+        val next = key()
+        assertTrue(next.revision > first.revision, "a revision is never used twice: ${first.revision} then ${next.revision}")
+        TvSpeakerSound.readoutTimedOut(first.revision)
+        assertEquals(next, TvSpeakerSound.readout.value)
+    }
+
+    @Test fun `the line of a drawn readout names the speaker and its level, or muted`() {
+        assertEquals("SOUND: readout drawn for Stue: 35%", volumeReadoutLine(VolumeReadout("Stue", SoundVolume(35, false), 7)))
+        assertEquals("SOUND: readout drawn for Stue: muted", volumeReadoutLine(VolumeReadout("Stue", SoundVolume(35, true), 8)))
+    }
 }

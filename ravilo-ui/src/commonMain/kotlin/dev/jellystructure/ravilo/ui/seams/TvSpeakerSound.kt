@@ -35,6 +35,9 @@ data class VolumeReadout(val speaker: String, val volume: SoundVolume, val revis
 /** The readout's line for the level: the percent, or *Muted* when the speaker's own flag is on (the Speakers panel's wording). */
 fun volumeReadoutPercent(v: SoundVolume, mutedLabel: String): String = if (v.muted) mutedLabel else "${v.percent} %"
 
+/** DEB-10445 (FR-13) — the log line of a readout the player drew, so a test can time a key's `SOUND: volume|mute|unmute` line against the picture. */
+fun volumeReadoutLine(r: VolumeReadout): String = "SOUND: readout drawn for ${r.speaker}: ${if (r.volume.muted) "muted" else "${r.volume.percent}%"}"
+
 /**
  * DEB-8494 (FR-6..FR-8) — where the player screen meets the engine that plays a film's sound on a Cast speaker. Only Android TV has an
  * engine ([controls] stays null elsewhere), so every other platform sees nothing here.
@@ -108,15 +111,25 @@ object TvSpeakerSound {
     fun setVolumeShown(v: SoundVolume?) { _volume.value = v }
 
     private val _readout = MutableStateFlow<VolumeReadout?>(null)
-    /** DEB-10281 (FR-8) — non-null from a volume key while the sound is on a speaker, until the player hides it ([hideReadout]). */
+    /** DEB-10281 (FR-8) — non-null from a volume key while the sound is on a speaker, until its 2.5 s are over ([readoutTimedOut]) or the sound is back on the TV ([hideReadout]). */
     val readout: StateFlow<VolumeReadout?> = _readout.asStateFlow()
+    /** The keys counted, across hides: a readout's revision is never used twice, so a timer can tell its own readout from a later key's. */
+    @kotlin.concurrent.Volatile private var readoutKeys = 0
     /** The engine took a volume key as the speaker's: the readout shows the level [volume] now holds, under the speaker's name. */
     fun noteVolumeKey() {
         val place = _place.value ?: return
         val v = _volume.value ?: return
-        _readout.value = VolumeReadout(place.name, v, (_readout.value?.revision ?: 0) + 1)
+        _readout.value = VolumeReadout(place.name, v, ++readoutKeys)
     }
     fun hideReadout() { _readout.value = null }
+    /**
+     * DEB-10445 (FR-8, am. 2026-12-24) — the 2.5 s of the key numbered [revision] are over: its readout goes. A later key's stays; its own timer
+     * hides it. (The old timer hid whatever was showing, so a key that landed as the timer ran out lost its readout at once.)
+     */
+    fun readoutTimedOut(revision: Int) {
+        val r = _readout.value ?: return
+        if (r.revision == revision) _readout.compareAndSet(r, null)
+    }
 
     private val _drop = MutableStateFlow<SpeakerDrop?>(null)
     /** Non-null while the film is paused on the drop question (FR-7). */

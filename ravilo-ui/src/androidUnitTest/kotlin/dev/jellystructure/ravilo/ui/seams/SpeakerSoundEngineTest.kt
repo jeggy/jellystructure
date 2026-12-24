@@ -169,6 +169,44 @@ class SpeakerSoundEngineTest {
         assertTrue(log.any { it.contains("not available") }, "the fallback is logged (FR-13): $log")
     }
 
+    // ── DEB-10445 (FR-6, am. 2026-12-24): the sound starts in the film's play state as it is at the LOAD ──
+
+    /** [link], with a connection that opens when the test says. */
+    private fun opening(opened: kotlinx.coroutines.CompletableDeferred<Boolean>) = object : SoundLink by link { override suspend fun open() = opened.await() }
+    /** What the speaker was told of the transport (the clock's pings aside). */
+    private fun transport() = link.kinds().filterNot { it is SyncMessage.Ping }
+
+    @Test fun `a sound started under a paused film is paused after its LOAD, at the film's place`() {
+        engine.start("http://x/sound.m3u8", 120_385L, "s1", playing = false)
+        assertEquals(1, link.loads)
+        assertEquals(listOf<SyncMessage>(SyncMessage.Pause), transport(), "a LOAD plays by itself: the pause follows it")
+        assertEquals(120_385L, engine.positionMs(), "the picture's clock holds where the film is")
+        engine.play()
+        assertEquals(SyncMessage.Play, transport().last())
+    }
+
+    @Test fun `a play made while the speaker's connection opens is not undone by the start's own pause`() {
+        val opened = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val e = SpeakerSoundEngine(scope, opening(opened), "Stue", { now }, { delay }, { log += it }, { events += it }, timing)
+        e.start("http://x/sound.m3u8", 120_385L, "s1", playing = false)
+        e.play()
+        link.sent.clear()
+        opened.complete(true)
+        assertEquals(1, link.loads)
+        assertTrue(SyncMessage.Pause !in transport(), "the film plays: nothing pauses the speaker after its LOAD (${transport()})")
+    }
+
+    @Test fun `a pause made while the speaker's connection opens reaches the speaker after its LOAD`() {
+        val opened = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val e = SpeakerSoundEngine(scope, opening(opened), "Stue", { now }, { delay }, { log += it }, { events += it }, timing)
+        e.start("http://x/sound.m3u8", 120_385L, "s1", playing = true)
+        e.pause()
+        link.sent.clear()
+        opened.complete(true)
+        assertEquals(1, link.loads)
+        assertEquals(listOf<SyncMessage>(SyncMessage.Pause), transport(), "a pause sent before the LOAD is lost to it")
+    }
+
     @Test fun `pause holds the picture's place and play locks again from fresh reports`() {
         start(); lock()
         val at = engine.positionMs()!!

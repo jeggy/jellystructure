@@ -58,7 +58,8 @@ class SpeakerSoundHostTest {
         val mutes = mutableListOf<Boolean>()
         override suspend fun open() = true
         override fun load(url: String, startSec: Double, sessionId: String) { loads++ }
-        override fun sendSync(payload: () -> String) {}
+        val syncs = mutableListOf<String>()
+        override fun sendSync(payload: () -> String) { syncs += payload() }
         override fun onSync(sink: ((String) -> Unit)?) { this.sink = sink }
         override fun lost() = loss
         var level = 0.5
@@ -269,6 +270,85 @@ class SpeakerSoundHostTest {
         host.volumeKey(TvVolumeKey.UP)
         assertEquals(0.10, link.volumes.last(), 1e-9, "5 % and one up: the speaker is asked for 10 %, not 60 %")
         assertEquals(SoundVolume(10, false), TvSpeakerSound.readout.value!!.volume)
+    }
+
+    // ── DEB-10445 (FR-6, FR-8, am. 2026-12-24): a re-start of the sound under a paused film, and a key in its gap ──
+
+    private val pauseMsg = SyncMessage.Pause.encode()
+    private val playMsg = SyncMessage.Play.encode()
+    /** What the speaker was told of the transport (the clock's pings aside). */
+    private fun transport() = link.syncs.filter { SyncMessage.parse(it) !is SyncMessage.Ping }
+
+    @Test fun `a stream loaded under a paused film re-starts the sound paused, and play starts it (DEB-10445, FR-6)`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        player.pause(); host.pause()
+        link.syncs.clear()
+        host.loaded(120_385L, playing = false)           // a replacement's load: the player kept the viewer's pause
+        idleFor(500)
+        assertEquals(2, link.loads)
+        assertEquals(listOf(pauseMsg), transport(), "a LOAD plays by itself: the speaker is paused after it")
+        assertEquals(120_385L, host.currentEngine!!.positionMs(), "the picture's clock holds where the film is")
+        player.play(); host.play()
+        assertEquals(playMsg, transport().last())
+    }
+
+    @Test fun `a play made while the sound re-starts is not lost - the sound starts playing`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        player.pause(); host.pause()
+        host.loaded(120_385L, playing = false)
+        player.play(); host.play()                       // there is no engine to tell in the gap
+        link.syncs.clear()
+        idleFor(500)
+        assertEquals(2, link.loads)
+        assertFalse(pauseMsg in transport(), "the film plays: the speaker is not paused after its LOAD")
+        host.pause()
+        assertEquals(pauseMsg, transport().last(), "the new engine was playing: a pause now is one")
+    }
+
+    @Test fun `a pause made while the sound re-starts is not lost either`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.loaded(0L, playing = true)                  // the next episode, playing
+        player.pause(); host.pause()
+        link.syncs.clear()
+        idleFor(500)
+        assertEquals(2, link.loads)
+        assertEquals(listOf(pauseMsg), transport())
+    }
+
+    @Test fun `a sound key while the sound re-starts is still the speaker's and draws the readout (DEB-10445, FR-8)`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        player.pause(); host.pause()
+        host.loaded(120_385L, playing = false)
+        assertNull(host.currentEngine, "the old stream's engine is gone and the new one is not made yet")
+        logged.clear()
+        assertTrue(host.volumeKey(TvVolumeKey.UP), "the key is the speaker's")
+        assertEquals(0.55, link.volumes.last(), 1e-9)
+        assertTrue(logged.any { it.startsWith("SOUND: volume 55% on Stue") }, "the key's line: $logged")
+        assertEquals(SoundVolume(55, false), TvSpeakerSound.readout.value!!.volume)
+        assertEquals(SoundVolume(55, false), TvSpeakerSound.volume.value, "the panel's Volume row follows")
+
+        link.level = 0.55                                // the speaker reports the step
+        idleFor(500)                                     // the re-start's own engine
+        assertNotNull(host.currentEngine)
+        assertTrue(host.volumeKey(TvVolumeKey.UP))
+        assertEquals(0.60, link.volumes.last(), 1e-9, "the next key steps on from where the speaker is")
+        assertEquals(SoundVolume(60, false), TvSpeakerSound.readout.value!!.volume)
+    }
+
+    @Test fun `a key in a re-start's gap is not taken after the film's end stopped the sound, nor on a closed connection`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        speakerFinished(); idle()
+        host.filmEnded()                                 // the receiver is stopped
+        assertEquals(1, link.stopped)
+        host.loaded(0L, playing = true)
+        assertFalse(host.volumeKey(TvVolumeKey.UP), "the sound ended on the speaker: the gap's road does not reach past that")
+        idleFor(500)                                     // the next episode's own engine
+
+        host.loaded(0L, playing = true)
+        link.loss = LinkLoss("the device closed the connection", false)
+        assertFalse(host.volumeKey(TvVolumeKey.UP))
+        assertTrue(link.volumes.isEmpty(), "nothing is asked of a speaker that is not there")
+        assertNull(TvSpeakerSound.readout.value, "and no level is drawn that was not set")
     }
 
     @Test fun `the media session's player is a remote playback whose volume keys reach the speaker`() {
