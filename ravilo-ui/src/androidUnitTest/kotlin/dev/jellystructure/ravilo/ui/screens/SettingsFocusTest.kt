@@ -116,6 +116,25 @@ class SettingsFocusTest {
         assertTrue(requests.contains("/api/tv/config"))
     }
 
+    /** DEB-10670 (FR-1) — Left and Right on a control with nothing beside it do nothing, down the whole page. */
+    @Test fun `Left and Right on a control with nothing beside it stay put`() {
+        render()
+        fun stays(text: String) {
+            focusedWith(text)
+            press(Key.DirectionRight); focusedWith(text)
+            press(Key.DirectionLeft); focusedWith(text)
+        }
+        stays("Back")
+        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)      // Aurora, English, Autoplay
+        stays("Autoplay next episode")
+        press(Key.DirectionDown); stays("Ask if I'm still watching")
+        press(Key.DirectionDown); press(Key.DirectionDown); stays("New video player")   // past the count
+        press(Key.DirectionDown); stays("Change password")
+        press(Key.DirectionDown)
+        stays("Sign out")
+        assertEquals(0, writes(), "no key wrote a setting")
+    }
+
     /** DEB-8928 (FR-5a, acceptance 7) — switch off: the count is not drawn and not in the chain; Down from the switch reaches Account, Up from Account lands on the switch. */
     @Test fun `with the switch off the count is gone and the chain skips it`() {
         render(stillWatching = 0)

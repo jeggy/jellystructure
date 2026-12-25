@@ -56,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import dev.jellystructure.ravilo.ui.focus.horizontalStaysInside
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -401,6 +402,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
+                .horizontalStaysInside()   // DEB-10670 (FR-1) — Left/Right on a control with nothing beside it do nothing
                 .padding(horizontal = if (compact) 20.dp else if (deskLayout) 28.dp else 80.dp, vertical = if (deskLayout) 0.dp else 40.dp)
                 // R337 — a computer's Settings is a column of its own width (the mockup's 600 dp sheet), under the toolbar.
                 .then(if (deskLayout) Modifier.padding(top = 58.dp, bottom = 28.dp).widthIn(max = 640.dp) else Modifier),

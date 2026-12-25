@@ -301,6 +301,15 @@ fun Modifier.rightStaysInside(): Modifier = this
     .focusGroup()
 
 /**
+ * DEB-10670 (FR-1) — a page that is a single column keeps Left and Right: a press no control under it handled is
+ * consumed here, so the native search never reaches for a control above or below the focused one and focus stays. A
+ * control's own Left/Right callback (a pill row, a stepper) runs first and is untouched; Up and Down are not looked at.
+ */
+fun Modifier.horizontalStaysInside(): Modifier = this.onKeyEvent { ev ->
+    ev.type == KeyEventType.KeyDown && (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight)
+}
+
+/**
  * R260 (FR-R260-1) — the player's Back decision (picker → rail → next-up → scrub → chrome → leave, or
  * Live TV's guide → number entry → leave) needs a **second** entrance: Android's system back
  * gesture/button never arrives as a `Key.Back` [KeyEvent] under gesture navigation (it's intercepted by
