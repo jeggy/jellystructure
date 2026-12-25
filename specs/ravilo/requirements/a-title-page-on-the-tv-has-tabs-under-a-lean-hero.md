@@ -172,6 +172,20 @@ Focus inside the tab:
   shown season has one, and on its first card otherwise.
 - **Up from a card** returns to the season control (Shuffle if focus came from there; the Episodes tab when the line has
   no focus stop). It never jumps to the hero.
+- *Amendment (2026-12-25, DEB-10666):* **Shuffle is never reached by a jump across the screen.** The three rules above sent
+  Down from the *Episodes* tab, on a one-season series of 9 or more, to Shuffle at the line's far right, past the row right
+  under the tab, and Up from the row's first card made the same jump back (the owner's own example on DEB-10662). They now read:
+  - **Down from the Episodes tab** focuses the season control; with no season control, the row (on its *UP NEXT* card, else
+    its first card, as before). **Never Shuffle.**
+  - **Shuffle sits above the card under it**, the last card fully on screen in the row (the *Coming* card is not a card here; a
+    multi-episode card counts as one). **Up from that card** focuses Shuffle, and **Down from Shuffle** focuses that card.
+    Right from the season control still reaches Shuffle, and Left from it still reaches the control.
+  - **Up from any other card** returns to the season control, and with no season control to the *Episodes* tab. Where focus
+    was before no longer counts (today's "Shuffle if focus came from there" is gone): the card decides.
+  - **Down from the season control** is unchanged; Up from the control or from Shuffle still focuses the open tab.
+
+  On a one-season series Shuffle is reached by walking the row to the right and pressing Up. This applies wherever FR-7's
+  focus rules apply (the TV, and the keyboard on Ravilo Web and the desktop); the Samsung app draws no Shuffle (FR-14).
 
 **FR-8 — The season control** is one filled pill, **Season 2 ▾** (`detail.season_n`), drawn only on a series with two
 or more seasons. It does not read as a tab: it is filled, and there is only one.
@@ -255,6 +269,11 @@ rewritten for the tabs:
 - 14 seasons with the 14th shown: the list opens with Season 14 focused and on screen;
 - a film: Down → *More Like This* → Up → primary; More → *Mark Watched* → Back → More;
 - coming back from a cast member's page: *Cast & Crew* open, that face focused.
+
+*Amendment (2026-12-25, DEB-10666):* the fourth path is now **a one-season series of 13: Down, Down → the row's entry card → Up →
+the Episodes tab; Down → the entry card → Right to the last card on screen → Up → Shuffle → Down → that card**. And a series of
+3 × 13 walks: Down, Down → the control → Right → Shuffle → Down → the last card on screen → Up → Shuffle → Left → the control →
+Down → the entry card → Up → the control.
 
 **FR-16 — Strings** × en · da · fo. Drafts; the shipped table wins, and a native speaker checks da and fo:
 
