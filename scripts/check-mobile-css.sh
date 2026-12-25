@@ -328,6 +328,11 @@ check "$WF" "AI job card is a size container, FR-6" ".aim-box { container-type: 
 check "$WF" "AI Model is 340 px at desktop width, FR-7" ".aim-row .aim-model  { width: 340px; max-width: 100%; }"
 check "$WF" "AI Effort is 120 px at desktop width, FR-7" ".aim-row .aim-effort { width: 120px; }"
 check "$WF" "AI Monthly limit and Steps are 110 px at desktop width, FR-7" ".aim-row .aim-steps  { width: 110px; }"
+# DEB-8785 (FR-15) — Settings ▸ Downloads fits a phone.
+check "$WF" "Ingest address breaks anywhere, FR-13" ".ing-url { overflow-wrap: anywhere; min-width: 0; }"
+check "$WF" "Path-mapping row, FR-14" ".qbm-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }"
+check "$WF" "Path-mapping inputs shrink, FR-14" ".qbm-row .input { flex: 1; min-width: 0; }"
+check "$WF" "Path-mapping remove button does not shrink, FR-14" ".qbm-row .qb-remove-mapping { flex: none; }"
 check "$WF" "AI card goes to one column of full-width Model + two-up fields below 598 px, FR-6" \
   "@container aicard (max-width: 597px) {"
 check "$WF" "AI Effort, Limit and Steps take half a line each, FR-6" ".aim-row .aim-f      { flex: 0 1 calc(50% - 7px); min-width: 0; }"

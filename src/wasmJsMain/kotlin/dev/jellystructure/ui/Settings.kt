@@ -2861,7 +2861,7 @@ private fun renderIngestCard(status: IngestStatus) {
             setBadge("Configured", "background:var(--ok-soft,rgba(45,212,154,.15));color:var(--ok,#2dd49a)")
             card.innerHTML = """
                 <div class="row center" style="gap:8px;flex-wrap:wrap">
-                  <span class="mono tiny">${jf.destinationUrl?.esc() ?: ""}</span>
+                  <span class="mono tiny ing-url">${jf.destinationUrl?.esc() ?: ""}</span>
                   <button class="btn sm ghost" id="ingest-test-url">Test delivery now</button>
                 </div>
                 <div class="tiny" id="ingest-setup-msg" style="margin-top:6px"></div>"""
@@ -2995,11 +2995,11 @@ private fun renderQbPathMappings() {
         return
     }
     container.innerHTML = qbPathMappings.mapIndexed { i, m ->
-        """<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;" data-qb-mapping="$i">
-             <input class="input qb-local input-fs82" style="flex:1;" placeholder="local path" value="${m.local.esc()}">
+        """<div class="qbm-row" data-qb-mapping="$i">
+             <input class="input qb-local input-fs82" placeholder="local path" value="${m.local.esc()}">
              <span class="muted tiny">→</span>
-             <input class="input qb-remote input-fs82" style="flex:1;" placeholder="remote path" value="${m.remote.esc()}">
-             <button class="btn sm ghost qb-remove-mapping btn-ico" data-idx="$i" style="flex-shrink:0;">✕</button>
+             <input class="input qb-remote input-fs82" placeholder="remote path" value="${m.remote.esc()}">
+             <button class="btn sm ghost qb-remove-mapping btn-ico" data-idx="$i">✕</button>
            </div>"""
     }.joinToString("")
     container.querySelectorAll(".qb-local,.qb-remote").let { nodes ->

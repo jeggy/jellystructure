@@ -290,4 +290,60 @@ test.describe.serial("Settings on a phone — age ratings and the AI cards (DEB-
     expect(steps.width).toBeLessThan(content / 2 + 1);
     await ctx.close();
   });
+
+  // DEB-10627 (DEB-8785 FR-12..FR-16) — Settings ▸ Downloads: a 119-character ingest address and two path mappings. Nothing is saved.
+  const URL119 = ("https://jellystructure.example/api/ingest/jellyfin?token=").padEnd(119, "x");
+  async function openDownloads(page: Page) {
+    await page.route("**/api/settings/ingest-status", (r) =>
+      r.fulfill({
+        json: {
+          webhook_secret: "x", realtime: true, jellyfin_reach_url: "",
+          jellyfin: { reachable: true, plugin_installed: true, plugin_version: "1.0", destination_configured: true, destination_url: URL119, restart_pending: false },
+        },
+      }));
+    await page.goto("/#/settings?tab=downloads");
+    await page.reload();
+    await expect(page.locator("#qb-add-mapping")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".ing-url")).toBeVisible({ timeout: 15_000 });
+    for (const [l, r] of [["/srv/downloads/complete", "/downloads/complete"], ["/srv/downloads/incomplete", "/downloads/incomplete"]]) {
+      await page.locator("#qb-add-mapping").click();
+      const row = page.locator(".qbm-row").last();
+      await row.locator(".qb-local").fill(l);
+      await row.locator(".qb-remote").fill(r);
+    }
+    await expect(page.locator(".qbm-row")).toHaveCount(2);
+  }
+  for (const vp of PHONES) {
+    test(`${vp.name} — Downloads fits: scrollWidth is the viewport, address and mapping rows end inside their card (FR-12..FR-14)`, async ({ browser }) => {
+      const ctx = await browser.newContext({ storageState: storage, viewport: vp.viewport, hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+      await openDownloads(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(vp.viewport.width);
+      expect(await overflowing(page, "#sect-crossseed")).toEqual([]);
+      expect(await overflowing(page, "#sect-ingest")).toEqual([]);
+      const inside = await page.evaluate(() => {
+        const bad: string[] = [];
+        for (const el of Array.from(document.querySelectorAll(".ing-url, .qbm-row"))) {
+          const card = el.closest(".card")!.getBoundingClientRect().right + 0.5;
+          if (el.getBoundingClientRect().right > card) bad.push(el.className);
+        }
+        return bad;
+      });
+      expect(inside).toEqual([]);
+      await ctx.close();
+    });
+  }
+
+  test("wide desktop 1920px — the mapping row is one line and the two inputs are equal (FR-14)", async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: storage, viewport: { width: 1920, height: 1080 } });
+    const page = await ctx.newPage();
+    await openDownloads(page);
+    const row = page.locator(".qbm-row").first();
+    const a = (await row.locator(".qb-local").boundingBox())!;
+    const b = (await row.locator(".qb-remote").boundingBox())!;
+    expect(Math.abs(a.width - b.width)).toBeLessThan(1);
+    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+    expect((await row.boundingBox())!.height).toBeLessThan(50);
+    await ctx.close();
+  });
 });

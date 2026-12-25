@@ -2319,3 +2319,10 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
   .aim-row .aim-limit,
   .aim-row .aim-steps { width: 100%; max-width: 100%; }
 }
+
+/* DEB-8785 (FR-13, FR-14) — Settings ▸ Downloads fits a phone. The webhook address is one 119-character word and breaks anywhere
+   (never ellipsised); the path-mapping inputs keep min-width:auto at their 221 px intrinsic width unless told otherwise. */
+.ing-url { overflow-wrap: anywhere; min-width: 0; }
+.qbm-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.qbm-row .input { flex: 1; min-width: 0; }
+.qbm-row .qb-remove-mapping { flex: none; }
