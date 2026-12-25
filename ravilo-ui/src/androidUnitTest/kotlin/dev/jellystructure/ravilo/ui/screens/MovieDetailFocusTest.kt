@@ -87,6 +87,18 @@ class MovieDetailFocusTest {
         focusedInsideText("Title rel8")
     }
 
+    @Test fun `DEB-10678 — a film opened from Movies, Up from Play lands on the Movies tab, and with no section on the first tab`() {
+        renderFilm(bare, section = 1)
+        press(Key.DirectionUp)
+        rule.onNodeWithTag(dev.jellystructure.ravilo.ui.components.appBarTabTag(1), useUnmergedTree = true).assertIsFocused()
+    }
+
+    @Test fun `DEB-10678 — a film with no section below it still lands Up on the first tab`() {
+        renderFilm(bare)
+        press(Key.DirectionUp)
+        rule.onNodeWithTag(dev.jellystructure.ravilo.ui.components.appBarTabTag(0), useUnmergedTree = true).assertIsFocused()
+    }
+
     @Test fun `a first arrival focuses Play`() {
         render(DetailReturnTarget())
         playFocused()
@@ -132,9 +144,10 @@ class MovieDetailFocusTest {
 
     // ── DEB-9839 (DEB-10103) — the film in tabs ───────────────────────────────────────────────────────
 
-    private fun renderFilm(d: MovieDetail, overlay: Map<String, CardPlayState> = emptyMap(), played: MutableList<Boolean> = mutableListOf(), hidden: MutableList<Boolean> = mutableListOf()) {
+    private fun renderFilm(d: MovieDetail, overlay: Map<String, CardPlayState> = emptyMap(), played: MutableList<Boolean> = mutableListOf(), hidden: MutableList<Boolean> = mutableListOf(), section: Int = -1) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(dev.jellystructure.ravilo.ui.LocalTitlePageSection provides section) {
             MovieDetailLoaded(
                 detail = d, overlay = overlay, onBack = {}, onPlay = {}, onMarkPlayed = { played += it }, onMarkFavorite = {},
                 onContinueHidden = { hidden += it },
@@ -142,6 +155,7 @@ class MovieDetailFocusTest {
                 displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null, onAnother = null,
                 returnTarget = DetailReturnTarget(),
             )
+            }
         }
         rule.waitForIdle()
     }

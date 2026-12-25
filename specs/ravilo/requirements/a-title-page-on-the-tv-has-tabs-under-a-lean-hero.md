@@ -619,3 +619,25 @@ before it cut mid-word beside it (found on `lab-tv`, Android TV, `1.85-40-g1ca1b
 - **Unchanged:** where the row opens (`railOpeningIndex`), the *Coming* card as text, touch and wheel scrolling, the page's vertical scroll.
 - **Tests.** `SeriesDetailFocusTest` (`:ravilo-ui:testDebugUnitTest`), Right then Left along a 13-card row: after every key the focused card's
   edges are no closer than 48 dp to either edge of the window. It fails on the old code at the second Right.
+
+## Amendment 2026-12-25: the bar marks the section the page was opened from (DEB-10678)
+
+The bar a film's or a series' page draws on the TV layout was `activeNav = -1`: no tab marked, and the bar's entry (the
+`navFR` Up lands on) fell back to the first item, *Home*. From a series page opened from *Series*, Up to the bar landed on
+*Home*, and getting back to the Series grid took two presses Right (found on `lab-tv`, Android TV, `1.85-40-g1ca1b3357`,
+on DEB-10662). Nothing above promised "no tab active" for these two pages; that wording is `seven-small-tv-papercuts` FR-9's,
+for Coming Soon's detail page and the request page, and `search-pages-keep-the-top-bar`'s for Search. Those stay as they are.
+
+- **The marked tab is the section the page was opened from**: the nearest page below it on the stack that is a tab's own page.
+  *Home* is tab 0, *Movies* 1, *Series* 2, *Discover* 3. A seeded browse page that carries a tab (`activeNav` ≥ 0) counts as that
+  tab. A drill-in page that is not a tab (a person's, a genre's, a collection's, *My List*, Search) is looked through. A film
+  or series opened from another film or series page, from its *More Like This* or its cast, keeps the section the chain began in.
+- **That tab is marked and is where Up from the page lands.** The mark is the bar's own (ink, semibold; R52), the same as on
+  the tab's own page. Left and Right from it walk the other tabs as before.
+- **No section below** (a deep link or a cast's cold start with nothing under the page): unchanged, no tab marked and Up lands on *Home*.
+- **A collection opened from Home** is not a title page and is not touched: its bar keeps `activeNav = -1`
+  (`a-collection-opens-on-its-first-title`).
+- **Unchanged:** the phone and the computer (no tab row), what a tab press does (`titlePageBar`, `openTab`), the loading shell's bar
+  (it takes the same mark, so the bar does not change when the page arrives), Coming Soon's detail page and the request page.
+- **Tests.** `TitlePageSectionTest` (`:ravilo-ui:desktopTest`) covers the rule over stacks; `SeriesDetailFocusTest` and
+  `MovieDetailFocusTest` (`:ravilo-ui:testDebugUnitTest`) press Up from the page with the section provided and assert focus on that tab.

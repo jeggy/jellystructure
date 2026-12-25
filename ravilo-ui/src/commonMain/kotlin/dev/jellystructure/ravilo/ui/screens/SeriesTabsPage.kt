@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.jellystructure.ravilo.ui.components.AboutSection
+import dev.jellystructure.ravilo.ui.LocalTitlePageSection
 import dev.jellystructure.ravilo.ui.components.AppBar
 import dev.jellystructure.ravilo.ui.components.ArrowRow
 import dev.jellystructure.ravilo.ui.components.ButtonStyle
@@ -390,7 +391,7 @@ internal fun SeriesTabsLoaded(
         backdropUrl = detail.card.backdropUrl ?: detail.card.posterUrl,
         topBar = { m ->
             Box(m) {
-                AppBar(navItems = navItems, activeNav = -1, onNavSelect = onNavSelect, navFR = navBarFR, onDown = { requestFocusRetrying(scope, playFR) }, onProfile = onProfile, onSearch = onSearch)
+                AppBar(navItems = navItems, activeNav = LocalTitlePageSection.current, onNavSelect = onNavSelect, navFR = navBarFR, onDown = { requestFocusRetrying(scope, playFR) }, onProfile = onProfile, onSearch = onSearch)
             }
         },
         band = {

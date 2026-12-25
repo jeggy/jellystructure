@@ -2862,6 +2862,8 @@ fun RaviloApp(
                 // DEB-9887 (FR-3) — the same for the bar's Search.
                 dev.jellystructure.ravilo.ui.components.LocalSearchReturn provides (
                     if (searchReturn.isOfferedTo(dest, stack.last())) ({ searchReturn.spend() }) else null),
+                // DEB-10678 — a film's or a series' page marks the tab it was opened from, and Up lands on it.
+                LocalTitlePageSection provides (if (dest is Dest.MovieDetail || dest is Dest.SeriesDetail) titlePageSection(stack, dest) else -1),
             ) {
             when (dest) {
             is Dest.ProfilePicker -> {

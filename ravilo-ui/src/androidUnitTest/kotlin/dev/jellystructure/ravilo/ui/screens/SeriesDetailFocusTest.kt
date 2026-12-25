@@ -100,17 +100,19 @@ class SeriesDetailFocusTest {
         }
     }
 
-    private fun render(detail: SeriesDetail, overlay: Map<String, CardPlayState>, overlayLate: Boolean = false, desktop: Boolean = false) {
+    private fun render(detail: SeriesDetail, overlay: Map<String, CardPlayState>, overlayLate: Boolean = false, desktop: Boolean = false, section: Int = -1) {
         // What the app's Application.onCreate does (the platform seams read it, e.g. the cast state).
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         var shown by mutableStateOf(if (overlayLate) emptyMap() else overlay)
         rule.setContent {
             Platform(desktop) {
+                androidx.compose.runtime.CompositionLocalProvider(dev.jellystructure.ravilo.ui.LocalTitlePageSection provides section) {
                 SeriesDetailLoaded(
                     wireDetail = detail, overlay = shown, onBack = {}, onPlay = {}, onMarkEpisode = { _, _ -> },
                     onMarkFavorite = {}, onRelatedSelect = {}, onCastSelect = null, onGenreSelect = null,
                     displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null,
                 )
+                }
             }
         }
         if (overlayLate) {
@@ -245,6 +247,25 @@ class SeriesDetailFocusTest {
         rule.onNodeWithTag(TitleTabsTags.SEASON_LIST, useUnmergedTree = true).assertDoesNotExist()
         control().assertIsFocused()
         rule.onNodeWithText("Season 2", useUnmergedTree = true).assertExists()   // unchanged
+    }
+
+    // ── DEB-10678 — the bar's entry is the section the page was opened from ────────────────────────
+
+    @Test fun `DEB-10678 — a page opened from Series, Up from Play lands on the Series tab, Left walks to Movies`() {
+        val d = series(1, 6, shuffle = false)
+        render(d, watched(d, upToSeason = 0), section = 2)
+        rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
+        press(Key.DirectionUp)
+        rule.onNodeWithTag(dev.jellystructure.ravilo.ui.components.appBarTabTag(2), useUnmergedTree = true).assertIsFocused()
+        press(Key.DirectionLeft)
+        rule.onNodeWithTag(dev.jellystructure.ravilo.ui.components.appBarTabTag(1), useUnmergedTree = true).assertIsFocused()
+    }
+
+    @Test fun `DEB-10678 — a page with no section below it still lands Up on the first tab`() {
+        val d = series(1, 6, shuffle = false)
+        render(d, watched(d, upToSeason = 0))
+        press(Key.DirectionUp)
+        rule.onNodeWithTag(dev.jellystructure.ravilo.ui.components.appBarTabTag(0), useUnmergedTree = true).assertIsFocused()
     }
 
     // ── FR-15, paths 3 and 4 — one season ──────────────────────────────────────────────────────────
