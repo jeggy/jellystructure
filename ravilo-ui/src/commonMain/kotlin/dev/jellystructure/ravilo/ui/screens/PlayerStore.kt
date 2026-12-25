@@ -368,6 +368,8 @@ class PlayerStore(
     private var pendingRecovery: PendingRecovery? = null
     /** DEB-3103 (FR-6) — the restream in flight; a newer one (the viewer's own pick, another replacement) takes its place. */
     private var restreamJob: Job? = null
+    /** DEB-10617 (FR-R237-9) — bumped by every restream asked for; the one whose number is no longer this one was overtaken and writes nothing. */
+    @kotlin.concurrent.Volatile private var restreamGen = 0
     /** DEB-3103 (FR-6) — the item whose failed stream from our encoder was already asked for again from our encoder. */
     private var oursAskedAgainFor: String? = null
 
@@ -624,6 +626,7 @@ class PlayerStore(
         }
         if (itemId == currentItemId) lastRestreamAudio = audioStreamIndex   // 313 — a recovery restream keeps it
         restreamJob?.cancel()
+        val gen = ++restreamGen
         if (replacement != null && !unseenReplacements) {
             // The other clients keep today's treatment (FR-9): the recovery's clock starts at the decision, the hints are set now.
             pendingRecovery = replacement
@@ -638,11 +641,15 @@ class PlayerStore(
         // A replacement this one overtakes never switched: its recovery is not waiting for anything.
         if (pendingRecovery?.awaitingSwitch == true) pendingRecovery = null
         restreamJob = scope.launch {
+            if (gen != restreamGen) return@launch
             _state.value = PlayerSessionState.Loading()
-            _state.value = runCatching {
+            // FR-R237-9 — `runCatching` would catch this job's own cancellation and write Error for a restream the viewer overtook.
+            val result = attempt {
                 PlayerSessionState.Ready(askRestream(itemId, subtitleStreamIndex, positionMs, audioStreamIndex, mediaSourceId,
                     notOurEncoder = itemId == notOursFor, belowBandwidthBps = belowBandwidthBps).onThisServer())
-            }.getOrElse {
+            }
+            if (gen != restreamGen) return@launch   // overtaken after the answer came back: no state, no failure watch
+            _state.value = result.getOrElse {
                 val f = classifyLoadFailure(it)
                 PlayerSessionState.Error(it.message ?: "", f.kind, f.status)
             }

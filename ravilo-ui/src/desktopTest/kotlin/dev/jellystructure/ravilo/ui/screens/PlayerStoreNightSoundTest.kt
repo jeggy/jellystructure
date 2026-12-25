@@ -83,6 +83,10 @@ class PlayerStoreNightSoundTest {
         }
     }
 
+    /** DEB-10617 — the state is the `Ready` of the rig's ticket number [n] (`?s=n`): each pick is waited for by its own answer, not by the request reaching the server. */
+    private fun readyTicket(states: List<PlayerSessionState>, n: Int): Boolean =
+        (states.lastOrNull() as? PlayerSessionState.Ready)?.ticket?.hlsUrl?.endsWith("s=$n") == true
+
     /** `night_sound` as the request said it; absent is false (the field's default, and an old app's body). */
     private fun nightSoundOf(body: String): Boolean =
         Json.parseToJsonElement(body).jsonObject["night_sound"]?.jsonPrimitive?.booleanOrNull ?: false
@@ -107,12 +111,11 @@ class PlayerStoreNightSoundTest {
         assertEquals(listOf(true), rig.bodies("start").map(::nightSoundOf), "the start")
 
         store.restreamWithSub("item-1", -1, 61_000L, audioStreamIndex = 2)              // an audio pick (R284)
-        waitFor("the audio pick's restream") { rig.bodies("restream").size == 1 }
+        waitFor("the audio pick's Ready") { readyTicket(states, 2) }
         store.restreamWithSub("item-1", 6, 62_000L, audioStreamIndex = 2)               // a subtitle burned in (R56)
-        waitFor("the burn-in's restream") { rig.bodies("restream").size == 2 }
+        waitFor("the burn-in's Ready") { readyTicket(states, 3) }
         store.restreamVersion("item-1", "source-2", 63_000L, -1, 2)                      // another picture version (314c)
-        waitFor("the picture version's restream") { rig.bodies("restream").size == 3 }
-        waitFor("Ready again") { states.last() is PlayerSessionState.Ready }
+        waitFor("the picture version's Ready") { readyTicket(states, 4) }
         Thread.sleep(700)
         val readyBefore = states.count { it is PlayerSessionState.Ready }
         failed.set(true)                                                                 // a stream that failed: replaced behind the picture
