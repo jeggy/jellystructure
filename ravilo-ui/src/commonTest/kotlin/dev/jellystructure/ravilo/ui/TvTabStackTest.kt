@@ -80,4 +80,11 @@ class TvTabStackTest {
         assertFalse(isTvTabPage(Dest.Search(name)), "Search keeps its push and its Back (R295)")
         assertFalse(isTvTabPage(film))
     }
+
+    @Test fun theDiscoverTabAsksForFocusOnTheSegmentStripUnlessThereIsNone() {
+        // DEB-10677 (R262 FR-R262-A1)
+        assertTrue(discoverTabDest(name, DiscoverSegment.COMING_SOON).focusSegment)
+        assertFalse(discoverTabDest(name, null).focusSegment, "no segment, no strip (R310)")
+        assertEquals(DiscoverSegment.COMING_SOON, discoverTabDest(name, DiscoverSegment.COMING_SOON).segment)
+    }
 }

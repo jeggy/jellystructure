@@ -1675,7 +1675,7 @@ fun RaviloApp(
                     RaviloNavTarget.HOME -> resetTo(homeDest(name))
                     RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, name))
                     RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, name))
-                    RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                    RaviloNavTarget.DISCOVER -> openTab(discoverTabDest(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                 }
             },
             onProfile = { openProfile() },
@@ -1688,7 +1688,7 @@ fun RaviloApp(
                     RaviloNavTarget.HOME -> resetTo(Dest.Home(name))
                     RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, name))
                     RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, name))
-                    RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                    RaviloNavTarget.DISCOVER -> openTab(discoverTabDest(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                 }
             },
             onProfile = { openProfile() },
@@ -2992,7 +2992,7 @@ fun RaviloApp(
                             RaviloNavTarget.HOME -> {} // already home
                             RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
                             RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.DISCOVER -> openTab(discoverTabDest(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onSearch = { openSearchFromBar(dest.displayName) },
@@ -3042,7 +3042,7 @@ fun RaviloApp(
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
                             RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
                             RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.DISCOVER -> openTab(discoverTabDest(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onProfile = { openProfile() },
@@ -3092,7 +3092,7 @@ fun RaviloApp(
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
                             RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
                             RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.DISCOVER -> openTab(discoverTabDest(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onProfile = { openProfile() },
@@ -3193,7 +3193,7 @@ fun RaviloApp(
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
                             RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
                             RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.DISCOVER -> openTab(discoverTabDest(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onProfile = { openProfile() },
@@ -3212,7 +3212,7 @@ fun RaviloApp(
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
                             RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
                             RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.DISCOVER -> openTab(discoverTabDest(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onItemSelect = { openDetail(it, dest.displayName) },
@@ -3691,7 +3691,7 @@ fun RaviloApp(
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
                             RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
                             RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.DISCOVER -> openTab(discoverTabDest(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onProfile = { openProfile() },
@@ -3899,7 +3899,7 @@ fun RaviloApp(
                                     RaviloNavTarget.HOME -> resetTo(homeDest(dest.displayName))
                                     RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
                                     RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                                    RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                                    RaviloNavTarget.DISCOVER -> openTab(discoverTabDest(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                                 }
                             },
                         )

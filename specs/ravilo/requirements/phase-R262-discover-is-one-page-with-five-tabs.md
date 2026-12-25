@@ -10,25 +10,16 @@
 > anywhere on the page first goes to the top, and from the top leaves to the page you came from; on
 > web and mobile Back simply goes back, wherever you are on the page.
 
-## Status
+## Scope
 
-`✓ Built` — written 2026-09-18 from the owner's direction, a trace of `main` and a same-day run on the
-Stue TV (release `1.23-dirty` sideload) and the Pixel 9 (Play 1.26). **Dev-reviewed 2026-09-18 against `main` `140f6aba`** (see
-§Dev review at the bottom: nine `backToTopOnBack` sites, the focus token must be consumed, and R267/R268
-touch the same page). **Built 2026-09-18** — compiles clean on `ravilo-ui` (commonMain/Android/wasmJs),
-`ravilo-android` and `ravilo-web`. FR-R262-3 implemented for the full nav-bar section group
-(Home/Movies/Series/Discover), not Discover's own segments alone, since acceptance 1 and 5 require it.
-**Device-tested on both the Pixel 9 and the Stue TV, 2026-09-18** — acceptance 1–3 confirmed live on the
-Stue TV (D-pad): entering Discover and switching to Studios moved nothing but the content region, and
-Down ×4 into the Coming Soon wall then Back scrolled to the top and focused the nav bar's Discover chip
-in one press, with a second Back landing on Home — the exact three-to-two-stage fix. Acceptance 1–2 and
-6 also confirmed on the Pixel 9 (touch). **Acceptance 4–5, 7–8 and the bedroom-TV double-fire check (dev
-review item 5) not run** — the phone-scroll/browser cases and the second TV need more session time.
+Written 2026-09-18 from the owner's direction, a trace of `main` and a same-day run on the Stue TV and
+the Pixel 9; dev-reviewed the same day against `main` `140f6aba` (§Dev review at the bottom: nine
+`backToTopOnBack` sites, the focus token must be consumed, R267/R268 touch the same page).
 Client-only (`ravilo-ui` commonMain). No backend change: the three endpoints are already server-cached
-and fast (the Coming Soon and Studios walls both had their data on screen inside the first
-screenshot, < 0.5 s after the tap, on both devices). Nothing new to draw: `design/ravilo/ravilo-app.js`
-already renders Discover as one page whose tabs swap the content beneath a fixed header — this phase
-makes the app match the mockup.
+and fast. Nothing new to draw: `design/ravilo/ravilo-app.js` already renders Discover as one page whose
+tabs swap the content beneath a fixed header, so this phase makes the app match the mockup. FR-R262-3 is
+implemented for the full nav-bar section group (Home/Movies/Series/Discover), not Discover's own segments
+alone, since acceptance 1 and 5 require it.
 
 **Numbering:** verified against `STATUS.md` and the spec directories 2026-09-18 — Ravilo taken
 through **R259**, admin through **234**. Ravilo-only, no admin pair. Siblings written the same day:
@@ -83,8 +74,8 @@ skips the slide, but the composable tree is torn down and rebuilt from the root.
 
 ### What is already right and must stay
 
-- Focus lands on the nav bar's *Discover* item on entry from another tab (each screen's
-  `LaunchedEffect(Unit) { navBarFR.requestFocus() }`), and on the pressed chip after a segment switch
+- ~~Focus lands on the nav bar's *Discover* item on entry from another tab~~ — **amended 2026-12-25
+  (DEB-10677): see §Amendments** — and on the pressed chip after a segment switch
   (`focusSegmentOnEntry`). R257 FR-R257-2's tile restore on Back from a seeded grid.
 - The retained stores: a second visit to a segment is instant and refreshes silently
   (`refresh(silent = true)`), and live-config pushes refresh them (R33).
@@ -250,3 +241,22 @@ press is `replaceTop(… focusSegment = true)`. The plan stands. Five notes for 
    first; the per-segment shimmer is polish and can follow.
 
 No backend change, no new string, no dependency on another phase.
+
+## Amendments
+
+### 2026-12-25 (DEB-10677) — OK on the Discover tab moves focus into the page
+
+**Seen:** `lab-tv` (Google TV 16 emulator), Ravilo `1.85-40-g1ca1b3357`. OK on *Film* or *Serier* in the app
+bar opens the page and puts focus on its first control; OK on *Discover* opened the page and left focus on
+the bar's tab, one more Down away from the page. §"What is already right and must stay" listed that as right
+("focus lands on the nav bar's *Discover* item on entry from another tab"); it is withdrawn.
+
+**FR-R262-A1.** Entering Discover from the app bar's *Discover* tab (any page's bar, TV layout) puts focus on
+the selected segment tab of the strip, the page's first control (R350 FR-5: bar → selected tab → content), as a
+chip press already does. The three content screens do not claim the bar for themselves when that entry asks
+for the strip. Unchanged: a Back-return to a tile restores that tile (R257 FR-R257-2); a Discover with no
+segment (R310) has no strip and keeps focus on the bar; the Discover tab pressed while already on Discover
+still steps to the next segment with focus where it was (R170).
+
+**Test:** `DiscoverFocusTest` — entered with the strip's focus asked for, the selected tab has focus and one
+Up reaches the bar; `TvTabStackTest` — the tab's destination asks for it.

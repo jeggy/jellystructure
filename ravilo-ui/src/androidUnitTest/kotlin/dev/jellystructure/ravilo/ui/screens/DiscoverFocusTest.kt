@@ -41,14 +41,14 @@ class DiscoverFocusTest {
         genres = (1..6).map { FacetItem(name = "Genre $it", count = 7 - it) },
     )
 
-    private fun render() {
+    private fun render(focusStrip: Boolean = false) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         val taxonomy = TaxonomyStore { facets }
         rule.setContent {
             DiscoverScreen(
                 segment = DiscoverSegment.NETWORKS,
                 segments = listOf(DiscoverSegment.NETWORKS, DiscoverSegment.STUDIOS, DiscoverSegment.GENRES),
-                onSegment = {}, focusSegmentOnEntry = false, onFocusSegmentConsumed = {},
+                onSegment = {}, focusSegmentOnEntry = focusStrip, onFocusSegmentConsumed = {},
                 displayName = "Olivar", onNavSelect = {}, onProfile = {}, onSearch = {},
                 upcomingStore = null, onUpcomingItemSelect = {}, requestStore = null, onEntrySelect = { _, _ -> },
                 onSearchSeerr = {}, taxonomyStore = taxonomy, onTileSelect = { _, _, _ -> },
@@ -79,6 +79,15 @@ class DiscoverFocusTest {
         focusedWithText("Networks")                  // the selected tab, whichever chip sits above the tile
         press(Key.DirectionUp)
         focusedWithText("Discover")
+    }
+
+    @Test fun `DEB-10677 — entered from the Discover tab, focus is on the selected tab and one Up reaches the bar`() {
+        render(focusStrip = true)
+        focusedWithText("Networks")                  // not the app bar's Discover
+        press(Key.DirectionUp)
+        focusedWithText("Discover")
+        press(Key.DirectionDown)
+        focusedWithText("Networks")
     }
 
     @Test fun `R361 — Back to a wall value that is gone lands on the value now in its place`() {
