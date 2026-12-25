@@ -246,5 +246,48 @@ class ContinueRemoveActionTest {
             assertTrue("\"item_id\":\"series1\"" in paths.single() && "\"hidden\":true" in paths.single(), paths.single())
         } finally { server.stop(0) }
     }
+
+    // ── My List leaves the More control alone (DEB-10669) ──────────────────────────────────────────────────────────────
+
+    /** `PUT /tv/favorite` answers with Jellyfin's user data alone: no continue fields, as the real route does. */
+    private fun startFavoriteServer() {
+        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/tv/favorite") { ex ->
+            ex.requestBody.readBytes()
+            val body = RaviloWireJson.encodeToString(CardPlayState.serializer(), CardPlayState(favorite = true, resumeMs = 61_000)).toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        api = TvApiClient(HttpClient(OkHttp), "http://127.0.0.1:${server.address.port}", { "token" }, platform = "tv")
+    }
+
+    @Test fun `My List on a series in the row keeps More`() = runBlocking {
+        startFavoriteServer()
+        try {
+            val store = SeriesDetailStore(api) { }.also { it.load("series1") }
+            store.seedOverlayForTest("series1", CardPlayState(inContinue = true, continueEpisodeId = "ep7", resumeMs = 5_000))
+            store.setFavorite(true)
+            val after = until { store.playstateOverlay.value["series1"]?.takeIf { it.resumeMs == 61_000L } }
+            assertEquals(ContinueMoreItem.REMOVE, continueMoreItem(after), "More is still offered")
+            assertEquals("ep7", after.continueEpisodeId, "the resume pointer is kept too")
+        } finally { server.stop(0) }
+    }
+
+    @Test fun `My List on a film in the row keeps More, and on a hidden one keeps Show`() = runBlocking {
+        startFavoriteServer()
+        try {
+            val store = movieStore(mutableListOf())
+            store.seedOverlayForTest("film1", CardPlayState(continueHidden = true))
+            store.setFavorite(true)
+            val after = until { store.playstateOverlay.value["film1"]?.takeIf { it.resumeMs == 61_000L } }
+            assertEquals(ContinueMoreItem.RESTORE, continueMoreItem(after))
+        } finally { server.stop(0) }
+    }
+
+    @Test fun `the favourite answer keeps its own favourite and keeps what the old entry had when there is none`() {
+        assertEquals(CardPlayState(favorite = true, inContinue = true), CardPlayState(favorite = true).keepingContinueFrom(CardPlayState(inContinue = true)))
+        assertEquals(CardPlayState(favorite = true), CardPlayState(favorite = true).keepingContinueFrom(null))
+    }
 }
 

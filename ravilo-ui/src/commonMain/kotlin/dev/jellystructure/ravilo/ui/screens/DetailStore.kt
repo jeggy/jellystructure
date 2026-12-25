@@ -71,6 +71,16 @@ internal fun CoroutineScope.optimisticToggle(
     }
 }
 
+/**
+ * DEB-5840 (FR-6, DEB-10669) — `PUT /tv/favorite` answers with Jellyfin's user data alone: no `in_continue`, `continue_hidden` or
+ * `continue_episode_id`, which only the playstate read adds. Taking that answer whole dropped them, so the More control vanished
+ * after My List was pressed. The answer is what the server says about the favourite; the Continue state is carried over from the
+ * entry it replaces.
+ */
+internal fun CardPlayState.keepingContinueFrom(previous: CardPlayState?): CardPlayState =
+    if (previous == null) this
+    else copy(inContinue = previous.inContinue, continueHidden = previous.continueHidden, continueEpisodeId = continueEpisodeId ?: previous.continueEpisodeId)
+
 class MovieDetailStore(
     private val apiClient: TvApiClient,
     private val onWriteFailed: (Throwable?) -> Unit = { writeFailedToast(it) },
@@ -196,7 +206,7 @@ class MovieDetailStore(
         scope.optimisticToggle(
             pendingToggles, "favorite:$id", _playstateOverlay, listOf(id),
             optimistic = { (it ?: CardPlayState()).copy(favorite = favorite) },
-            write = { apiClient.setFavorite(id, favorite)?.let { mapOf(id to it) } },
+            write = { apiClient.setFavorite(id, favorite)?.let { mapOf(id to it.keepingContinueFrom(_playstateOverlay.value[id])) } },
             onFailed = onWriteFailed,
             onServer = {},
         )
@@ -364,11 +374,14 @@ class SeriesDetailStore(
         scope.optimisticToggle(
             pendingToggles, "favorite:$id", _playstateOverlay, listOf(id),
             optimistic = { (it ?: CardPlayState()).copy(favorite = favorite) },
-            write = { apiClient.setFavorite(id, favorite)?.let { mapOf(id to it) } },
+            write = { apiClient.setFavorite(id, favorite)?.let { mapOf(id to it.keepingContinueFrom(_playstateOverlay.value[id])) } },
             onFailed = onWriteFailed,
             onServer = {},
         )
     }
+
+    /** DEB-10669 — test seam, as [MovieDetailStore.seedOverlayForTest]. */
+    internal fun seedOverlayForTest(id: String, playstate: CardPlayState) { _playstateOverlay.value = _playstateOverlay.value + (id to playstate) }
 
     /** DEB-5840 (FR-6) — as [MovieDetailStore.setContinueHidden]: the hide is on the series, never an episode (FR-1). */
     fun setContinueHidden(hidden: Boolean, onSaved: () -> Unit = {}) {
