@@ -183,6 +183,57 @@ FR-5 pins stays as it is, and so does the 0.00 px identity check.
 No picture was drawn. The change is one declaration, moving to the ink the drawing already used and that `.rc-sys` beside it already uses,
 and the contrast is a measured figure.
 
+## Amendment 2026-12-25 (DEB-8785) — Settings → Downloads fits a phone too
+
+The audit row DEB-8785 recorded four admin pages wider than a 412 px phone on prod pin `v1.79`: Ravilo → Layout at 1909 px, Settings →
+Downloads at 603, Processing ▸ Subtitles at 438, and the Dashboard at 452. QA read all four again on DEB-10580 (prod, 2026-12-24,
+412 × 915 and 375 × 667, touch on). Layout, Subtitles and the Dashboard fit at both widths, so nothing is built for them, and the retest
+of this amendment reads all four again. **Downloads is 580 px wide at both widths.** It has two separate causes, and each one is enough on
+its own to widen the page:
+
+- **The Realtime ingest card, in its configured state.** The webhook address is a `span.mono.tiny` in a wrapping flex row. It is
+  119 characters with no space (`overflow-wrap: normal`), so it has no break point and runs 545 px into a 342 px card. The page's
+  content column is 418 px at a 1280 window (12-12 amendment), so a laptop draws the same overflow.
+- **The qBittorrent path mappings.** Each mapping row is an inline `display:flex;gap:6px` row holding two `<input style="flex:1">`. An
+  input's `min-width: auto` resolves to its intrinsic width of 221 px, so neither input ever shrinks, and the row needs about 515 px.
+
+Downloads joins this file because it sits in the same Settings content column, and no other spec promises it a width.
+
+**FR-12 — Settings → Downloads fits a phone.** At 375 × 667 and 412 × 915, with two path mappings and the ingest card in its configured
+state with a 119-character address that has no space, `document.documentElement.scrollWidth` equals the viewport width on
+`#/settings?tab=downloads`. No element of `#sect-crossseed` or `#sect-ingest` reaches past its card's right edge.
+
+**FR-13 — The ingest address breaks anywhere.** The address `<span>` in `renderIngestCard()`'s configured branch (`Settings.kt`) gains
+the class `ing-url`, and `design/app/wf.css` gets `.ing-url { overflow-wrap: anywhere; min-width: 0; }`. The address breaks across lines
+at any character. It is never ellipsised or cut short, because the admin reads it to check what Jellyfin has been told. Its text, font and
+size stay as they are, and so does *Test delivery now* beside it, which drops to the next line when the address leaves it no room (the row
+already wraps).
+
+**FR-14 — The path-mapping inputs shrink.** The mapping row's inline style in `renderQbPathMappings()` (`Settings.kt`) moves unchanged into
+`.qbm-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }`. The inputs lose their inline `flex:1` to
+`.qbm-row .input { flex: 1; min-width: 0; }`, and the ✕ loses its inline `flex-shrink:0` to `.qbm-row .qb-remove-mapping { flex: none; }`.
+At 412 each input is about 134 px wide and scrolls its own text, as any input does. The arrow, the ✕ and its 44 px target (DEB-8244 FR-2)
+are unchanged. The classes `qb-local`, `qb-remote` and `qb-remove-mapping`, the `data-qb-mapping` and `data-idx` attributes, and every
+listener stay as they are, because saving reads them. At a 1920 window the row is narrower than its column, so the inputs grow exactly as
+before. The `min-width` only acts when the row is overfull.
+
+**FR-15 — Fenced.** The `.ing-url` rule and the three `.qbm-row` rules are listed in `scripts/check-mobile-css.sh`, like FR-9's.
+
+**FR-16 — Tests.** `tests/e2e/settings-on-a-phone.spec.ts` gains a Downloads case:
+- the stand-in is set up in the page only, and nothing presses Save. `**/api/settings/ingest-status` is routed to a configured status
+  (reachable, plugin installed, no restart pending, destination configured) whose `destinationUrl` is
+  `https://jellystructure.example/api/ingest/jellyfin?token=` padded with `x` to 119 characters. Two mappings are added with
+  `#qb-add-mapping` and filled with `/srv/downloads/complete` → `/downloads/complete` and `/srv/downloads/incomplete` →
+  `/downloads/incomplete`;
+- at 375 × 667 and 412 × 915, FR-12's `scrollWidth` check, and the `.ing-url` and each `.qbm-row` end inside their card;
+- at 1920 × 1080, the two inputs in a mapping row are equal in width and the row is one line.
+
+Against the old code the phone checks fail and the 1920 check passes.
+
+No picture was drawn. Both fixes keep the shipped look and only let it narrow. Neither changes a desktop row, and the change is four
+declarations and two class names. The checkbox findings that came in on DEB-8785 were built under DEB-8244 FR-2 on DEB-10483, so they
+are not in this amendment.
+
 ## Stand-in order for tests and QA
 
 `GB, US, SE, NL, DK`: the round's cascade. It holds the longest name (*United Kingdom*), the longest board
