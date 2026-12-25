@@ -64,7 +64,8 @@ class OneRemoteSeekPreviewTest {
     }
 
     @Test fun `a descriptor on the row draws the tile above the bubble, and a sheet is asked for only once the finger moves`() {
-        val asked = mutableListOf<Int>()
+        // the loader runs on Dispatchers.Default (OneRemoteScreen), so the lambda writes from a worker thread
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Int>())
         val never = CompletableDeferred<ByteArray?>()
         draw(film.copy(scrubPreviews = cut), RemoteExtras(scrubSheet = { _, n -> asked += n; never.await() }))
         assertEquals(emptyList(), asked, "nothing is fetched before the drag")
@@ -75,7 +76,7 @@ class OneRemoteSeekPreviewTest {
             val bubble = rule.onNodeWithTag(HANDSET_BUBBLE_TAG).fetchSemanticsNode().boundsInRoot
             assertEquals(160f, tile.width, 1.5f); assertEquals(90f, tile.height, 1.5f)
             assertTrue(tile.bottom <= bubble.top, "the tile is above the bubble: $tile $bubble")
-            assertTrue(asked.isNotEmpty(), "the first movement fetches a sheet")
+            rule.waitUntil(2_000) { asked.isNotEmpty() } // the fetch hops to Dispatchers.Default; waitForIdle() does not wait for it
             assertEquals(0f, titleAlpha(), "the title steps aside")
         }
         assertEquals(0, count(SCRUB_TILE_TAG)); assertEquals(0, count(HANDSET_BUBBLE_TAG))
