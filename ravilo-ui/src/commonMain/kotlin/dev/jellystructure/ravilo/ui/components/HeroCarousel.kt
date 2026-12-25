@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -72,6 +73,7 @@ import dev.jellystructure.ravilo.ui.theme.accentGradient
 import dev.jellystructure.shared.tv.Hero
 import dev.jellystructure.shared.tv.MediaCard
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -140,6 +142,17 @@ private fun HeroCarouselContent(
     var resetTick   by remember { mutableIntStateOf(0) }
     // R374 — the hero draws no focus ring (reverses R350 FR-R350-8's hero ring, owner 2026-10-04). It is still the
     // focus target on arrival (R53); Left/Right page it, Up/Down/OK as before.
+
+    // DEB-10667 (FR-7, am. 2026-12-25) — a select within 1,500 ms of an auto-advance opens the slide shown before it.
+    val graceScope = rememberCoroutineScope()
+    val grace = remember { HeroAdvanceGrace(graceScope) }
+    // The select every route shares (OK/Enter/tap, a computer's Play and More info): the slide the viewer was reading, and
+    // the hero goes back to it in the same step, so Back from the title shows it (FR-R365-10).
+    val select: (((MediaCard) -> Unit)?) -> Unit = { open ->
+        val read = grace.take()
+        if (read != null && read in items.indices) { activeIndex = read; resetTick++ }
+        open?.invoke(items[(read?.takeIf { it in items.indices } ?: activeIndex).coerceIn(0, items.lastIndex)].item)
+    }
 
     // DEB-5838 (FR-7) — a pointer over the hero holds the slide (a click on Play or More info acts on the slide seen).
     // Only the interval lambda reads it, so a hover never recomposes the hero.
@@ -212,6 +225,7 @@ private fun HeroCarouselContent(
             // crossfade, a backdrop decode and ~35 frames drawn for nobody (Stue TV, Home rows 3-5).
             // DEB-6761 (FR-4, am. 2) — off screen the hero holds still: a TV put into standby on Home comes back on the slide it left.
             awaitHeroAdvance(autoAdvanceSeconds * 1_000L) { heroMayAdvance(inView(), onScreenState.value, hovered.value) }
+            grace.arm(activeIndex)
             activeIndex = (activeIndex + 1) % items.size
             resetTick++
         }
@@ -234,11 +248,11 @@ private fun HeroCarouselContent(
             // the 1st (confirmed live on soveværelse TV). The caller now bridges explicitly, like onUp.
             .dpadFocusable(
                 focusRequester = focusRequester,
-                onLeft  = { activeIndex = (activeIndex - 1 + items.size) % items.size; resetTick++ },
-                onRight = { activeIndex = (activeIndex + 1) % items.size; resetTick++ },
+                onLeft  = { grace.clear(); activeIndex = (activeIndex - 1 + items.size) % items.size; resetTick++ },
+                onRight = { grace.clear(); activeIndex = (activeIndex + 1) % items.size; resetTick++ },
                 onUp    = onUp,
                 onDown  = onDown,
-                onSelect = { onOpenDetail(active.item) },
+                onSelect = { select(onOpenDetail) },
             )
             // R121: touch-swipe paging for the phone/web targets — drag left → next, right → previous
             // (same cyclic step as the D-pad). Inert on TV (no pointer drag); horizontal-only so it
@@ -251,8 +265,8 @@ private fun HeroCarouselContent(
                     onDragStart = { dragTotal = 0f },
                     onDragEnd = {
                         when {
-                            dragTotal <= -threshold -> { activeIndex = (activeIndex + 1) % items.size; resetTick++ }
-                            dragTotal >=  threshold -> { activeIndex = (activeIndex - 1 + items.size) % items.size; resetTick++ }
+                            dragTotal <= -threshold -> { grace.clear(); activeIndex = (activeIndex + 1) % items.size; resetTick++ }
+                            dragTotal >=  threshold -> { grace.clear(); activeIndex = (activeIndex - 1 + items.size) % items.size; resetTick++ }
                         }
                     },
                 ) { change, dragAmount -> dragTotal += dragAmount; change.consume() }
@@ -385,8 +399,8 @@ private fun HeroCarouselContent(
             if (desk) {
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (onPlay != null) DeskButton(str("action.play"), DeskIcon.PLAY, primary = true) { onPlay(active.item) }
-                    DeskButton(str("action.more_info"), primary = onPlay == null) { onOpenDetail(active.item) }
+                    if (onPlay != null) DeskButton(str("action.play"), DeskIcon.PLAY, primary = true) { select(onPlay) }
+                    DeskButton(str("action.more_info"), primary = onPlay == null) { select(onOpenDetail) }
                 }
             }
 
@@ -414,7 +428,7 @@ private fun HeroCarouselContent(
                             .clip(CircleShape)
                             .background(if (i == activeIndex) colors.accent else dotInactiveColor)
                             // R337 — a pointer picks a slide by its dot.
-                            .then(if (desk) Modifier.clickable { activeIndex = i; resetTick++ } else Modifier),
+                            .then(if (desk) Modifier.clickable { grace.clear(); activeIndex = i; resetTick++ } else Modifier),
                     )
                 }
             }
@@ -435,6 +449,28 @@ internal suspend fun awaitHeroAdvance(intervalMs: Long, inView: () -> Boolean) {
     snapshotFlow(inView)
         .transformLatest { visible -> if (visible) { delay(intervalMs); emit(Unit) } }   // a false cancels the wait in flight
         .first()
+}
+
+/** DEB-10667 (FR-7, am. 2026-12-25) — a select this soon after an auto-advance opens the slide shown before it. */
+internal const val HERO_SELECT_GRACE_MS = 1_500L
+
+/**
+ * DEB-10667 — the slide the hero advanced away from, held for [HERO_SELECT_GRACE_MS] on [scope]'s clock. [take] hands it to
+ * a select once and forgets it; [clear] is a change by hand (Left, Right, a swipe, a dot), which has no grace.
+ */
+internal class HeroAdvanceGrace(private val scope: kotlinx.coroutines.CoroutineScope) {
+    private var from: Int? = null
+    private var expiry: kotlinx.coroutines.Job? = null
+
+    fun arm(previous: Int) {
+        expiry?.cancel()
+        from = previous
+        expiry = scope.launch { delay(HERO_SELECT_GRACE_MS); from = null }
+    }
+
+    fun clear() { expiry?.cancel(); from = null }
+
+    fun take(): Int? = from.also { clear() }
 }
 
 /** DEB-6761 (FR-4, am. 2) — the interval runs only while the hero is in view, the app is on screen and no pointer is over it. */

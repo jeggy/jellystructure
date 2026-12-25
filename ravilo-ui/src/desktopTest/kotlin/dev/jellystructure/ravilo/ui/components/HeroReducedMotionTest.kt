@@ -106,4 +106,51 @@ class HeroReducedMotionTest {
         assertTrue(heroHoverAfter(true, androidx.compose.foundation.interaction.PressInteraction.Cancel(
             androidx.compose.foundation.interaction.PressInteraction.Press(Offset.Zero))))
     }
+
+    /** DEB-10667 (FR-7, am. 2026-12-25) — drives two slides on a 7 s interval; [act] runs after focus, returns the ids opened. */
+    private fun runGrace(act: androidx.compose.ui.test.ComposeUiTest.() -> Unit): List<String> {
+        val opened = mutableListOf<String>()
+        runComposeUiTest {
+            mainClock.autoAdvance = false
+            setContent {
+                val fr = remember { FocusRequester() }
+                Box { HeroCarousel(items = slides, focusRequester = fr, autoAdvanceSeconds = 7, onOpenDetail = { opened += it.id }) }
+                androidx.compose.runtime.LaunchedEffect(Unit) { fr.requestFocus() }
+            }
+            mainClock.advanceTimeByFrame()
+            act()
+        }
+        return opened
+    }
+
+    @Test fun `OK within 1500 ms of an auto-advance opens the slide shown before it and leaves that slide showing`() {
+        val opened = runGrace {
+            mainClock.advanceTimeBy(7_500)
+            onNode(hasText("Stand-in Ferry")).assertExists()
+            onRoot().performKeyInput { pressKey(Key.Enter) }
+            mainClock.advanceTimeByFrame()
+            onNode(hasText("Stand-in Lighthouse")).assertExists()   // Back from the title shows the slide that was read
+        }
+        assertEquals(listOf("a"), opened)
+    }
+
+    @Test fun `OK 1500 ms after an auto-advance opens the slide that is showing`() {
+        val opened = runGrace {
+            mainClock.advanceTimeBy(7_000 + HERO_SELECT_GRACE_MS + 100)
+            onRoot().performKeyInput { pressKey(Key.Enter) }
+            mainClock.advanceTimeByFrame()
+        }
+        assertEquals(listOf("b"), opened)
+    }
+
+    @Test fun `a slide changed by hand has no grace`() {
+        val opened = runGrace {
+            mainClock.advanceTimeBy(7_500)
+            onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+            mainClock.advanceTimeByFrame()
+            onRoot().performKeyInput { pressKey(Key.Enter) }
+            mainClock.advanceTimeByFrame()
+        }
+        assertEquals(listOf("a"), opened)   // 7.5 s: b showed, Right wrapped to a; the new slide opens at once
+    }
 }
