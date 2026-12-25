@@ -3125,6 +3125,9 @@ private fun trackVariant(title: String?): TrackVariant {
     }
 }
 
+/** Language tags that mean "not known" (Jellyfin tags an untagged stream `und`). */
+private val UNKNOWN_LANGUAGE_CODES = setOf("und", "zxx", "mis", "mul")
+
 private fun isOriginalMarked(title: String?): Boolean =
     title != null && ORIGINAL_MARKER_RE.containsMatchIn(title)
 
@@ -3136,8 +3139,6 @@ private fun isOriginalMarked(title: String?): Boolean =
  * addendum §4). Plain (non-`@Composable`) — takes [lang] directly so it's callable from resolver code,
  * not just rendering; pass `LocalLang.current` from a composable call site.
  */
-private val UNKNOWN_LANGUAGE_CODES = setOf("und", "zxx", "mis", "mul")
-
 internal fun audioBadges(track: PlayerAudioTrack, originalLanguage: String?, lang: String): List<String> {
     val badges = mutableListOf<String>()
     if (track.isDefault) badges += t("player.badge_default", lang)
