@@ -192,7 +192,7 @@ fun AppBar(
     val solidBg by animateColorAsState(
         targetValue = when {
             opaque -> colors.surface
-            scrolled -> colors.surface.copy(alpha = 0.95f)
+            scrolled -> colors.surface.copy(alpha = appBarScrolledSurfaceAlpha(isTvPlatform))
             else -> Color.Transparent
         },
         animationSpec = tween(180),
@@ -463,6 +463,9 @@ internal val BAR_COLLAPSE_AFTER = 24.dp
 /** DEB-4270 (FR-15) — whether a list or grid is past [thresholdPx]: an item has scrolled off, or the first has moved more. */
 internal fun pastCollapseLine(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int, thresholdPx: Float): Boolean =
     firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > thresholdPx
+
+/** DEB-10672 (FR-19) — the scrolled bar's surface: fully opaque on a TV platform, R62's 0.95 everywhere else. */
+internal fun appBarScrolledSurfaceAlpha(tvPlatform: Boolean): Float = if (tvPlatform) 1f else 0.95f
 
 /** DEB-4270 (FR-15) — the bar is collapsed only on a TV platform, with the page past the line and focus outside the bar. */
 internal fun appBarCollapsedTarget(tvPlatform: Boolean, pageScrolled: Boolean, barHasFocus: Boolean): Boolean =

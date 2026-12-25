@@ -117,4 +117,10 @@ class AppBarGeometryTest {
         // 2 dp stroke + 2 dp gap: the stroke's outer edge sits 4 dp outside the circle (RaviloButton's is 2 + 3).
         assertEquals(4.dp, BAR_RING_OUTSET)
     }
+
+    // DEB-10672 (tv-screen-scale-and-slim-header FR-19)
+    @Test fun `a scrolled bar on a TV hides what passes under it and elsewhere keeps R62's 0 95`() {
+        assertEquals(1f, appBarScrolledSurfaceAlpha(tvPlatform = true), 0f)
+        assertEquals(0.95f, appBarScrolledSurfaceAlpha(tvPlatform = false), 0f)
+    }
 }

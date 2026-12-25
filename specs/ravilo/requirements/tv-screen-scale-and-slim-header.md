@@ -387,3 +387,18 @@ desktop browser are unchanged.
 **No code change.** FR-15 gates the collapse on `isTvPlatform`, so the music lists' existing `scrolled` predicate is
 inert on the phone and the desktop, and the music pages never compose on a TV. Nothing is removed and nothing is
 added. The wire is unchanged.
+
+## Amendment 2026-12-25 — what scrolls under the TV bar is hidden, not shown faintly (DEB-10672)
+
+Task: DEB-10672. Found on `lab-tv` (Google TV 16 emulator, Home scrolled to *Nu*): the row titles and posters that pass
+under the bar stayed readable through R62's 0.95-alpha scrolled surface and competed with the wordmark and the tabs.
+FR-15's last sentence ("R62's transparent-to-solid switch … is not changed") keeps its meaning; "solid" now means solid.
+
+**FR-19 · On a TV platform the scrolled bar is fully opaque.** When `scrolled` holds and `isTvPlatform` is true, the
+bar's surface layer is `colors.surface` at alpha 1 (R250 already did this while a backdrop is up). At the top of the
+page the bar stays transparent over the hero, and the vignette gradient still draws on top. The phone's handset row,
+the desktop toolbar and the web app in a desktop browser keep the 0.95 surface. Nothing else about the bar moves: its
+height, the 24 dp line and focus are unchanged. No wire change.
+
+**Tests.** `AppBarGeometryTest` covers the surface alpha by platform and state (CI: `:ravilo-ui:desktopTest`). The look
+on the lab TV goes to the QA ticket.
