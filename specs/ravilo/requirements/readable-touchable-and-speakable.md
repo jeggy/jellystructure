@@ -133,6 +133,34 @@ for a new phone install (R338 D5).
   leaves, so a click on the hero's Play or More info always acts on the slide the viewer saw.
 - Under reduced motion the hero does less work than today. With the setting off, nothing about the hero changes.
 
+> **Amendment, 2026-12-25 (DEB-10667) — OK opens the slide the viewer was reading.** QA on `lab-tv` (Ravilo
+> `1.85-40-g1ca1b3357`): Home opens with focus on the hero, the hero advances every 7 s while it has focus, and an OK
+> pressed as the slide changed opened the title that had just faded in, not the one whose text the viewer had read.
+> The pointer rule above protects a click. A remote, a keyboard and a touch had no such rule.
+>
+> - **The hero keeps advancing while it has focus.** That is not changed. The owner asked for it on DEB-5487
+>   (*"Hero carousel doesnt auto advance"*, on a Samsung whose Home also opens with focus on the hero), and the
+>   rotating picks (`home-looks-new-every-day.md` FR-13) are shown by the rotation. The Samsung follows the same rule
+>   (`ravilo-on-a-samsung-tv-is-a-full-app.md` FR-38, *It counts whether or not the hero has focus*).
+> - **A select within 1,500 ms of an auto-advance opens the slide that was showing before it.** A select is OK or
+>   Enter on the focused hero, or a tap on it. The 1,500 ms are counted from the moment the auto-advance changes
+>   `activeIndex`. They are the 600 ms crossfade plus about 900 ms for a viewer who was already pressing.
+>   - The hero goes back to that slide in the same step, so Back from the title shows it (FR-R365-10).
+>   - A slide the viewer changed by hand (Left, Right, a swipe, a dot) has no grace. A select after it opens the new
+>     slide at once, as today.
+>   - After 1,500 ms a select opens the slide that is showing, as today.
+>   - The computer's Play and More info follow the same rule when they are pressed by the keyboard. The pointer rule
+>     above still covers a click.
+> - **No focus mark is added.** R374 (owner, 2026-10-04) stands: the hero draws no border, ring or outline. Whether the
+>   focused hero should show something that is not a border is a separate question for the owner, asked from
+>   DEB-10667.
+> - **No new string, no wire change, no design change.**
+> - **Proof.** A case in `HeroReducedMotionTest` (`:ravilo-ui:desktopTest --tests '*HeroReducedMotion*'`), on the test
+>   clock with two slides and a 7 s interval: OK at 7.5 s opens slide 1 and leaves slide 1 showing; OK at 8.6 s opens
+>   slide 2; Right then OK at once opens slide 2. The first case fails on the code at `1ca1b3357`. QA on `lab-tv`
+>   (demo backend): with focus on the hero, OK pressed as the slide changes opens the title that was being read, and
+>   Back shows that slide.
+
 ## What this does not do yet
 
 - Make Ravilo Web usable by a screen reader (its tree stays off).

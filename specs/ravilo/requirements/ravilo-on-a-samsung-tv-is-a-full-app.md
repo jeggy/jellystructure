@@ -2854,3 +2854,22 @@ holds and never said what a press may cost.
     `-settings` and `-person-profile` pass unchanged.
 - **QA** on the lab emulator, because CI's Chromium is not the TV's engine and a count of reads is not a time: the
   report's timings again, Home's rows and the bar over Home beside the Movies grid and the bar over a grid.
+
+## Amendment 2026-12-25 (DEB-10667) — OK opens the slide the viewer was reading
+
+QA on Android TV (`lab-tv`, DEB-10667) pressed OK on the focused hero as it advanced and got the title that had just
+faded in, not the one whose text was on screen. FR-38 copies Android TV, so the Samsung has the same race: *OK opens the
+slide that is showing*, and the hero advances whether or not it has focus.
+
+**FR-70 · OK within 1,500 ms of an auto-advance opens the slide before it.** FR-38 is amended.
+
+- The hero still advances while it has focus. That is unchanged (the owner's ask on DEB-5487).
+- OK on the hero within 1,500 ms of an auto-advance opens the slide that was showing before the advance. The hero goes
+  back to that slide in the same step, so Back from the title shows it (FR-R365-10).
+- A slide changed with Left or Right has no grace: OK opens it at once.
+- After 1,500 ms, OK opens the slide that is showing, as before.
+- Still no focus ring on the hero (R374).
+- Android TV's rule is `readable-touchable-and-speakable.md` FR-7, amendment 2026-12-25. This is the same rule in DOM.
+- **No wire change and no new string.**
+- **Test.** A case in `ravilo-screen-home.spec.ts` on Playwright's clock: OK half a second after an auto-advance opens
+  the slide before it, and OK two seconds after opens the slide showing.
