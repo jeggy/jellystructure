@@ -604,3 +604,18 @@ undrawn.
 - **Down into the row lands on the first real card** (the newest) on a newest-first series, not on an *UP NEXT* card.
 - **Tests.** `ScreenDetailTabsTest` (`episodeRowOrder`) under `:ravilo-screen:jsNodeTest`; the drawn order and the card's `left >= 96` are
   read on the lab Tizen (QA row).
+
+## Amendment 2026-12-25: the focused card of the episode row sits between the gutters (DEB-10671)
+
+FR-7 point 2 left the episode row "today's row, unchanged", and `seven-small-tv-papercuts` FR-11 (a row's focused tile sits inside both
+gutters) was written for `StaticContentRow` only. The series page's own rows kept Compose's default reveal, which moves a row just far
+enough to put the focused card flush with the screen's edge: Left along the episode row left the focused card at the edge and the card
+before it cut mid-word beside it (found on `lab-tv`, Android TV, `1.85-40-g1ca1b3357`, on DEB-10662).
+
+- **The rule is FR-11's.** When a card of the episode row takes focus, the row scrolls only as far as it must to put the whole card
+  between the two `raviloHPad` gutters (48 dp on the TV); a card already wholly between them does not move the row. A card without
+  focus may still peek into a gutter.
+- **Cast & Crew and More Like This** are drawn by the same row and follow the same rule.
+- **Unchanged:** where the row opens (`railOpeningIndex`), the *Coming* card as text, touch and wheel scrolling, the page's vertical scroll.
+- **Tests.** `SeriesDetailFocusTest` (`:ravilo-ui:testDebugUnitTest`), Right then Left along a 13-card row: after every key the focused card's
+  edges are no closer than 48 dp to either edge of the window. It fails on the old code at the second Right.

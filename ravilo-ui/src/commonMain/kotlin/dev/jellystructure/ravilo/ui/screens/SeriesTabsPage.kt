@@ -2,6 +2,8 @@ package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -68,6 +71,7 @@ import dev.jellystructure.ravilo.ui.components.continueMoreItem
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.focusRestorerFromFirstTile
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
+import dev.jellystructure.ravilo.ui.focus.rememberGutterBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetrying
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetryingOrMoveNative
 import dev.jellystructure.ravilo.ui.focus.restsAboveTvBottomEdge
@@ -499,7 +503,7 @@ internal fun SeriesTabsLoaded(
                         Spacer(Modifier.height(8.dp))
                         if (episodes.isEmpty()) Text(str("detail.no_episodes"), color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = raviloHPad))
                         else androidx.compose.runtime.key(selectedSeasonIdx) {
-                            ArrowRow(
+                            GutterRevealed { ArrowRow(
                                 state = epRowState,
                                 modifier = Modifier.testTag(SeriesDetailTags.RAIL)
                                     .focusProperties { val restore = onEnter; onEnter = { if (!aimedAtCard) restore() } }
@@ -550,7 +554,7 @@ internal fun SeriesTabsLoaded(
                                     }
                                 }
                                 if (comingHere && !comingLeads) item(key = "coming", contentType = "coming") { ComingCardView(coming!!) }
-                            }
+                            } }
                         }
                     }
                     if (seasonListOpen) {
@@ -682,13 +686,26 @@ internal fun TileRow(
     onUp: () -> Unit,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
-    ArrowRow(
-        modifier = modifier.onKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) { onUp(); true } else false }.restsAboveTvBottomEdge(raviloTrackPadV),
-        state = state,
-        contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
-        horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
-        content = content,
-    )
+    GutterRevealed {
+        ArrowRow(
+            modifier = modifier.onKeyEvent { ev -> if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) { onUp(); true } else false }.restsAboveTvBottomEdge(raviloTrackPadV),
+            state = state,
+            contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
+            horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
+            content = content,
+        )
+    }
+}
+
+/**
+ * DEB-10671 (FR-11 of seven-small-tv-papercuts, extended to the title page) — a card of this page's rows that takes focus is
+ * revealed between the two `raviloHPad` gutters, as Home's rows do, not left against the screen's edge with the card before it
+ * cut mid-word right beside it. Only the rows inside [content] read it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GutterRevealed(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides rememberGutterBringIntoViewSpec(raviloHPad), content = content)
 }
 
 /** FR-9 — the Details tab: two columns. Left, the cut synopsis whole, Genres (each a focus stop), Audio, Subtitles, the watched count; right, About. */

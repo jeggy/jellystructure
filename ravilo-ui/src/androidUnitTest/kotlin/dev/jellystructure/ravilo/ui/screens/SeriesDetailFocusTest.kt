@@ -292,6 +292,33 @@ class SeriesDetailFocusTest {
         tab(TitleTab.EPISODES).assertIsFocused()
     }
 
+    /** DEB-10671 — the bounds of the focused episode card in the window: left and right edge, and the window's width. */
+    private fun focusedCardBounds(): Triple<Float, Float, Int> {
+        val width = rule.onRoot().fetchSemanticsNode().size.width
+        val n = rule.onAllNodes(SemanticsMatcher("the focused episode card") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("series-card-") == true
+        }, useUnmergedTree = true).fetchSemanticsNodes().first { node ->
+            rule.onNode(isFocused() and hasAnyAncestor(hasTestTag(node.config[SemanticsProperties.TestTag])), useUnmergedTree = true)
+                .let { runCatching { it.assertExists() }.isSuccess }
+        }
+        return Triple(n.positionInRoot.x, n.positionInRoot.x + n.size.width, width)
+    }
+
+    @Test fun `DEB-10671 FR-11 — Right and Left along the episode row keep the focused card between the two gutters`() {
+        val d = series(1, 13, shuffle = true)
+        render(d, watched(d, upToSeason = 0))
+        press(Key.DirectionDown); press(Key.DirectionDown)
+        focusedInside(SeriesDetailTags.card("s1e1"))
+        val gutter = 48f   // raviloHPad, 1 px per dp in this configuration
+        fun assertBetweenGutters(step: String) {
+            val (left, right, width) = focusedCardBounds()
+            assertTrue(left >= gutter - 0.5f, "$step: the focused card starts at $left, inside the start gutter")
+            assertTrue(right <= width - gutter + 0.5f, "$step: the focused card ends at $right of $width, inside the end gutter")
+        }
+        repeat(12) { i -> press(Key.DirectionRight); assertBetweenGutters("Right ${i + 1}") }
+        repeat(12) { i -> press(Key.DirectionLeft); assertBetweenGutters("Left ${i + 1}") }
+    }
+
     // ── FR-15, path 5 — 14 seasons ─────────────────────────────────────────────────────────────────
 
     @Test fun `FR-15 — 14 seasons with the 14th shown, the list opens with Season 14 focused and on screen`() {
