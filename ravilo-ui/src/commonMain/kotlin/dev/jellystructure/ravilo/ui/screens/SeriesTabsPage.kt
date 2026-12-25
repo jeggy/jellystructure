@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -70,6 +71,7 @@ import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetrying
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetryingOrMoveNative
 import dev.jellystructure.ravilo.ui.focus.restsAboveTvBottomEdge
+import dev.jellystructure.ravilo.ui.focus.tryRequestFocus
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -207,7 +209,6 @@ internal fun SeriesTabsLoaded(
     val castRowFR = remember { FocusRequester() }
     val relatedRowFR = remember { FocusRequester() }
     var lastButton by remember { mutableStateOf(playFR) }
-    var shuffleHadFocus by remember { mutableStateOf(false) }
     val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
     val rowsBack = remember(detail.card.id) {
@@ -262,19 +263,42 @@ internal fun SeriesTabsLoaded(
     val focusEntryCard: () -> Unit = {
         requestFocusRetryingOrMoveNative(scope, if (entryCardId != null && entryCardId == returnCardId) returnCardFR else entryCardFR, focusManager, androidx.compose.ui.focus.FocusDirection.Down)
     }
-    // Down from the Episodes tab: the season control, else Shuffle, else the row (FR-7).
+    // DEB-10666 (FR-7 am. 2026-12-25) — Shuffle is reached from the card under it, never by a jump across the screen.
+    var aimedAtCard by remember { mutableStateOf(false) }
+    val cardFRs = remember(railGroups) { railGroups.associate { it.first().id to FocusRequester() } }
+    /** The last real card fully on screen in the row (the *Coming* item is not a card; a group is one item). */
+    val cardUnderShuffleId: () -> String? = {
+        val info = epRowState.layoutInfo
+        info.visibleItemsInfo.lastOrNull { it.key != "coming" && it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset }?.key as? String
+    }
+    val focusCardUnderShuffle: () -> Unit = {
+        val id = cardUnderShuffleId()
+        val fr = when {
+            id == null -> null
+            id == returnCardId -> returnCardFR
+            id == entryCardId -> entryCardFR
+            else -> cardFRs[id]
+        }
+        if (fr == null) focusEntryCard()
+        else {
+            // The rail's restorer sends a request aimed at one card to the card it last held (RowEntry.kt, R350 FR-1); this one is aimed.
+            aimedAtCard = true
+            val took = fr.tryRequestFocus()
+            aimedAtCard = false
+            if (!took) requestFocusRetryingOrMoveNative(scope, fr, focusManager, androidx.compose.ui.focus.FocusDirection.Down)
+        }
+    }
+    // Down from the Episodes tab: the season control, else the row; never Shuffle (FR-7).
     val enterEpisodes: () -> Unit = {
         when {
             hasSeasonControl -> requestFocusRetrying(scope, seasonControlFR)
-            hasShuffle -> requestFocusRetrying(scope, shuffleFR)
             else -> focusEntryCard()
         }
     }
-    val upFromRow: () -> Unit = {
+    val upFromRow: (String) -> Unit = { cardId ->
         when {
-            shuffleHadFocus && hasShuffle -> runCatching { shuffleFR.requestFocus() }
+            hasShuffle && cardId == cardUnderShuffleId() -> runCatching { shuffleFR.requestFocus() }
             hasSeasonControl -> runCatching { seasonControlFR.requestFocus() }
-            hasShuffle -> runCatching { shuffleFR.requestFocus() }
             else -> focusOpenTab()
         }
     }
@@ -462,14 +486,14 @@ internal fun SeriesTabsLoaded(
                                 label = str("detail.season_n", mapOf("n" to (currentSeason?.index ?: 1).toString())),
                                 requester = seasonControlFR, onOpen = { seasonListOpen = true },
                                 onUp = focusOpenTab, onRight = if (hasShuffle) {{ runCatching { shuffleFR.requestFocus() } }} else null,
-                                onDown = { shuffleHadFocus = false; focusEntryCard() },
+                                onDown = focusEntryCard,
                             )
                             countLabel?.let { Text(it, color = colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false) }
                             Spacer(Modifier.weight(1f))
                             if (hasShuffle) ShuffleButton(
                                 label = str("detail.shuffle"), requester = shuffleFR, onUp = focusOpenTab,
                                 onLeft = if (hasSeasonControl) {{ runCatching { seasonControlFR.requestFocus() } }} else null,
-                                onDown = { shuffleHadFocus = true; focusEntryCard() }, onSelect = startShuffle,
+                                onDown = focusCardUnderShuffle, onSelect = startShuffle,
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -477,23 +501,25 @@ internal fun SeriesTabsLoaded(
                         else androidx.compose.runtime.key(selectedSeasonIdx) {
                             ArrowRow(
                                 state = epRowState,
-                                modifier = Modifier.testTag(SeriesDetailTags.RAIL).focusRestorer().restsAboveTvBottomEdge(raviloTrackPadV),
+                                modifier = Modifier.testTag(SeriesDetailTags.RAIL)
+                                    .focusProperties { val restore = onEnter; onEnter = { if (!aimedAtCard) restore() } }
+                                    .focusRestorer().restsAboveTvBottomEdge(raviloTrackPadV),
                                 contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                                 horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                             ) {
-                                val cardUp = Modifier.onKeyEvent { ev ->
-                                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) { upFromRow(); true } else false
+                                fun cardUp(id: String) = Modifier.onKeyEvent { ev ->
+                                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) { upFromRow(id); true } else false
                                 }
                                 if (comingLeads) item(key = "coming", contentType = "coming") { ComingCardView(coming!!) }
                                 items(railGroups.size, key = { i -> railGroups[i].first().id }, contentType = { "tile" }) { i ->
                                     val group = railGroups[i]
                                     val first = group.first()
-                                    val cardFR = if (first.id == returnCardId) returnCardFR else if (first.id == entryCardId) entryCardFR else null
+                                    val cardFR = if (first.id == returnCardId) returnCardFR else if (first.id == entryCardId) entryCardFR else cardFRs[first.id]
                                     if (group.size > 1) {
                                         val targetEp = groupEntryPoint(group, overlay)
                                         val groupWatched = group.all { overlay[it.id]?.played == true }
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Box(cardUp.testTag(SeriesDetailTags.card(first.id))) {
+                                            Box(cardUp(first.id).testTag(SeriesDetailTags.card(first.id))) {
                                                 MultiEpisodeCard(
                                                     episodes = group, focusRequester = cardFR,
                                                     isResumeGroup = overlayLoaded && !nf && group.any { it.id == resumeEpId },
@@ -508,7 +534,7 @@ internal fun SeriesTabsLoaded(
                                     } else {
                                         val epWatched = overlay[first.id]?.played == true
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Box(cardUp.testTag(SeriesDetailTags.card(first.id))) {
+                                            Box(cardUp(first.id).testTag(SeriesDetailTags.card(first.id))) {
                                                 EpisodeCard(
                                                     episode = first, focusRequester = cardFR,
                                                     isResumeEpisode = overlayLoaded && !nf && first.id == resumeEpId,

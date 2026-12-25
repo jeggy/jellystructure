@@ -142,6 +142,26 @@ class SeriesDetailFocusTest {
     )
     private fun rights(n: Int) = repeat(n) { press(Key.DirectionRight) }
 
+    /** DEB-10666 — the id of the episode card that ends furthest right and still lies inside the window. */
+    private fun lastCardOnScreen(): String {
+        val width = rule.onRoot().fetchSemanticsNode().size.width
+        return rule.onAllNodes(SemanticsMatcher("an episode card") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("series-card-") == true }, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .filter { it.positionInRoot.x >= 0f && it.positionInRoot.x + it.size.width <= width }
+            .maxByOrNull { it.positionInRoot.x }!!.config[SemanticsProperties.TestTag].removePrefix("series-card-")
+    }
+
+    /** DEB-10666 — Right along the row until focus is on the card that ends furthest right on screen; returns its id. */
+    private fun walkRightToLastCardOnScreen(): String {
+        repeat(13) {
+            val last = lastCardOnScreen()
+            val focused = rule.onNode(isFocused() and hasAnyAncestor(hasTestTag(SeriesDetailTags.card(last))), useUnmergedTree = true)
+            if (runCatching { focused.assertExists() }.isSuccess) return last
+            press(Key.DirectionRight)
+        }
+        error("never reached the last card on screen")
+    }
+
     private fun withRails(d: SeriesDetail, genres: List<String> = emptyList()) = d.copy(
         cast = (1..8).map { dev.jellystructure.shared.tv.Person(id = "p$it", name = "Person $it", role = null, imageUrl = null) },
         related = (1..8).map { MediaCard(id = "rel$it", title = "Related $it", year = 2020, genre = null, rating = null, posterUrl = null, backdropUrl = null) },
@@ -248,18 +268,26 @@ class SeriesDetailFocusTest {
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
     }
 
-    @Test fun `FR-15 — a one-season series of 13 has Shuffle on the line, Down, Down reaches it and Down enters the row`() {
+    @Test fun `FR-15 — a one-season series of 13, Down from the Episodes tab enters the row, Shuffle is reached from the last card on screen and Down comes back to it`() {
         val d = series(1, 13, shuffle = true)
         render(d, watched(d, upToSeason = 0))
         control().assertDoesNotExist()
         press(Key.DirectionDown); press(Key.DirectionDown)
+        focusedInside(SeriesDetailTags.card("s1e1"))   // DEB-10666: never Shuffle
+        press(Key.DirectionUp)
+        tab(TitleTab.EPISODES).assertIsFocused()
+        press(Key.DirectionDown)
+        focusedInside(SeriesDetailTags.card("s1e1"))
+        val last = walkRightToLastCardOnScreen()
+        kotlin.test.assertNotEquals("s1e1", last)
+        press(Key.DirectionUp)
         shuffle().assertIsFocused()
         press(Key.DirectionRight)   // the line's right end: nothing, never the app bar
         shuffle().assertIsFocused()
         press(Key.DirectionDown)
-        focusedInside(SeriesDetailTags.RAIL)
+        focusedInside(SeriesDetailTags.card(last))
         press(Key.DirectionUp)
-        shuffle().assertIsFocused()   // back to where it came from
+        shuffle().assertIsFocused()
         press(Key.DirectionUp)
         tab(TitleTab.EPISODES).assertIsFocused()
     }
@@ -296,7 +324,7 @@ class SeriesDetailFocusTest {
 
     // ── R138 / R232 / R201 — the overlay landing late, and the last season ─────────────────────────
 
-    @Test fun `3 seasons, overlay late — Down, Down focuses the control first time, Right reaches Shuffle, Down and Up round-trip`() {
+    @Test fun `3 seasons, overlay late — Down, Down focuses the control first time, Down enters the row and Up returns to the control, Right reaches Shuffle, Down lands on the last card on screen, Up and Left round-trip`() {
         val d = series(3, 13, shuffle = true)
         render(d, watched(d, upToSeason = 0), overlayLate = true)
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
@@ -304,12 +332,20 @@ class SeriesDetailFocusTest {
         tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionDown)
         control().assertIsFocused()
+        press(Key.DirectionDown)
+        focusedInside(SeriesDetailTags.card("s1e1"))
+        press(Key.DirectionUp)
+        control().assertIsFocused()   // DEB-10666: the card decides, not where focus was before
         press(Key.DirectionRight)
         shuffle().assertIsFocused()
+        val last = lastCardOnScreen()
+        kotlin.test.assertNotEquals("s1e1", last)
         press(Key.DirectionDown)
-        focusedInside(SeriesDetailTags.RAIL)
+        focusedInside(SeriesDetailTags.card(last))   // the card under Shuffle, not the entry card
         press(Key.DirectionUp)
         shuffle().assertIsFocused()
+        press(Key.DirectionLeft)
+        control().assertIsFocused()
         press(Key.DirectionUp)
         tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionUp)
