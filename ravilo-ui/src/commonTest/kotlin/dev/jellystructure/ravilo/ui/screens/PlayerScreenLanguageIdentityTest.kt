@@ -77,4 +77,14 @@ class PlayerScreenLanguageIdentityTest {
         assertNull(groups[0].sampleTitle)
         assertEquals("qqq" to null, pickerRowName(groups[0], "en"))
     }
+
+    @Test
+    fun `an audio track tagged und is named in the viewer's language`() {
+        val groups = buildLanguageGroups(listOf(
+            PickerEntryInput("und", "UND", forced = false, isDefault = false, badges = emptyList()),
+        ))
+        assertEquals("Ukendt" to null, pickerRowName(groups[0], "da"))
+        assertEquals("Ókent" to null, pickerRowName(groups[0], "fo"))
+        assertEquals("Unknown" to null, pickerRowName(groups[0], "en"))
+    }
 }

@@ -2226,6 +2226,8 @@ internal fun groupDisplayName(group: PickerLanguage, lang: String): String {
     // R247 (FR-R247-4) — a recognised code always has a name here (the canonicaliser and the name
     // table are one list); the code-as-name fallback below is reached only for a code nothing knows,
     // and then it is the track's own label first, lower-case code last (never the shouting uppercase).
+    // DEB-10673 — an audio track tagged `und` is named in the viewer's language, not by the English table.
+    if (canonicalLanguage(group.language) == "und") return t("lang.und", lang)
     if (group.language != null) {
         pickerName(group.language, "").takeIf { it.isNotBlank() }?.let { return it }
     }

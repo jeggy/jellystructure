@@ -152,3 +152,15 @@ watched count, and the full synopsis only when the hero cut it to two lines (FR-
 
 *The phone (2026-12-22, DEB-10102):* the owner also picked the tabbed title page's phone amendment ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md), FR-18 to FR-20). On the phone, *Details* is one column, and
 About comes last in it, after the genres, the languages and the watched count. Its content is unchanged.
+
+## Amendment (2026-12-25, DEB-10673) — Country and Original language are named in the viewer's language
+
+FR-R325-1 already says the original language is *the language's name in the viewer's language*; the build drew the
+English table's endonym instead (*English* under Danish). That fix restores FR-R325-1. The *Country* row gets the same
+rule, which the first build left as "a later, i18n-side job": the name comes from `countryname.<ISO code>` and the
+language from `langname.<code>` in the shipped `i18n/*.json`; a code a language has no key for falls back to the
+English table, and a code no table knows shows the code. An audio track tagged `und` is named `lang.und` (*Ukendt*,
+*Ókent*) in the player's picker, not *Unknown*. Danish and Faroese values are drafts for a native reader.
+
+The TV guide's category chips (*Films*, *Radio*) are the admin-set `category` text of each channel, served by the
+backend (`LiveTvStore.category`, "100% jellystructure-owned"); the client draws it as sent and is not changed.

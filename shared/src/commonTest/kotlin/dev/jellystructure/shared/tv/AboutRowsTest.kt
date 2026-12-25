@@ -19,7 +19,7 @@ class AboutRowsTest {
             "about.director" to "A. Director",
             "about.studio" to "A Studio",
             "about.country" to "Denmark",
-            "about.original_language" to "Dansk",
+            "about.original_language" to "Danish",
             "about.in_library_since" to "about.date(day=14,month=about.month.11,year=2023)",
             "about.size" to "23.4 GB",
         ), aboutRows(film, series = false, echo))
@@ -46,5 +46,16 @@ class AboutRowsTest {
     @Test fun `epochDayIso is UTC and handles leap days`() {
         assertEquals("1970-01-01", epochDayIso(0))
         assertEquals("2024-02-29", epochDayIso(1_709_164_800))
+    }
+
+    /** DEB-10673 (FR-R325-1) — a language with the key is named from it; one without falls back to the English table. */
+    @Test fun `country and original language are named through the viewer's language table`() {
+        val da: AboutStr = { key, _ -> mapOf("countryname.US" to "USA", "langname.en" to "Engelsk")[key] ?: key }
+        val rows = aboutRows(AboutFacts(country = "us", originalLanguage = "en"), series = false, da).toMap()
+        assertEquals("USA", rows["about.country"])
+        assertEquals("Engelsk", rows["about.original_language"])
+        val none = aboutRows(AboutFacts(country = "US", originalLanguage = "en"), series = false, echo).toMap()
+        assertEquals("United States", none["about.country"])
+        assertEquals("English", none["about.original_language"])
     }
 }

@@ -20,8 +20,8 @@ fun aboutRows(a: AboutFacts, series: Boolean, str: AboutStr): List<Pair<String, 
         a.director?.takeIf { it.isNotBlank() }?.let { add(s("about.director") to it) }
             ?: a.creator?.takeIf { it.isNotBlank() }?.let { add(s("about.creator") to it) }
         a.studioOrNetwork?.takeIf { it.isNotBlank() }?.let { add((if (series) s("about.network") else s("about.studio")) to it) }
-        a.country?.takeIf { it.isNotBlank() }?.let { add(s("about.country") to (countryName(it) ?: it)) }
-        a.originalLanguage?.takeIf { it.isNotBlank() }?.let { add(s("about.original_language") to (endonymOf(it) ?: languageName(it) ?: it)) }
+        a.country?.takeIf { it.isNotBlank() }?.let { add(s("about.country") to (translatedName("countryname", it.trim().uppercase(), str) ?: countryName(it) ?: it)) }
+        a.originalLanguage?.takeIf { it.isNotBlank() }?.let { add(s("about.original_language") to (canonicalLanguage(it)?.let { c -> translatedName("langname", c, str) } ?: languageName(it) ?: it)) }
         if (series && a.seasons != null && a.episodes != null) {
             add(s("about.seasons") to s("about.seasons_value", mapOf("seasons" to a.seasons.toString(), "episodes" to a.episodes.toString())))
         }
@@ -29,6 +29,15 @@ fun aboutRows(a: AboutFacts, series: Boolean, str: AboutStr): List<Pair<String, 
         // DEB-3711 (FR-2/3/5) — last; the admin chip's text; a series' whole total; nothing for unknown or zero.
         a.sizeBytes?.takeIf { it > 0 }?.let { add(s("about.size") to formatSize(it)) }
     }
+}
+
+/**
+ * DEB-10673 (R325 FR-R325-1) — the name of [code] in the viewer's language from the shipped i18n JSON files (`<prefix>.<code>`), or null
+ * when that language has no such key (the lookup answers the key itself), so the caller falls back to the English table.
+ */
+fun translatedName(prefix: String, code: String, str: AboutStr): String? {
+    val key = "$prefix.$code"
+    return str(key, emptyMap()).takeIf { it.isNotBlank() && it != key }
 }
 
 /** `2024-03-08` → `8 March 2024` in the viewer's language (`about.month.N`); a partial date is shown as it is. */
