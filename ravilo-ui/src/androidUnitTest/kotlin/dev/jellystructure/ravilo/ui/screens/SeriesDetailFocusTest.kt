@@ -292,6 +292,30 @@ class SeriesDetailFocusTest {
         tab(TitleTab.EPISODES).assertIsFocused()
     }
 
+    @Test fun `DEB-10717 FR-7 — 3 x 10, row at its start, control Right Shuffle Down lands on a card that scrolls the row and Up still goes back to Shuffle, Left to the control`() {
+        val d = series(3, 10, shuffle = true)
+        render(d, watched(d, upToSeason = 0))
+        press(Key.DirectionDown); press(Key.DirectionDown)
+        control().assertIsFocused()
+        press(Key.DirectionRight)
+        shuffle().assertIsFocused()
+        val under = lastCardOnScreen()
+        press(Key.DirectionDown)
+        focusedInside(SeriesDetailTags.card(under))
+        // What the TV's gutter reveal did on landing (DEB-10717): the row moved under the focused card, so card 3 is now the last one
+        // fully on screen. Scrolling it here is the same state, and focus stays on the card.
+        val scrollBy = rule.onNodeWithTag(SeriesDetailTags.RAIL, useUnmergedTree = true).fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action!!
+        rule.runOnUiThread { scrollBy(150f, 0f) }
+        rule.waitForIdle()
+        kotlin.test.assertNotEquals(under, lastCardOnScreen())
+        focusedInside(SeriesDetailTags.card(under))
+        press(Key.DirectionUp)
+        shuffle().assertIsFocused()   // the card Down picked is the card Up answers for, whatever the row did on landing
+        press(Key.DirectionLeft)
+        control().assertIsFocused()
+    }
+
     /** DEB-10671 — the bounds of the focused episode card in the window: left and right edge, and the window's width. */
     private fun focusedCardBounds(): Triple<Float, Float, Int> {
         val width = rule.onRoot().fetchSemanticsNode().size.width

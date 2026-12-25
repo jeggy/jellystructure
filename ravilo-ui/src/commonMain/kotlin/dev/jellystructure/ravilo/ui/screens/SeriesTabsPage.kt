@@ -275,8 +275,12 @@ internal fun SeriesTabsLoaded(
         val info = epRowState.layoutInfo
         info.visibleItemsInfo.lastOrNull { it.key != "coming" && it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset }?.key as? String
     }
+    // DEB-10717 — the card Down from Shuffle chose. Landing on it can scroll the row (the gutter reveal), which moves "the last card fully
+    // on screen" on to its neighbour; Up from the card Down chose goes back to Shuffle until focus moves along the row.
+    var shuffleCardId by remember { mutableStateOf<String?>(null) }
     val focusCardUnderShuffle: () -> Unit = {
         val id = cardUnderShuffleId()
+        shuffleCardId = id
         val fr = when {
             id == null -> null
             id == returnCardId -> returnCardFR
@@ -301,7 +305,7 @@ internal fun SeriesTabsLoaded(
     }
     val upFromRow: (String) -> Unit = { cardId ->
         when {
-            hasShuffle && cardId == cardUnderShuffleId() -> runCatching { shuffleFR.requestFocus() }
+            hasShuffle && (cardId == shuffleCardId || cardId == cardUnderShuffleId()) -> runCatching { shuffleFR.requestFocus() }
             hasSeasonControl -> runCatching { seasonControlFR.requestFocus() }
             else -> focusOpenTab()
         }
@@ -512,7 +516,9 @@ internal fun SeriesTabsLoaded(
                                 horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                             ) {
                                 fun cardUp(id: String) = Modifier.onKeyEvent { ev ->
-                                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) { upFromRow(id); true } else false
+                                    if (ev.type != KeyEventType.KeyDown) false
+                                    else if (ev.key == Key.DirectionUp) { upFromRow(id); shuffleCardId = null; true }
+                                    else { if (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight) shuffleCardId = null; false }
                                 }
                                 if (comingLeads) item(key = "coming", contentType = "coming") { ComingCardView(coming!!) }
                                 items(railGroups.size, key = { i -> railGroups[i].first().id }, contentType = { "tile" }) { i ->
