@@ -30,6 +30,15 @@ class PlayerScreenLanguageIdentityTest {
     }
 
     @Test
+    fun `an audio track with no known language is not Dubbed`() {
+        for (code in listOf("und", "zxx", "mis", "mul", "")) {
+            val track = PlayerAudioTrack(index = 0, label = "Audio", language = code, channels = 2)
+            val badges = audioBadges(track, originalLanguage = "en", lang = "en")
+            assertFalse(badges.any { it.equals("Dubbed", ignoreCase = true) }, "$code: $badges")
+        }
+    }
+
+    @Test
     fun `da and dan entries merge into one language group`() {
         val groups = buildLanguageGroups(listOf(
             PickerEntryInput("da", "Dansk", forced = false, isDefault = false, badges = emptyList()),

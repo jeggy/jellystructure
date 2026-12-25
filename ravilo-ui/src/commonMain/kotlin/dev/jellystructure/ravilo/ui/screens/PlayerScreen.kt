@@ -3136,6 +3136,8 @@ private fun isOriginalMarked(title: String?): Boolean =
  * addendum §4). Plain (non-`@Composable`) — takes [lang] directly so it's callable from resolver code,
  * not just rendering; pass `LocalLang.current` from a composable call site.
  */
+private val UNKNOWN_LANGUAGE_CODES = setOf("und", "zxx", "mis", "mul")
+
 internal fun audioBadges(track: PlayerAudioTrack, originalLanguage: String?, lang: String): List<String> {
     val badges = mutableListOf<String>()
     if (track.isDefault) badges += t("player.badge_default", lang)
@@ -3158,6 +3160,8 @@ internal fun audioBadges(track: PlayerAudioTrack, originalLanguage: String?, lan
     // on every 3-letter-coded title Dubbed.
     val dubbed = !isOriginalMarked(track.label) &&
         originalLanguage != null && track.language != null &&
+        // An unknown language does not differ from the original: Jellyfin tags an untagged stream `und`.
+        track.language.isNotBlank() && track.language.lowercase() !in UNKNOWN_LANGUAGE_CODES &&
         !sameLanguage(originalLanguage, track.language)
     if (dubbed) badges += t("player.badge_dubbed", lang)
     return badges
