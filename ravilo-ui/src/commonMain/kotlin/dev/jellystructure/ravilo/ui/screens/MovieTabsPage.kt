@@ -116,6 +116,7 @@ internal fun MovieTabsLoaded(
         )
     }
     val openTab = openTabState?.takeIf { it in tabs } ?: tabs.firstOrNull()
+    val detailsPaging = rememberDetailsPaging(openTab)   // DEB-10668 (FR-9)
     // DEB-9984 (DEB-9895 FR-4) — Down from a tab enters its row on the tile the row was left on, else at its first tile; a tab's row is gone
     // while another tab is open, so the left tile is asked for by name (the row's scroll is held above, and the tile is composed there).
     val enterRow: (FocusRequester?, FocusRequester) -> Unit = { left, row -> if (left != null) requestFocusRetrying(scope, left) else runCatching { row.requestFocus() } }
@@ -231,12 +232,12 @@ internal fun MovieTabsLoaded(
             if (openTab != null) {
                 TitleTabRow(
                     tabs = tabs, open = openTab, onOpen = { openTabState = it }, requesters = tabFRs,
-                    onUp = { runCatching { lastButton.requestFocus() } },
+                    onUp = { if (openTab != TitleTab.DETAILS || !detailsPaging.up()) runCatching { lastButton.requestFocus() } },
                     onDown = {
                         when (openTab) {
                             TitleTab.RELATED -> enterRow(rowsLeft.related?.let { relatedFRs[it] }, relatedRowFR)
                             TitleTab.CAST -> enterRow(rowsLeft.cast?.let { castFRs[it] }, castRowFR)
-                            TitleTab.DETAILS -> if (detail.genres.isNotEmpty()) runCatching { genreFR.requestFocus() }
+                            TitleTab.DETAILS -> if (detail.genres.isNotEmpty()) runCatching { genreFR.requestFocus() } else detailsPaging.down()
                             TitleTab.EPISODES -> {}
                         }
                     },
@@ -273,7 +274,7 @@ internal fun MovieTabsLoaded(
                     TitleTab.DETAILS -> DetailsTab(
                         synopsis = detail.synopsis.takeIf { synopsisCut },
                         genres = detail.genres, audio = detail.audioLanguages, subtitles = subtitleEntriesOf(detail.subtitleVariants, detail.subtitleLanguages),
-                        watchedLine = null, about = detail.about, series = false, genreFR = genreFR, onUp = focusOpenTab,
+                        watchedLine = null, about = detail.about, series = false, genreFR = genreFR, paging = detailsPaging, onUp = focusOpenTab,
                         onGenre = onGenreSelect?.let { cb -> { values: List<String> -> park(DetailReturnFocus.Genre); cb(values, detail.card.title) } },
                     )
                     TitleTab.EPISODES -> {}

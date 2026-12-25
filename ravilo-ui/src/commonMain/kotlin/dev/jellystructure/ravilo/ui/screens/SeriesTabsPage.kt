@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -242,6 +244,7 @@ internal fun SeriesTabsLoaded(
         )
     }
     val openTab = openTabState.takeIf { it in tabs } ?: TitleTab.EPISODES
+    val detailsPaging = rememberDetailsPaging(openTab)   // DEB-10668 (FR-9)
     // DEB-9984 (DEB-9895 FR-4) — Down from a tab enters its row on the tile the row was left on, else at its first tile; a tab's row is gone
     // while another tab is open, so the left tile is asked for by name (the row's scroll is held above, and the tile is composed there).
     val enterRow: (FocusRequester?, FocusRequester) -> Unit = { left, row -> if (left != null) requestFocusRetrying(scope, left) else runCatching { row.requestFocus() } }
@@ -437,13 +440,13 @@ internal fun SeriesTabsLoaded(
         below = {
             TitleTabRow(
                 tabs = tabs, open = openTab, onOpen = { openTabState = it }, requesters = tabFRs,
-                onUp = { runCatching { lastButton.requestFocus() } },
+                onUp = { if (openTab != TitleTab.DETAILS || !detailsPaging.up()) runCatching { lastButton.requestFocus() } },
                 onDown = {
                     when (openTab) {
                         TitleTab.EPISODES -> enterEpisodes()
                         TitleTab.RELATED -> enterRow(rowsLeft.related?.let { relatedFRs[it] }, relatedRowFR)
                         TitleTab.CAST -> enterRow(rowsLeft.cast?.let { castFRs[it] }, castRowFR)
-                        TitleTab.DETAILS -> if (detail.genres.isNotEmpty()) runCatching { genreFR.requestFocus() }
+                        TitleTab.DETAILS -> if (detail.genres.isNotEmpty()) runCatching { genreFR.requestFocus() } else detailsPaging.down()
                     }
                 },
             )
@@ -568,7 +571,7 @@ internal fun SeriesTabsLoaded(
                     synopsis = detail.synopsis.takeIf { synopsisCut },
                     genres = detail.genres, audio = detail.audioLanguages, subtitles = subtitleEntriesOf(detail.subtitleVariants, detail.subtitleLanguages),
                     watchedLine = if (!nf && !finished && overlayLoaded && counted.isNotEmpty()) str("detail.episodes_watched", mapOf("watched" to watchedCount.toString(), "total" to counted.size.toString())) else null,
-                    about = detail.about, series = true, genreFR = genreFR, onUp = focusOpenTab,
+                    about = detail.about, series = true, genreFR = genreFR, paging = detailsPaging, onUp = focusOpenTab,
                     onGenre = onGenreSelect?.let { cb -> { values: List<String> -> returnTarget?.remember(SeriesReturnFocus.Genre(selectedSeasonIdx, ListScroll(0, 0))); cb(values, detail.card.title) } },
                 )
             }
@@ -673,10 +676,14 @@ internal fun DetailsTab(
     about: dev.jellystructure.shared.tv.AboutFacts?,
     series: Boolean,
     genreFR: FocusRequester,
+    paging: DetailsPaging,
     onUp: () -> Unit,
     onGenre: ((List<String>) -> Unit)?,
 ) {
     val colors = RaviloTheme.colors
+    // DEB-10668 (FR-9) — on the TV the tab is a window the page's foot ends, and Down and Up on a chip page its content.
+    val window = LocalTitleBodyHeight.current
+    Box(if (window == null) Modifier else Modifier.heightIn(max = window).onSizeChanged { paging.stepPx = it.height * 3 / 4 }.verticalScroll(paging.scroll)) {
     Row(Modifier.fillMaxWidth().testTag(TitleTabsTags.DETAILS).padding(horizontal = raviloHPad), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             synopsis?.let { Text(it, color = colors.text, fontSize = 15.sp, modifier = Modifier.testTag(TitleTabsTags.SYNOPSIS_FULL)) }
@@ -686,7 +693,9 @@ internal fun DetailsTab(
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     genres.forEachIndexed { i, g ->
                         dev.jellystructure.ravilo.ui.components.GenreChip(
-                            text = g, lead = i == 0, focusRequester = if (i == 0) genreFR else null, onUp = onUp,
+                            text = g, lead = i == 0, focusRequester = if (i == 0) genreFR else null,
+                            onUp = { if (window == null || !paging.up()) onUp() },
+                            onDown = if (window == null) null else {{ paging.down() }},
                             onSelect = onGenre?.let { { it(listOf(g)) } },
                         )
                     }
@@ -699,6 +708,7 @@ internal fun DetailsTab(
         Column(Modifier.weight(1f)) {
             about?.let { AboutSection(it, series = series, twoColumns = false) }
         }
+    }
     }
 }
 

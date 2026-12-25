@@ -31,8 +31,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -159,6 +166,50 @@ internal object TitleTabsTags {
     fun related(cardId: String) = "title-related-$cardId"
 }
 
+/**
+ * DEB-10668 (FR-9) — how tall the open tab's window is on the TV: from under the tab row (it rests at [FOLDED_TOP]) to the screen's foot.
+ * Null on a layout whose page scrolls itself (the computer, Ravilo Web): there the open tab is not a window.
+ */
+internal val LocalTitleBodyHeight = compositionLocalOf<Dp?> { null }
+
+/**
+ * DEB-10668 (FR-9) — the Details tab's scroll, paged by Down and Up. The TV page has no scroll of its own and About is read, not focused,
+ * so a tab taller than the window could not be brought on screen. [down] and [up] move a step (three quarters of the window) and say
+ * whether they did; at an end they return false and the key does what it did before.
+ */
+@Stable
+internal class DetailsPaging(val scroll: ScrollState, private val scope: CoroutineScope) {
+    var reduced = false
+    var stepPx = 0
+
+    private fun move(by: Int) {
+        scope.launch { if (reduced) scroll.scrollBy(by.toFloat()) else scroll.animateScrollBy(by.toFloat()) }
+    }
+
+    fun down(): Boolean {
+        if (scroll.value >= scroll.maxValue || stepPx <= 0) return false
+        move(stepPx)
+        return true
+    }
+
+    fun up(): Boolean {
+        if (scroll.value <= 0 || stepPx <= 0) return false
+        move(-stepPx)
+        return true
+    }
+}
+
+/** The page's [DetailsPaging]; leaving the Details tab puts it back at the top, so the tab always opens there. */
+@Composable
+internal fun rememberDetailsPaging(openTab: TitleTab?): DetailsPaging {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val paging = remember(scroll, scope) { DetailsPaging(scroll, scope) }
+    paging.reduced = LocalReducedMotion.current
+    LaunchedEffect(openTab) { if (openTab != TitleTab.DETAILS) scroll.scrollTo(0) }
+    return paging
+}
+
 /** Where the page lays its overlays: the window position of the page and of the control a panel hangs from. */
 internal class PanelAnchor {
     var control by mutableStateOf<Rect?>(null)
@@ -232,7 +283,7 @@ internal fun TitleTabsPage(
                 Column(
                     Modifier.fillMaxWidth().heightIn(min = screenHeight).background(colors.background).testTag(TitleTabsTags.BELOW)
                         .onFocusChanged { folded = it.hasFocus }.focusGroup(),
-                ) { below() }
+                ) { CompositionLocalProvider(LocalTitleBodyHeight provides (screenHeight - FOLDED_TOP - TAB_ROW_SPAN - FOOT_MARGIN).coerceAtLeast(120.dp)) { below() } }
             }
             // The band is read only while it is drawn: unfolded, the hero's own logo and meta line say it.
             Box(Modifier.fillMaxWidth().graphicsLayer { alpha = progress }.testTag(TitleTabsTags.BAND).then(if (progress < 0.5f) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -258,6 +309,8 @@ internal val HERO_FOOT = 12.dp   // the hero's own bottom padding; the loading s
 internal val HERO_PEEK = 150.dp   // how much of the tabs' content the first screen shows (round 2, frame 1)
 private val FOLDED_TOP = 76.dp   // where the tab row rests while the hero is folded (round 2, frame 2)
 private val FADE_IN = 24.dp
+private val TAB_ROW_SPAN = 56.dp   // the tab row and the 10 dp under it: what sits between FOLDED_TOP and the open tab's content
+private val FOOT_MARGIN = 24.dp
 
 /**
  * FR-5, FR-6 — a row of words on an underline. Each tab is one focus stop; the open tab has its ink and a bar under the word; the

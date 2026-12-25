@@ -208,6 +208,15 @@ or more seasons. It does not read as a tab: it is filled, and there is only one.
 - **Right:** **About**, R325 FR-1's grid, unchanged in content.
 - **Down from the Details tab** focuses the first genre chip. With no genre the tab has no focus stop, and its content
   fits the screen.
+- *Amendment (2026-12-25, DEB-10668):* **Everything on the Details tab can be brought on screen with the remote, on a film and on a
+  series.** The TV's tab body has no scroll of its own, and About is read, not focused, so a Details tab taller than the screen was cut
+  at the foot with nothing that moved it (seen on the lab TV: About cut in the middle of *Size*, Down from a genre chip does nothing).
+  On the TV layout (not Ravilo Web or the desktop, whose page scrolls, FR-13) the open Details tab is a window from under the tab row to
+  the screen's foot, and its content scrolls inside it. **Down** from a genre chip, or from the *Details* tab itself when there is no
+  genre, scrolls the content down by three quarters of the window and keeps focus where it is; at the end it does nothing. **Up**
+  scrolls it back first, and only at the top does it do what it did (a chip goes to the tab, the tab goes to the buttons). Opening
+  another tab, or Details again, starts at the top. Content that fits is not a window: nothing scrolls, and the paths above
+  are unchanged, so *"With no genre the tab has no focus stop"* still holds. The Samsung app is not changed by this amendment.
 - *Build note (2026-12-22, DEB-10103), superseded 2026-12-23 (DEB-10262):* the first build did not draw the SDH badge,
   because the detail carried subtitle language codes only. Tróndur approved the wire field on DEB-10262, and **FR-21 now
   says where the badge comes from and how it is drawn.** Until FR-21 is built, each language is its flag and its name.

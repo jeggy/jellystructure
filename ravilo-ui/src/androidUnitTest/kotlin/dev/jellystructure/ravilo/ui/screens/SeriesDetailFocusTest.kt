@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -785,5 +786,46 @@ class SeriesDetailFocusTest {
         val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         date.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(results)
         assertTrue(!results.single().layoutInput.softWrap, "the date may wrap")
+    }
+
+    // ── DEB-10668 (FR-9) — a Details tab taller than the screen is paged by Down and Up ───────────────
+
+    /** Sixty genre chips: the Details tab's left column is then well over the window the TV leaves it. */
+    private fun tallDetails() = withRails(series(2, 6, shuffle = false), genres = (1..60).map { "Genre $it" })
+
+    private fun firstChipTop() = rule.onNodeWithText("Genre 1", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+
+    @Test fun `DEB-10668 FR-9 — Down from a genre chip scrolls a tall Details tab to its end and Up scrolls it back before it leaves the chip`() {
+        val d = tallDetails()
+        render(d, watched(d, upToSeason = 0))
+        press(Key.DirectionDown); rights(3)
+        tab(TitleTab.DETAILS).assertIsFocused()
+        press(Key.DirectionDown)
+        focusedWithText("Genre 1").assertExists()
+        val top = firstChipTop()
+        press(Key.DirectionDown)
+        focusedWithText("Genre 1").assertExists()                 // focus stays on the chip
+        assertTrue(firstChipTop() < top, "Down moved the content up")
+        repeat(12) { press(Key.DirectionDown) }
+        val end = firstChipTop()
+        press(Key.DirectionDown)
+        assertEquals(end, firstChipTop(), "at the end Down does nothing")
+        focusedWithText("Genre 1").assertExists()
+        var ups = 0
+        while (firstChipTop() < top && ups++ < 20) press(Key.DirectionUp)   // each Up is a step back; one more would leave the chip
+        assertEquals(top, firstChipTop(), "Up brought the content back to the top")
+        focusedWithText("Genre 1").assertExists()
+        press(Key.DirectionUp)
+        tab(TitleTab.DETAILS).assertIsFocused()
+    }
+
+    @Test fun `DEB-10668 FR-9 — a Details tab that fits does not scroll, and Down from a chip does nothing`() {
+        val d = withRails(series(2, 6, shuffle = false), genres = listOf("Drama")).copy(synopsis = "A stand-in synopsis about a lighthouse keeper.")
+        render(d, watched(d, upToSeason = 0))
+        press(Key.DirectionDown); rights(3)
+        press(Key.DirectionDown)
+        focusedWithText("Drama").assertExists()
+        press(Key.DirectionDown)
+        focusedWithText("Drama").assertExists()
     }
 }

@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * DEB-5839 (FR-1) — Back to a film page lands where it was left. Opening a cast face, a related title, a genre chip or Play
@@ -237,5 +239,22 @@ class MovieDetailFocusTest {
         tab(TitleTab.RELATED).assertExists()
         tab(TitleTab.CAST).assertDoesNotExist()
         tab(TitleTab.DETAILS).assertDoesNotExist()
+    }
+
+    @Test fun `DEB-10668 FR-9 — a film's tall Details tab is paged by Down from a genre chip and by Up, as a series' is`() {
+        renderFilm(detail.copy(genres = (1..60).map { "Genre $it" }))
+        press(Key.DirectionDown)
+        press(Key.DirectionRight); press(Key.DirectionRight)
+        tab(TitleTab.DETAILS).assertIsFocused()
+        press(Key.DirectionDown)
+        val y = { rule.onNodeWithText("Genre 1", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
+        val top = y()
+        press(Key.DirectionDown)
+        assertTrue(y() < top, "Down moved the content up")
+        var ups = 0
+        while (y() < top && ups++ < 20) press(Key.DirectionUp)   // each Up is a step back; one more would leave the chip
+        assertEquals(top, y())
+        press(Key.DirectionUp)
+        tab(TitleTab.DETAILS).assertIsFocused()
     }
 }
