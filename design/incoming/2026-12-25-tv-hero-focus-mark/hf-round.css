@@ -1,0 +1,153 @@
+/* hf-round.css — a focus mark on the TV Home hero that is not a border. Loads after
+   ../../ravilo/ravilo.css, which supplies the fonts and the reset; its .xhero component is not used,
+   because the TV hero ships from HeroCarousel.kt and screen.css, and those are what is drawn here.
+
+   Stage 1920 × 1080. Android TV: 1 dp = 2 px. Samsung: screen.css px as written.
+   Animated properties, every option: opacity and transform only. Nothing here changes a size or a
+   position when focus arrives or leaves. */
+
+html, body { height: auto; overflow: visible; background: #d9dbe2; }
+body { margin: 0; font-family: 'Sora', sans-serif; color: #12141b; }
+.hf-frames { display: flex; flex-direction: column; align-items: flex-start; width: max-content; padding: 0; }
+.hf-frame { display: block; }
+.hf-frames > * + * { margin-top: 40px; }
+.hf-cap { font-size: 26px; font-weight: 600; color: #12141b; padding: 18px 0 14px; line-height: 1.3; max-width: 1920px; }
+.hf-cap.failed { color: #8a1c1c; }
+.hf-cap .why { display: block; font-weight: 400; font-size: 22px; color: #262a35; margin-top: 4px; }
+
+.hf { position: relative; overflow: hidden; width: 1920px; height: 1080px; background: var(--bg); color: var(--ink); line-height: 1.25; }
+.hf * { box-sizing: border-box; }
+
+/* ---- the pictures ------------------------------------------------------------------------------- */
+.bd, .slide { position: absolute; inset: 0; }
+.xpic { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.bdimg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bdimg.atv { object-position: center 26%; }   /* heroBackdropAlignment BiasAlignment(0, -0.48) */
+.bdimg.tz  { object-position: center; }       /* screen.css: cover, default position */
+
+/* Cosmos Laundromat — painted: no backdrop asset in the repo. A dusk island, dark on purpose. */
+.paint-cosmos { position: absolute; inset: 0; overflow: hidden; }
+.paint-cosmos i { position: absolute; display: block; }
+.paint-cosmos .sky  { inset: 0; background: linear-gradient(180deg, #0b1230 0%, #1d2350 38%, #4a3a6a 58%, #b5707a 70%, #e2a07c 74%, #1a1f3a 74.4%, #0b0f22 100%); }
+.paint-cosmos .sun  { left: 63%; top: 52%; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, rgba(255,225,190,.95) 0%, rgba(255,190,150,.5) 40%, rgba(255,170,140,0) 70%); }
+.paint-cosmos .isle { left: 40%; right: 8%; top: 56%; bottom: 25.6%; background: #0c0f1f; clip-path: polygon(0 100%, 8% 60%, 20% 48%, 33% 18%, 41% 30%, 52% 8%, 64% 34%, 78% 40%, 90% 70%, 100% 100%); }
+.paint-cosmos .isle2 { left: 70%; right: -4%; top: 64%; bottom: 25.6%; background: #070915; clip-path: polygon(0 100%, 30% 40%, 55% 55%, 80% 20%, 100% 50%, 100% 100%); }
+.paint-cosmos .sea  { left: 0; right: 0; top: 74.4%; bottom: 0; background: repeating-linear-gradient(180deg, rgba(226,160,124,.16) 0 2px, rgba(226,160,124,0) 2px 18px); }
+
+/* ======================================================================================== ANDROID TV */
+.atv .xhero { position: absolute; left: 0; top: 0; width: 1920px; height: 605px; overflow: hidden; }   /* homeHeroHeight 56 % */
+/* HeroScrims.kt: tint 0 → .82, .55 → .35, 1 → 0; homeFloor 0 → 0, .55 → .6, 1 → 1; head .8 → 0 under the bar */
+.atv .tint  { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(var(--bg-rgb), .82) 0%, rgba(var(--bg-rgb), .35) 55%, rgba(var(--bg-rgb), 0) 100%); }
+.atv .floor { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--bg-rgb), 0) 0%, rgba(var(--bg-rgb), .6) 55%, var(--bg) 100%); }
+.atv .head  { position: absolute; left: 0; right: 0; top: 0; height: 120px; background: linear-gradient(180deg, rgba(var(--bg-rgb), .8), rgba(var(--bg-rgb), 0)); }
+
+/* the text column: start 48 dp, bottom heroBodyBot 44 dp */
+.atv .body { position: absolute; left: 96px; bottom: 88px; width: 1200px; transition: opacity .3s cubic-bezier(.22,.61,.36,1); }
+.atv .xbadge { display: inline-block; background: var(--grad); color: #fff; font-size: 22px; font-weight: 700; letter-spacing: 1.6px; padding: 8px 20px; border-radius: 10px; line-height: 30px; text-transform: uppercase; }
+.atv .kick { margin-top: 20px; color: var(--acc2); font-size: 28px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; line-height: 36px; }
+.atv .xlogo { display: block; margin-top: 16px; height: 160px; width: 600px; object-fit: contain; object-position: left bottom; }
+.atv .ttl  { margin-top: 16px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 68px; line-height: 80px; letter-spacing: -1px; }
+.atv .xmeta { margin-top: 16px; color: var(--dim); font-size: 30px; line-height: 40px; }
+.atv .xsyn  { margin-top: 20px; color: var(--soft); font-size: 28px; line-height: 40px; width: 1120px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* the dots: end 48 dp, bottom 44 dp; pill 28 × 8 dp, dot 8 dp, 8 dp apart; inactive textSecondary .35 */
+.dots { position: absolute; right: 96px; bottom: 88px; display: flex; align-items: center; transform-origin: 100% 50%; transition: transform .3s cubic-bezier(.22,.61,.36,1); }
+.dots .d { display: block; position: relative; overflow: hidden; width: 16px; height: 16px; border-radius: 8px; background: rgba(var(--soft-rgb), .35); transition: background-color .3s; }
+.dots .d + .d { margin-left: 16px; }
+.dots .d.xon { width: 56px; background: var(--acc); }
+
+/* A — the countdown: the pill keeps its 56 px; it turns into a track and a fixed-width fill grows by
+   scaleX from its left edge over the interval (linear). Track: textSecondary at .6. */
+.dots .d.xon.count { background: rgba(var(--soft-rgb), .6); }   /* lighter than a dot: at .35 the track measured 1.4–2.3 : 1 and vanished */
+.dots .d.xon.count b { position: absolute; left: 0; top: 0; width: 56px; height: 16px; border-radius: 8px; background: var(--acc); transform-origin: 0 50%; }
+
+/* B — awake: full ink, the group 1.25× from its right edge (it never crosses the 96 px gutter) */
+.dots.awake { transform: scale(1.25); }
+.dots.awake .d { background: var(--soft); }
+.dots.awake .d.xon { background: var(--acc); }
+
+/* E — arrows. The dots sit 44 px further in at all times, so the › fits inside the gutter and nothing
+   moves when it appears. The arrows: 20 × 32 px, 4 px stroke, full ink, opacity 0 → 1. */
+.dots.shifted { right: 140px; }
+.arrows { position: absolute; inset: 0; opacity: 0; transition: opacity .25s cubic-bezier(.22,.61,.36,1); pointer-events: none; }
+.arrows.xon { opacity: 1; }
+.arrows .ar { position: absolute; bottom: 80px; width: 20px; height: 32px; color: var(--ink); filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+.arrows .ar svg { width: 20px; height: 32px; display: block; }
+.arrows .ar.r { right: 96px; }    /* 24 px right of the dots, ending on the gutter */
+.arrows .ar.l { right: 252px; }   /* 24 px left of two dots (140 + 88 + 24) */
+
+/* one slide: the key hint, where the dots would be. A keycap and the shipped "More Info". */
+.okhint { position: absolute; right: 96px; bottom: 76px; display: flex; align-items: center; color: var(--ink); font-size: 26px; line-height: 40px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+.okhint .xkey { display: inline-block; font-size: 20px; font-weight: 700; letter-spacing: .5px; line-height: 28px; padding: 4px 12px; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--ink); margin-right: 14px; text-shadow: none; }
+
+/* C — the words dim when the remote is elsewhere (opacity only) */
+.atv .body.dim, .tz .copy.dim { opacity: .55; }
+
+/* D (failed) — a veil over the whole hero when the remote is elsewhere */
+.veil { position: absolute; inset: 0; background: rgba(var(--bg-rgb), .35); }
+/* F (failed) — a line on the hero's bottom edge */
+.edge-line { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--acc); }
+
+/* the bar (AppBar.kt: 60 dp, transparent over the top of the hero) */
+.atv .bar { position: absolute; left: 0; right: 0; top: 0; height: 120px; display: flex; align-items: center; padding: 0 96px; }
+.atv .xbrand { display: flex; align-items: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 38px; letter-spacing: -1px; margin-right: 40px; }
+.atv .xbrand i, .tz .xbrand i { width: 44px; height: 44px; border-radius: 50%; background: var(--grad); margin-right: 14px; display: block; }
+.atv .tabs { display: flex; }
+.atv .tab, .tz .tab { font-size: 30px; color: var(--soft); padding: 12px 24px 14px; border-radius: 22px; line-height: 38px; margin-right: 20px; white-space: nowrap; }
+.atv .tab.xsel, .tz .tab.xcur { color: var(--ink); font-weight: 600; }
+.atv .tab.xfocused, .tz .tab.xfocused { background: #fff; color: #0a0c13; }
+.atv .xsp { flex: 1; }
+.atv .xclock { font-size: 30px; color: var(--soft); margin-right: 28px; }
+.atv .ib { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; color: var(--ink); margin-right: 20px; }
+.atv .ib svg { width: 34px; height: 34px; }
+.atv .xav, .tz .xav { width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(145deg, #7b6ef0, #3fb6f5); color: #fff; font-weight: 700; font-size: 28px; display: flex; align-items: center; justify-content: center; }
+
+/* the first row */
+.rowhead { position: absolute; left: 96px; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 36px; line-height: 44px; }
+.xtrack { position: absolute; left: 96px; display: flex; }
+.xtile { flex: none; width: 512px; margin-right: 32px; transform-origin: 0 50%; }
+.xtile .xart { position: relative; width: 512px; height: 288px; border-radius: 24px; overflow: hidden; }
+.xtile .xart img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.xtile .ini { position: absolute; left: 28px; bottom: 30px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 36px; color: rgba(255,255,255,.9); }
+.xtile .prog { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(255,255,255,.25); }
+.xtile .prog b { display: block; height: 100%; background: var(--acc); }
+.xtile .cap { margin-top: 16px; }
+.xtile .cap .t { font-size: 26px; font-weight: 600; line-height: 34px; }
+.xtile .cap .s { font-size: 22px; color: var(--soft); line-height: 30px; }
+.xtile.xfocused { transform: scale(1.05); }
+.xtile.xfocused .xart { box-shadow: 0 0 0 4px var(--ring), 0 18px 40px rgba(0,0,0,.5); }
+.atv .rowhead { top: 629px; }
+.atv .xtrack { top: 733px; }
+
+/* ========================================================================================== SAMSUNG */
+/* screen.css: .shell-bar 120 px #0a0c13; #shell-body padding 18px 96px; .home-hero 56vh, radius 14 */
+.tz .bar { position: absolute; left: 0; right: 0; top: 0; height: 120px; display: flex; align-items: center; padding: 0 96px; background: #0a0c13; }
+.tz .xbrand { display: flex; align-items: center; font-family: 'Space Grotesk', sans-serif; font-size: 44px; font-weight: 700; letter-spacing: -2px; margin-right: 72px; }
+.tz .xbrand i { width: 52px; height: 52px; margin-right: 16px; }
+.tz .nav { display: flex; }
+.tz .tab { margin-right: 36px; }
+.tz .xav { margin-left: auto; width: 80px; height: 80px; font-size: 32px; }
+.tz .xhero { position: absolute; left: 96px; top: 138px; width: 1728px; height: 605px; overflow: hidden; border-radius: 14px; background: #161922; }
+.tz .scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,12,19,.92), rgba(10,12,19,0) 75%); }
+.tz .copy { position: absolute; left: 5%; bottom: 12%; max-width: 1120px; text-shadow: 0 2px 8px #000; transition: opacity .3s linear; }
+.tz .kick { color: #3fb6f5; text-transform: uppercase; font-size: 22px; letter-spacing: 2px; font-weight: 700; }
+.tz .xlogo { display: block; max-width: 600px; max-height: 160px; height: 160px; width: 600px; object-fit: contain; object-position: left bottom; margin-top: 10px; }
+.tz .ttl { font-family: 'Space Grotesk', sans-serif; font-size: 68px; font-weight: 700; line-height: 80px; letter-spacing: -1px; margin-top: 6px; }
+.tz .xbadge { display: inline-block; margin-top: 14px; padding: 6px 12px; border-radius: 7px; background: rgba(0,0,0,.62); font-size: 17px; }
+.tz .xsyn { font-size: 28px; color: #aeb4cb; line-height: 40px; margin-top: 20px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* screen.css .hero-dot: rgba(255,255,255,.72) at opacity .35 (not textSecondary — see REPORT) */
+.tz .dots { z-index: 2; }
+.tz .dots .d { background: rgba(255,255,255,.72); opacity: .35; transition: opacity .3s linear; }
+.tz .dots .d.xon { background: #7b6ef0; opacity: 1; }
+.tz .dots .d.xon.count { background: rgba(255,255,255,.45); opacity: 1; }   /* the track, lighter than a dot */
+.tz .dots .d.xon.count b { background: #7b6ef0; }
+.tz .dots.awake .d { opacity: 1; }
+.tz .rowhead { top: 815px; font-size: 32px; line-height: 40px; }
+.tz .xtrack { top: 900px; }
+.tz .xtile { margin-right: 56px; }   /* room for the 1.1 growth beside it */
+.tz .xtile.xfocused { transform: scale(1.1); }
+.tz .xtile.xfocused .xart { box-shadow: 0 0 0 4px #fff; }
+
+/* Samsung, every option: a floor under the dots and the words, as Android TV's homeFloor draws it.
+   Static — the same in every state, so it is not a focus mark. Today's Samsung has none. */
+.tz .tzfloor { position: absolute; inset: 0; background: linear-gradient(0deg, #0a0c13 0%, rgba(10,12,19,.6) 45%, rgba(10,12,19,0) 100%); }   /* HeroScrims.kt homeFloor, verbatim */

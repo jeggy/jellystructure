@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A focus mark on the TV hero — motion of the lean (A)</title>
+<!--
+  motion.html — the lean (A, the pill counts down) on Android TV over 16 s of the clip's own clock:
+    0 s      slide 1's interval starts, the remote on the hero: the pill fills over 7 s
+    7 s      auto-advance to slide 2 (600 ms in, 400 ms out); the pill moves and starts again from empty
+    9 s      Down: the remote on Continue Watching; the pill is today's solid pill again
+    14 s     auto-advance back to slide 1, unfocused: no countdown anywhere
+  Every picture is drawn by hf-kit.js from the clock, nothing runs by itself (no CSS animation): open
+  it and it plays once, or motion.mjs sets the clock (HFMotion.seek) and photographs each frame.
+
+  ?o=b|c|e   another option on the same clock    ?sf=tz   the Samsung
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="hf-round.css">
+<style>
+  .hf-frames .clock-readout { font: 600 24px/1.3 'Sora', sans-serif; color: #12141b; padding: 12px 0; }
+  .hf *, .hf { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="hf-frames">
+  <div class="clock-readout" id="readout"></div>
+  <div class="hf atv" id="hfstage"></div>
+</div>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="hf-data.js"></script>
+<script src="hf-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search), opt = q.get('o') || 'a', sf = q.get('sf') || 'atv';
+  var stage = document.getElementById("hfstage"), readout = document.getElementById('readout');
+  stage.className = 'hf ' + sf;
+  stage.setAttribute('style', HFKit.vars('aurora'));
+  function seek(ms) {
+    var s = HFKit.at(ms);
+    stage.innerHTML = HFKit.inner({ opt: opt, sf: sf, st: s });
+    readout.textContent = (ms / 1000).toFixed(1) + ' s · remote on the ' + (s.focus === 'hero' ? 'hero' : 'first row') + ' · slide ' + (s.slide + 1);
+  }
+  window.HFMotion = { seek: seek, dur: HF.MOTION.end };
+  seek(0);
+  if (!q.get('capture')) {
+    var t0 = null;
+    function tick(now) { if (t0 === null) t0 = now; var ms = now - t0; seek(Math.min(ms, HF.MOTION.end)); if (ms < HF.MOTION.end) requestAnimationFrame(tick); }
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>

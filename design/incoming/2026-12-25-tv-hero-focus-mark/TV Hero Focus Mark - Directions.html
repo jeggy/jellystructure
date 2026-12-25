@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A focus mark on the TV hero — directions</title>
+<!-- The round at a glance. Pictures are the round's own png/; REPORT.md carries the numbers. -->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<style>
+  html, body { height: auto; overflow: visible; background: #d9dbe2; }
+  body { margin: 0; padding: 48px 64px; font-family: 'Sora', sans-serif; color: #12141b; line-height: 1.5; max-width: 1500px; }
+  h1, h2 { font-family: 'Space Grotesk', sans-serif; letter-spacing: -.01em; line-height: 1.12; }
+  h1 { font-size: 40px; margin: 0 0 12px; } h2 { font-size: 28px; margin: 40px 0 12px; }
+  p, li { font-size: 17px; color: #262a35; } .fail { color: #8a1c1c; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pair figure { margin: 0; } .pair img { width: 100%; display: block; border-radius: 8px; }
+  figcaption { font-size: 14px; color: #262a35; margin-top: 4px; }
+  table { border-collapse: collapse; font-size: 15px; } td, th { border: 1px solid #9aa0ad; padding: 6px 10px; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<h1>A focus mark on the TV Home hero that is not a border</h1>
+<p><b>Fixed:</b> no border, ring, outline, inset shadow or glow, and no frame-shaped edge. Focus behaviour unchanged; the hero keeps advancing while focused. Opacity and transform only; nothing moves when focus comes or goes. Android TV and Samsung.</p>
+
+<h2>E — the dots get arrows <small>(new; my read)</small></h2>
+<p>Focused: ‹ › either side of the dots — Left and Right work here. Cost: the dots sit 44 px further in at all times.</p>
+<div class="pair"><figure><img src="png/tv-hero-focus-mark-e-atv-01-arrival.png" alt=""><figcaption>01 arrival</figcaption></figure><figure><img src="png/tv-hero-focus-mark-e-atv-02-row.png" alt=""><figcaption>02 remote on the row</figcaption></figure></div>
+
+<h2>B — the dots wake up</h2>
+<p>Focused: full ink, the group 1.25× from its right edge. Cost: a small change with nothing to compare it to on arrival.</p>
+<div class="pair"><figure><img src="png/tv-hero-focus-mark-b-atv-01-arrival.png" alt=""><figcaption>01 arrival</figcaption></figure><figure><img src="png/tv-hero-focus-mark-b-atv-02-row.png" alt=""><figcaption>02 remote on the row</figcaption></figure></div>
+
+<h2>A — the pill counts down <small>(the brief's lean)</small></h2>
+<p>Focused: the pill is a track that fills over the interval. Cost: the pill is almost all grey for a second after every advance, misleads inside the 1,500 ms grace, and needs two fallbacks.</p>
+<div class="pair"><figure><img src="png/tv-hero-focus-mark-a-atv-01-arrival.png" alt=""><figcaption>01 arrival</figcaption></figure><figure><img src="png/tv-hero-focus-mark-a-atv-03-grace.png" alt=""><figcaption>03 0.5 s after an auto-advance — OK still opens slide 1</figcaption></figure></div>
+
+<h2>C — the words lift</h2>
+<p>Unfocused: the text column at 55 %. Holds every state alone. Cost: on arrival it looks exactly like today.</p>
+<div class="pair"><figure><img src="png/tv-hero-focus-mark-c-atv-01-arrival.png" alt=""><figcaption>01 arrival</figcaption></figure><figure><img src="png/tv-hero-focus-mark-c-atv-02-row.png" alt=""><figcaption>02 remote on the row</figcaption></figure></div>
+
+<h2>Weak and failed</h2>
+<p>D — the hero recedes: breaks no rule, but looks like today on arrival and darkens the picture. <span class="fail">F — a line under the hero: fails; a frame-shaped edge reads as "this picture is selected".</span></p>
+
+<h2>States 5 and 6 (open)</h2>
+<table>
+<tr><th></th><th>05 one slide</th><th>06 auto-advance 0 / reduced motion</th></tr>
+<tr><td>A</td><td>key hint “OK · More Info”</td><td>no countdown → B's wake</td></tr>
+<tr><td>B</td><td>key hint</td><td>holds</td></tr>
+<tr><td>C</td><td>holds</td><td>holds</td></tr>
+<tr><td>E</td><td>key hint</td><td>holds</td></tr>
+</table>
+<div class="pair" style="margin-top:16px"><figure><img src="png/tv-hero-focus-mark-e-atv-05-one.png" alt=""><figcaption>E · 05 one slide</figcaption></figure><figure><img src="png/tv-hero-focus-mark-a-atv-06-still.png" alt=""><figcaption>A · 06 still (falls back to B)</figcaption></figure></div>
+
+<h2>New strings</h2>
+<p>None. The key hint uses <code>action.more_info</code>: More Info · Mere info · Meira kunning.</p>
+</body>
+</html>

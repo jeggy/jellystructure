@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A focus mark on the TV hero — frames</title>
+<!--
+  frames.html — every still of the round, built from hf-data.js by hf-kit.js. The section's id IS the
+  PNG's name (render-design.sh `--all .hf-frame` with the prefix tv-hero-focus-mark-):
+  <option>-<surface>-<nn>-<state>[-<theme>]   option today|a|b|c|e|d|f, surface atv|tz.
+
+  LINKED, NOT COPIED:  ../../ravilo/ravilo.css (fonts, reset)  ../../ravilo/ravilo-data.js (the corpus)
+  hf-round.css loads last.
+
+  ?o=<option>   only that option        ?id=<frame id>   one frame
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="hf-round.css">
+</head>
+<body>
+<div class="hf-frames" id="frames"></div>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="hf-data.js"></script>
+<script src="hf-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search), o = q.get('o'), id = q.get('id'), h = '';
+  HF.FRAMES.forEach(function (f) { if ((!o || f.opt === o) && (!id || f.id === id)) h += HFKit.frame(f); });
+  document.getElementById('frames').innerHTML = h;
+})();
+</script>
+</body>
+</html>
