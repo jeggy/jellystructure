@@ -369,11 +369,21 @@ save fails (any non-2xx, or no answer), the panel stays open with its selection,
 **404** for an unknown album and **502** with the usual `noAnswer` body when `applyMatch` returns null, which means
 MusicBrainz did not answer and nothing was written. 284's tag-write job is queued only after a stored match.
 
-**FR-276-A8 — The reply comes once the match is stored.** *Waiting on the owner's decision on DEB-10751; dropped if
-the answer is no.* `/use` answers as soon as the album and its tracks are written: the group and the release are
-read, which is at most two requests and usually cached. The version facts (292), the editions and the artist lookups
-then continue at the server, one album at a time, and the album page shows them on its next load. A failure in that
-second half is logged and leaves what was stored.
+**FR-276-A8 — The reply comes once the match is stored.** The owner chose this on 2026-12-26 (decision `db130bc0`
+on DEB-10751). `/use` answers as soon as the album and its tracks are written: the group and the release are read,
+which is at most two requests and usually cached. The second half then runs at the server after the reply:
+- the version facts (292), the editions, and the album and track artist lookups, in that order;
+- one album at a time, in the order the saves came in. A newer save for the same album drops a pass of that album
+  that is still queued; a pass that has started finishes, and the newer one runs after it;
+- a failure there is logged and leaves what was stored. The next run's `all` scope or a Re-pull fills it in later.
+
+The admin's message after a save says the details follow: *Matched · versions, editions and artists follow in a
+minute; the cover, genres and album.nfo come with the next run — or Save & Sync now*. FR-276-A6's *Saving match…*
+still shows until the reply. Only the admin's `/use` replies early. The `match_musicbrainz` run step and *Match now*
+still apply a match in full before they move on, because nobody waits on their reply. *Test:* against a fake
+MusicBrainz whose artist lookup is held until the test releases it, `/use` answers 200 with the album `matched`
+while the artist is still unmatched, and once the lookup is released the artist is matched without another request
+from the test.
 
 **Wire.** Additive, admin only: `POST /api/music/album/{id}/refresh` with `{"release_group": "…"}` answers
 `{candidate: MusicCandidateDto, releases: [MusicReleaseOption]}`, or 502 when MusicBrainz did not answer. It is a new
