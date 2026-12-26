@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import dev.jellystructure.ravilo.ui.components.APP_BAR_AVATAR_TAG
 import dev.jellystructure.shared.tv.BrowseFacets
@@ -171,6 +172,84 @@ class MyListFocusTest {
         press(Key.DirectionUp)
         rule.onNode(isFocused() and hasText("Browse films"), useUnmergedTree = true).assertDoesNotExist()
         rule.onNode(isFocused(), useUnmergedTree = true).assertExists()   // the bar took it
+    }
+
+    @Test fun `DEB-10889 — an empty My List opened again from a kept store puts focus on Browse films, not on Home`() {
+        render(emptyList())
+        shown = false                              // the page underneath, the avatar's menu, then My List again
+        rule.waitForIdle()
+        shown = true
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        focused("Browse films")
+    }
+
+    @Test fun `DEB-10889 — Avatar to My List on an empty list, through the real profile menu, puts focus on Browse films`() {
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        served = emptyList()
+        val api = fakeTvApiClient { path ->
+            when (path) {
+                "/api/tv/browse" -> RaviloWireJson.encodeToString(SearchResults.serializer(), SearchResults(query = "", items = served, total = 0))
+                "/api/tv/facets" -> RaviloWireJson.encodeToString(BrowseFacets.serializer(), BrowseFacets())
+                else -> null
+            }
+        }
+        store = BrowseStore(api)
+        var menuOpen by mutableStateOf(true)
+        var myListOpen by mutableStateOf(false)
+        rule.setContent {
+            androidx.compose.foundation.layout.Box {
+                dev.jellystructure.ravilo.ui.components.AppBar(activeNav = 0, onProfile = {}, onSearch = {})   // the page underneath
+                if (myListOpen) BrowseScreen(
+                    kind = BrowseKind.MY_LIST, store = store, displayName = "Olivar", onBack = {},
+                    onNavSelect = { navSelected++ }, onItemSelect = {}, onProfile = {}, onSearch = {},
+                )
+                if (menuOpen) dev.jellystructure.ravilo.ui.components.ProfileMenu(
+                    apiClient = api, onClose = { menuOpen = false },
+                    onMyList = { menuOpen = false; myListOpen = true },
+                    onSettings = {}, onSwitchProfile = {}, onSignedOut = {}, onSignedOutEveryone = {},
+                )
+            }
+        }
+        rule.waitForIdle()
+        press(Key.DirectionDown)
+        press(Key.Enter)
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        focused("Browse films")
+    }
+
+    @Test fun `DEB-10889 — focus taken off Browse films in the arrival's first frames goes back to it`() {
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        served = emptyList()
+        store = BrowseStore(fakeTvApiClient { path ->
+            when (path) {
+                "/api/tv/browse" -> RaviloWireJson.encodeToString(SearchResults.serializer(), SearchResults(query = "", items = served, total = 0))
+                "/api/tv/facets" -> RaviloWireJson.encodeToString(BrowseFacets.serializer(), BrowseFacets())
+                else -> null
+            }
+        })
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            BrowseScreen(
+                kind = BrowseKind.MY_LIST, store = store, displayName = "Olivar", onBack = {},
+                onNavSelect = {}, onItemSelect = {}, onProfile = {}, onSearch = {},
+            )
+        }
+        // Frame by frame until the button has focus, then the page's hand-off settling takes it away (the bar's first tab, as on the lab TV).
+        var frames = 0
+        while (frames++ < 60 && rule.onAllNodes(isFocused() and (hasText("Browse films") or hasAnyDescendant(hasText("Browse films"))), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+            rule.mainClock.advanceTimeByFrame(); org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(10)
+        }
+        focused("Browse films")
+        rule.onNodeWithTag(APP_BAR_AVATAR_TAG, useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        rule.mainClock.advanceTimeByFrame()
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        focused("Browse films")
     }
 
     @Test fun `R362 FR-5 on My List — Down from column 4 keeps the column`() {

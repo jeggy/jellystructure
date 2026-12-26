@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -239,6 +240,9 @@ class BrowseStore(private val apiClient: TvApiClient) {
     }
 }
 
+/** DEB-10889 — frames after an empty My List's arrival in which *Browse films* takes focus back if something else has it. */
+private const val MY_LIST_ARRIVAL_FOCUS_FRAMES = 12
+
 /** [raviloNavTarget]'s index for Movies — what the bar's Movies tab sends. */
 private const val MOVIES_NAV_INDEX = 1
 
@@ -369,11 +373,21 @@ fun BrowseScreen(
                     // DEB-5837 (FR-5) — as the one empty look, title over the hint.
                     if (kind == BrowseKind.MY_LIST && s.results.total == 0) {
                         // On a TV the answer's arrival hands focus to the button (the grid has no cell to take it).
-                        if (tv) LaunchedEffect(Unit) { requestFocusRetrying(scope, browseFilmsFR) }
+                        // DEB-10889 — and keeps it there: an already-empty list answers in the arrival's first frames, while the
+                        // profile menu that opened the page is still handing its focus back, and Compose's recovery then put it on
+                        // Hjem. The request is made again, for a few frames, whenever the button does not hold it.
+                        var emptyHasFocus by remember { mutableStateOf(false) }
+                        if (tv) LaunchedEffect(Unit) {
+                            browseFilmsFR.requestFocusAwaiting()
+                            repeat(MY_LIST_ARRIVAL_FOCUS_FRAMES) {
+                                withFrameNanos { }
+                                if (!emptyHasFocus) browseFilmsFR.tryRequestFocus()
+                            }
+                        }
                         EmptyState(
                             str("browse.mylist_empty_title"),
                             body = str("browse.mylist_empty_hint", mapOf("button" to "+ ${str("nav.my_list")}")),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).onFocusChanged { emptyHasFocus = it.hasFocus },
                             action = EmptyAction(str("browse.mylist_browse_films"), browseFilmsFR) { onNavSelect(MOVIES_NAV_INDEX) },
                         )
                     }
