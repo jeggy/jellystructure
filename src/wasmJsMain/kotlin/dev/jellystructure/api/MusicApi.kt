@@ -22,6 +22,8 @@ import dev.jellystructure.model.MusicGenresRequest
 import dev.jellystructure.model.MusicLockRequest
 import dev.jellystructure.model.MusicMatchRequest
 import dev.jellystructure.model.MusicProvidersDto
+import dev.jellystructure.model.MusicRefreshDto
+import dev.jellystructure.model.MusicRefreshRequest
 import dev.jellystructure.model.MusicProvidersUpdate
 import dev.jellystructure.model.ProviderTestResult
 import dev.jellystructure.model.MusicRecordingOption
@@ -68,6 +70,12 @@ object MusicApi {
     suspend fun releases(albumId: String, rg: String): List<MusicReleaseOption>? = runCatching {
         val r = httpClient.get("/api/music/album/${albumId.encodeURLParameter()}/releases?rg=${rg.encodeURLParameter()}")
         if (r.status.isSuccess()) r.body<List<MusicReleaseOption>>() else null
+    }.getOrNull()
+
+    /** FR-276-A2 — *Refresh from MusicBrainz*: the candidate rescored and its pressings, or null when MusicBrainz did not answer (502). */
+    suspend fun refresh(albumId: String, rg: String): MusicRefreshDto? = runCatching {
+        val r = httpClient.post("/api/music/album/${albumId.encodeURLParameter()}/refresh") { contentType(ContentType.Application.Json); setBody(MusicRefreshRequest(rg)) }
+        if (r.status.isSuccess()) r.body<MusicRefreshDto>() else null
     }.getOrNull()
 
     suspend fun identify(albumId: String): MusicSoundResult? = runCatching {

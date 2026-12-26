@@ -12,6 +12,7 @@ import dev.jellystructure.model.MusicFlagDto
 import dev.jellystructure.model.MusicReleaseOption
 import dev.jellystructure.model.MusicTrackRow
 import kotlinx.browser.document
+import kotlinx.browser.window
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -41,6 +42,17 @@ private var fmReleases: List<MusicReleaseOption>? = null
 private var fmRelease: Int = 0
 private var fmBusy: String? = null
 private var fmSound: String? = null
+/** FR-276-A5 — which request left the releases block without an answer: `releases` or `refresh`; null = none failed. */
+private var fmRelFailed: String? = null
+/** FR-276-A2 — a refresh of the chosen candidate is running. */
+private var fmRefreshing = false
+/** FR-276-A6 — a save is in flight; [fmSaveFailed] keeps the footer line after it did not answer. */
+private var fmSaving = false
+private var fmSaveFailed = false
+/** The panel's life (bumped on open and close) and the life of one request (bumped by every choose, refresh and search),
+ *  so an answer that arrives after the panel moved on is dropped. */
+private var fmGen = 0
+private var fmReq = 0
 
 private val TABS = listOf("tracks" to "Tracks", "files" to "Files", "artwork" to "Artwork", "genres" to "Genres &amp; tags", "nfo" to "NFO (raw)", "history" to "History")   // Phase 284 — Files
 private var alFiles: dev.jellystructure.model.MusicFilesDto? = null
@@ -708,6 +720,7 @@ private fun fmOpen(scope: CoroutineScope) {
     val p = alPage ?: return
     fmCands = if (fmPrefill != null) emptyList() else p.album.candidates.map { it to null }
     fmChosen = null; fmReleases = null; fmRelease = 0; fmBusy = null; fmSound = null
+    fmRelFailed = null; fmRefreshing = false; fmSaving = false; fmSaveFailed = false; fmGen++; fmReq++
     document.getElementById("fm-scrim")?.remove(); document.getElementById("fm-panel")?.remove()
     val scrim = document.createElement("div") as HTMLElement
     scrim.id = "fm-scrim"; scrim.className = "mu-scrim on"
@@ -721,7 +734,7 @@ private fun fmOpen(scope: CoroutineScope) {
 }
 
 private fun fmClose() {
-    fmPrefill = null
+    fmPrefill = null; fmGen++
     document.getElementById("fm-scrim")?.remove(); document.getElementById("fm-panel")?.remove()
     if (Router.currentQuery()["find"] != null) Router.updateQuery(mapOf("find" to null))
 }
@@ -746,10 +759,16 @@ private fun fmPaint() {
                 val cls = when { c.agreeing == 0 -> "bad"; c.agreeing == c.total && c.lengthOffMaxSec == null -> "ok"; else -> "w" }
                 append("""<div class="mu-agree $cls">${(fit ?: "<b>${c.agreeing} of ${c.total}</b> tracks agree on position and length").let { if (fit != null) it.esc() else it }}</div>""")
                 if (fmChosen == i) {
-                    append("""<div class="mu-rels"><div class="tiny muted" style="margin-bottom:4px;">Releases · the best-agreeing one is preselected</div>""")
                     val rels = fmReleases
-                    if (rels == null) append("""<div class="mu-busy" style="padding:4px 2px"><span class="sp"></span>Reading its pressings…</div>""")
-                    else for ((j, r) in rels.withIndex()) append("""<div class="mu-rel${if (fmRelease == j) " on" else ""}" data-rel="$j"><span class="rd"></span><span class="mono">${(r.country ?: "—").esc()}</span><span class="mono">${(r.date ?: "—").esc()}</span><span class="lb">${(r.label ?: "").esc()}${r.disambiguation?.let { d -> """ <span class="tiny muted">· ${d.esc()}</span>""" } ?: ""}</span><span class="fm">${(r.format ?: "").esc()} · ${r.trackCount} tr</span><span>${if (j == 0) """<span class="best">best · ${r.agreeing}/${c.total}</span>""" else """<span class="tiny muted">${r.agreeing}/${c.total}</span>"""}</span></div>""")
+                    val refreshOff = fmRefreshing || fmSaving || (rels == null && fmRelFailed == null)
+                    append("""<div class="mu-rels"><div class="tiny muted" style="margin-bottom:4px;display:flex;align-items:center;gap:8px;"><span>Releases · the best-agreeing one is preselected</span><span class="spacer" style="flex:1"></span>${if (fmRelFailed == null) """<span class="btn sm ghost${if (refreshOff) " is-off" else ""}" data-f="refresh">Refresh from MusicBrainz</span>""" else ""}</div>""")
+                    when {
+                        fmRefreshing -> append("""<div class="mu-busy" style="padding:4px 2px"><span class="sp"></span>Re-reading from MusicBrainz…</div>""")
+                        fmRelFailed != null -> append("""<div class="tiny" style="display:flex;align-items:center;gap:8px;padding:4px 2px"><span>MusicBrainz didn’t answer, so this candidate’s releases aren’t known.</span><span class="btn sm${if (fmSaving) " is-off" else ""}" data-f="retry">Try again</span></div>""")
+                        rels == null -> append("""<div class="mu-busy" style="padding:4px 2px"><span class="sp"></span>Reading its pressings…</div>""")
+                        rels.isEmpty() -> append("""<div class="tiny muted" style="padding:4px 2px">MusicBrainz lists no release for this candidate.</div>""")
+                        else -> for ((j, r) in rels.withIndex()) append("""<div class="mu-rel${if (fmRelease == j) " on" else ""}" data-rel="$j"><span class="rd"></span><span class="mono">${(r.country ?: "—").esc()}</span><span class="mono">${(r.date ?: "—").esc()}</span><span class="lb">${(r.label ?: "").esc()}${r.disambiguation?.let { d -> """ <span class="tiny muted">· ${d.esc()}</span>""" } ?: ""}</span><span class="fm">${(r.format ?: "").esc()} · ${r.trackCount} tr</span><span>${if (j == 0) """<span class="best">best · ${r.agreeing}/${c.total}</span>""" else """<span class="tiny muted">${r.agreeing}/${c.total}</span>"""}</span></div>""")
+                    }
                     append("</div>")
                 }
                 append("</div>")
@@ -758,8 +777,13 @@ private fun fmPaint() {
         append(if (p.acoustId) """<div class="mu-fp"><div class="h">Identify by sound · AcoustID<span class="spacer" style="flex:1"></span><span class="btn sm ghost" data-f="sound">Fingerprint ${muPlural(p.tracks.size.coerceAtMost(4), "track")}</span></div><div class="tiny muted" style="margin-top:6px;">${fmSound?.esc() ?: "Fingerprints the files and asks AcoustID which recordings they are — the tie-breaker when the tags are not enough."}</div></div>"""
             else """<div class="mu-fp"><div class="h">Identify by sound</div><div class="tiny muted" style="margin-top:6px;"><a href="#/settings?tab=connections">Add an AcoustID key in Settings</a> to identify by sound.</div></div>""")
         append("</div>")
-        val off = fmChosen == null || fmReleases == null || fmCands.getOrNull(fmChosen ?: -1)?.first?.agreeing == 0
-        append("""<div class="mu-pfoot"><span class="btn primary${if (off) " is-off" else ""}" data-f="use">Use this match</span><span class="btn${if (off) " is-off" else ""}" data-f="uselock">Use and lock</span><span class="spacer" style="flex:1"></span><span class="btn ghost" data-f="close">Cancel</span></div>""")
+        val off = fmChosen == null || fmReleases.isNullOrEmpty() || fmRefreshing || fmSaving
+        val line = when {
+            fmSaving -> """<span class="mu-busy" style="padding:0"><span class="sp"></span>Saving match…</span>"""
+            fmSaveFailed -> """<span class="tiny" style="color:var(--bad)">MusicBrainz didn’t answer, so nothing was saved.</span>"""
+            else -> ""
+        }
+        append("""<div class="mu-pfoot"><span class="btn primary${if (off) " is-off" else ""}" data-f="use">Use this match</span><span class="btn${if (off) " is-off" else ""}" data-f="uselock">Use and lock</span>$line<span class="spacer" style="flex:1"></span><span class="btn ghost" data-f="close">Cancel</span></div>""")
     }
 }
 
@@ -772,7 +796,8 @@ private fun fmSearch(scope: CoroutineScope) {
     val url = al.takeIf { "musicbrainz.org/" in it }
     val query = if (url != null || al.isEmpty()) null else "releasegroup:\"${luceneEsc(al)}\"" + if (ar.isNotEmpty()) " AND artist:\"${luceneEsc(ar)}\"" else ""
     fmBusy = "Searching MusicBrainz… it answers one request a second, so a search plus each candidate’s releases takes a few seconds."
-    fmChosen = null; fmReleases = null; fmPaint()
+    fmChosen = null; fmReleases = null; fmRelFailed = null; fmRefreshing = false; fmSaveFailed = false; fmPaint()
+    val req = ++fmReq
     scope.launch {
         var r = MusicApi.search(p.album.id, query, url)
         // Phase 283 — a phrase finds nothing when MusicBrainz punctuates the name differently from the folder
@@ -782,9 +807,56 @@ private fun fmSearch(scope: CoroutineScope) {
             val loose = "releasegroup:(" + words.joinToString(" ") { luceneEsc(it) } + ")" + if (ar.isNotEmpty()) " AND artist:\"${luceneEsc(ar)}\"" else ""
             r = MusicApi.search(p.album.id, loose, null)
         }
+        if (req != fmReq) return@launch
         fmBusy = null
         if (r == null) { fmCands = emptyList(); fmPaint(); muToast("MusicBrainz didn’t answer — try again in a moment"); return@launch }
         fmCands = r.map { it.candidate to it.fit }
+        fmPaint()
+    }
+}
+
+/** FR-276-A3 — a candidate's count follows its best release, so a pasted release link and the same group in the list never differ. */
+private fun fmTakeBest(i: Int, rels: List<MusicReleaseOption>) {
+    val c = fmCands.getOrNull(i)?.first ?: return
+    val best = rels.firstOrNull() ?: return
+    if (best.agreeing == c.agreeing) return
+    val n = c.copy(agreeing = best.agreeing, bestRelease = best, lengthOffMaxSec = if (best.agreeing == c.total) null else c.lengthOffMaxSec)
+    val sentence = when {
+        n.agreeing == 0 -> "No track agrees with that candidate"
+        else -> "${n.agreeing} of ${n.total} track${if (n.total == 1) "" else "s"} agree on position and length" +
+            (if (best.trackCount > n.total) " (partial album)" else "") +
+            (n.lengthOffMaxSec?.takeIf { n.agreeing < n.total }?.let { " · the rest off by up to $it s" } ?: "")
+    }
+    fmCands = fmCands.toMutableList().also { it[i] = n to sentence }
+}
+
+private fun fmLoadReleases(i: Int, scope: CoroutineScope) {
+    val p = alPage ?: return
+    val c = fmCands[i].first
+    fmReleases = null; fmRelease = 0; fmRelFailed = null; fmRefreshing = false; fmPaint()
+    val req = ++fmReq
+    scope.launch {
+        val rels = MusicApi.releases(p.album.id, c.releaseGroupMbid)
+        if (req != fmReq) return@launch
+        if (rels == null) fmRelFailed = "releases" else { fmReleases = rels; fmTakeBest(i, rels) }
+        fmPaint()
+    }
+}
+
+private fun fmRefresh(i: Int, scope: CoroutineScope) {
+    val p = alPage ?: return
+    val c = fmCands[i].first
+    fmReleases = null; fmRelease = 0; fmRelFailed = null; fmRefreshing = true; fmPaint()
+    val req = ++fmReq
+    scope.launch {
+        val r = MusicApi.refresh(p.album.id, c.releaseGroupMbid)
+        if (req != fmReq) return@launch
+        fmRefreshing = false
+        if (r == null) fmRelFailed = "refresh"
+        else {
+            fmCands = fmCands.toMutableList().also { it[i] = r.candidate.candidate.copy(source = c.source) to r.candidate.fit }
+            fmReleases = r.releases
+        }
         fmPaint()
     }
 }
@@ -793,25 +865,22 @@ private fun fmClick(t: Element, scope: CoroutineScope) {
     val p = alPage ?: return
     val rel = t.closest("[data-rel]")
     val cand = t.closest("[data-cand]")
-    if (rel != null && cand != null) { fmRelease = rel.getAttribute("data-rel")?.toIntOrNull() ?: 0; fmPaint(); return }
     val f = t.closest("[data-f]")
+    // FR-276-A6 — while a save is in flight only Cancel and ✕ answer.
+    if (fmSaving && f?.getAttribute("data-f") != "close") return
+    if (rel != null && cand != null) { fmRelease = rel.getAttribute("data-rel")?.toIntOrNull() ?: 0; fmPaint(); return }
     if (cand != null && f == null) {
         val i = cand.getAttribute("data-cand")?.toIntOrNull() ?: return
-        if (fmChosen == i) return
-        fmChosen = i; fmReleases = null; fmRelease = 0; fmPaint()
-        val c = fmCands[i].first
-        scope.launch {
-            val rels = MusicApi.releases(p.album.id, c.releaseGroupMbid)
-            if (fmChosen != i) return@launch
-            fmReleases = rels ?: emptyList()
-            if (rels == null) muToast("MusicBrainz didn’t answer — try again in a moment")
-            fmPaint()
-        }
+        if (fmChosen == i) { if (fmRelFailed != null) fmRetry(i, scope); return }   // FR-276-A5 — the chosen candidate again retries
+        fmChosen = i; fmSaveFailed = false
+        fmLoadReleases(i, scope)
         return
     }
     when (f?.getAttribute("data-f")) {
         "close" -> fmClose()
         "search" -> fmSearch(scope)
+        "refresh" -> { val i = fmChosen ?: return; if (!fmRefreshing && fmRelFailed == null && fmReleases != null) fmRefresh(i, scope) }
+        "retry" -> fmChosen?.let { fmRetry(it, scope) }
         "sound" -> {
             fmSound = "fpcalc · fingerprinting…"; fmPaint()
             scope.launch {
@@ -822,18 +891,32 @@ private fun fmClick(t: Element, scope: CoroutineScope) {
             }
         }
         "use", "uselock" -> {
+            if (fmRefreshing) return
             val i = fmChosen ?: return
             val c = fmCands[i].first
-            if (c.agreeing == 0) { muToast("No track agrees with that candidate — pick one whose tracks line up, or keep it unmatched"); return }
             val r = fmReleases?.getOrNull(fmRelease) ?: return
+            // FR-276-A4 — the check is on the selected release, which is what /use applies.
+            if (r.agreeing == 0 && !window.confirm("No track agrees with this release. Use it anyway?")) return
             val lock = f.getAttribute("data-f") == "uselock"
+            val gen = fmGen
+            fmSaving = true; fmSaveFailed = false; fmPaint()
             scope.launch {
                 val done = MusicApi.use(p.album.id, c.releaseGroupMbid, r.mbid, lock)
-                if (done == null) { muToast("MusicBrainz didn’t answer — nothing changed"); return@launch }
-                fmClose()
+                val open = gen == fmGen
+                if (open) fmSaving = false
+                if (done == null) {
+                    if (open) { fmSaveFailed = true; fmPaint() } else muToast("MusicBrainz didn’t answer, so nothing was saved")
+                    return@launch
+                }
+                if (open) fmClose()
                 muToast("Matched${if (lock) " and locked" else ""} · the cover, genres and album.nfo come with the next run — or Save & Sync now")
                 alReload(scope)
             }
         }
     }
+}
+
+/** FR-276-A5 — *Try again* sends the request that failed again. */
+private fun fmRetry(i: Int, scope: CoroutineScope) {
+    if (fmRelFailed == "refresh") fmRefresh(i, scope) else fmLoadReleases(i, scope)
 }
