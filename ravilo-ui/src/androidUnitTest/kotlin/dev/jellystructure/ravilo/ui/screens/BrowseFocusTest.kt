@@ -601,4 +601,29 @@ class BrowseFocusTest {
         press(Key.DirectionUp)                        // and the page is walked from there as on arrival
         inFacetBar()
     }
+
+    // ── DEB-10680 (FR-3) — a chip that grows while its popover is open is brought back between the gutters ──
+
+    @Test @Config(sdk = [34], qualifiers = "w440dp-h540dp")
+    fun `DEB-10680 — picking a value in the last chip's popover keeps the chip, now longer, between the gutters`() {
+        render()
+        press(Key.DirectionUp)                        // Genre
+        var presses = 0
+        while (!focusedHas("Cast or crew")) {
+            check(presses++ < 12) { "Right never reached Cast or crew" }
+            press(Key.DirectionRight)
+        }
+        fun labelSpan(match: androidx.compose.ui.test.SemanticsMatcher) = rule.onNode(match, useUnmergedTree = true).fetchSemanticsNode()
+            .let { it.positionInRoot.x..(it.positionInRoot.x + it.size.width) }
+        val before = labelSpan(hasText("Cast or crew"))
+        val padEnd = focusedSpan().endInclusive - before.endInclusive   // the chip's padding after its label
+        press(Key.Enter)                              // its popover, first row
+        press(Key.Enter)                              // tick it: the chip's label now carries the name
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        val chip = labelSpan(hasText("Cast or crew (", substring = true))   // the label, inside the chip's padding
+        assertTrue(chip.endInclusive - chip.start > before.endInclusive - before.start, "the label grew")
+        assertTrue(chip.start >= gutterPx - 0.5f, "the chip starts at or after the left gutter, was ${chip.start}")
+        assertTrue(chip.endInclusive + padEnd <= rightGutter() + 1f, "the chip ends raviloHPad before Sort (${rightGutter()}), was ${chip.endInclusive + padEnd}")
+    }
 }

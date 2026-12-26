@@ -1095,6 +1095,13 @@ private fun PlayerTvChromeHost(s: PlayerScreenState) = with(s) {
     )
 }
 
+/** DEB-10680 (FR-1) — the popup's old fixed gap to the foot, and the gap it keeps above the transport band. */
+internal val PICKER_FLOOR_INSET = 36.dp
+private val PICKER_BAND_GAP = 12.dp
+
+/** DEB-10680 (FR-1) — the popup stands on the transport band's top edge (never lower than its old place), so its rows never sit over the band's controls. */
+internal fun pickerBottomInset(transportBand: Dp): Dp = maxOf(PICKER_FLOOR_INSET, transportBand + PICKER_BAND_GAP)
+
 /** The Audio / Subtitles / Picture picker: a bottom sheet on a handset, a popup on a TV. */
 @Composable
 private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
@@ -1171,6 +1178,7 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
             // DEB-10059 (FR-1) — Night sound, after the tracks and above *Sound plays on*; a tap is OK on it.
             nightRow      = rememberNightSoundUi(),
             onTapNight    = { pickerIdx = audioTailIndex(AudioTailRow.NIGHT_SOUND); pickerSelect() },
+            bottomInset   = pickerBottomInset(with(LocalDensity.current) { transportBandPx.toDp() }),
             // DEB-7956 (FR-R329-5) — the Mac's picker carries the same Subtitle size row; the TV's stays as it was.
             extraRow = if (subtitleSizeRowShown(pickerTab, pickerLevel, handset = false, desktop = isDesktopPlatform)) ({
                 SubtitleSizeRow(colors, subtitleSize, str("pl.sub_size_note")) { subtitleSize = it; wake() }
@@ -1925,6 +1933,8 @@ internal fun TrackPicker(
     // DEB-10059 (FR-1) — the TV's Night sound row, after the audio tracks and above *Sound plays on*; null everywhere else.
     nightRow: NightSoundUi? = null,
     onTapNight: () -> Unit = {},
+    // DEB-10680 (FR-1) — the popup's gap to the window's foot: the transport band's top, so the panel never stands over its own button.
+    bottomInset: Dp = PICKER_FLOOR_INSET,
 ) {
     val lang = LocalLang.current
     val pictureGroups = remember(pictureVersions) { pictureVersionGroups(pictureVersions) }
@@ -1936,7 +1946,7 @@ internal fun TrackPicker(
 
     Box(
         modifier = if (handset) Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp) else Modifier
-            .padding(end = 48.dp, bottom = 36.dp)
+            .padding(end = 48.dp, bottom = bottomInset)
             .width(520.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Color(0xFF0E1119).copy(alpha = 0.94f))

@@ -99,7 +99,7 @@ always shown, in *Details*).
    A series with no Continue Watching item has no *More* at all. A film's *Mark Watched* is no longer a button in the
    row, and the meta line has no *✓ Watched* chip: *Play again* already says the film is watched.
    *Round 2 (2026-12-22):* the TV panel opens above the row, **anchored to More's right edge**, so it stays inside the
-   gutter when More is the last button (round 2, frame 14).
+   gutter when More is the last button (round 2, frame 14). *Amended 2026-12-26 (DEB-10680): the left edge, see the last section.*
 
 **The episode code keeps the house spelling, S02E03** (R346 FR-R346-5: *"Episode codes are S01E05 on every viewer
 screen"*), from the shared `episodeCode`. The round drew *S2 E3* on this page alone; that would bring back the mixed
@@ -641,3 +641,12 @@ for Coming Soon's detail page and the request page, and `search-pages-keep-the-t
   (it takes the same mark, so the bar does not change when the page arrives), Coming Soon's detail page and the request page.
 - **Tests.** `TitlePageSectionTest` (`:ravilo-ui:desktopTest`) covers the rule over stacks; `SeriesDetailFocusTest` and
   `MovieDetailFocusTest` (`:ravilo-ui:testDebugUnitTest`) press Up from the page with the section provided and assert focus on that tab.
+
+## Amendment 2026-12-26: the TV's More panel starts on More's left edge (DEB-10680)
+
+Round 2 (FR-5, item 5) anchored the TV's *More* panel to **More's right edge**, so it stayed inside the gutter when More is the last
+button. A panel wider than the button then hung out to the left of More and over the synopsis, not lined up with the control that opened
+it (found on `lab-tv`, `1.85-40-g1ca1b3357`, on DEB-10662). The panel's left edge is now **More's left edge**; it moves left only as far
+as it takes to keep its right edge `raviloHPad` inside the page, and never past the page's left edge. The gutter promise stands; the
+anchor is the other edge. Everything else about the panel is unchanged. Spec and tests:
+[`three-small-tv-things-cut-or-misplaced.md`](three-small-tv-things-cut-or-misplaced.md) FR-2.

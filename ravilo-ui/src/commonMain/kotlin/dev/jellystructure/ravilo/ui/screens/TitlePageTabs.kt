@@ -510,7 +510,7 @@ private val SEASON_LIST_CONTROL_SPAN = 56.dp   // the control's row (the list ha
 internal data class MoreRow(val tag: String, val label: String, val onChoose: () -> Unit)
 
 /**
- * FR-4 — the *More* panel. On a TV it opens above the row anchored to More's right edge, on a computer under the control (FR-13).
+ * FR-4 — the *More* panel. On a TV it opens above the row from More's left edge (DEB-10680), on a computer under the control (FR-13).
  * Opaque. Focus opens on the first row; Back closes it and focus returns to More (the caller's).
  */
 @Composable
@@ -527,9 +527,14 @@ internal fun BoxScope.MorePanel(
     LaunchedEffect(rows.size) { requesters.firstOrNull()?.let { requestFocusRetrying(scope, it) } }
     var window by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val rel = control.translate(-anchor.origin.x, -anchor.origin.y)
+    val windowWidth = LocalWindowInfo.current.containerSize.width - anchor.origin.x
+    val gutterPx = with(density) { raviloHPad.toPx() }
     val place = if (tv) Modifier.align(Alignment.TopStart).offset {
-        // Above the row, the panel's right edge on More's right edge.
-        IntOffset((rel.right - window.width).toInt().coerceAtLeast(0), (rel.top - window.height - with(density) { 8.dp.toPx() }).toInt().coerceAtLeast(0))
+        // DEB-10680 (FR-2) — above the row, the panel's left edge on More's left edge, held inside the right gutter.
+        IntOffset(
+            morePanelLeft(rel.left, window.width.toFloat(), windowWidth, gutterPx).toInt(),
+            (rel.top - window.height - with(density) { 8.dp.toPx() }).toInt().coerceAtLeast(0),
+        )
     } else Modifier.align(Alignment.TopStart).offset { IntOffset(rel.left.toInt(), (rel.bottom + with(density) { 8.dp.toPx() }).toInt()) }
     Column(
         place.zIndex(5f).onGloballyPositioned { window = it.size }.testTag(TitleTabsTags.MORE_PANEL)
@@ -546,6 +551,13 @@ internal fun BoxScope.MorePanel(
         }
     }
 }
+
+/**
+ * DEB-10680 (FR-2) — where the TV's *More* panel starts, x in the page's coordinates: its left edge on the control's, moved left only as far as
+ * it takes to keep the panel's right edge [gutter] inside the page (More as the last button of a narrow window), never past the page's left edge.
+ */
+internal fun morePanelLeft(controlLeft: Float, panelWidth: Float, pageWidth: Float, gutter: Float): Float =
+    minOf(controlLeft, pageWidth - gutter - panelWidth).coerceAtLeast(0f)
 
 /** The More button's place on the page, kept for [MorePanel]. */
 internal fun Modifier.anchoredTo(anchor: PanelAnchor): Modifier = onGloballyPositioned { anchor.control = it.boundsInWindow() }

@@ -110,6 +110,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -259,8 +260,9 @@ class SeededBrowseStore(
     /** R362 (FR-R362-1) — the facet-bar chip last focused (a facet's name, `"reset"` or `"sort"`): Down from the app
      *  bar and Up from the grid return to it while it is fully on screen. Replaces the bar's `focusRestorer()`. */
     var lastChipKey: String? = null
-    /** R362 (FR-R362-6) — each chip's left edge in root coordinates (px), so its popover opens under it. */
-    internal val chipX = mutableMapOf<String, Float>()
+    /** R362 (FR-R362-6) — each chip's left edge in root coordinates (px), so its popover opens under it.
+     *  DEB-10680 (FR-3) — observable, so an open popover follows its chip when the strip moves it. */
+    internal val chipX = mutableStateMapOf<String, Float>()
     var focusItemKey: String? = null
     /** R361 (FR-R361-4/5) — where [focusItemKey] sat in the filtered, sorted list when it was opened. */
     var focusItemIndex: Int = 0
@@ -997,7 +999,9 @@ internal fun FacetBar(
                     .onGloballyPositioned { store.chipX[key.name] = it.positionInRoot().x }
                     // DEB-10024 (R187 FR-RV-BROWSE1-4a) — the label is semi-bold with focus, so the chip is wider a frame
                     // after focus asked for its place; it asks again, or the last chip rests inside the right gutter.
-                    .then(if (tv) Modifier.keepsItsPlaceWhenResized { focused } else Modifier)
+                    // DEB-10680 (FR-3) — also while its popover is open: picking a value adds it to the label, and the chip that grew under the
+                    // right fade was left there with focus in the popover.
+                    .then(if (tv) Modifier.keepsItsPlaceWhenResized { focused || store.openFacet == key } else Modifier)
                     .dpadFocusable(
                         focusRequester = facetChipFRs[key],
                         onFocused = { focused = true; ringedChip = key.name; store.lastChipKey = key.name },
