@@ -103,7 +103,11 @@ private const val TIME_LABEL_MIN_WIDTH_DP = 110f
 // ellipsized word is a near-useless 2-3 letter fragment — e.g. a real DR Ramasjang block of ~10min
 // segments rendered "Ma…", "Gal…" back to back. Below it the cell shows no text at all (just its
 // colored/isNow fill), still focusable/selectable — the details overlay always has the full title.
-private const val TEXT_MIN_WIDTH_DP = 56f
+// DEB-10679 (FR-1) — superseded: a cell always shows its title, ellipsized; see tv-guide-a-short-programme-shows-its-title.
+internal fun guideCellShowsTitle(cellWidthDp: Float): Boolean = cellWidthDp > 0f
+
+/** DEB-10679 (FR-2) — the line above the grid for the focused programme. */
+internal fun guideFocusedLine(p: LiveTvGuideProgram): String = "${p.name}  ${formatGuideTime(p.startMs)}–${formatGuideTime(p.endMs)}"
 
 /**
  * Computes which item (index 0 = the very first rendered cell, whatever it is — a gap spacer or a
@@ -216,6 +220,7 @@ fun LiveTvGuideScreen(
     // — which must render on top of the AppBar, i.e. as a sibling declared after it — can both set it
     // (from inside Loaded) and read it (from outside).
     val firstChannelFR = remember { FocusRequester() }
+    var focusedProgram by remember { mutableStateOf<LiveTvGuideProgram?>(null) }
     var selectedProgram by remember { mutableStateOf<Pair<LiveTvChannel, LiveTvGuideProgram>?>(null) }
     // DEB-9834 (FR-1) — the one cell that opened the details carries this requester, so Back returns to it, not to channel 1.
     // DEB-10005 (FR-15) — after Back from the player it is the control that tuned: that cell, a channel's name or a Live radio block.
@@ -395,11 +400,20 @@ fun LiveTvGuideScreen(
                     }
 
                     Column(modifier = Modifier.fillMaxSize().padding(top = 88.dp)) {
-                        Text(
-                            str("livetv.guide"),
-                            color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = if (tv) edgeDp.dp else 28.dp),
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = if (tv) edgeDp.dp else 28.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(str("livetv.guide"), color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            val fp = focusedProgram
+                            if (fp != null) {
+                                Spacer(Modifier.width(16.dp))
+                                Text(
+                                    guideFocusedLine(fp), color = colors.textSecondary, fontSize = 16.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(12.dp))
                         if (categories.isNotEmpty()) {
                             LazyRow(
@@ -442,6 +456,8 @@ fun LiveTvGuideScreen(
                                     scrollableState = sharedScrollableState,
                                     onTune = { control -> tune(ch, control) },
                                     onCellFocused = ::onCellFocused,
+                                    onProgramFocused = { focusedProgram = it },
+                                    onProgramBlurred = { if (focusedProgram == it) focusedProgram = null },
                                     onProgramSelect = { p -> returnKey = guideCellKey(p); selectedProgram = ch to p },
                                     channelFocusRequester = if (index == 0) firstChannelFR else null,
                                     nowCellFocusRequester = if (index == 0) firstNowCellFR else null,
@@ -608,6 +624,8 @@ private fun GuideChannelRow(
     scrollableState: ScrollableState,
     onTune: (control: String) -> Unit,
     onCellFocused: (Float, Float) -> Unit,
+    onProgramFocused: (LiveTvGuideProgram) -> Unit = {},
+    onProgramBlurred: (LiveTvGuideProgram) -> Unit = {},
     onProgramSelect: (LiveTvGuideProgram) -> Unit,
     channelFocusRequester: FocusRequester? = null,
     nowCellFocusRequester: FocusRequester? = null,
@@ -830,7 +848,7 @@ private fun GuideChannelRow(
                     // entirely rather than wrapped or truncated into unreadable fragments; both texts
                     // are always capped to a single rendered line each with an ellipsis, never a wrap.
                     val showTimeLabel = cellWidthDp >= TIME_LABEL_MIN_WIDTH_DP
-                    val showText = cellWidthDp >= TEXT_MIN_WIDTH_DP
+                    val showText = guideCellShowsTitle(cellWidthDp)
                     // User request: each cell is focusable/selectable again (selecting opens the
                     // details overlay for this specific program — see onProgramSelect). UP/DOWN is left to
                     // Compose's native focus search (the row's own scroll-into-view is muted above,
@@ -855,8 +873,8 @@ private fun GuideChannelRow(
                             .returnsHere(guideCellKey(p))
                             .dpadFocusable(
                                 focusRequester = if (isNow) nowFR else null,
-                                onFocused = { pFocused = true; onCellFocused(startMinutes, endMinutes) },
-                                onBlurred = { pFocused = false; leaves(guideCellKey(p)) },
+                                onFocused = { pFocused = true; onProgramFocused(p); onCellFocused(startMinutes, endMinutes) },
+                                onBlurred = { pFocused = false; onProgramBlurred(p); leaves(guideCellKey(p)) },
                                 onSelect = { onProgramSelect(p) },
                                 onRight = { programs.firstOrNull { it.startMs > p.startMs }?.let { moveTo(it, guideCellKey(p)) } },
                                 onLeft = {
@@ -868,7 +886,7 @@ private fun GuideChannelRow(
                             // R259 — where this cell's left edge sits in the row's viewport (negative = scrolled
                             // off to the left). Read in the layout phase only, below.
                             .onGloballyPositioned { cellLeftPx = it.positionInParent().x }
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                            .padding(horizontal = if (cellWidthDp < 24f) 1.dp else 6.dp, vertical = 8.dp),
                     ) {
                         // R259 — a programme that began before the visible window (DR2's 13:00–18:15 block at
                         // 16:20, stue TV 2026-09-17) drew as an UNTITLED slab: its label was at the cell's own

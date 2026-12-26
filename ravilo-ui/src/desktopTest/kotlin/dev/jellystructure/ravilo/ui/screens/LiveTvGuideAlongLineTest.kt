@@ -105,12 +105,12 @@ class LiveTvGuideAlongLineTest {
     private fun ComposeUiTest.focusedTexts(): List<String> =
         onAllNodes(isFocused()).fetchSemanticsNodes().flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
 
-    /** The five-minute programme is 22 dp wide and carries no text, so it is known by its width. */
+    /** The five-minute programme is 22 dp wide; since DEB-10679 (FR-1) it still carries its title, cut to fit. */
     private fun ComposeUiTest.assertFocusOnTheFiveMinuteCell() {
         waitForIdle()
         val node = onNode(isFocused()).fetchSemanticsNode()
         assertEquals(22f, node.size.width / density.density, 0.6f, "the five-minute cell has focus (it reads ${focusedTexts()})")
-        assertTrue(focusedTexts().isEmpty(), "a cell this narrow carries no text, focus is on ${focusedTexts()}")
+        assertTrue("Blip" in focusedTexts(), "a cell this narrow still carries its title, focus is on ${focusedTexts()}")
     }
 
     @Test
