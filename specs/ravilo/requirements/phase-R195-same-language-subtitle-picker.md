@@ -478,3 +478,27 @@ as-is rather than swapped for a generic one — it's still accurate for an ambig
 ordinal is what was missing, not the sentence.
 
 Verified via all 5 Ravilo compile targets. Not yet live-retested (deploy is user-initiated).
+
+## Amendment 2026-12-26 (DEB-10753) — §5.3 collapses only real duplicates
+
+**Task:** DEB-10753. **Changes** §5.3 and the §5.3 note in the implementation addendum above.
+
+**Found:** a film with two Danish audio tracks — a 1997 dub titled "AC3 5.1 - Danish audio from 1997
+(… sound track on VHS/DVD/BLURAY)" and the 1955 original titled "FLAC 1.0 - Original theatrical danish
+audio from 1955 (…)" — showed one Danish track in Ravilo. Both landed in one (PLAIN, no region)
+cluster, one title matched `PROVENANCE_RE`, so the cluster collapsed to its first member and the 1955
+dub could not be reached from the picker or by the server's `resolveAudioChoice`. The rule asked only
+whether *any* title mentioned a release word, never whether the tracks were the same.
+
+**Amended rule (FR-R195-A1):** inside a (kind, region) cluster, tracks collapse to the first of them
+only when their titles are **identical after removing provenance tokens, codec words (`AC3`, `E-AC3`,
+`DTS`, `DTS-HD MA`, `TrueHD`, `FLAC`, `AAC`, …), channel layouts (`5.1`, `2.0`, `2ch`, `stereo`, …) and
+punctuation**, at least one of them carries a provenance token, and every one has a title. Different
+residual titles never collapse: **when in doubt the track is shown** — a duplicate row costs little, a
+hidden dub cannot be reached at all. The rule lives in `:shared` `groupVersions`, so the picker, the
+screen picker and the server's resolver stay identical.
+
+**Remembered choices (FR-R195-A2):** signatures are `kind|region|ordinal`, ordinal in stream order
+within the cluster. A previously hidden track that becomes visible takes the next ordinal after the
+tracks that were already visible only when it comes later in the stream; a track already visible keeps
+its ordinal.

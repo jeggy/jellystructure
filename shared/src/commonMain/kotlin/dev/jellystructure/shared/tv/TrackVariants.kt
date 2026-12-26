@@ -50,6 +50,17 @@ fun regionOf(title: String?): RegionCode? {
 val PROVENANCE_RE = Regex("""\b(bluray|blu-ray|web-?dl|webrip|itunes|amzn|netflix|hdtv|remux|dvdrip)\b""", RegexOption.IGNORE_CASE)
 fun hasProvenanceMarker(title: String?): Boolean = title != null && PROVENANCE_RE.containsMatchIn(title)
 
+/** DEB-10753 (FR-R195-A1) — codec words and channel layouts: plumbing, like provenance, when deciding whether two titles name the same track. */
+private val CODEC_RE = Regex(
+    """\b(e-?ac-?3|ac-?3|dd\+?|dolby digital( plus)?|dolby|dts(-hd)?( ma)?|truehd|atmos|flac|aac|opus|mp3|l?pcm|stereo|mono|surround|\d(\.\d)?(ch)?)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val NON_WORD_RE = Regex("""[^\p{L}\p{N}]+""")
+
+/** The title with provenance, codec, channel words and punctuation removed — what is left is what tells two tracks apart. */
+internal fun residualTitle(title: String?): String =
+    (title ?: "").replace(PROVENANCE_RE, " ").replace(CODEC_RE, " ").replace(NON_WORD_RE, " ").trim().lowercase()
+
 /** One track as the grouping sees it; index-aligned with the caller's own list. */
 data class VersionInput(val language: String?, val title: String?, val forced: Boolean, val isDefault: Boolean)
 
@@ -84,9 +95,17 @@ fun groupVersions(entries: List<VersionInput>): List<VersionGroup> {
         val language = indexed.first().value.language
         val withMeta = indexed.map { (flatIdx, e) -> Triple(flatIdx, e, variantKind(e.title, e.forced) to regionOf(e.title)) }
         val versions = withMeta.groupBy { it.third }.values.flatMap { cluster ->
-            val anyProvenance = cluster.any { hasProvenanceMarker(it.second.title) }
-            val allHaveTitles = cluster.all { !it.second.title.isNullOrBlank() }
-            val effective = if (cluster.size > 1 && anyProvenance && allHaveTitles) listOf(cluster.first()) else cluster
+            // DEB-10753 (FR-R195-A1): only tracks whose residual titles are identical are duplicates; a
+            // different residual title is a different track, however many release words the cluster holds.
+            val effective = cluster.filterIndexed { i, member ->
+                val title = member.second.title
+                cluster.take(i).none { earlier ->
+                    val earlierTitle = earlier.second.title
+                    !title.isNullOrBlank() && !earlierTitle.isNullOrBlank() &&
+                        (hasProvenanceMarker(title) || hasProvenanceMarker(earlierTitle)) &&
+                        residualTitle(title) == residualTitle(earlierTitle)
+                }
+            }
             effective.mapIndexed { ordinal, (flatIdx, e, kindRegion) ->
                 VersionCore(flatIdx, kindRegion.first, kindRegion.second, ordinal, effective.size, !e.title.isNullOrBlank(), e.forced, e.isDefault)
             }
