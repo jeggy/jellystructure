@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The artwork studio — frames</title>
+<!--
+  frames.html — the artwork studio round: the studio, the Artwork tab's additions, Artwork to make,
+  and the collection editor's Make logo, at 1440 px (mouse) and 412 px (touch), dark and light.
+
+  QUERY   ?w=desktop | ?w=phone      which width's frames are built (one width per render)
+          &theme=light               the light theme (the stage stays dark in both, studio.css)
+
+  Links the production wf.css + app.css (PROCESS.md step 3), then studio.css (the round's new
+  classes, which promote into app.css) and canvas.css (rnd-* furniture, promotes to nothing).
+  Every number comes from data.js.
+
+  File names: as-<direction>-<surface>-<state>[-light].png. Directions:
+    lean     the brief's lean on every open decision (right-hand panel; bottom sheet; preview strip
+             on desktop and a sheet on the phone; rows)
+    strip    decision 1's alternative: the desktop controls in a strip under the picture
+    scroll   decision 2's alternative: the phone Text controls below the picture, the page scrolls
+    overlay  decision 2's lean taken literally (the sheet over the picture) — drawn because it
+             fails, see REPORT.md
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="shipped-art.css">
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="canvas.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+<script src="data.js"></script>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search);
+  var W = q.get('w') === 'phone' ? 'phone' : 'desktop';
+  var THEME = q.get('theme') === 'light' ? 'light' : 'dark';
+  var SUF = THEME === 'light' ? '-light' : '';
+  var D = window.AS;
+  var root = document.getElementById('frames');
+  if (W === 'phone') document.body.style.padding = '0';
+
+  var FONT = {}; D.FONTS.forEach(function (f) { FONT[f.id] = f; });
+
+  /* ══ the shell (Shell.kt), as the earlier admin rounds transcribe it ══ */
+  var gradN = 0;
+  function mark() {
+    gradN += 1; var id = 'asJelly' + gradN;   /* PROCESS.md trap 1: ids from a counter */
+    return '<svg viewBox="12 20 76 76" aria-hidden="true" class="brand-mark" style="width:1.12em;height:1.12em;flex:none">' +
+      '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7b6ef0"/><stop offset="1" stop-color="#3fb6f5"/></linearGradient></defs>' +
+      '<path d="M22 52 C22 24 78 24 78 52 C66 45 59 45 50 49 C41 45 34 45 22 52 Z" fill="url(#' + id + ')"/>' +
+      '<g stroke="url(#' + id + ')" stroke-width="4.5" stroke-linecap="round" fill="none">' +
+      '<path d="M33 51 q-5 12 1 20 q5 8 0 14" opacity=".9"/><path d="M44 52 q-4 13 1 21 q4 9 0 13" opacity=".72"/>' +
+      '<path d="M56 52 q4 13 -1 21 q-4 9 0 13" opacity=".72"/><path d="M67 51 q5 12 -1 20 q-5 8 0 14" opacity=".9"/></g></svg>';
+  }
+  var CHEV = '<svg class="grp-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+  function navLink(label, active) {
+    return '<a class="nav' + (label === active ? ' active' : '') + '"><span class="l"><span class="ico"></span>' + label + '</span></a>';
+  }
+  function sidebar(active) {
+    return '<aside class="app-side"><div class="logo">' + mark() + ' Jellystructure</div>' +
+      '<button class="cmdk-pill"><span>&#8981; Search&hellip;</span><span class="kbd">&#8984;K</span></button>' +
+      D.NAV.pre.map(function (l) { return navLink(l, active); }).join('') +
+      D.NAV.groups.map(function (g) {
+        return '<div class="nav-group"><button type="button" class="group-label group-toggle">' + g.label + CHEV +
+          '</button><div class="nav-group-items">' + g.items.map(function (l) { return navLink(l, active); }).join('') + '</div></div>';
+      }).join('') + '<div class="rnd-sidefade"></div></aside>';
+  }
+  function topbar() {
+    return '<div class="app-topbar"><span class="burger"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>' +
+      '<span class="tb-logo">' + mark() + ' Jellystructure</span></div>';
+  }
+  function shell(active, inner) {
+    if (W === 'phone') return topbar() + '<main class="app-main2 wide">' + inner + '</main>';
+    return '<div class="shell">' + sidebar(active) + '<main class="app-main2 wide">' + inner + '</main></div>';
+  }
+
+  /* ══ drawing the draft ══ */
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+  /** One text layer, FR-4: the edge copy under the fill copy, so a gradient and an edge combine. */
+  function layer(L, cw, ch, o) {
+    o = o || {};
+    var f = FONT[L.font], fs = L.size * ch;
+    var base = 'font-family:' + f.fam + ';font-weight:' + f.w + ';font-size:' + fs.toFixed(1) + 'px;letter-spacing:' + L.ls + 'em;line-height:' + L.lh + ';';
+    var pos = 'left:' + (L.x * cw).toFixed(1) + 'px;top:' + (L.y * ch).toFixed(1) + 'px;';
+    var fill = L.fill.kind === 'gradient'
+      ? 'background:linear-gradient(' + L.fill.angle + 'deg,' + L.fill.a + ',' + L.fill.b + ');-webkit-background-clip:text;background-clip:text;color:transparent;'
+      : 'color:' + L.fill.a + ';';
+    var e = L.edge, s = (e.strength || 0) / 100, edge = '';
+    if (e.kind === 'shadow') edge = 'color:' + L.fill.a + ';text-shadow:0 ' + (0.04 * fs).toFixed(1) + 'px ' + (0.12 * fs).toFixed(1) + 'px rgba(0,0,0,' + (0.35 + s).toFixed(2) + '),0 0 ' + (0.03 * fs).toFixed(1) + 'px rgba(0,0,0,' + (0.2 + s / 2).toFixed(2) + ');';
+    if (e.kind === 'outline') edge = 'color:' + e.color + ';-webkit-text-stroke:' + Math.max(1.5, s * 0.16 * fs).toFixed(1) + 'px ' + e.color + ';';
+    if (e.kind === 'glow') edge = 'color:' + L.fill.a + ';text-shadow:0 0 ' + (0.14 * fs).toFixed(1) + 'px ' + e.color + ',0 0 ' + (0.3 * fs).toFixed(1) + 'px ' + e.color + ';';
+    if (L.wrap) base += 'white-space:normal;text-align:center;width:' + (0.9 * cw).toFixed(1) + 'px;';
+    var cls = 'as-layer' + (L.align === 'left' ? ' left' : '') + (o.sel ? ' sel' : '') + (o.warn ? ' warn' : '');
+    var body = e.kind === 'none'
+      ? '<span style="' + fill + '">' + esc(L.text) + '</span>'
+      : '<span style="' + edge + '">' + esc(L.text) + '</span><span class="fillc" style="' + fill + '">' + esc(L.text) + '</span>';
+    var hd = o.sel ? '<i class="lh tl"></i><i class="lh br"></i>' : '';
+    var flag = o.flag ? '<span class="as-flag' + (o.flagUp ? ' up' : '') + '">&#9888; ' + o.flag + '</span>' : '';
+    return '<div class="' + cls + '" style="' + pos + base + '">' + body + hd + flag + '</div>';
+  }
+
+  /** The 16:9 source drawn as a 16:9 box (object-fit: cover — the PNGs are 1920 × 1000). */
+  function srcImg(src, w, h, left, top, extra) {
+    return '<img class="src" alt="" src="' + src + '" style="width:' + w.toFixed(1) + 'px;height:' + h.toFixed(1) + 'px;left:' + (left || 0).toFixed(1) + 'px;top:' + (top || 0).toFixed(1) + 'px;' + (extra || '') + '">';
+  }
+
+  function posterGuides(cw, ch) {
+    var g = D.GUIDES.poster;
+    return '<div class="as-guide round" style="inset:0;--gr:' + (g[0].r * cw).toFixed(0) + 'px"></div>' +
+      g.slice(1).map(function (r) {
+        return '<div class="as-guide fill" style="left:' + (r.x * cw).toFixed(0) + 'px;top:' + (r.y * ch).toFixed(0) + 'px;width:' + (r.w * cw).toFixed(0) + 'px;height:' + (r.h * ch).toFixed(0) + 'px">' +
+          (cw > 160 ? '<span class="gl' + (r.y > 0.5 ? ' b' : '') + '">' + r.label + '</span>' : '') + '</div>';
+      }).join('');
+  }
+  function backdropGuides(cw, ch, only) {
+    var g = D.GUIDES.backdrop, out = '';
+    g.forEach(function (r) {
+      if (only && only.indexOf(r.id) < 0) return;
+      var st = 'left:' + (r.x * cw).toFixed(0) + 'px;top:' + (r.y * ch).toFixed(0) + 'px;width:' + (r.w * cw).toFixed(0) + 'px;height:' + (r.h * ch).toFixed(0) + 'px;';
+      if (r.id === 'tint') out += '<div class="as-guide" style="' + st + 'border:0;border-right:1.5px dashed rgba(99,200,255,.9);background:linear-gradient(90deg,rgba(10,14,24,.55),rgba(10,14,24,.18) 70%,transparent)"><span class="gl">' + r.label + '</span></div>';
+      else if (r.id === 'floor') out += '<div class="as-guide" style="' + st + 'border:0;border-top:1.5px dashed rgba(99,200,255,.9);background:linear-gradient(180deg,transparent,rgba(10,14,24,.45))"><span class="gl b r">' + r.label + '</span></div>';
+      else out += '<div class="as-guide" style="' + st + '"><span class="gl' + (r.id === 'phone' ? ' r' : '') + '">' + r.label + '</span></div>';
+    });
+    return out;
+  }
+
+  /** The poster draft (2:3), from the 05:27 snapshot: crop or fit. */
+  function posterDraft(cw, ch, o) {
+    o = o || {};
+    var inner = '';
+    var src = o.src || D.SHOTS[D.SHOT_PICKED].src;
+    if (o.fit) {
+      var ih = cw * 9 / 16;
+      inner += srcImg('assets/landscape-blur.jpg', ch * 16 / 9, ch, -(ch * 16 / 9 - cw) / 2, 0, 'object-fit:cover;transform:scale(1.08)');
+      inner += srcImg(src, cw, ih, 0, (ch - ih) / 2);
+    } else {
+      var w16 = cw / D.CROP.w;
+      inner += srcImg(src, w16, ch, -(o.cropX != null ? o.cropX : D.CROP.x) * w16, 0);
+    }
+    if (o.guides) inner += posterGuides(cw, ch);
+    if (o.safe) inner += '<div class="as-safe"></div>';
+    if (o.snap) inner += '<div class="as-snapline v" style="left:' + (cw / 2 - 0.75) + 'px"></div>';
+    (o.layers || []).forEach(function (l) { inner += layer(l.L, cw, ch, l); });
+    return '<div class="as-cv" style="width:' + cw + 'px;height:' + ch + 'px">' + inner + '</div>';
+  }
+
+  /** The backdrop draft (16:9), Big Buck Bunny from 00:42 with the baked-in title erased. */
+  function backdropDraft(cw, ch, o) {
+    o = o || {};
+    var inner = srcImg(o.src || 'assets/opening-erased.jpg', cw, ch, 0, 0);
+    if (o.guides) inner += backdropGuides(cw, ch, o.only);
+    (o.layers || []).forEach(function (l) { inner += layer(l.L, cw, ch, l); });
+    return '<div class="as-cv" style="width:' + cw + 'px;height:' + ch + 'px">' + inner + '</div>';
+  }
+
+  /** Crop step stage: the whole 16:9 source with the 2:3 box over it (FR-3.1), guides inside. */
+  function cropStage(cw, ch, o) {
+    o = o || {};
+    var bw = ch * 2 / 3, bx = D.CROP.x * cw;
+    var g = o.guides ? posterGuides(bw, ch) : '';
+    var thirds = '<i class="third" style="left:33.33%;top:0;bottom:0;width:1px"></i><i class="third" style="left:66.66%;top:0;bottom:0;width:1px"></i>' +
+      '<i class="third" style="top:33.33%;left:0;right:0;height:1px"></i><i class="third" style="top:66.66%;left:0;right:0;height:1px"></i>';
+    return '<div class="as-cv" style="overflow:visible;width:' + cw + 'px;height:' + ch + 'px">' + srcImg(D.SHOTS[D.SHOT_PICKED].src, cw, ch) +
+      '<div class="as-crop" style="left:' + bx.toFixed(1) + 'px;width:' + bw.toFixed(1) + 'px">' + thirds + g +
+      '<i class="as-hdl tl"></i><i class="as-hdl tr"></i><i class="as-hdl bl"></i><i class="as-hdl br"></i></div></div>';
+  }
+
+  /** Erase stage: the backdrop source with one drawn rectangle; `compare` shows the picture without it. */
+  function eraseStage(cw, ch, compare) {
+    var r = [0.2844, 0.2249, 0.7445, 0.6147];
+    return '<div class="as-cv" style="width:' + cw + 'px;height:' + ch + 'px">' +
+      srcImg(compare ? 'assets/opening-1280.jpg' : 'assets/opening-erased.jpg', cw, ch) +
+      (compare ? '' : '<div class="as-erase" style="left:' + (r[0] * cw).toFixed(0) + 'px;top:' + (r[1] * ch).toFixed(0) + 'px;width:' + ((r[2] - r[0]) * cw).toFixed(0) + 'px;height:' + ((r[3] - r[1]) * ch).toFixed(0) + 'px"><span class="gl">Erase 1</span></div>') +
+      '</div>';
+  }
+
+  /* ══ panel pieces ══ */
+  function seg(items, on) {
+    return '<span class="seg">' + items.map(function (t) { return '<span' + (t === on ? ' class="on"' : '') + '>' + t + '</span>'; }).join('') + '</span>';
+  }
+  function range(pct, val) {
+    return '<div class="as-range"><div class="tr"><i style="width:' + pct + '%"></i><b style="left:' + pct + '%"></b></div><span class="v">' + val + '</span></div>';
+  }
+  function color(hex, on) { return '<span class="as-color' + (on ? ' on' : '') + '"><i style="background:' + hex + '"></i>' + hex + '</span>'; }
+  function swatches(list, on, cap) {
+    return '<div class="as-sws">' + list.map(function (c, i) {
+      return (i === 6 ? '<span class="sep"></span>' : '') + '<button class="as-sw' + (c === on ? ' on' : '') + '" style="background:' + c + '" aria-label="Swatch ' + c + '"></button>';
+    }).join('') + '<span class="cap">' + (cap || 'From the picture under the crop, then white and black') + '</span></div>';
+  }
+  function sec(title, body, right) {
+    return '<div class="as-sec"><h4>' + title + '<span class="grow"></span>' + (right || '') + '</h4>' + body + '</div>';
+  }
+  function sizeLine(px, from, note) {
+    return '<div class="as-size"><span class="px">' + px + '</span><span class="from">from a ' + from + '</span></div>' +
+      (note ? '<div class="as-note" style="margin-top:6px"><i class="i">&#9432;</i>' + note + '</div>' : '');
+  }
+  var TMDB_NOTE = 'Smaller than a TMDB poster; fine for Ravilo';
+
+  function cropPanel(o) {
+    o = o || {};
+    var shape = sec('Shape', '<div class="as-row">' + seg(['Crop', 'Fit'], o.fit ? 'Fit' : 'Crop') + '</div>' +
+      (o.fit ? '<div class="as-row" style="margin-top:12px"><span class="lbl">Fill the bands</span></div><div class="as-row">' + seg(['Blur', 'Colour', 'Edge colours'], 'Blur') + '</div>'
+             : '<div class="as-row" style="margin-top:10px"><span class="as-note">Drag the box, or a corner. Arrow keys move it.</span></div>'));
+    var size = sec('Size', o.enlarged
+      ? sizeLine(D.ENLARGED.out, D.CROP.from) + '<div class="as-row" style="margin-top:8px"><span class="as-enl">&#8599; Enlarged &times;2 from ' + D.ENLARGED.from + '</span></div>'
+      : (o.fit ? sizeLine(D.FIT.out, D.FIT.from) : sizeLine(D.CROP.out, D.CROP.from, TMDB_NOTE)));
+    var enl = o.fit ? '' : (o.enlarged
+      ? '<div class="as-row"><span class="lbl">Enlarge</span><button class="btn sm">Undo enlarge</button></div>'
+      : '<div class="as-row"><span class="lbl">Enlarge</span><button class="btn sm">&times;1.5</button><button class="btn sm">&times;2</button></div><div class="as-row"><span class="as-note">The server enlarges with Lanczos. The picture is labelled as enlarged.</span></div>');
+    var erase = o.erase
+      ? '<div class="as-row" style="margin-top:12px"><span class="lbl">Erase</span><button class="btn sm">+ Box</button><button class="btn sm ghost">Hold to compare</button></div>' +
+        '<div class="as-layers" style="margin-top:8px"><div class="as-li sel"><span class="g">&#9634;</span><span class="t">Erase 1</span><span class="m">884 &times; 390</span></div></div>' +
+        '<div class="as-row"><span class="as-note">Filled from its edges. Each box is one Undo.</span></div>'
+      : '<div class="as-row" style="margin-top:12px"><span class="lbl">Erase</span><button class="btn sm">+ Box</button></div><div class="as-row"><span class="as-note">Draw a box over text baked into the picture.</span></div>';
+    var fixes = sec('Fixes', enl + erase);
+    return shape + size + fixes;
+  }
+
+  var LAYER_ACTS = '<button class="btn sm">+ Add text</button><button class="btn sm">Apply style &#9662;</button>';
+  function layerList(sel, extra) {
+    var rows = (extra || [['title', 'The Evening Hour', 'Bebas Neue'], ['tag', 'Every Sunday', 'Caveat']]).map(function (r) {
+      var f = FONT[D.LAYERS[r[0]].font];
+      return '<div class="as-li' + (r[0] === sel ? ' sel' : '') + (r[3] ? ' warn' : '') + '"><span class="g" style="--f:' + f.fam + '">Aa</span><span class="t">' + r[1] + '</span><span class="m">' + (r[3] || r[2]) + '</span></div>';
+    }).join('');
+    return '<div class="as-layers">' + rows + '</div>';
+  }
+
+  function textPanel(o) {
+    o = o || {};
+    var L = o.L || D.LAYERS.title;
+    var font = sec('Font', '<div class="as-fonts">' + D.FONTS.map(function (f) {
+      return '<span class="as-font' + (f.id === L.font ? ' on' : '') + '" style="font-family:' + f.fam + ';font-weight:' + f.w + '">' + f.name + '</span>';
+    }).join('') + '</div>');
+    var size = o.fold ? sec('Size and spacing', '<button class="as-fold" aria-expanded="false"><span>' + Math.round(L.size * 1000) / 10 + ' % &middot; ' + (L.align === 'left' ? 'Left' : 'Centre') + ' &middot; ' + (L.ls >= 0 ? '+' : '') + Math.round(L.ls * 100) + ' % &middot; ' + L.lh.toFixed(2) + '</span><span class="grow"></span><span class="chev">&#9662;</span></button>') : sec('Size and spacing',
+      '<div class="as-row"><span class="lbl">Size</span><div class="grow">' + range(48, Math.round(L.size * 1000) / 10 + ' %') + '</div></div>' +
+      '<div class="as-row"><span class="lbl">Align</span>' + seg(['Left', 'Centre', 'Right'], L.align === 'left' ? 'Left' : 'Centre') + '</div>' +
+      '<div class="as-row"><span class="lbl">Letters</span><div class="grow">' + range(20, (L.ls >= 0 ? '+' : '') + Math.round(L.ls * 100) + ' %') + '</div></div>' +
+      '<div class="as-row"><span class="lbl">Lines</span><div class="grow">' + range(30, L.lh.toFixed(2)) + '</div></div>');
+    var grad = L.fill.kind === 'gradient';
+    var fill = sec('Fill', '<div class="as-row">' + seg(['Solid', 'Gradient'], grad ? 'Gradient' : 'Solid') + '</div>' +
+      (grad ? '<div class="as-row" style="margin-top:12px"><div class="grow"><div class="as-gradbar" style="background:linear-gradient(90deg,' + L.fill.a + ',' + L.fill.b + ')"><b style="left:0%;background:' + L.fill.a + '"></b><b style="left:100%;background:' + L.fill.b + '"></b></div></div></div>' +
+              '<div class="as-row">' + color(L.fill.a) + color(L.fill.b, true) + '</div>' +
+              '<div class="as-row"><span class="lbl">Angle</span><div class="grow">' + range(50, L.fill.angle + '&deg;') + '</div></div>'
+            : '<div class="as-row" style="margin-top:10px">' + color(L.fill.a, true) + '</div>') +
+      '<div class="as-row">' + swatches(D.SWATCHES, grad ? L.fill.b : L.fill.a) + '</div>');
+    var e = L.edge;
+    var edge = sec('Edge', '<div class="as-row">' + seg(['None', 'Shadow', 'Outline', 'Glow'], { none: 'None', shadow: 'Shadow', outline: 'Outline', glow: 'Glow' }[e.kind]) + '</div>' +
+      (e.kind === 'none' ? '' : '<div class="as-row" style="margin-top:10px">' + color(e.color) + '<div class="grow">' + range(e.strength, e.strength + ' %') + '</div></div>'));
+    var top = (o.alert || '') + sec('Layers', layerList(o.sel || 'title', o.rows), LAYER_ACTS);
+    return top + (o.short ? '' : font + size + fill + edge);
+  }
+
+  /* FR-8.1: ticked when the title has no logo. The reason is the label's title= on desktop (the foot is one row);
+     the phone's save sheet has the room to say it. */
+  function logoCheck(on, sub) {
+    var why = sub || 'This title has no logo yet.';
+    return '<label class="as-check' + (on ? ' on' : '') + '" title="' + why + '"><span class="as-tick">' + (on ? '&#10003;' : '') + '</span><span>Also save the text as the logo' +
+      (W === 'phone' ? '<span class="sub">' + why + '</span>' : '') + '</span></label>';
+  }
+
+  /* ══ the preview strip (decision 3, desktop) ══ */
+  function fbTile(w, h, name, grad) {
+    return '<div class="as-pv-tile" style="width:' + w + 'px;height:' + h + 'px;background:' + grad + '"><div class="as-pv-fb">' + name + '</div></div>';
+  }
+  function previewPoster(o) {
+    o = o || {};
+    var tw = 92, th = 138;
+    var draft = '<div class="as-pv-tile focus" style="width:' + tw + 'px;height:' + th + 'px;border-radius:' + (D.GUIDES.poster[0].r * tw).toFixed(0) + 'px">' + posterDraft(tw, th, { fit: o.fit, src: o.src, cropX: o.cropX, layers: (o.layers || []).map(function (l) { return { L: l.L }; }) }) + '</div>';
+    return '<div class="as-preview"><span class="cap">Preview</span>' +
+      '<div class="as-pv"><div class="as-pv-row">' + fbTile(tw, th, 'Film F1', 'linear-gradient(160deg,#3a3f52,#1c1f2a)') + draft +
+      '<div class="as-pv-tile" style="width:' + tw + 'px;height:' + th + 'px"><img src="' + D.ITEMS.bbb.poster + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div>' +
+      fbTile(tw, th, 'Series S1', 'linear-gradient(160deg,#41324f,#1d1826)') + '</div><span class="lab">A Ravilo row, the draft focused &middot; tile 150 &times; 225 dp, drawn at 61 %</span></div>' +
+      (o.logo ? '<div class="as-pv"><div class="as-pv-row" style="padding:14px 16px"><div class="as-cv checker" style="padding:8px 10px;height:50px;display:grid;place-items:center;box-shadow:none"><span style="white-space:nowrap;font-family:\'Bebas Neue\';font-size:30px;line-height:1;letter-spacing:.02em;background:linear-gradient(180deg,#fff,#f2d48a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 4px rgba(0,0,0,.7))">The Evening Hour</span></div></div><span class="lab">The logo it will save (trimmed, transparent)</span></div>' : '') +
+      '</div>';
+  }
+  function tvHero(w, h, o) {
+    o = o || {};
+    var lb = D.GUIDES.backdrop[2];
+    var logo = o.draftLogo
+      ? '<div style="position:absolute;left:' + (lb.x * w) + 'px;top:' + (lb.y * h + 6) + 'px;font-family:\'Archivo Black\';font-size:' + (h * 0.1) + 'px;color:#fff;line-height:1">Big Buck Bunny</div>'
+      : '<img src="' + D.ITEMS.bbb.logo + '" alt="" style="position:absolute;left:' + (lb.x * w).toFixed(0) + 'px;top:' + (lb.y * h).toFixed(0) + 'px;width:' + (lb.w * w * 0.8).toFixed(0) + 'px">';
+    var layerHtml = (o.layers || []).map(function (l) { return layer(l.L, w, h, {}); }).join('');
+    return '<div class="as-pv-tv" style="width:' + w + 'px;height:' + h + 'px">' + srcImg('assets/opening-erased.jpg', w, h) + layerHtml +
+      '<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(14,16,24,.82),rgba(14,16,24,.35) 55%,transparent)"></div>' +
+      '<div style="position:absolute;inset:0;background:linear-gradient(180deg,transparent 0%,transparent 55%,rgba(14,16,24,.6) 77%,#0e1018)"></div>' + logo +
+      '<div style="position:absolute;left:' + (lb.x * w) + 'px;top:' + (0.80 * h) + 'px;display:flex;gap:4px"><i style="width:' + (w * .11) + 'px;height:' + (h * .06) + 'px;border-radius:3px;background:#fff;display:block"></i><i style="width:' + (w * .11) + 'px;height:' + (h * .06) + 'px;border-radius:3px;background:rgba(255,255,255,.25);display:block"></i></div></div>';
+  }
+  function phoneHero(w, h, o) {
+    o = o || {};
+    var iw = h * 0.62 * 16 / 9, ih = h * 0.62;
+    var layerHtml = (o.layers || []).map(function (l) { return layer(l.L, iw, ih, {}); }).join('');
+    return '<div class="as-pv-phone" style="width:' + w + 'px;height:' + h + 'px"><div style="position:absolute;left:' + (-(iw - w) / 2).toFixed(1) + 'px;top:0;width:' + iw.toFixed(1) + 'px;height:' + ih.toFixed(1) + 'px">' + srcImg('assets/opening-erased.jpg', iw, ih) + layerHtml + '</div>' +
+      '<div style="position:absolute;left:0;right:0;top:0;height:' + ih + 'px;background:linear-gradient(180deg,transparent 45%,#0e1018)"></div>' +
+      '<img src="' + D.ITEMS.bbb.logo + '" alt="" style="position:absolute;left:10%;width:80%;top:' + (ih * 0.68).toFixed(0) + 'px">' +
+      '<div style="position:absolute;left:10%;right:10%;top:' + (ih + 10) + 'px;height:' + (h * .05) + 'px;border-radius:5px;background:#fff"></div>' +
+      '<div style="position:absolute;left:10%;right:30%;top:' + (ih + 10 + h * .08) + 'px;height:4px;border-radius:2px;background:rgba(255,255,255,.3)"></div></div>';
+  }
+  function previewBackdrop(o) {
+    o = o || {};
+    return '<div class="as-preview"><span class="cap">Preview</span>' +
+      '<div class="as-pv">' + tvHero(272, 153, o) + '<span class="lab">TV hero, with the logo where Ravilo draws it</span></div>' +
+      '<div class="as-pv">' + phoneHero(80, 153, o) + '<span class="lab">Phone hero</span></div>' +
+      '<div class="as-pv"><div class="as-pv-tv" style="width:136px;height:77px;border-radius:8px">' + srcImg('assets/opening-erased.jpg', 136, 77) + (o.layers || []).map(function (l) { return layer(l.L, 136, 77, {}); }).join('') + '</div><span class="lab">Landscape tile</span></div>' +
+      '</div>';
+  }
+
+  /* ══ the studio, desktop (FR-6.1) ══ */
+  function steps(on, o) {
+    o = o || {};
+    return '<div class="as-steps" role="list">' + D.STEPS.map(function (s, i) {
+      var cls = i < on ? 'done' : (i === on ? 'on' : '');
+      if (o.textOnly && i < 2) cls = 'off" disabled title="A logo has no picture, so it starts on Text';
+      return (i ? '<span class="sep"></span>' : '') + '<button class="as-step ' + cls + '" role="listitem"' + (i === on ? ' aria-current="step"' : '') + '><span class="n">' + (cls === 'done' ? '&#10003;' : i + 1) + '</span>' + s + '</button>';
+    }).join('') + '</div>';
+  }
+  function head(o) {
+    return '<div class="as-head"><div class="as-title"><b>' + (o.headT || 'Make artwork') + '</b><span class="as-what">' + o.what + '</span></div>' +
+      steps(o.step, o) + '<div class="as-acts">' + (o.headR || '') + '<button class="btn btn-ico ghost" aria-label="Close the studio">&#10005;</button></div></div>';
+  }
+  function tools(o) {
+    o = o || {};
+    return '<div class="as-tools">' + (o.left || '') + '<span class="grow"></span>' +
+      (o.guides !== false ? '<button class="as-tool' + (o.guidesOn === false ? '' : ' on') + '"><span class="sw"></span>Guides</button>' : '') +
+      (o.undo !== false ? '<button class="as-tool ico" aria-label="Undo">&#8630;</button><button class="as-tool ico" aria-label="Redo" disabled>&#8631;</button>' : '') + '</div>';
+  }
+  /* The foot is one row: the logo tick (Text step only) and the step's one primary action. Back is in the head. */
+  function foot(o) {
+    return '<div class="as-foot">' + (o.err || '') + '<div class="as-footrow">' + (o.check || '<span></span>') +
+      (o.next || '<button class="btn primary">Next: ' + D.STEPS[o.step + 1] + ' &rsaquo;</button>') + '</div></div>';
+  }
+  function studioD(o) {
+    var stagecol = '<div class="as-stagecol">' + tools(o.tools) + '<div class="as-stage">' + o.stage + (o.stageOver || '') + '</div>' + (o.preview || '<div></div>') + '</div>';
+    var panel = '<div class="as-panel"><div class="as-scroll">' + o.panel + '</div>' + foot(o) + '</div>';
+    if (o.back !== false && !o.headR) o.headR = '<button class="btn ghost">&lsaquo; Back</button>';
+    return '<div class="as-studio">' + head(o) + (o.walk || '<div></div>') + '<div class="as-body">' + (o.pickBody || stagecol) + panel + '</div></div>' + (o.over || '');
+  }
+
+  /* ══ the studio, phone (FR-6.2) ══ */
+  function phSteps(on, textOnly) {
+    return '<div class="as-ph-steps">' + [0, 1, 2].map(function (i) { return '<span class="' + (textOnly && i < 2 ? '' : (i < on ? 'done' : (i === on ? 'on' : ''))) + '"></span>'; }).join('') +
+      '<em>Step ' + (on + 1) + ' of 3 &middot; <b>' + D.STEPS[on] + '</b></em></div>';
+  }
+  function phTop(t, sub, right) {
+    return '<div class="as-ph-top"><button class="btn btn-ico ghost" aria-label="Close the studio">&#10005;</button><div class="t"><b>' + t + '</b><span>' + sub + '</span></div>' + (right || '') + '</div>';
+  }
+  function bar(back, next) {
+    return '<div class="as-bar">' + (back === false ? '<span></span>' : '<button class="btn">&lsaquo; ' + (back || 'Back') + '</button>') + next + '</div>';
+  }
+  function studioP(o) {
+    return '<div class="as-ph">' + phTop(o.t || 'Poster &middot; The Evening Hour', o.sub || 'Make artwork', o.right) + phSteps(o.step, o.textOnly) +
+      '<div class="as-ph-main">' + o.main + '</div>' + bar(o.back, o.next || '<button class="btn primary">Next &rsaquo;</button>') + (o.over || '') + '</div>';
+  }
+  function phTools(o) {
+    o = o || {};
+    return '<div class="as-ph-tools">' + (o.left || '') + '<span style="flex:1"></span>' + (o.guides === false ? '' : '<button class="as-tool on"><span class="sw"></span>Guides</button>') +
+      '<button class="as-tool ico" aria-label="Undo">&#8630;</button>' + (o.extra || '') + '</div>';
+  }
+
+  /* ══ the frames ══ */
+  var frames = [];
+  function add(id, w, h, cap, html, cls) { frames.push({ id: id, w: w, h: h, cap: cap, html: html, cls: cls || '' }); }
+
+  var EVE = D.ITEMS.evening, BBB = D.ITEMS.bbb;
+  var WHAT_P = EVE.title + ' &middot; Poster 2:3';
+  var WHAT_B = BBB.title + ' &middot; Backdrop 16:9';
+
+  /* Stage sizes, desktop: stage column 1068 wide; head 61, tools 51, preview ~190. */
+  var SW = 940, SH = SW * 9 / 16;          /* the 16:9 source in Crop: 940 × 529 */
+  var PH = 520, PW = PH * 2 / 3;           /* the poster draft: 347 × 520 */
+  var BW = 900, BH = BW * 9 / 16;          /* the backdrop draft: 900 × 506 */
+
+  /* ---------- Pick a picture ---------- */
+  function shotTile(s, i, o) {
+    o = o || {};
+    var sel = o.sel === i;
+    return '<div class="as-shot' + (sel ? ' sel' : '') + '"><div class="im"><img alt="Snapshot ' + s.ep + ' at ' + s.at + '" src="' + s.src + '"' + (s.pos ? ' style="object-position:' + s.pos + ';transform:scale(1.35)"' : '') + '>' + (sel ? '<span class="tick">&#10003;</span>' : '') + '</div>' +
+      '<div class="meta"><b>' + s.ep + ' &middot; ' + s.at + '</b><span>' + s.px + '</span></div></div>';
+  }
+  function srcTiles() {
+    return '<div class="as-shot"><div class="im"><img alt="Current poster" src="' + EVE.poster + '"></div><div class="meta"><b>Current poster</b><span>1920 &times; 1080</span></div></div>' +
+      '<div class="as-shot add"><div class="im"><span class="big">&#11014;</span>Upload a picture<span class="tiny">JPEG, PNG or WebP</span></div></div>';
+  }
+  function cuttingTiles(n) {
+    var t = '';
+    for (var i = 0; i < n; i++) t += '<div class="as-shot cutting" aria-hidden="true"><div class="im"></div><div class="meta"><b>&nbsp;</b><span>cutting&hellip;</span></div></div>';
+    return t;
+  }
+  function errTile(phone) {
+    return '<div class="as-shot err" role="alert"><div class="im"><div><b>502</b>Could not cut S2 E6 at 09:31: the file could not be read.' + (phone ? '' : '') + '<div style="margin-top:8px"><button class="btn sm">Try again</button></div></div></div></div>';
+  }
+  function pickHead(cutting) {
+    return '<div class="as-pick-head"><h3>Pick a picture</h3><span class="muted tiny">Six snapshots from the middle 80 % of each episode, never a black frame</span><span class="grow"></span>' +
+      (cutting ? '<button class="btn sm" disabled aria-busy="true">Cutting&hellip;</button>' : '<button class="btn sm">&#8635; More snapshots</button>') + '</div>';
+  }
+  function pickBodyD(o) {
+    o = o || {};
+    var shots = D.SHOTS.map(function (s, i) { return (o.err && i === 4) ? errTile() : shotTile(s, i, { sel: D.SHOT_PICKED }); }).join('');
+    var more = o.cutting ? '<div class="as-cutting" aria-live="polite">Cutting six more snapshots&hellip; the earlier six stay above.</div><div class="as-grid">' + cuttingTiles(6) + '</div>' : '';
+    return '<div class="as-pick">' + pickHead(o.cutting) + '<div class="as-grid">' + srcTiles() + shots + '</div>' + more + '</div>';
+  }
+  function pickPanel() {
+    var s = D.SHOTS[D.SHOT_PICKED];
+    return sec('Picked', '<div class="as-cv" style="width:100%;aspect-ratio:16/9;box-shadow:none;border-radius:8px"><img class="src" alt="" src="' + s.src + '" style="inset:0;width:100%;height:100%"></div>' +
+      '<div class="as-row" style="margin-top:10px"><span class="mono tiny">' + s.ep + ' &middot; ' + s.at + ' &middot; ' + s.px + '</span></div>') +
+      sec('Pick a moment', '<div class="as-moment"><div class="field" style="flex:1"><label>Episode</label><select class="select"><option>S1 E9</option></select></div>' +
+        '<div class="field" style="width:96px"><label>Time</label><input class="input mono" value="14:05"></div><button class="btn">Cut</button></div>' +
+        '<div class="as-note" style="margin-top:8px">mm:ss or h:mm:ss. A time past the episode&rsquo;s end is refused.</div>');
+  }
+
+  /* ---------- Desktop frames ---------- */
+  if (W === 'desktop') {
+    var DW = 1440, DH = 900;
+
+    /* 1 · the Artwork tab, unmatched series */
+    function artTab(o) {
+      o = o || {};
+      var rail = '<div class="card art-rail"><div class="art-rail-head"><b>Assets</b></div>' + D.RAIL.map(function (r) {
+        if (r.group) return '<div class="art-rail-group">' + r.group + '</div>' + (r.group === 'Season posters' ? '<button class="btn sm ghost" style="width:100%;margin-bottom:6px">&#10022; Make every season poster</button>' : '');
+        return '<div class="art-rail-row' + (r.sel ? ' sel' : '') + '"><span class="dot ' + (r.ok ? 'ok' : 'bad') + '"></span><div><div class="art-rail-label">' + r.label + '</div><div class="tiny muted">' + r.sub + '</div></div></div>';
+      }).join('') + '</div>';
+      var pic = posterDraft(150, 225, { cropX: D.CROP.x, layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag }] });
+      var prev = D.PREVIOUS.map(function (p) {
+        var img = p.fit ? '<div style="width:80px;height:120px;position:relative;overflow:hidden">' + srcImg(p.src, 80 / 0.375, 120, -0.22 * 80 / 0.375) + '</div>' : '<img alt="" src="' + p.src + '" style="width:128px">';
+        return '<div class="art-prev-item"><div class="pic">' + img + '</div><div class="w"><b>' + p.what + ' &middot; ' + p.shape + '</b>' + p.when + '</div><button class="btn sm">Restore</button></div>';
+      }).join('');
+      var gal = '<div class="card art-gallery"><div class="art-actions"><button class="btn primary">&#10022; Make artwork</button><button class="btn">&#11014; Upload</button><button class="btn ghost">Clear</button></div>' +
+        '<div class="art-current"><div class="pic" style="aspect-ratio:2/3">' + pic + '</div><div class="art-facts"><div><b>Poster</b> <span class="badge">&#128274; Locked</span></div>' +
+        '<div class="px">' + D.ENLARGED.out + ' &middot; JPEG</div><div><span class="as-enl">&#8599; Enlarged &times;2 from ' + D.ENLARGED.from + '</span></div>' +
+        '<div class="muted tiny">Made here from S1 E9 at 05:27 &middot; 26 Dec, 21:40</div><div class="row" style="gap:8px"><button class="btn sm">&#9998; Edit</button><button class="btn sm ghost">Open full size</button></div></div></div>' +
+        '<div class="art-prev-h">Previous (2)</div><div class="art-prev">' + prev + '</div>' +
+        '<div class="art-prev-h">TMDB</div><div class="muted tiny">No TMDB match, so there are no candidates. <a href="#">Find / fix match&hellip;</a></div></div>';
+      var page = '<div class="pagebar"><button class="btn sm ghost">&lsaquo; Library</button><h2>' + EVE.title + '</h2><span class="spacer"></span><div class="pb-acts"><button class="btn primary" disabled>Save &amp; sync to Jellyfin &#8635;</button></div>' +
+        '<div class="pb-facts"><span class="badge warn">No TMDB match</span><span class="chip" style="font-size:.75rem">2 seasons &middot; 24 episodes</span></div></div>' +
+        '<div class="tabs2"><span>Overview</span><span>Episodes</span><span class="on">Artwork</span><span>NFO</span><span>History</span></div>' +
+        '<div class="art-mgr" style="display:grid;grid-template-columns:240px 1fr;gap:14px;align-items:start">' + rail + gal + '</div>';
+      return shell('Library', page) + (o.toast ? '<div class="as-toast" role="status" aria-live="polite" style="right:28px;bottom:28px"><span class="gl">&#10003;</span>' + o.toast + '</div>' : '');
+    }
+    add('as-lean-d-tab', DW, DH, '1 &middot; Desktop &middot; the Artwork tab of an unmatched series: <i>Make artwork</i> first, the poster made here with <i>Edit</i>, <i>Previous (2)</i> with <i>Restore</i>.', artTab(), 'page');
+
+    /* 2 · Pick a picture */
+    add('as-lean-d-pick', DW, DH, '2 &middot; Pick a picture: six snapshots (each with its episode, moment and size), the current poster and <i>Upload</i> in the same grid; <i>Pick a moment</i> in the panel.',
+      studioD({ step: 0, what: WHAT_P, pickBody: pickBodyD(), panel: pickPanel(), back: false }));
+    add('as-lean-d-pick-more', DW, DH, '2 &middot; <i>More snapshots</i> pressed: six more are cutting below; the first six stay where they were.',
+      studioD({ step: 0, what: WHAT_P, pickBody: pickBodyD({ cutting: true }), panel: pickPanel(), back: false }));
+
+    /* 3 · Crop */
+    add('as-lean-d-crop', DW, DH, '3 &middot; Crop and fix: the 16:9 frame with the 2:3 box locked to its ratio, guides on (the tile&rsquo;s corner, badge row and progress corner), the size line and its quiet note.',
+      studioD({ step: 1, what: WHAT_P, stage: cropStage(SW, SH, { guides: true }), panel: cropPanel(), preview: previewPoster({ layers: [] }) }));
+    add('as-lean-d-fit', DW, DH, '3 &middot; <i>Fit</i> with the blur fill: the whole frame goes in, the bands are the picture blurred.',
+      studioD({ step: 1, what: WHAT_P, stage: posterDraft(PW, PH, { fit: true, guides: true }), panel: cropPanel({ fit: true }), preview: previewPoster({ fit: true, layers: [] }) }));
+
+    /* 4 · Fix: erase, enlarge */
+    add('as-lean-d-erase', DW, DH, '4 &middot; Erase: one box drawn over the title baked into the 00:42 frame (Big Buck Bunny backdrop), filled from its edges. <i>Hold to compare</i> in the panel.',
+      studioD({ step: 1, what: WHAT_B, stage: eraseStage(BW, BH), panel: cropPanel({ erase: true }).replace(sizeLine(D.CROP.out, D.CROP.from, TMDB_NOTE), sizeLine('1920 &times; 1080', '1080p frame')).replace(/<div class="as-row"><span class="lbl">Enlarge<\/span>.*?<\/div><div class="as-row"><span class="as-note">The server.*?<\/div>/, ''),
+        tools: { guidesOn: false }, preview: previewBackdrop() }));
+    add('as-lean-d-erase-compare', DW, DH, '4 &middot; The same, while <i>Hold to compare</i> is held: the picture without the erase. The box outline is not drawn while comparing.',
+      studioD({ step: 1, what: WHAT_B, stage: eraseStage(BW, BH, true), panel: cropPanel({ erase: true }).replace('btn sm ghost">Hold to compare', 'btn sm primary">Hold to compare').replace(sizeLine(D.CROP.out, D.CROP.from, TMDB_NOTE), sizeLine('1920 &times; 1080', '1080p frame')).replace(/<div class="as-row"><span class="lbl">Enlarge<\/span>.*?<\/div><div class="as-row"><span class="as-note">The server.*?<\/div>/, ''),
+        tools: { guidesOn: false }, preview: previewBackdrop() }));
+    add('as-lean-d-enlarge', DW, DH, '4 &middot; <i>Enlarge &times;2</i> done on the 720 &times; 1080 crop: the size line and its label say so; the TMDB note is gone.',
+      studioD({ step: 1, what: WHAT_P, stage: cropStage(SW, SH, { guides: true }), panel: cropPanel({ enlarged: true }), preview: previewPoster({ layers: [] }) }));
+
+    /* 5 · Text */
+    var TL = [{ L: D.LAYERS.title, sel: true }, { L: D.LAYERS.tag }];
+    add('as-lean-d-text', DW, DH, '5 &middot; Text: two layers, the title selected; fill a two-colour gradient, edge a shadow; the swatches; the centre snap guide showing while it is dragged. The preview strip follows the draft.',
+      studioD({ step: 2, what: WHAT_P, stage: posterDraft(PW, PH, { guides: false, safe: true, snap: true, layers: TL }), panel: textPanel({ fold: true }),
+        tools: { guidesOn: false, left: '<span>Snapping to the centre</span>' }, preview: previewPoster({ layers: TL, logo: true }),
+        check: logoCheck(true), next: '<button class="btn primary">Save poster</button>' }));
+
+    /* 6 · warnings */
+    var WARN_ALERT = '<div class="as-sec"><div class="as-alert" role="status"><span class="gl">&#9888;</span><span><b>Hard to read here</b><span class="sub">The title is ' + D.CONTRAST.titlePlain + ' against the sky behind it.</span></span><button class="btn sm">Add shadow</button></div></div>';
+    var TLW = [{ L: D.LAYERS.titlePlain, sel: true, warn: true, flag: 'Hard to read here' }, { L: D.LAYERS.tag }];
+    add('as-lean-d-warn', DW, DH, '6 &middot; <i>Hard to read here</i>: a white title with no edge over the sky (' + D.CONTRAST.titlePlain + '). The layer is outlined in the warning colour; the panel offers <i>Add shadow</i>.',
+      studioD({ step: 2, what: WHAT_P, stage: posterDraft(PW, PH, { guides: true, layers: TLW }), panel: textPanel({ L: D.LAYERS.titlePlain, alert: WARN_ALERT, rows: [['titlePlain', 'The Evening Hour', 'Bebas Neue', '1.2 : 1'], ['tag', 'Every Sunday', 'Caveat']], sel: 'titlePlain' }),
+        preview: previewPoster({ layers: TLW, logo: true }), check: logoCheck(true), next: '<button class="btn primary">Save poster</button>' }));
+
+    var BACK_NOTE = '<div class="as-sec"><div class="as-alert info"><span class="gl">&#9432;</span><span><b>The TV draws the logo over the backdrop.</b><span class="sub">Text here may show twice.</span></span><span></span></div></div>';
+    var BL = [{ L: D.LAYERS.bbbLow, sel: true, warn: true, flag: 'Hidden on the TV', flagUp: true }];
+    add('as-lean-d-hidden', DW, DH, '6 &middot; A backdrop (Big Buck Bunny, matched, has a logo): a layer under the TV&rsquo;s scrim and logo box reads <i>Hidden on the TV</i>; the step notes the logo is drawn over it. The preview shows the TV hero, the phone hero and the landscape tile.',
+      studioD({ step: 2, what: WHAT_B, stage: backdropDraft(BW, BH, { guides: true, layers: BL }), panel: textPanel({ fold: true, L: D.LAYERS.bbbLow, alert: BACK_NOTE, rows: [['bbbLow', 'Big Buck Bunny', 'Archivo Black', 'Hidden on the TV']], sel: 'bbbLow' }),
+        preview: previewBackdrop({ layers: [{ L: D.LAYERS.bbbLow }] }), check: logoCheck(false, 'Unticked: this film already has a logo.'), next: '<button class="btn primary">Save backdrop</button>' }));
+
+    /* 8 · Save */
+    add('as-lean-d-save', DW, DH, '8 &middot; <i>Save poster</i> pressed with <i>Also save the text as the logo</i> ticked: the button says what is happening and nothing is drawn as saved yet.',
+      studioD({ step: 2, what: WHAT_P, stage: posterDraft(PW, PH, { layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag }] }), panel: textPanel({ fold: true }),
+        tools: { guidesOn: false }, preview: previewPoster({ layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag }], logo: true }),
+        check: logoCheck(true), next: '<button class="btn primary" disabled aria-busy="true">Saving poster&hellip;</button>' }).replace('<div class="as-studio">', '<div class="as-studio" aria-busy="true">'));
+    add('as-lean-d-saved', DW, DH, '8 &middot; After the answer: the studio has closed, the tab is redrawn from the server, the rail&rsquo;s Logo is on disk, and the toast names both writes.',
+      artTab({ toast: 'Poster saved. The text was saved as the logo.' }), 'page');
+
+    /* 9 · styles */
+    var POP = '<div class="as-pop" style="position:absolute;right:20px;top:112px;width:332px;z-index:5"><div class="hd">Apply style</div>' + D.STYLES.map(function (s) {
+      return '<div class="as-style hov"><div class="sp" style="background-image:url(' + D.FRAMES.landscape + ')"><span>The Evening Hour</span></div><div><b>' + s.name + '</b><div class="m">' + s.font + ' ' + s.size + ' &middot; ' + s.fill + ' &middot; ' + s.edge + ' &middot; ' + s.place + '</div><code>' + s.tpl + '</code></div></div>';
+    }).join('') + '<div class="as-note" style="padding:8px 8px 4px">Adds a layer with this look, or restyles the selected layer and keeps its text.</div></div>';
+    add('as-lean-d-style-apply', DW, DH, '9 &middot; <i>Apply style</i> open on the Text step. A style shows its look and its template.',
+      studioD({ step: 2, what: WHAT_P, stage: posterDraft(PW, PH, { layers: [{ L: D.LAYERS.title, sel: true }, { L: D.LAYERS.tag }] }), panel: textPanel({ fold: true }), stageOver: '',
+        tools: { guidesOn: false }, preview: previewPoster({ layers: TL }), check: logoCheck(true), next: '<button class="btn primary">Save poster</button>' }).replace('</div></div><div class="as-foot">', POP + '</div></div><div class="as-foot">'));
+    var DLG = '<div class="as-scrim"><div class="as-dlg" role="dialog" aria-labelledby="dlg1"><h3 id="dlg1">Save style</h3><p>Keeps the selected layer&rsquo;s font, fill, edge, size, spacing and place, for any title.</p>' +
+      '<div class="field"><label>Name</label><input class="input" value="Evening title"><span class="hint" style="color:var(--warn)">A style called Evening title exists. Saving replaces it.</span></div>' +
+      '<div class="field" style="margin-top:12px"><label>Text</label><input class="input mono" value="{title}"><span class="hint">Only {title}, {year}, {season} and {season_name}, from what is stored.</span></div>' +
+      '<div class="acts"><button class="btn ghost">Cancel</button><button class="btn primary">Replace style</button></div></div></div>';
+    add('as-lean-d-style-save', DW, DH, '9 &middot; <i>Save style</i>: naming it. The name exists, so the button says <i>Replace style</i>.',
+      studioD({ step: 2, what: WHAT_P, stage: posterDraft(PW, PH, { layers: [{ L: D.LAYERS.styled, sel: true }] }), panel: textPanel({ fold: true, L: D.LAYERS.styled, rows: [['styled', 'The Evening Hour', 'Space Grotesk']], sel: 'styled' }),
+        tools: { guidesOn: false }, preview: previewPoster({ layers: [{ L: D.LAYERS.styled }] }), check: logoCheck(true), next: '<button class="btn primary">Save poster</button>' }).replace(/<\/div>$/, '') + DLG + '</div>');
+    var WALK = '<div class="as-walk" role="status"><b>Make every season poster</b><span>Season 1 of 2</span><span class="pips"><i class="on"></i><i></i></span><span class="muted tiny">Style: Evening title</span><span class="grow"></span><button class="btn sm">Skip season &rsaquo;</button><button class="btn sm ghost">Stop</button></div>';
+    add('as-lean-d-season', DW, DH, '9 &middot; <i>Make every season poster</i>, season 1 of 2: the walk&rsquo;s band with <i>Skip</i>, the last style used applied, its template filled from stored data.',
+      studioD({ step: 2, what: EVE.title + ' &middot; Season 1 poster 2:3', walk: WALK, stage: posterDraft(PW * 0.9, PH * 0.9, { src: D.FRAMES.rodents, cropX: 0.40, guides: true, layers: [{ L: D.LAYERS.styled, sel: true }] }),
+        panel: textPanel({ fold: true, L: D.LAYERS.styled, rows: [['styled', 'The Evening Hour', 'Space Grotesk']], sel: 'styled' }), tools: { guidesOn: true },
+        preview: previewPoster({ src: D.FRAMES.rodents, cropX: 0.40, layers: [{ L: D.LAYERS.styled }] }), next: '<button class="btn primary">Save, then season 2 &rsaquo;</button>' }));
+
+    /* 10 · Artwork to make */
+    function missingPage(home) {
+      var M = D.MISSING;
+      var rows = home ? M.rows.filter(function (r) { return r.home; }) : M.rows;
+      var chips = '<div class="atm-frow"><span class="lbl">Problem</span>' + M.problems.map(function (p) { return '<span class="chip sugg">' + p + '</span>'; }).join('') + '</div>' +
+        '<div class="atm-frow"><span class="lbl">Kind</span>' + M.kinds.map(function (k) { return '<span class="chip ' + (home && k === 'Home videos' ? 'active-chip' : 'sugg') + '">' + k + '</span>'; }).join('') + '</div>' +
+        '<div class="atm-frow"><span class="lbl">Show</span><span class="atm-sw"><span class="toggle on" role="switch" aria-checked="true"></span>No TMDB match or home video</span></div>';
+      var list = rows.map(function (r) {
+        var pic = r.poster ? '<div class="atm-pic' + (r.wide ? ' wide' : '') + '"><img alt="" src="' + r.poster + '"></div>' : '<div class="atm-pic" aria-hidden="true">no<br>poster</div>';
+        return '<div class="atm-row">' + pic + '<div class="atm-t"><b>' + r.title + '</b><span class="k">' + r.kind + '</span><div class="bd">' + r.badges.map(function (b) { return '<span class="badge warn">' + b + '</span>'; }).join('') + '</div></div><button class="btn sm primary">&#10022; Make artwork</button></div>';
+      }).join('');
+      var count = home ? '1 of 37 &middot; Home videos' : '37 titles &middot; home videos and unmatched titles first, then by title';
+      var page = '<div class="pagebar"><button class="btn sm ghost">&lsaquo; Library</button><h1>Artwork to make (' + M.total + ')</h1><span class="spacer"></span></div>' +
+        '<div class="card"><div class="atm-filters">' + chips + '</div><div class="atm-count">' + count + '</div><div class="atm-list">' + list + '</div></div>';
+      return shell('Library', page);
+    }
+    add('as-lean-d-missing', DW, DH, '10 &middot; <i>Artwork to make (37)</i>, the default filter: no TMDB match or home video, home videos first. Rows, a badge per problem, <i>Make artwork</i> on each.', missingPage(false), 'page');
+    add('as-lean-d-missing-home', DW, DH, '10 &middot; The same with the <i>Home videos</i> kind chip chosen.', missingPage(true), 'page');
+
+    /* 11 · collection editor + the logo studio */
+    function collEditor(o) {
+      var C = D.ITEMS.classics;
+      var fb = '<div class="fb" style="margin-top:10px"><div class="row" style="gap:10px"><b style="font-size:.86rem">Fill builder</b><span class="spacer"></span><button class="btn sm ghost">Close</button></div>' +
+        '<div class="as-gradbar" style="height:22px;background:' + C.brand.replace('135deg', '90deg') + '"><b style="left:0%;background:#3b2a78"></b><b style="left:100%;background:#15102e"></b></div>' +
+        '<div class="fb-stops">' + C.stops.map(function (s, i) {
+          return '<div class="fb-stop"><span class="tiny muted" style="width:44px">Stop ' + (i + 1) + '</span>' + color(s[0], i === 0) + '<input class="input mono" value="' + s[1] + ' %" style="width:78px"></div>';
+        }).join('') + '<div><button class="btn sm">+ Third stop</button></div></div>' +
+        '<div class="row" style="gap:12px"><span class="tiny muted" style="width:44px">Angle</span><span class="fb-dial"><i style="transform:rotate(' + (C.angle + 180) + 'deg)"></i></span><div style="flex:1">' + range(37.5, C.angle + '&deg;') + '</div></div>' +
+        '<div class="as-sws">' + D.SWATCHES_CLASSICS.slice(0, 6).map(function (c) { return '<button class="as-sw" style="background:' + c + '" aria-label="Swatch ' + c + '"></button>'; }).join('') + '<span class="cap">From the logo&rsquo;s colours</span></div>' +
+        '<div class="fb-out">' + C.brand + '</div></div>';
+      var left = '<div class="card" style="padding:18px 20px"><b>Collection button</b>' +
+        '<div style="margin-top:12px;display:flex;gap:10px"><label><input type="radio" checked> Logo</label><label><input type="radio"> Text</label></div>' +
+        '<div style="margin-top:10px"><label class="tiny muted">Name</label><input class="input" value="' + C.name + '" style="width:100%;margin-top:4px"></div>' +
+        '<div style="margin-top:10px"><label class="tiny muted">Logo (for Logo style)</label><div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input class="input" style="flex:1" placeholder="https://&hellip; or upload below">' +
+        '<button class="btn" style="flex:none">&#11014; Upload</button><button class="btn" style="flex:none">&#10022; Make logo</button></div></div>' +
+        '<div style="margin-top:14px"><label class="tiny muted">Brand fill</label><div style="background:' + C.brand + ';width:100%;aspect-ratio:224/94;border-radius:12%;margin:6px 0 10px;display:flex;align-items:center;justify-content:center;color:#fff;font-family:\'Space Grotesk\';font-weight:700;font-size:.82rem;max-height:80px">' + C.name + '</div>' +
+        '<div style="display:flex;gap:8px;align-items:center"><span style="width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:#3b2a78;flex:none"></span><input class="input" style="flex:1" value="' + C.brand + '"><button class="btn sm on" style="flex:none">Fill builder &#9662;</button></div>' + fb + '</div>' +
+        '<details style="margin-top:14px"><summary class="tiny">Padding <span class="badge" style="font-size:.6rem">' + C.pad.join('/') + ' logo</span></summary></details></div>';
+      var right = '<div class="card" style="padding:18px 20px"><b>Filter</b><div class="muted tiny" style="margin-top:8px">Unchanged by this round.</div></div>';
+      var page = '<div class="pagebar" style="margin-bottom:18px"><button class="btn sm ghost">&lsaquo; Back to layout</button><h2 style="margin:0;flex:1;text-align:center">' + C.name + '</h2><button class="btn sm ghost">Cancel</button><button class="btn primary">Save changes</button></div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">' + left + right + '</div>';
+      return shell('Layout', page);
+    }
+    add('as-lean-d-coll-editor', DW, DH, '11 &middot; The collection editor on <i>Classics</i>: <i>Make logo</i> beside <i>Upload</i>; the fill builder open under the brand-fill field (two stops, the angle, swatches from the logo; it writes the same string the field takes).', collEditor(), 'page');
+
+    function collCanvas(cw, ch, layers) {
+      var C = D.ITEMS.classics, s = cw / C.tile[0];
+      var pad = C.pad.map(function (v) { return v * s; });
+      return '<div class="as-cv" style="width:' + cw + 'px;height:' + ch + 'px;border-radius:' + (ch * 0.12) + 'px;background:' + C.brand + '">' +
+        '<div style="position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.08),transparent 55%)"></div>' +
+        '<div style="position:absolute;right:' + (cw * .04) + 'px;bottom:-' + (ch * .1) + 'px;font:800 ' + (ch * .62) + 'px/1 \'Space Grotesk\';color:rgba(255,255,255,.06)">' + C.name + '</div>' +
+        '<div class="as-cv checker" style="position:absolute;left:' + pad[3] + 'px;top:' + pad[0] + 'px;right:' + pad[1] + 'px;bottom:' + pad[2] + 'px;box-shadow:none;background-color:transparent;background-image:none;outline:1.5px dashed rgba(99,200,255,.9)">' +
+        layers.map(function (l) { return layer(l.L, cw - pad[1] - pad[3], ch - pad[0] - pad[2], l); }).join('') + '<span class="as-guide" style="border:0;left:auto;right:4px;top:auto;bottom:4px;position:absolute"><span class="gl b r" style="position:static">Logo area (padding ' + C.pad.join('/') + ')</span></span></div></div>';
+    }
+    var CL = [{ L: D.LAYERS.classics, sel: true }];
+    add('as-lean-d-coll-logo', DW, DH, '11 &middot; <i>Make logo</i> opens straight on Text: the 224 &times; 94 tile at &times;3, less the padding; the brand fill, 8 % sheen and 6 % name watermark behind it as preview only.',
+      studioD({ step: 2, textOnly: true, headT: 'Make logo', what: 'Classics &middot; Collection logo', stage: collCanvas(672, 282, CL),
+        panel: textPanel({ fold: true, L: D.LAYERS.classics, rows: [['classics', 'Classics', 'Playfair Display']], sel: 'classics' }).replace(swatches(D.SWATCHES, D.LAYERS.classics.fill.b), swatches(D.SWATCHES_CLASSICS, '#d8b45a', 'From the brand fill, then white and black')),
+        tools: { guides: false }, preview: '<div class="as-preview"><span class="cap">Preview</span><div class="as-pv"><div class="as-pv-row">' +
+          '<div style="width:224px;height:94px;border-radius:11px;position:relative;overflow:hidden;background:' + D.ITEMS.classics.brand + '"><div style="position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.08),transparent 55%)"></div><div style="position:absolute;inset:14px 20px;display:grid;place-items:center"><span style="font:700 34px/1 \'Playfair Display\';background:linear-gradient(90deg,#fff,#d8b45a);-webkit-background-clip:text;background-clip:text;color:transparent">Classics</span></div></div>' +
+          '<div style="width:224px;height:94px;border-radius:11px;background:linear-gradient(135deg,#1f4d6b,#0d1f2b);display:grid;place-items:center;color:#fff;font:700 15px \'Space Grotesk\'">Collection C2</div></div><span class="lab">The collection row, at the tile&rsquo;s real size</span></div></div>',
+        back: false, next: '<button class="btn primary">Save logo</button>' }));
+
+    /* 12 · errors */
+    add('as-lean-d-err-cut', DW, DH, '12 &middot; One of the six would not cut: the tile is the <code>502</code> line in the grid with <i>Try again</i>; the other tiles stand.',
+      studioD({ step: 0, what: WHAT_P, pickBody: pickBodyD({ err: true }), panel: pickPanel(), back: false }));
+    var ERR = '<div class="as-alert bad" role="alert"><span class="gl">&#9888;</span><span><b>The poster did not save.</b><span class="sub">The server answered 500. Your draft is kept.</span></span><span></span></div>';
+    add('as-lean-d-err-save', DW, DH, '12 &middot; A save that failed: the draft is all still here, the reason is above the buttons, and <i>Try again</i> sends the same draft.',
+      studioD({ step: 2, what: WHAT_P, stage: posterDraft(PW, PH, { layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag }] }), panel: textPanel({ fold: true }),
+        tools: { guidesOn: false }, preview: previewPoster({ layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag }], logo: true }),
+        check: logoCheck(true), err: ERR, next: '<button class="btn primary">Try again</button>' }));
+
+    /* Decision 1, the alternative: the controls in a strip under the picture */
+    var STRIP = '<div style="display:grid;grid-template-columns:1.1fr 1fr 1.2fr 1fr;gap:0;border-top:1px solid var(--line);background:var(--bg-2)">' +
+      ['<div style="padding:12px 18px;border-right:1px solid var(--line)">' + sec('Layers', layerList('title'), LAYER_ACTS) + '</div>',
+       '<div style="padding:12px 18px;border-right:1px solid var(--line)">' + sec('Font', '<div class="as-fonts">' + D.FONTS.slice(0, 4).map(function (f) { return '<span class="as-font' + (f.id === 'bb' ? ' on' : '') + '" style="font-family:' + f.fam + ';font-weight:' + f.w + '">' + f.name + '</span>'; }).join('') + '</div>') + '</div>',
+       '<div style="padding:12px 18px;border-right:1px solid var(--line)">' + sec('Fill', '<div class="as-row">' + seg(['Solid', 'Gradient'], 'Gradient') + color('#ffffff') + color('#f2d48a', true) + '</div><div class="as-row">' + swatches(D.SWATCHES, '#f2d48a') + '</div>') + '</div>',
+       '<div style="padding:12px 18px">' + sec('Edge', '<div class="as-row">' + seg(['None', 'Shadow', 'Outline', 'Glow'], 'Shadow') + '</div><div class="as-row">' + color('#000000') + '<div class="grow">' + range(55, '55 %') + '</div></div>') + '</div>'].join('') + '</div>';
+    add('as-strip-d-text', DW, DH, 'Decision 1, the alternative: the Text step with its controls in a strip under the picture. Same draft as frame 5.',
+      '<div class="as-studio">' + head({ step: 2, what: WHAT_P, headR: logoCheck(true) + '<button class="btn ghost">&lsaquo; Back</button><button class="btn primary">Save poster</button>' }) + '<div></div>' +
+      '<div class="as-body strip"><div class="as-stagecol" style="grid-template-rows:auto minmax(0,1fr)">' + tools({ guidesOn: false, left: '<span>Snapping to the centre</span>' }) +
+      '<div class="as-stage" style="padding:14px">' + posterDraft(390, 585, { safe: true, snap: true, layers: TL }) + '</div></div>' + STRIP + '</div></div>');
+  }
+
+  /* ---------- Phone frames (412 × 915, pointer: coarse) ---------- */
+  if (W === 'phone') {
+    var PW_ = 412, PH_ = 915;
+
+    function artTabP(o) {
+      o = o || {};
+      var pic = posterDraft(120, 180, { layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag }] });
+      var prev = D.PREVIOUS.map(function (p) {
+        var img = p.fit ? '<div style="width:72px;height:108px;position:relative;overflow:hidden">' + srcImg(p.src, 72 / 0.375, 108, -0.22 * 72 / 0.375) + '</div>' : '<img alt="" src="' + p.src + '" style="width:112px">';
+        return '<div class="art-prev-item" style="width:auto;flex:1"><div class="pic" style="height:112px">' + img + '</div><div class="w"><b>' + p.what + ' &middot; ' + p.shape + '</b>' + p.when + '</div><button class="btn sm">Restore</button></div>';
+      }).join('');
+      var page = '<div class="pagebar"><button class="btn sm ghost">&lsaquo; Library</button><h2>' + EVE.title + '</h2><span class="spacer"></span>' +
+        '<div class="pb-facts"><span class="badge warn">No TMDB match</span><span class="chip" style="font-size:.75rem">2 seasons</span></div></div>' +
+        '<div class="tabs2"><span>Overview</span><span>Episodes</span><span class="on">Artwork</span><span>NFO</span><span>History</span></div>' +
+        '<div class="field" style="margin-bottom:12px"><label>Asset</label><select class="select"><option>Poster &middot; 2:3 &middot; on disk</option></select></div>' +
+        '<div class="card art-gallery"><div class="art-actions"><button class="btn primary" style="flex:1 1 100%;justify-content:center">&#10022; Make artwork</button><button class="btn" style="flex:1;justify-content:center">&#11014; Upload</button><button class="btn ghost" style="flex:1;justify-content:center">Clear</button></div>' +
+        '<div class="art-current" style="grid-template-columns:120px minmax(0,1fr);gap:14px"><div class="pic" style="aspect-ratio:2/3">' + pic + '</div><div class="art-facts"><div><b>Poster</b> <span class="badge">&#128274; Locked</span></div>' +
+        '<div class="px">' + D.ENLARGED.out + '</div><div><span class="as-enl">&#8599; Enlarged &times;2</span></div><div class="muted tiny">Made here &middot; 26 Dec</div><button class="btn sm">&#9998; Edit</button></div></div>' +
+        '<div class="art-prev-h">Previous (2)</div><div class="art-prev" style="flex-wrap:nowrap">' + prev + '</div>' +
+        '<div class="art-prev-h">TMDB</div><div class="muted tiny">No TMDB match, so there are no candidates.</div></div>';
+      return shell('Library', page) + (o.toast ? '<div class="as-toast" role="status" aria-live="polite" style="left:12px;right:12px;bottom:16px"><span class="gl">&#10003;</span>' + o.toast + '</div>' : '');
+    }
+    add('as-lean-p-tab', PW_, PH_, '1 &middot; Phone &middot; the Artwork tab: the rail becomes an <i>Asset</i> picker so the poster is on the first screen; <i>Make artwork</i> first and full width.', artTabP(), 'page');
+
+    /* 2 · Pick */
+    function pickP(o) {
+      o = o || {};
+      var shots = D.SHOTS.map(function (s, i) { return (o.err && i === 4) ? errTile(true) : shotTile(s, i, { sel: D.SHOT_PICKED }); }).join('');
+      /* Pick a moment sits ABOVE the grid on a phone: the grid grows downwards with every More, so a field under it would keep moving away. */
+      var moment = '<div class="as-moment" style="margin-bottom:12px"><div class="field" style="flex:1"><label>Episode</label><select class="select"><option>S1 E9</option></select></div><div class="field" style="width:96px"><label>Time</label><input class="input mono" value="14:05"></div><button class="btn">Cut</button></div>';
+      return '<div class="as-pick" style="padding:4px 12px 12px;overflow:hidden"' + (o.cutting ? ' data-scrolled' : '') + '><div' + (o.cutting ? ' style="margin-top:-540px"' : '') + '>' + moment +
+        '<div class="as-pick-head" style="margin-bottom:10px"><span class="muted tiny" style="flex:1">Snapshots from the middle 80 % of each episode</span>' + (o.cutting ? '<button class="btn sm" disabled aria-busy="true">Cutting&hellip;</button>' : '<button class="btn sm">&#8635; More</button>') + '</div>' +
+        '<div class="as-grid" style="grid-template-columns:1fr 1fr;gap:10px">' + srcTiles() + shots + '</div>' +
+        (o.cutting ? '<div class="as-cutting" aria-live="polite">Cutting six more&hellip; the earlier ones stay above.</div><div class="as-grid" style="grid-template-columns:1fr 1fr;gap:10px">' + cuttingTiles(6) + '</div>' : '') + '</div></div>';
+    }
+    add('as-lean-p-pick', PW_, PH_, '2 &middot; Phone: the snapshot grid in two columns, the picked tile ticked. <i>Next</i> is in the bar.', studioP({ step: 0, main: pickP(), back: 'Cancel' }));
+    add('as-lean-p-pick-more', PW_, PH_, '2 &middot; Phone: <i>More</i> pressed &mdash; the grid has scrolled to the six new tiles cutting.', studioP({ step: 0, main: pickP({ cutting: true }), back: 'Cancel' }));
+
+    /* 3 · Crop */
+    var pSW = 388, pSH = pSW * 9 / 16;
+    function phCropCtl(o) { return '<div class="as-ph-ctl">' + cropPanel(o) + '</div>'; }
+    add('as-lean-p-crop', PW_, PH_, '3 &middot; Phone: the crop box &mdash; drag with one finger, pinch to resize; the 22 px handles have a 44 px hit area. Picture above, controls below.',
+      studioP({ step: 1, main: '<div class="as-ph-stage">' + cropStage(pSW, pSH, { guides: true }) + '</div><div style="overflow:hidden">' + phTools() + phCropCtl() + '</div>' }));
+    add('as-lean-p-fit', PW_, PH_, '3 &middot; Phone: <i>Fit</i> with the blur fill.',
+      studioP({ step: 1, main: '<div class="as-ph-stage">' + posterDraft(220, 330, { fit: true, guides: true }) + '</div><div style="overflow:hidden">' + phTools() + phCropCtl({ fit: true }) + '</div>' }));
+    add('as-lean-p-erase', PW_, PH_, '4 &middot; Phone: one erase box on the 00:42 frame, <i>Hold to compare</i> beside it.',
+      studioP({ t: 'Backdrop &middot; Big Buck Bunny', step: 1, main: '<div class="as-ph-stage">' + eraseStage(pSW, pSH) + '</div><div style="overflow:hidden">' + phTools({ guides: false, left: '<button class="as-tool">Hold to compare</button>' }) + phCropCtl({ erase: true }).replace('<button class="btn sm ghost">Hold to compare</button>', '').replace(sizeLine(D.CROP.out, D.CROP.from, TMDB_NOTE), sizeLine('1920 &times; 1080', '1080p frame')).replace(/<div class="as-row"><span class="lbl">Enlarge<\/span>.*?<\/div><div class="as-row"><span class="as-note">The server.*?<\/div>/, '') + '</div>' }));
+    add('as-lean-p-enlarge', PW_, PH_, '4 &middot; Phone: <i>Enlarge &times;2</i> done, labelled.',
+      studioP({ step: 1, main: '<div class="as-ph-stage">' + cropStage(pSW, pSH, { guides: true }) + '</div><div style="overflow:hidden">' + phTools() + phCropCtl({ enlarged: true }) + '</div>' }));
+
+    /* 5 · Text — decision 2 */
+    var TLp = [{ L: D.LAYERS.title, sel: true }, { L: D.LAYERS.tag }];
+    function sheetTabs(on) { return '<div class="as-tabs" role="tablist">' + ['Layers', 'Font', 'Size', 'Fill', 'Edge'].map(function (t) { return '<span role="tab"' + (t === on ? ' class="on" aria-selected="true"' : '') + '>' + t + '</span>'; }).join('') + '</div>'; }
+    function lchips() {
+      return '<div class="as-lchips"><span class="chip active-chip">The Evening Hour</span><span class="chip">Every Sunday</span><span class="chip ghost">+ Text</span></div>';
+    }
+    var FILLP = '<div class="as-row">' + seg(['Solid', 'Gradient'], 'Gradient') + '<span class="grow"></span>' + color('#f2d48a', true) + '</div>' +
+      '<div class="as-row"><span class="lbl">Angle</span><div class="grow">' + range(50, '180&deg;') + '</div></div><div class="as-row">' + swatches(D.SWATCHES, '#f2d48a') + '</div>';
+    var peekH = 330;
+    add('as-lean-p-text', PW_, PH_, '5 &middot; Phone, the lean: the controls in a bottom sheet at its resting height. The picture is fitted into the space above the sheet, so the bottom-centre text is never under it. Snap guide showing.',
+      studioP({ step: 2, main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:10px">' + posterDraft(254, 381, { safe: true, snap: true, layers: TLp }) + '</div><div></div>' +
+        '<div class="as-sheet" style="height:' + peekH + 'px"><div class="as-grab" aria-label="Drag up for more controls"></div>' + lchips() + sheetTabs('Fill') + FILLP + '</div>',
+        next: '<button class="btn primary">Save &rsaquo;</button>' }));
+    add('as-lean-p-text-up', PW_, PH_, '5 &middot; Phone, the lean: the sheet dragged up. The picture shrinks to a strip above it and stays visible; every Fill and Edge control fits.',
+      studioP({ step: 2, main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:8px">' + posterDraft(110, 165, { layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag }] }) + '</div><div></div>' +
+        '<div class="as-sheet" style="height:560px"><div class="as-grab"></div>' + lchips() + sheetTabs('Fill') + FILLP +
+        '<div class="as-sec" style="margin-top:6px"><h4>Edge</h4><div class="as-row">' + seg(['None', 'Shadow', 'Outline', 'Glow'], 'Shadow') + '</div><div class="as-row">' + color('#000000') + '<div class="grow">' + range(55, '55 %') + '</div></div></div>' +
+        '<div class="as-row"><button class="btn sm">Save style</button><button class="btn sm">Apply style &#9662;</button><span class="grow"></span><button class="btn sm ghost as-del">Delete layer</button></div></div>',
+        next: '<button class="btn primary">Save &rsaquo;</button>' }));
+    add('as-overlay-p-text', PW_, PH_, 'Decision 2, the lean taken literally: the sheet over the lower part of the picture. It covers the bottom-centre layer &mdash; the very place the house style puts a title. Drawn because it fails.',
+      studioP({ step: 2, main: '<div class="as-ph-stage" style="align-self:stretch">' + posterDraft(330, 495, { layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag, sel: true }] }) + '</div><div></div>' +
+        '<div class="as-sheet" style="height:' + peekH + 'px"><div class="as-grab"></div><div class="as-lchips"><span class="chip">The Evening Hour</span><span class="chip active-chip">Every Sunday</span><span class="chip ghost">+ Text</span></div>' + sheetTabs('Fill') + FILLP + '</div>',
+        next: '<button class="btn primary">Save &rsaquo;</button>' }));
+    add('as-scroll-p-text', PW_, PH_, 'Decision 2, the alternative: the controls below the picture and the page scrolls. Scrolled to Fill: the picture has gone off the top while the colour is being chosen.',
+      studioP({ step: 2, main: '<div style="overflow:hidden"><div style="margin-top:-300px"><div class="as-ph-stage">' + posterDraft(260, 390, { layers: TLp }) + '</div><div class="as-ph-ctl">' +
+        sec('Layers', layerList('title'), LAYER_ACTS) + sec('Fill', FILLP) + sec('Edge', '<div class="as-row">' + seg(['None', 'Shadow', 'Outline', 'Glow'], 'Shadow') + '</div><div class="as-row">' + color('#000000') + '<div class="grow">' + range(55, '55 %') + '</div></div>') +
+        sec('Font', '<div class="as-fonts">' + D.FONTS.map(function (f) { return '<span class="as-font' + (f.id === 'bb' ? ' on' : '') + '" style="font-family:' + f.fam + ';font-weight:' + f.w + '">' + f.name + '</span>'; }).join('') + '</div>') + '</div></div></div><div></div>',
+        next: '<button class="btn primary">Save &rsaquo;</button>' }));
+
+    /* 6 · warnings */
+    var TLWp = [{ L: D.LAYERS.titlePlain, sel: true, warn: true, flag: 'Hard to read here' }, { L: D.LAYERS.tag }];
+    add('as-lean-p-warn', PW_, PH_, '6 &middot; Phone: <i>Hard to read here</i> on the layer, and <i>Add shadow</i> at the top of the sheet, where a thumb is.',
+      studioP({ step: 2, main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:10px">' + posterDraft(254, 381, { guides: true, layers: TLWp }) + '</div><div></div>' +
+        '<div class="as-sheet" style="height:' + peekH + 'px"><div class="as-grab"></div><div class="as-alert" role="status" style="margin-bottom:10px"><span class="gl">&#9888;</span><span><b>Hard to read here</b><span class="sub">' + D.CONTRAST.titlePlain + ' against the sky</span></span><button class="btn sm">Add shadow</button></div>' +
+        lchips() + sheetTabs('Edge') + '<div class="as-row">' + seg(['None', 'Shadow', 'Outline', 'Glow'], 'None') + '</div></div>',
+        next: '<button class="btn primary">Save &rsaquo;</button>' }));
+    var pBW = 388, pBH = pBW * 9 / 16;
+    add('as-lean-p-hidden', PW_, PH_, '6 &middot; Phone: a backdrop layer under the TV scrim reads <i>Hidden on the TV</i>; the logo note heads the sheet.',
+      studioP({ t: 'Backdrop &middot; Big Buck Bunny', step: 2, main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:40px">' + backdropDraft(pBW, pBH, { guides: true, layers: [{ L: D.LAYERS.bbbLow, sel: true, warn: true, flag: 'Hidden on the TV', flagUp: true }] }) + '</div><div></div>' +
+        '<div class="as-sheet" style="height:' + peekH + 'px"><div class="as-grab"></div><div class="as-alert info" style="margin-bottom:10px"><span class="gl">&#9432;</span><span><b>The TV draws the logo over the backdrop.</b><span class="sub">Text here may show twice.</span></span><span></span></div>' +
+        '<div class="as-lchips"><span class="chip active-chip">Big Buck Bunny</span><span class="chip ghost">+ Text</span></div>' + sheetTabs('Layers') + layerList('bbbLow', [['bbbLow', 'Big Buck Bunny', 'Archivo Black', 'Hidden on the TV']]) + '</div>',
+        right: '<button class="btn sm">Preview</button>', next: '<button class="btn primary">Save &rsaquo;</button>' }));
+
+    /* 7 · Preview sheet (decision 3, phone) */
+    function pvSheet(inner, title) {
+      return '<div class="rnd-dim"></div><div class="as-sheet" style="z-index:5;height:auto;padding-bottom:20px"><div class="as-grab"></div><div class="row" style="margin-bottom:12px"><b>' + title + '</b><span class="spacer"></span><button class="btn btn-ico ghost" aria-label="Close the preview">&#10005;</button></div>' + inner + '</div>';
+    }
+    var pvP = '<div style="background:#0b0c10;border-radius:12px;padding:14px;display:flex;gap:8px;justify-content:center;align-items:flex-end">' +
+      fbTile(86, 129, 'Film F1', 'linear-gradient(160deg,#3a3f52,#1c1f2a)') + '<div class="as-pv-tile focus" style="width:96px;height:144px;border-radius:8px">' + posterDraft(96, 144, { layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag }] }) + '</div>' +
+      '<div class="as-pv-tile" style="width:86px;height:129px"><img src="' + BBB.poster + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div></div><div class="as-note" style="margin-top:10px">A Ravilo row, the draft focused.</div>';
+    add('as-lean-p-preview-poster', PW_, PH_, '7 &middot; Phone: <i>Preview</i> opens a sheet: the poster as a tile in a Ravilo row.',
+      studioP({ step: 2, main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:10px">' + posterDraft(254, 381, { layers: TLp }) + '</div><div></div>', right: '<button class="btn sm">Preview</button>',
+        next: '<button class="btn primary">Save &rsaquo;</button>', over: pvSheet(pvP, 'Preview') }));
+    var pvB = '<div style="background:#0b0c10;border-radius:12px;padding:14px;display:grid;gap:12px;justify-items:center">' + tvHero(352, 198, { layers: [{ L: D.LAYERS.bbbLow }] }) +
+      '<div style="display:flex;gap:16px;align-items:flex-end">' + phoneHero(96, 190, { layers: [{ L: D.LAYERS.bbbLow }] }) + '<div class="as-pv-tv" style="width:180px;height:101px;border-radius:8px">' + srcImg('assets/opening-erased.jpg', 180, 101) + layer(D.LAYERS.bbbLow, 180, 101, {}) + '</div></div></div>' +
+      '<div class="as-note" style="margin-top:10px">TV hero with the logo, phone hero, landscape tile.</div>';
+    add('as-lean-p-preview-backdrop', PW_, PH_, '7 &middot; Phone: the backdrop preview &mdash; the TV hero, the phone hero and the landscape tile. The typed layer is under the TV&rsquo;s scrim, as the warning said.',
+      studioP({ t: 'Backdrop &middot; Big Buck Bunny', step: 2, main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:40px">' + backdropDraft(pBW, pBH, { layers: [{ L: D.LAYERS.bbbLow }] }) + '</div><div></div>', right: '<button class="btn sm">Preview</button>',
+        next: '<button class="btn primary">Save &rsaquo;</button>', over: pvSheet(pvB, 'Preview') }));
+
+    /* 8 · Save */
+    var SAVE_SHEET = function (busy, err) {
+      return '<div class="rnd-dim"></div><div class="as-sheet" style="z-index:5;height:auto;padding-bottom:20px"><div class="as-grab"></div><div class="row" style="margin-bottom:10px"><b>Save poster</b></div>' +
+        '<div style="display:flex;gap:14px;align-items:center;margin-bottom:12px">' + posterDraft(72, 108, { layers: [{ L: D.LAYERS.title }, { L: D.LAYERS.tag }] }) + '<div><div class="mono tiny">' + D.ENLARGED.out + ' &middot; JPEG</div><div style="margin-top:4px"><span class="as-enl">&#8599; Enlarged &times;2</span></div><div class="muted tiny" style="margin-top:4px">Saved locked, like an upload.</div></div></div>' +
+        logoCheck(true) + (err ? '<div style="margin-top:12px">' + err + '</div>' : '') +
+        '<div class="row" style="gap:10px;margin-top:14px"><button class="btn" style="flex:1;justify-content:center">Keep editing</button>' +
+        (busy ? '<button class="btn primary" disabled aria-busy="true" style="flex:1.4;justify-content:center">Saving&hellip;</button>' : '<button class="btn primary" style="flex:1.4;justify-content:center">Save poster</button>') + '</div></div>';
+    };
+    add('as-lean-p-save', PW_, PH_, '8 &middot; Phone: <i>Save</i> in the bar opens a short sheet with <i>Also save the text as the logo</i>, ticked; then <i>Saving&hellip;</i> with nothing drawn as saved.',
+      studioP({ step: 2, main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:10px">' + posterDraft(254, 381, { layers: TLp }) + '</div><div></div>', next: '<button class="btn primary">Save &rsaquo;</button>', over: SAVE_SHEET(true) }));
+    add('as-lean-p-saved', PW_, PH_, '8 &middot; Phone: after the answer the studio closes and the tab is redrawn from the server; the toast names both writes.', artTabP({ toast: 'Poster saved. The text was saved as the logo.' }), 'page');
+
+    /* 9 · styles, season walk */
+    var POPP = '<div class="as-pop" style="margin-top:4px"><div class="hd">Apply style</div>' + D.STYLES.map(function (s) {
+      return '<div class="as-style hov"><div class="sp" style="background-image:url(' + D.FRAMES.landscape + ')"><span>The Evening Hour</span></div><div><b>' + s.name + '</b><div class="m">' + s.font + ' ' + s.size + ' &middot; ' + s.fill + ' &middot; ' + s.edge + '</div><code>' + s.tpl + '</code></div></div>';
+    }).join('') + '</div>';
+    add('as-lean-p-style-apply', PW_, PH_, '9 &middot; Phone: <i>Apply style</i> in the sheet.',
+      studioP({ step: 2, main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:10px">' + posterDraft(254, 381, { layers: TLp }) + '</div><div></div>' +
+        '<div class="as-sheet" style="height:' + peekH + 'px"><div class="as-grab"></div>' + lchips() + sheetTabs('Layers') + POPP + '</div>', next: '<button class="btn primary">Save &rsaquo;</button>' }));
+    add('as-lean-p-season', PW_, PH_, '9 &middot; Phone: <i>Make every season poster</i>, season 1 of 2. <i>Skip</i> is in the top bar; <i>Save</i> goes on to season 2.',
+      studioP({ t: 'Season 1 of 2 &middot; The Evening Hour', sub: 'Make every season poster &middot; Evening title', right: '<button class="btn sm">Skip &rsaquo;</button>', step: 2,
+        main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:10px">' + posterDraft(254, 381, { src: D.FRAMES.rodents, cropX: 0.40, guides: true, layers: [{ L: D.LAYERS.styled, sel: true }] }) + '</div><div></div>' +
+        '<div class="as-sheet" style="height:' + peekH + 'px"><div class="as-grab"></div><div class="as-lchips"><span class="chip active-chip">The Evening Hour</span><span class="chip ghost">+ Text</span></div>' + sheetTabs('Font') +
+        '<div class="as-fonts">' + D.FONTS.map(function (f) { return '<span class="as-font' + (f.id === 'sg' ? ' on' : '') + '" style="font-family:' + f.fam + ';font-weight:' + f.w + '">' + f.name + '</span>'; }).join('') + '</div></div>',
+        next: '<button class="btn primary">Save, next &rsaquo;</button>' }));
+
+    /* 10 · Artwork to make */
+    function missingP(home) {
+      var M = D.MISSING, rows = home ? M.rows.filter(function (r) { return r.home; }) : M.rows;
+      var chips = '<div class="atm-frow" style="flex-wrap:nowrap;overflow:hidden"><span class="atm-sw"><span class="toggle on" role="switch" aria-checked="true"></span>No TMDB match or home video</span></div>' +
+        '<div class="atm-frow atm-scrollx">' + M.kinds.map(function (k) { return '<span class="chip ' + (home && k === 'Home videos' ? 'active-chip' : 'sugg') + '" style="flex:none">' + k + '</span>'; }).join('') + '</div>' +
+        '<div class="atm-frow atm-scrollx">' + M.problems.map(function (p) { return '<span class="chip sugg" style="flex:none">' + p + '</span>'; }).join('') + '</div>';
+      var list = rows.map(function (r) {
+        var pic = r.poster ? '<div class="atm-pic' + (r.wide ? ' wide' : '') + '"><img alt="" src="' + r.poster + '"></div>' : '<div class="atm-pic" aria-hidden="true">no<br>poster</div>';
+        return '<div class="atm-row" style="grid-template-columns:44px minmax(0,1fr)">' + pic + '<div class="atm-t"><b>' + r.title + '</b><span class="k">' + r.kind + '</span><div class="bd">' + r.badges.map(function (b) { return '<span class="badge warn">' + b + '</span>'; }).join('') + '</div>' +
+          '<button class="btn sm primary" style="margin-top:8px">&#10022; Make artwork</button></div></div>';
+      }).join('');
+      var page = '<div class="pagebar"><button class="btn sm ghost">&lsaquo; Library</button><h1>Artwork to make (' + M.total + ')</h1></div>' +
+        '<div class="card" style="padding:14px"><div class="atm-filters">' + chips + '</div><div class="atm-count">' + (home ? '1 of 37 &middot; Home videos' : '37 titles, home videos first') + '</div><div class="atm-list">' + list + '</div></div>';
+      return shell('Library', page);
+    }
+    add('as-lean-p-missing', PW_, PH_, '10 &middot; Phone: <i>Artwork to make</i>, default filter. Chip rows scroll sideways; <i>Make artwork</i> sits under each row&rsquo;s badges.', missingP(false), 'page');
+    add('as-lean-p-missing-home', PW_, PH_, '10 &middot; Phone: with <i>Home videos</i> chosen.', missingP(true), 'page');
+
+    /* 11 · collection editor */
+    (function () {
+      var C = D.ITEMS.classics;
+      var fb = '<div class="fb" style="margin-top:10px"><div class="as-gradbar" style="height:22px;background:' + C.brand.replace('135deg', '90deg') + '"><b style="left:0%;background:#3b2a78"></b><b style="left:100%;background:#15102e"></b></div>' +
+        '<div class="fb-stops">' + C.stops.map(function (s, i) { return '<div class="fb-stop" style="grid-template-columns:minmax(0,1fr) 88px">' + color(s[0], i === 0) + '<input class="input mono" value="' + s[1] + ' %"></div>'; }).join('') +
+        '<div><button class="btn sm">+ Third stop</button></div></div><div class="row" style="gap:12px"><span class="fb-dial"><i style="transform:rotate(' + (C.angle + 180) + 'deg)"></i></span><div style="flex:1">' + range(37.5, C.angle + '&deg;') + '</div></div>' +
+        '<div class="as-sws">' + D.SWATCHES_CLASSICS.slice(0, 6).map(function (c) { return '<button class="as-sw" style="background:' + c + '" aria-label="Swatch ' + c + '"></button>'; }).join('') + '<span class="cap">From the logo&rsquo;s colours</span></div><div class="fb-out">' + C.brand + '</div></div>';
+      var page = '<div class="pagebar" style="margin-bottom:14px"><button class="btn sm ghost">&lsaquo; Layout</button><h2 style="margin:0;flex:1;text-align:center">' + C.name + '</h2><button class="btn primary">Save changes</button></div>' +
+        '<div class="card" style="padding:16px"><b>Collection button</b><div style="margin-top:10px"><label class="tiny muted">Logo (for Logo style)</label><input class="input" style="width:100%;margin-top:6px" placeholder="https://&hellip; or upload below">' +
+        '<div class="row" style="gap:8px;margin-top:8px"><button class="btn" style="flex:1;justify-content:center">&#11014; Upload</button><button class="btn" style="flex:1;justify-content:center">&#10022; Make logo</button></div></div>' +
+        '<div style="margin-top:14px"><label class="tiny muted">Brand fill</label><div style="background:' + C.brand + ';width:100%;aspect-ratio:224/94;border-radius:12%;margin:6px 0 10px;display:flex;align-items:center;justify-content:center;color:#fff;font-family:\'Space Grotesk\';font-weight:700;max-height:80px">' + C.name + '</div>' +
+        '<input class="input" style="width:100%" value="' + C.brand + '"><button class="btn sm" style="margin-top:8px">Fill builder &#9652;</button>' + fb + '</div></div>';
+      add('as-lean-p-coll', PW_, PH_, '11 &middot; Phone: the collection editor with <i>Make logo</i> beside <i>Upload</i>, and the fill builder open.', shell('Layout', page), 'page');
+    }());
+
+    /* 12 · errors */
+    add('as-lean-p-err-cut', PW_, PH_, '12 &middot; Phone: one tile is the <code>502</code> line with <i>Try again</i>.', studioP({ step: 0, main: pickP({ err: true }), back: 'Cancel' }));
+    add('as-lean-p-err-save', PW_, PH_, '12 &middot; Phone: the save failed; the sheet keeps the draft and offers <i>Try again</i>.',
+      studioP({ step: 2, main: '<div class="as-ph-stage" style="align-self:stretch;place-items:start center;padding-top:10px">' + posterDraft(254, 381, { layers: TLp }) + '</div><div></div>', next: '<button class="btn primary">Save &rsaquo;</button>',
+        over: SAVE_SHEET(false, ERR_P()) }));
+  }
+  function ERR_P() { return '<div class="as-alert bad" role="alert"><span class="gl">&#9888;</span><span><b>The poster did not save.</b><span class="sub">The server answered 500. Your draft is kept.</span></span><span></span></div>'; }
+
+  root.innerHTML = frames.map(function (f) {
+    var html = f.html.replace('Save poster</button>' + '</div></div>', 'Save poster</button></div></div>');
+    if (W === 'phone' && f.id === 'as-lean-p-err-save') html = html.replace('<button class="btn primary" style="flex:1.4;justify-content:center">Save poster</button>', '<button class="btn primary" style="flex:1.4;justify-content:center">Try again</button>');
+    return '<div class="rnd-hold"' + (W === 'phone' ? '' : '') + '>' + (W === 'phone' ? '' : '<div class="rnd-cap">' + f.cap + '</div>') +
+      '<div class="rnd-frame ' + f.cls + '" id="' + f.id + SUF + '" data-theme="' + THEME + '" style="width:' + f.w + 'px;height:' + f.h + 'px;' + (W === 'phone' ? 'border:0;border-radius:0;' : '') + '">' + html + '</div></div>';
+  }).join('');
+  window.AS_CAPS = frames.map(function (f) { return { id: f.id + SUF, cap: f.cap }; });
+}());
+</script>
+</body>
+</html>

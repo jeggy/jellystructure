@@ -1,0 +1,15 @@
+/* shipped-art.css — TRANSCRIBED, not new: the rules MediaDetail.kt's injectArtworkStyles() puts in a <style>
+   at run time (src/wasmJsMain/kotlin/dev/jellystructure/ui/MediaDetail.kt). They are in no stylesheet, so the
+   rig carries a verbatim copy of the ones the Artwork-tab frames use. Promotes to nothing. */
+.art-mgr { display:grid; grid-template-columns: 240px 1fr; gap:14px; align-items:start; }
+@media (max-width:760px){ .art-mgr{ grid-template-columns:1fr; } }
+.art-rail-head { font-size:.85rem; margin-bottom:8px; opacity:.8; }
+.art-rail-note { margin-bottom:8px; }
+.art-rail-group { font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; opacity:.55; margin:10px 0 4px; }
+.art-rail { max-height:560px; overflow:auto; }
+.art-rail-row { display:flex; gap:9px; align-items:center; padding:8px; border-radius:9px; cursor:pointer; }
+.art-rail-row:hover { background:color-mix(in srgb, var(--hi,#7c5cff) 9%, transparent); }
+.art-rail-row.sel { background:color-mix(in srgb, var(--hi,#7c5cff) 16%, transparent); }
+.art-rail-label { font-weight:600; font-size:.9rem; }
+.art-rail-row .dot { width:9px; height:9px; border-radius:50%; flex:none; }
+.art-rail-row .dot.ok { background:var(--ok,#22c55e); } .art-rail-row .dot.bad { background:var(--bad,#ef4444); }

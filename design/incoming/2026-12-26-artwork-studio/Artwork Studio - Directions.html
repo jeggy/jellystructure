@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Artwork Studio — Directions</title>
+<!-- The directions doc (PROCESS.md, "what a round must come home with"): what is fixed, the named
+     directions, how they compare, every state the recommended direction holds, the decided rows and
+     the new strings. REPORT.md beside it has the full tables; this page is the one to look at. -->
+<style>
+  body { margin: 0; background: #eceef2; color: #12141b; font: 15px/1.55 'Sora', system-ui, sans-serif; padding: 34px 40px 80px; }
+  h1 { font: 700 30px/1.15 'Space Grotesk', sans-serif; letter-spacing: -.01em; margin: 0 0 6px; }
+  h2 { font: 700 21px/1.2 'Space Grotesk', sans-serif; margin: 38px 0 10px; }
+  h3 { font: 600 16px/1.3 'Sora', sans-serif; margin: 22px 0 8px; color: #262a35; }
+  p, li { max-width: 980px; color: #262a35; }
+  table { border-collapse: collapse; margin: 8px 0 18px; max-width: 1400px; }
+  td, th { border: 1px solid #c9ccd6; padding: 8px 10px; vertical-align: top; text-align: left; font-size: 14px; }
+  th { background: #dfe2ea; }
+  .rec { color: #0f7852; font-weight: 700; }
+  .fail { color: #ad3528; font-weight: 700; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  figure { margin: 0; }
+  figure img { display: block; border: 1px solid #c9ccd6; border-radius: 6px; background: #fff; }
+  figcaption { font-size: 12.5px; color: #262a35; margin-top: 5px; max-width: 480px; }
+  .d img { width: 480px; } .p img { width: 206px; }
+  code { font: 13px 'JetBrains Mono', monospace; }
+</style>
+</head>
+<body>
+<h1>The artwork studio, on phone and desktop</h1>
+<p>Admin only. 1440 px with a mouse, 412 px with touch, dark and light. Recommended on every decision: the brief’s
+lean, with one change on the phone, explained below.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li>Pick a picture → Crop and fix → Text → Save. <i>Logo</i> and <i>Collection logo</i> open on Text.</li>
+  <li>The stage is dark in both themes. Nothing is drawn as saved before the server answers.</li>
+  <li>The pick grid puts the current poster, the current backdrop and Upload first, so <i>More snapshots</i> only adds to the end.</li>
+  <li>Poster guides are the tile’s corners: badges top-left, mark top-right, progress bottom-left, and the rounded corner.</li>
+  <li>Poster-text fonts, all OFL: Space Grotesk, Bebas Neue, Archivo Black, Playfair Display, Caveat.</li>
+</ul>
+
+<h2>Decision 1 · desktop controls</h2>
+<div class="row">
+  <figure class="d"><img src="png/as-lean-d-text.png" alt=""><figcaption><span class="rec">Recommended: right-hand panel.</span> Every Text control fits beside a 347 × 520 poster, and the preview strip sits underneath it.</figcaption></figure>
+  <figure class="d"><img src="png/as-strip-d-text.png" alt=""><figcaption>Strip under the picture: the poster is bigger (390 × 585), but there is no preview, only four fonts, no size and spacing, and a crowded head.</figcaption></figure>
+</div>
+
+<h2>Decision 2 · phone Text step</h2>
+<div class="row">
+  <figure class="p"><img src="png/as-lean-p-text.png" alt=""><figcaption><span class="rec">Recommended: the bottom sheet, with the picture fitted above it.</span></figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-text-up.png" alt=""><figcaption>The same sheet dragged up. The picture becomes a strip and stays in view.</figcaption></figure>
+  <figure class="p"><img src="png/as-scroll-p-text.png" alt=""><figcaption>Alternative: the controls below the picture. The picture has scrolled away while the fill is being chosen.</figcaption></figure>
+  <figure class="p"><img src="png/as-overlay-p-text.png" alt=""><figcaption><span class="fail">The lean taken literally fails:</span> the sheet covers the bottom-centre layer.</figcaption></figure>
+</div>
+
+<h2>Decision 3 · preview</h2>
+<div class="row">
+  <figure class="d"><img src="png/as-lean-d-hidden.png" alt=""><figcaption>Desktop strip: the TV hero with the logo, the phone hero and the landscape tile, plus the <i>Hidden on the TV</i> warning.</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-preview-poster.png" alt=""><figcaption>Phone: <i>Preview</i> opens a sheet.</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-preview-backdrop.png" alt=""><figcaption>The phone’s preview of a backdrop.</figcaption></figure>
+</div>
+
+<h2>Every state, recommended direction</h2>
+<h3>Desktop</h3>
+<div class="row">
+  <figure class="d"><img src="png/as-lean-d-tab.png" alt=""><figcaption>1 · Artwork tab</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-pick.png" alt=""><figcaption>2 · Pick a picture</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-pick-more.png" alt=""><figcaption>2 · Six more cutting</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-crop.png" alt=""><figcaption>3 · Crop with guides</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-fit.png" alt=""><figcaption>3 · Fit, blur</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-erase.png" alt=""><figcaption>4 · Erase</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-erase-compare.png" alt=""><figcaption>4 · Hold to compare</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-enlarge.png" alt=""><figcaption>4 · Enlarged ×2</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-text.png" alt=""><figcaption>5 · Text</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-warn.png" alt=""><figcaption>6 · Hard to read here</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-hidden.png" alt=""><figcaption>6 · Hidden on the TV</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-save.png" alt=""><figcaption>8 · Saving</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-saved.png" alt=""><figcaption>8 · After the answer</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-style-apply.png" alt=""><figcaption>9 · Apply style</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-style-save.png" alt=""><figcaption>9 · Save style</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-season.png" alt=""><figcaption>9 · Season 1 of 2</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-missing.png" alt=""><figcaption>10 · Artwork to make</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-missing-home.png" alt=""><figcaption>10 · Home videos</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-coll-editor.png" alt=""><figcaption>11 · Collection editor</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-coll-logo.png" alt=""><figcaption>11 · Make logo</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-err-cut.png" alt=""><figcaption>12 · 502 in the grid</figcaption></figure>
+  <figure class="d"><img src="png/as-lean-d-err-save.png" alt=""><figcaption>12 · Save failed</figcaption></figure>
+</div>
+<h3>Phone</h3>
+<div class="row">
+  <figure class="p"><img src="png/as-lean-p-tab.png" alt=""><figcaption>1</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-pick.png" alt=""><figcaption>2</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-pick-more.png" alt=""><figcaption>2 · more</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-crop.png" alt=""><figcaption>3</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-fit.png" alt=""><figcaption>3 · Fit</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-erase.png" alt=""><figcaption>4 · Erase</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-enlarge.png" alt=""><figcaption>4 · Enlarged</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-warn.png" alt=""><figcaption>6 · Hard to read</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-hidden.png" alt=""><figcaption>6 · Hidden on the TV</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-save.png" alt=""><figcaption>8 · Saving</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-saved.png" alt=""><figcaption>8 · Saved</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-style-apply.png" alt=""><figcaption>9 · Apply style</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-season.png" alt=""><figcaption>9 · Season walk</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-missing.png" alt=""><figcaption>10</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-missing-home.png" alt=""><figcaption>10 · Home videos</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-coll.png" alt=""><figcaption>11</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-err-cut.png" alt=""><figcaption>12 · 502</figcaption></figure>
+  <figure class="p"><img src="png/as-lean-p-err-save.png" alt=""><figcaption>12 · Save failed</figcaption></figure>
+</div>
+
+<h2>Decided in the round</h2>
+<table>
+  <tr><th>Row</th><th>Decision</th></tr>
+  <tr><td>Desktop navigation</td><td><i>Back</i> sits in the head beside ✕. The panel foot holds the logo tick and the one primary action.</td></tr>
+  <tr><td>Size and spacing</td><td>Folded to one summary line in the dense Text frames, and opened in <i>Hard to read here</i>.</td></tr>
+  <tr><td>Phone pick</td><td><i>Pick a moment</i> sits above the grid, because the grid grows downwards.</td></tr>
+  <tr><td>Phone sheet sections</td><td>One segmented bar (Layers, Font, Size, Fill, Edge), so it never reads as a second row of layer chips.</td></tr>
+  <tr><td>Failed save</td><td>The reason sits above the foot, and the primary action becomes <i>Try again</i>. No second button.</td></tr>
+</table>
+
+<h2>New strings</h2>
+<p>All new strings are in <code>REPORT.md</code> § Words, with Danish and Faroese drafts. The shipped <code>i18n</code> forms are reused for Back, Save, Try again, Skip, Edit, Clear and Close.</p>
+</body>
+</html>

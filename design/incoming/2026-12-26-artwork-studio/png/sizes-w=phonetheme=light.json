@@ -1,0 +1,266 @@
+{
+ "as-lean-p-tab-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "No TMDB match"
+  },
+  "minTap": {
+   "w": 63,
+   "h": 28,
+   "what": "chip 2 seasons"
+  }
+ },
+ "as-lean-p-pick-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Current poster"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-pick-more-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Current poster"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-crop-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Shape"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-fit-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Shape"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-erase-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Shape"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-enlarge-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Shape"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-text-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "From the picture under the crop, then wh"
+  },
+  "minTap": {
+   "w": 138,
+   "h": 36,
+   "what": "chip active-chip The Evening Hour"
+  }
+ },
+ "as-lean-p-text-up-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "From the picture under the crop, then wh"
+  },
+  "minTap": {
+   "w": 138,
+   "h": 36,
+   "what": "chip active-chip The Evening Hour"
+  }
+ },
+ "as-overlay-p-text-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "From the picture under the crop, then wh"
+  },
+  "minTap": {
+   "w": 138,
+   "h": 36,
+   "what": "chip The Evening Hour"
+  }
+ },
+ "as-scroll-p-text-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Layers"
+  },
+  "minTap": {
+   "w": 36,
+   "h": 36,
+   "what": "as-sw Swatch #c8dcea"
+  }
+ },
+ "as-lean-p-warn-light": {
+  "minText": {
+   "px": 12.16,
+   "text": "Make artwork"
+  },
+  "minTap": {
+   "w": 138,
+   "h": 36,
+   "what": "chip active-chip The Evening Hour"
+  }
+ },
+ "as-lean-p-hidden-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Hidden on the TV"
+  },
+  "minTap": {
+   "w": 127,
+   "h": 36,
+   "what": "chip active-chip Big Buck Bunny"
+  }
+ },
+ "as-lean-p-preview-poster-light": {
+  "minText": {
+   "px": 12.16,
+   "text": "Make artwork"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-preview-backdrop-light": {
+  "minText": {
+   "px": 12.16,
+   "text": "Make artwork"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-save-light": {
+  "minText": {
+   "px": 12,
+   "text": "✓"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-saved-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "No TMDB match"
+  },
+  "minTap": {
+   "w": 63,
+   "h": 28,
+   "what": "chip 2 seasons"
+  }
+ },
+ "as-lean-p-style-apply-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Apply style"
+  },
+  "minTap": {
+   "w": 138,
+   "h": 36,
+   "what": "chip active-chip The Evening Hour"
+  }
+ },
+ "as-lean-p-season-light": {
+  "minText": {
+   "px": 12.16,
+   "text": "Make every season poster · Evening title"
+  },
+  "minTap": {
+   "w": 138,
+   "h": 36,
+   "what": "chip active-chip The Evening Hour"
+  }
+ },
+ "as-lean-p-missing-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "No poster"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 25,
+   "what": "toggle on "
+  }
+ },
+ "as-lean-p-missing-home-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "No poster"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 25,
+   "what": "toggle on "
+  }
+ },
+ "as-lean-p-coll-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "From the logo’s colours"
+  },
+  "minTap": {
+   "w": 36,
+   "h": 36,
+   "what": "as-sw Swatch #3b2a78"
+  }
+ },
+ "as-lean-p-err-cut-light": {
+  "minText": {
+   "px": 11.52,
+   "text": "Current poster"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ },
+ "as-lean-p-err-save-light": {
+  "minText": {
+   "px": 12,
+   "text": "✓"
+  },
+  "minTap": {
+   "w": 44,
+   "h": 44,
+   "what": "btn btn-ico ghost ✕"
+  }
+ }
+}
