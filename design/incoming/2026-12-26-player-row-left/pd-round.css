@@ -1,0 +1,563 @@
+/* ================================================================================================
+   pd-round.css — Calm, second pass: the first round's direction A with the owner's notes drawn in,
+   on the TV, the phone held sideways and the desktop.
+
+   Loads AFTER ../../ravilo/ravilo.css (tokens, skins, --ease), ../../ravilo/ravilo-player.css (the
+   track rows `.pl-opt`, `.pl-flag`, `.pl-chip`, reused as they ship) and ../../flags.css.
+
+   A FRAME IS ITS STATE CLASSES. One DOM, and the frame's classes say what is on screen:
+       st-chrome   the controls are up            st-paused   paused
+       st-page     paused for a while: the page   st-panel    Audio & Subs (or the phone's More) is open
+       st-intro    Skip Intro is offered          st-nextup   Next up is offered
+   The static frames and the motion page are the same DOM under the same rules, so a motion is the
+   difference between two frames and nothing else. Every duration and curve is a custom property
+   written from pd-data.js (MOTION): --m-<id>, --m-<id>-d, --c-arrive, --c-travel.
+
+   FOCUS IS ONE THING ON EVERY SCREEN (the owner's decision after the first round): the face turns
+   white and its label dark. No ring, no glow, no second treatment anywhere.
+
+   PAINT IS A CLASS ON THE CHROME AND, SEPARATELY, ON THE ACTION SLOT — it never touches focus:
+       dir-A   Calm           the skin's own colours.
+       dir-B   title colour   the bar, the tick, the chosen row, the plates and a glow at the bottom
+                              edge take one colour that belongs to the title.
+   A resting edge is always an INSET box-shadow, never a border, so focus replaces it by
+   construction: one property, one value, and two strokes cannot be drawn at once.
+
+   WHAT MOVES. transform and opacity, and nothing else — with two exceptions, both paint and neither
+   layout: a face changes colour as focus arrives (background-color, color, box-shadow), and the
+   countdown ring is a drawn arc (stroke-dashoffset). Nothing is `transition: all`.
+
+   CANVAS RULES: no backdrop-filter (the live chrome may keep its glass — drawn here as a flat
+   plate), no filter: blur, no infinite animation, no content-visibility.
+   ================================================================================================ */
+
+html, body { height: auto; overflow: visible; background: #d9dbe2; }
+body { font-family: 'Sora', sans-serif; }
+.pd-frames { display: flex; flex-direction: column; align-items: flex-start; gap: 40px; padding: 0; }
+
+/* ---- a frame: one screen, nothing around it ---------------------------------------------------- */
+.pd-frame { position: relative; overflow: hidden; background: #000; color: var(--ink);
+  font-family: 'Sora', sans-serif; --mono: 'JetBrains Mono', ui-monospace, monospace; --dark: #0a0c13; }
+.pd-frame svg { display: block; }
+
+/* ---- the three surfaces --------------------------------------------------------------------------- */
+.sf-tv { width: 1920px; height: 1080px;
+  --gut: 96px; --top: 60px; --bot: 56px; --gap: 24px; --edge: 8px; --rise: 12px;
+  --fs-logo: 66px; --fs-plate: 54px; --fs-meta: 26px; --fs-time: 24px; --fs-btn: 24px; --fs-body: 24px; --fs-small: 20px; --fs-h: 30px; --fs-clock: 28px;
+  --play: 88px; --ctl: 64px; --bar: 8px; --bar-f: 14px; --hdl: 18px; --hdl-f: 32px; --r: 24px; --rb: 16px; --ico: 30px; --row: 68px;
+  --tile-w: 320px; --tile-h: 180px; --panel-w: 860px; --ring-w: 4px;
+  --ident-w: 46%; --page-top: 112px; --logo-up: 1.5; --clock-up: 2.6; }
+.sf-ph { width: 915px; height: 412px; border-radius: 28px;
+  --gut: 44px; --top: 10px; --bot: 10px; --gap: 10px; --edge: 0px; --rise: 6px;
+  --fs-logo: 25px; --fs-plate: 22px; --fs-meta: 14px; --fs-time: 13px; --fs-btn: 14px; --fs-body: 14px; --fs-small: 13px; --fs-h: 17px; --fs-clock: 14px;
+  --play: 56px; --ctl: 48px; --bar: 4px; --bar-f: 6px; --hdl: 12px; --hdl-f: 20px; --r: 18px; --rb: 12px; --ico: 22px; --row: 48px;
+  --tile-w: 160px; --tile-h: 90px; --panel-w: 560px; --ring-w: 3px;
+  --ident-w: 56%; --page-top: 68px; --logo-up: 1.3; --clock-up: 1.9; }
+.sf-dk { width: 1440px; height: 900px;
+  --gut: 40px; --top: 18px; --bot: 26px; --gap: 14px; --edge: 0px; --rise: 8px;
+  --fs-logo: 42px; --fs-plate: 34px; --fs-meta: 17px; --fs-time: 15px; --fs-btn: 15px; --fs-body: 16px; --fs-small: 13px; --fs-h: 20px; --fs-clock: 17px;
+  --play: 60px; --ctl: 44px; --bar: 5px; --bar-f: 7px; --hdl: 14px; --hdl-f: 22px; --r: 18px; --rb: 10px; --ico: 22px; --row: 50px;
+  --tile-w: 240px; --tile-h: 135px; --panel-w: 600px; --ring-w: 3px;
+  --ident-w: 46%; --page-top: 104px; --logo-up: 1.5; --clock-up: 2.4; }
+
+/* ================================================================================================
+   THE PICTURE — gradient stand-ins, no artwork (brief). Percent-based, so one scene fits all three.
+   ================================================================================================ */
+.pd-pic { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+/* Cannery Lights: a harbour at night, teal water, sodium lights on the quay. */
+.pic-film { background:
+  radial-gradient(1.2% 2% at 22% 46%, rgba(255,196,120,.95), transparent 70%),
+  radial-gradient(1% 1.8% at 31% 45%, rgba(255,186,110,.9), transparent 70%),
+  radial-gradient(.9% 1.6% at 47% 47%, rgba(255,206,140,.85), transparent 70%),
+  radial-gradient(1.1% 1.9% at 63% 44%, rgba(255,190,115,.9), transparent 70%),
+  radial-gradient(.8% 1.5% at 78% 46%, rgba(255,200,130,.8), transparent 70%),
+  radial-gradient(3% 22% at 22% 70%, rgba(255,170,90,.28), transparent 70%),
+  radial-gradient(3% 20% at 47% 70%, rgba(255,180,100,.22), transparent 70%),
+  radial-gradient(3% 22% at 63% 70%, rgba(255,170,90,.26), transparent 70%),
+  linear-gradient(180deg, transparent 47%, rgba(8,30,32,.6) 48%, transparent 49%),
+  linear-gradient(180deg, #06171c 0%, #0b3a3c 34%, #12554f 46%, #0a2e30 49%, #0d4744 62%, #082a2b 82%, #041416 100%); }
+.pic-film::after { content: ''; position: absolute; left: 0; right: 0; top: 30%; height: 18%;
+  background: linear-gradient(180deg, transparent, rgba(4,20,22,.9) 70%, transparent);
+  clip-path: polygon(0 60%, 8% 40%, 14% 55%, 26% 20%, 38% 50%, 52% 35%, 61% 52%, 74% 25%, 86% 48%, 100% 38%, 100% 100%, 0 100%); }
+/* Nordvest: cold blue fog over a fjord side. */
+.pic-series { background:
+  linear-gradient(180deg, rgba(200,215,235,.0) 26%, rgba(200,215,235,.20) 54%, rgba(200,215,235,0) 84%),
+  radial-gradient(60% 30% at 70% 40%, rgba(180,200,230,.35), transparent 70%),
+  linear-gradient(180deg, #1a2a45 0%, #2d4a78 36%, #45669a 54%, #3a5788 72%, #22385c 100%); }
+.pic-series::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 60%;
+  background: linear-gradient(180deg, #13223c 0%, #0d182c 55%, #070d1a 100%);
+  clip-path: polygon(0 38.5%, 12% 21%, 24% 32.2%, 40% 8.4%, 55% 28%, 68% 15.4%, 82% 31.5%, 100% 19.6%, 100% 100%, 0 100%); }
+.pic-series::after { content: ''; position: absolute; left: 0; right: 0; top: 58%; height: 26%;
+  background: linear-gradient(180deg, rgba(150,175,210,0), rgba(150,175,210,.12) 50%, rgba(150,175,210,0)); }
+/* the next episode's still: the same fjord, later and darker, so it is not mistaken for this one */
+.pic-next { background:
+  radial-gradient(30% 26% at 28% 34%, rgba(210,220,240,.34), transparent 70%),
+  linear-gradient(180deg, #0f1a2e 0%, #1d3154 44%, #31507e 56%, #14233c 72%, #0a1220 100%); }
+.pic-next::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 56%;
+  background: linear-gradient(180deg, #0e1a30, #070d1a);
+  clip-path: polygon(0 24.6%, 16% 42.7%, 30% 18%, 46% 39.4%, 62% 13.1%, 78% 34.5%, 100% 16.4%, 100% 100%, 0 100%); }
+/* End credits: a dark card with rolling lines — bars, never words. */
+.pic-credits { background: linear-gradient(180deg, #05070c, #0a0e17); }
+.pic-credits::before { content: ''; position: absolute; left: 34%; right: 34%; top: 8%; bottom: 8%;
+  background: repeating-linear-gradient(180deg, rgba(255,255,255,.22) 0 1.1%, transparent 1.1% 2.6%, rgba(255,255,255,.12) 2.6% 3.5%, transparent 3.5% 7%); }
+/* the motion page stacks the pictures a clip needs and shows one */
+.pd-pic.off { opacity: 0; }
+
+/* the dim over the picture: one colour, an opacity per state (the paused value is the shipped .50) */
+.pic-dim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #040509; opacity: 0;
+  transition: opacity var(--m-chrome-out) var(--c-arrive); }
+.st-chrome .pic-dim { opacity: .16; transition: opacity var(--m-pause) var(--c-arrive); }
+.st-chrome.st-panel .pic-dim { opacity: .40; transition: opacity var(--m-panel-in) var(--c-arrive); }
+.st-chrome.st-paused .pic-dim { opacity: .50; transition: opacity var(--m-pause) var(--c-arrive); }
+/* the page pulls the picture forward on the right; the wash carries the words on the left */
+.st-chrome.st-paused.st-page .pic-dim { opacity: .10; transition: opacity var(--m-settle) var(--c-arrive); }
+.st-chrome.st-paused.st-page.st-panel .pic-dim { opacity: .34; transition: opacity var(--m-panel-in) var(--c-arrive); }
+
+/* ================================================================================================
+   CHROME — one bottom scrim, what is playing above the bar, the bar, its times, one row.
+   The wall clock stands apart, top right: it is the one time that is not about the film.
+   ================================================================================================ */
+.pd-chrome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 0 var(--gut) var(--bot); box-sizing: border-box; }
+.pd-identwrap, .pd-group { position: relative; z-index: 1; }
+
+/* a chrome part fades with the controls; a part that also rises carries `.rise` */
+.cp { opacity: 0; transition: opacity var(--m-chrome-out) var(--c-arrive); }
+.cp.rise { transform: translateY(var(--rise)); transition: opacity var(--m-chrome-out) var(--c-arrive), transform 0s linear var(--m-chrome-out); }
+.st-chrome .cp { opacity: 1; transition: opacity var(--m-chrome-in) var(--c-arrive) var(--cd, 0ms); }
+.st-chrome .cp.rise { transform: none; transition: opacity var(--m-chrome-in) var(--c-arrive) var(--cd, 0ms), transform var(--m-chrome-in) var(--c-arrive) var(--cd, 0ms); }
+/* the bar first, the row of buttons next, what is playing last */
+.pd-trans.cp { --cd: 40ms; }
+.pd-identwrap.cp { --cd: 80ms; }
+
+.pd-scrim { position: absolute; left: 0; right: 0; bottom: 0; height: 64%;
+  background: linear-gradient(0deg, rgba(0,0,0,.90) 0%, rgba(0,0,0,.72) 40%, rgba(0,0,0,0) 100%); }
+/* the phone's group is nearly half of a short screen: its scrim reaches further up */
+.sf-ph .pd-scrim { height: 80%; }
+/* title colour: the soft glow at the bottom edge, in the title's own colour */
+.dir-B .pd-scrim::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: radial-gradient(70% 46% at 50% 108%, rgba(var(--pc-rgb), .40), rgba(var(--pc-rgb), 0) 100%); }
+/* the clock's own ground: the top right corner, so 21:14 reads over a bright sky */
+.pd-corner { position: absolute; right: 0; top: 0; width: 44%; height: 30%;
+  background: radial-gradient(100% 100% at 100% 0%, rgba(0,0,0,.74) 0%, rgba(0,0,0,.60) 30%, rgba(0,0,0,0) 78%); }
+.sf-ph .pd-corner, .sf-dk .pd-corner { left: 0; width: auto; height: 26%; background: linear-gradient(180deg, rgba(0,0,0,.62), rgba(0,0,0,0)); }
+/* the phone's strip is shallow and its clock small: the ground holds its depth past the digits */
+.sf-ph .pd-corner { height: 34%; background: linear-gradient(180deg, rgba(0,0,0,.72) 0%, rgba(0,0,0,.58) 52%, rgba(0,0,0,0) 100%); }
+
+/* ---- what is playing: the title's logo, the episode line; paused, the synopsis ----------- */
+.pd-identwrap { margin-bottom: calc(var(--gap) * .55); }
+.pd-ident { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: var(--ident-w);
+  transform: translateY(var(--syn-drop, 0px)); transition: transform var(--m-pause) var(--c-arrive) 60ms; }
+.pd-ident > * + * { margin-top: calc(var(--gap) * .5); }
+.st-paused .pd-ident { transform: none; transition: transform var(--m-pause) var(--c-arrive); }
+
+/* a clearlogo: typographic stand-ins, drawn at the size of a title's mark — not a badge */
+.pd-logo { flex: none; font-family: 'Space Grotesk', sans-serif; color: #f6f1e6; line-height: 1; white-space: nowrap;
+  text-shadow: 0 2px 16px rgba(0,0,0,.6); display: inline-flex; transform-origin: 0 0; }
+.pd-logo i { font-style: normal; }
+.pd-logo.word { font-size: var(--fs-logo); letter-spacing: .2em; align-items: baseline; }
+.pd-logo.word i { font-weight: 400; }
+.pd-logo.word b { font-weight: 700; }
+.pd-logo.stack { flex-direction: column; align-items: flex-start; }
+.pd-logo.stack i { font-size: calc(var(--fs-logo) * .42); letter-spacing: .5em; font-weight: 600; margin-bottom: .18em; }
+.pd-logo.stack b { font-size: calc(var(--fs-logo) * 1.08); letter-spacing: .05em; font-weight: 700; }
+.sf-ph .pd-logo.stack { flex-direction: row; align-items: baseline; }
+.sf-ph .pd-logo.stack i { font-size: calc(var(--fs-logo) * .56); letter-spacing: .3em; margin: 0 .5em 0 0; }
+.sf-ph .pd-logo.stack b { font-size: var(--fs-logo); }
+.pd-meta { font-size: var(--fs-meta); font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; max-width: 100%; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+.pd-syn { font-size: var(--fs-body); line-height: 1.45; color: #d5d9e6; display: -webkit-box; -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 8px rgba(0,0,0,.7); }
+.sf-ph .pd-syn { -webkit-line-clamp: 2; }
+/* the synopsis is the paused card: it leaves quickly, before the logo sinks back onto the bar */
+.pd-ident > .pd-syn { opacity: 0; transition: opacity 100ms var(--c-arrive), transform var(--m-unsettle) var(--c-travel); }
+.st-paused .pd-ident > .pd-syn { opacity: 1; transition: opacity var(--m-pause) var(--c-arrive) 80ms, transform var(--m-unsettle) var(--c-travel); }
+
+/* ---- the wall clock: digits and a glyph that says "clock", never focusable ---------------------- */
+.pd-clock { position: absolute; top: var(--top); right: var(--gut); z-index: 1; }
+.pd-clock .ck { display: inline-flex; align-items: center; font-size: var(--fs-clock); font-weight: 600; color: var(--ink);
+  font-variant-numeric: tabular-nums; text-shadow: 0 1px 8px rgba(0,0,0,.7); line-height: 1; white-space: nowrap;
+  transform-origin: 100% 0; transition: transform var(--m-unsettle) var(--c-travel); }
+.pd-clock svg { width: 1em; height: 1em; margin-right: .42em; color: var(--ink-soft); transition: opacity var(--m-unsettle) var(--c-arrive); }
+.pd-top .pd-clock { position: relative; top: auto; right: auto; margin-right: 4px; }
+
+/* ---- the bar --------------------------------------------------------------------------------- */
+.pd-seek { position: relative; }
+.pd-bar-wrap { position: relative; height: calc(var(--hdl-f) + 6px); display: flex; align-items: center; }
+.pd-bar { position: relative; width: 100%; height: var(--bar); border-radius: 99px; background: rgba(255,255,255,.24); }
+.pd-buf { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: rgba(255,255,255,.30); }
+.pd-played { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--grad); }
+.dir-B .pd-played { background: var(--pc); }
+.pd-ahead { position: absolute; top: 0; bottom: 0; background: rgba(255,255,255,.62); }
+.pd-hdl { position: absolute; top: 50%; width: var(--hdl); height: var(--hdl); margin: calc(var(--hdl) / -2) 0 0 calc(var(--hdl) / -2);
+  border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
+/* a finger's band: 48 dp tall whatever the bar's own height, over rows that hold no target of their own */
+.sf-ph .pd-bar-wrap::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 48px; margin-top: -24px; }
+.pd-bar-wrap.focused .pd-bar { height: var(--bar-f); }
+.pd-bar-wrap.focused .pd-hdl { width: var(--hdl-f); height: var(--hdl-f); margin: calc(var(--hdl-f) / -2) 0 0 calc(var(--hdl-f) / -2); }
+/* the knob in focus is the white face, as every control is */
+.pd-bar-wrap.focused .pd-hdl { background: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.6); }
+
+/* scrub preview — the shipped .pl-trick look, at each surface's size */
+.pd-trick { position: absolute; bottom: calc(var(--hdl-f) + 14px); width: var(--tile-w); margin-left: calc(var(--tile-w) / -2); }
+.pd-trick .shot { position: relative; width: var(--tile-w); height: var(--tile-h); border-radius: calc(var(--rb) * .8); overflow: hidden;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.78), 0 18px 48px rgba(0,0,0,.7); }
+.pd-trick .shot .pd-pic { transform: scale(1.4); transform-origin: 40% 60%; }
+.pd-trick .tc { margin-top: calc(var(--gap) * .4); text-align: center; font-family: var(--mono); font-size: var(--fs-time); font-weight: 700; color: #fff;
+  text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+
+/* times: media time is mono, wall-clock time is Sora — two families so 18:42 is never read as a clock */
+.pd-times { position: relative; display: flex; align-items: baseline; justify-content: space-between; margin-top: calc(var(--gap) * -.1); }
+.pd-times > .pd-keys { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
+.pd-t { font-family: var(--mono); font-size: var(--fs-time); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 8px rgba(0,0,0,.7); white-space: nowrap; }
+.pd-t .rt { color: var(--ink-soft); }
+.pd-t .ends { font-family: 'Sora', sans-serif; font-weight: 600; color: var(--ink); }
+.pd-t .sep { color: var(--ink-soft); margin: 0 .45em; }
+/* a key and what it does: the bar's two arrows in the middle of the times row; paused, Back — in the
+   row's own left end, which a TV leaves empty */
+.pd-keys { font-size: var(--fs-time); color: var(--ink-soft); font-weight: 600; white-space: nowrap; text-shadow: 0 1px 8px rgba(0,0,0,.7); }
+.pd-keys kbd { font-family: var(--mono); font-size: 1em; line-height: 1.2; color: var(--ink); padding: 2px 9px; margin: 0 9px; text-shadow: none;
+  border-radius: 6px; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.24); }
+.pd-keys kbd:first-child { margin-left: 0; }
+.pd-keys.hint { opacity: 0; transition: opacity 100ms var(--c-arrive); }
+.st-paused .pd-keys.hint { opacity: 1; transition: opacity var(--m-pause) var(--c-arrive) 80ms; }
+
+/* ---- the row ---------------------------------------------------------------------------------- */
+.pd-trans { display: flex; align-items: center; margin-top: calc(var(--gap) * .55); padding: 0 var(--edge); }
+.pd-trans .z { flex: 1 1 0; display: flex; align-items: center; min-width: 0; }
+.pd-trans .z > * + * { margin-left: calc(var(--gap) * .7); }
+.pd-trans .z.c { flex: none; }
+.pd-trans .z.c > * + * { margin-left: calc(var(--gap) * 1.1); }
+.pd-trans .z.r { justify-content: flex-end; }
+
+/* ================================================================================================
+   CONTROLS — the resting faces. An edge at rest is an inset shadow (see the header).
+   ================================================================================================ */
+.fx { transition: transform var(--m-focus) var(--c-arrive), background-color var(--m-focus) var(--c-arrive), box-shadow var(--m-focus) var(--c-arrive), color var(--m-focus) var(--c-arrive); }
+
+/* ▶ — both glyphs live in the button; the state shows one */
+.pd-play { position: relative; width: var(--play); height: var(--play); border-radius: 50%; flex: none; color: #fff; }
+.pd-play .g { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+  transition: opacity var(--m-glyph) var(--c-arrive), transform var(--m-glyph) var(--c-arrive); }
+.pd-play .g svg { width: 44%; height: 44%; }
+.pd-play .g-play { opacity: 0; transform: scale(.8); }
+.st-paused .pd-play .g-play { opacity: 1; transform: none; }
+.st-paused .pd-play .g-pause { opacity: 0; transform: scale(.8); }
+/* round icon button — ±10/30 on phone and desktop, More, cast, back, fullscreen */
+.pd-ib { position: relative; width: var(--ctl); height: var(--ctl); border-radius: 50%; flex: none; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; color: #fff; }
+.pd-ib svg { width: var(--ico); height: var(--ico); }
+.pd-ib.bare svg { filter: drop-shadow(0 1px 4px rgba(0,0,0,.6)); }
+.pd-ib .amt { font-family: var(--mono); font-size: var(--fs-small); font-weight: 700; line-height: 1; margin-top: 1px; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+.pd-ib.skip { height: calc(var(--ctl) + 8px); }
+.pd-ib.skip svg { width: calc(var(--ico) * .92); height: calc(var(--ico) * .92); }
+/* a control with a word — Audio & Subs, Episodes, Next */
+.pd-tc { height: var(--ctl); padding: 0 calc(var(--ctl) * .38); border-radius: var(--rb); display: inline-flex; align-items: center;
+  color: var(--ink); font-size: var(--fs-btn); font-weight: 600; white-space: nowrap; flex: none; }
+.pd-tc svg { width: var(--ico); height: var(--ico); flex: none; margin-right: calc(var(--gap) * .45); }
+/* a button with a word: Play in 4s, Watch credits, Skip Intro */
+.pd-btn { position: relative; height: var(--ctl); padding: 0 calc(var(--ctl) * .42); border-radius: var(--rb); display: inline-flex; align-items: center;
+  font-size: var(--fs-btn); font-weight: 600; color: var(--ink); white-space: nowrap; flex: none; }
+.pd-btn svg { width: calc(var(--ico) * .86); height: calc(var(--ico) * .86); margin-right: .5em; flex: none; }
+.pd-btn .ct { font-variant-numeric: tabular-nums; }
+/* Skip Intro on Auto: the countdown is a ring round the pill's own glyph */
+.pd-btn svg.count { width: calc(var(--ico) * 1.08); height: calc(var(--ico) * 1.08); }
+svg.count .run { transition: stroke-dashoffset var(--m-ring) linear; }
+
+/* ---- resting faces, per paint ---------------------------------------------------------------------- */
+/* Calm — translucent white, no edges at all */
+.dir-A .pd-play, .dir-A .pd-ib.disc { background: rgba(255,255,255,.14); }
+.dir-A .pd-tc { background: rgba(255,255,255,.10); }
+.dir-A .pd-btn.pri { background: rgba(255,255,255,.24); }
+.dir-A .pd-btn.ghost { background: rgba(10,12,19,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.34); }
+/* title colour — the same faces, tinted with the title's colour: lightly, and over a dark plate where the
+   face stands on video, so the face in focus is 3:1 against the face at rest whatever is playing */
+.dir-B .pd-play, .dir-B .pd-ib.disc { background: linear-gradient(rgba(var(--pc-rgb), .22), rgba(var(--pc-rgb), .22)), rgba(10,12,19,.55); }
+.dir-B .pd-tc { background: linear-gradient(rgba(var(--pc-rgb), .16), rgba(var(--pc-rgb), .16)), rgba(10,12,19,.5); }
+.dir-B .pd-btn.pri { background: rgba(var(--pc-rgb), .24); }
+.dir-B .pd-btn.ghost { background: rgba(10,12,19,.5); box-shadow: inset 0 0 0 1px rgba(var(--pc-rgb), .7); }
+
+/* the button whose panel is open says so: its face is a step brighter while the focus is in the panel */
+.dir-A .pd-tc.open { background: rgba(255,255,255,.26); }
+.dir-B .pd-tc.open { background: linear-gradient(rgba(var(--pc-rgb), .46), rgba(var(--pc-rgb), .46)), rgba(10,12,19,.5); }
+
+/* Skip Intro stands on bare video — no chrome, so no bottom scrim under it. Its resting face is a
+   dark plate in every paint: a translucent white face would be a light button on a light scene. */
+.dir-A .pd-btn.pd-skip { background: linear-gradient(rgba(255,255,255,.16), rgba(255,255,255,.16)), rgba(10,12,19,.78); }
+.dir-B .pd-btn.pd-skip { background: linear-gradient(rgba(var(--pc-rgb), .24), rgba(var(--pc-rgb), .24)), rgba(10,12,19,.78); }
+
+/* A pointer has no focus to wait for: on the phone and the desktop the ▶ rests as the primary it is. */
+.sf-ph .dir-A .pd-play, .sf-dk .dir-A .pd-play { background: var(--grad); color: var(--dark); }
+.sf-ph .dir-B .pd-play, .sf-dk .dir-B .pd-play { background: var(--pc); color: var(--pc-ink); }
+.sf-ph .dir-B .pd-btn.pri, .sf-dk .dir-B .pd-btn.pri { background: var(--pc); color: var(--pc-ink); }
+
+/* ================================================================================================
+   FOCUS — the face turns white, the label dark. One treatment, every paint, every screen. Nothing
+   below this block draws a focus edge. (`.dir-A`/`.dir-B` are in the selector only to outrank the
+   resting faces above.)
+   ================================================================================================ */
+.dir-A .fx.focused, .dir-B .fx.focused { background: var(--ink); color: var(--dark); box-shadow: none; transform: scale(1.05); }
+.dir-A .pd-play.fx.focused, .dir-B .pd-play.fx.focused { transform: scale(1.07); }
+.dir-A .fx.row.focused, .dir-B .fx.row.focused { transform: none; }
+
+/* ---- phone / desktop top corners -------------------------------------------------------------- */
+.pd-top { position: absolute; z-index: 1; top: var(--top); left: calc(var(--gut) - 12px); right: calc(var(--gut) - 12px); display: flex; align-items: center; }
+.sf-dk .pd-top { left: calc(var(--gut) - 10px); right: var(--gut); }
+.pd-top .sp { flex: 1; }
+
+/* desktop volume */
+.pd-vol { display: flex; align-items: center; color: #fff; }
+.pd-vol svg { width: var(--ico); height: var(--ico); margin-right: 10px; }
+.pd-vol .trk { width: 92px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.28); position: relative; }
+.pd-vol .trk i { position: absolute; left: 0; top: 0; bottom: 0; width: 64%; background: #fff; border-radius: 4px; }
+
+/* ================================================================================================
+   PAUSED FOR A WHILE — THE PAGE. Nothing is rebuilt: the same logo, episode line and synopsis
+   travel to the top left, the same clock grows, a wash comes in behind the words and the next
+   episode joins them. The picture does not move. pd-kit.js measures two lengths per frame:
+       --page-rise   how far the block travels      --logo-grow   how much taller the logo becomes
+       --syn-drop    the synopsis' height, which the block sinks by while the film plays
+   ================================================================================================ */
+.pd-wash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; transition: opacity var(--m-unsettle) var(--c-arrive);
+  background: radial-gradient(56% 62% at 100% 0%, rgba(6,8,14,.80) 0%, rgba(6,8,14,.66) 50%, rgba(6,8,14,0) 100%),
+              linear-gradient(90deg, rgba(6,8,14,.95) 0%, rgba(6,8,14,.88) 40%, rgba(6,8,14,.5) 62%, rgba(6,8,14,0) 86%); }
+.dir-B .pd-wash { background: radial-gradient(56% 62% at 100% 0%, rgba(6,8,14,.80) 0%, rgba(6,8,14,.66) 50%, rgba(6,8,14,0) 100%),
+              linear-gradient(90deg, rgba(6,8,14,.95) 0%, rgba(6,8,14,.88) 40%, rgba(6,8,14,.5) 62%, rgba(6,8,14,0) 86%),
+              linear-gradient(90deg, rgba(var(--pc-rgb), .32), rgba(var(--pc-rgb), 0) 55%); }
+.st-chrome.st-page .pd-wash { opacity: 1; transition: opacity var(--m-settle) var(--c-arrive); }
+/* Back while paused clears everything at once, the wash with it */
+.pd-frame:not(.st-chrome) .pd-wash { transition: opacity var(--m-clear) var(--c-arrive); }
+
+.pd-logo { transition: transform var(--m-unsettle) var(--c-travel); }
+.pd-meta { transition: transform var(--m-unsettle) var(--c-travel); }
+.st-page .pd-ident { transform: translateY(calc(-1 * var(--page-rise, 0px))); transition: transform var(--m-settle) var(--c-travel); }
+.st-page .pd-logo { transform: scale(var(--logo-up)); transition: transform var(--m-settle) var(--c-travel); }
+.st-page .pd-meta { transform: translateY(var(--logo-grow, 0px)); transition: transform var(--m-settle) var(--c-travel); }
+.st-page .pd-ident > .pd-syn { transform: translateY(var(--logo-grow, 0px)); transition: opacity var(--m-pause) var(--c-arrive), transform var(--m-settle) var(--c-travel); }
+.st-page .pd-clock .ck { transform: translateY(calc(var(--page-top) - var(--top))) scale(var(--clock-up)); transition: transform var(--m-settle) var(--c-travel); }
+.st-page .pd-top .pd-clock .ck { transform: translateY(calc(var(--page-top) - var(--top) - var(--ctl) / 2 + var(--fs-clock) / 2)) scale(var(--clock-up)); }
+.st-page .pd-clock svg { opacity: 0; transition: opacity 200ms var(--c-arrive); }
+/* leaving the page by pressing play: the same journey back, in half the time. `was-page` is on the
+   frame for as long as that takes, so the short resume above it keeps its own, shorter timing. */
+.was-page .pd-ident { transition: transform var(--m-unsettle) var(--c-travel); }
+
+/* the next episode: one line under the synopsis, only on the page */
+.pd-next { position: absolute; left: 0; right: 0; top: 100%; margin-top: calc(var(--gap) * 1.2); padding-top: calc(var(--gap) * 1.1);
+  display: flex; align-items: center; box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+  opacity: 0; transform: translateY(calc(var(--logo-grow, 0px) + var(--rise))); transition: opacity 100ms var(--c-arrive), transform 0s linear 100ms; }
+.st-page .pd-next { opacity: 1; transform: translateY(var(--logo-grow, 0px));
+  transition: opacity var(--m-settle-next) var(--c-arrive) var(--m-settle-next-d), transform var(--m-settle-next) var(--c-arrive) var(--m-settle-next-d); }
+.sf-ph .pd-next { margin-top: 10px; padding-top: 10px; }
+.pd-next .th { position: relative; width: calc(var(--tile-w) * .62); height: calc(var(--tile-h) * .62); border-radius: calc(var(--rb) * .7); overflow: hidden; flex: none;
+  box-shadow: 0 8px 22px rgba(0,0,0,.5); margin-right: var(--gap); }
+.sf-ph .pd-next .th { width: 80px; height: 45px; }
+.pd-next .l1 { font-size: var(--fs-body); font-weight: 500; color: var(--ink-soft); }
+.pd-next .l2 { font-size: var(--fs-body); font-weight: 600; color: var(--ink); margin-top: 2px; }
+
+/* ================================================================================================
+   AUDIO & SUBS — the lists, side by side: what you hear, what you read and, on a film that has two,
+   which picture. They are the shipped tabs with every list open at once. The Audio list may end in
+   the one row that is about the same sense: where the sound plays.
+   The list the focus is in is lit: its heading in full ink over a line, its rows in full ink. The
+   others are quiet. A flat plate stands in for the live glass.
+   ================================================================================================ */
+.pd-panel { position: absolute; z-index: 5; border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line), 0 40px 120px rgba(0,0,0,.7);
+  background: rgba(14,17,27,.96); color: var(--ink);
+  right: 0; bottom: 100%; margin-bottom: calc(var(--gap) * .9); width: var(--panel-w); padding: calc(var(--gap) * .9); box-sizing: border-box;
+  transform-origin: 100% 100%; opacity: 0; transform: translateY(var(--rise)) scale(.98);
+  transition: opacity var(--m-panel-out) var(--c-arrive), transform 0s linear var(--m-panel-out); }
+.st-panel .pd-panel { opacity: 1; transform: none; transition: opacity var(--m-panel-in) var(--c-arrive), transform var(--m-panel-in) var(--c-arrive); }
+[data-skin="noir"] .pd-panel { background: rgba(18,16,12,.96); }
+.dir-B .pd-panel { background: linear-gradient(rgba(var(--pc-rgb), .16), rgba(var(--pc-rgb), .07)), rgba(14,17,27,.97);
+  box-shadow: inset 0 0 0 1px rgba(var(--pc-rgb), .34), 0 40px 120px rgba(0,0,0,.7); }
+.pd-panel.one { width: calc(var(--panel-w) * .64); }
+.pd-panel.three { width: calc(var(--panel-w) * 1.3); }
+/* phone: a sheet down the right edge, clear of the top strip's buttons */
+.sf-ph .pd-panel { bottom: 10px; top: 10px; right: 10px; margin: 0; padding: 12px; background: #0e111b; }
+.sf-ph .pd-panel.one { width: 380px; }
+
+.pd-cols { display: flex; align-items: stretch; }
+.pd-cols > .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.pd-cols > .col + .col { margin-left: calc(var(--gap) * 1.2); }
+.pd-cols > .col.narrow { flex: .62 1 0; }
+.sf-ph .pd-cols { height: 100%; }
+/* a list's heading: a word, and — when the focus is in this list — a line under it */
+.pd-colh { position: relative; display: flex; align-items: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: var(--fs-body); color: var(--ink);
+  padding: 0 calc(var(--gap) * .3) calc(var(--gap) * .5); margin-bottom: calc(var(--gap) * .35); opacity: .7; transition: opacity var(--m-column) var(--c-arrive); }
+.pd-colh svg { width: calc(var(--ico) * .8); height: calc(var(--ico) * .8); margin-right: calc(var(--gap) * .3); flex: none; }
+/* a language that is open: back, its flag, its name, how many versions */
+.pd-colh .pl-flag { font-size: calc(var(--row) * .36); margin-right: .55em; border-radius: 4px; flex: none; }
+.pd-colh .n { font-family: 'Sora', sans-serif; font-weight: 500; font-size: var(--fs-small); margin-left: .8em; opacity: .8; white-space: nowrap; }
+.pd-colh::after { content: ''; position: absolute; left: calc(var(--gap) * .3); bottom: 0; width: 1.9em; height: 4px; border-radius: 2px; background: var(--accent);
+  opacity: 0; transform: scaleX(.4); transform-origin: 0 50%; transition: opacity var(--m-column) var(--c-arrive), transform var(--m-column) var(--c-arrive); }
+.sf-ph .pd-colh::after, .sf-dk .pd-colh::after { height: 3px; }
+.dir-B .pd-colh::after { background: var(--pc); }
+.col.cur .pd-colh { opacity: 1; }
+.col.cur .pd-colh::after { opacity: 1; transform: none; }
+.col > .rows { transition: opacity var(--m-column) var(--c-arrive); }
+.col:not(.cur) > .rows, .col:not(.cur) > .foot { opacity: .7; }
+.col > .foot { margin-top: auto; padding-top: calc(var(--gap) * .4); transition: opacity var(--m-column) var(--c-arrive); }
+.col > .foot::before { content: ''; display: block; height: 1px; background: rgba(255,255,255,.14); margin: 0 calc(var(--gap) * .3) calc(var(--gap) * .4); }
+
+/* the shipped .pl-opt rows, sized per surface */
+.pd-cols .pl-opt { padding: 0 calc(var(--gap) * .6); height: var(--row); gap: 0; border-radius: var(--rb); cursor: default; }
+.pd-cols .pl-opt > * + * { margin-left: calc(var(--gap) * .6); }
+.pd-cols .pl-opt + .pl-opt { margin-top: 6px; }
+.sf-ph .pd-cols .pl-opt + .pl-opt { margin-top: 2px; }
+.pd-cols .pl-opt .on2 { font-size: var(--fs-body); color: inherit; flex-wrap: nowrap; align-items: center; gap: 0; }
+.pd-cols .pl-opt .on2 .pl-chip { margin-left: .6em; }
+.pd-cols .pl-opt .pl-flag { font-size: calc(var(--row) * .44); }
+.pd-cols .pl-opt .pl-flag.off, .pd-cols .pl-opt .pl-flag.none { font-size: calc(var(--row) * .36); color: var(--ink-soft); }
+/* a row that opens says how many versions are behind it, and points */
+.pd-cols .pl-opt .more { flex: none; font-size: var(--fs-small); font-weight: 500; opacity: .8; white-space: nowrap; }
+.pd-cols .pl-opt svg.go { flex: none; width: calc(var(--ico) * .7); height: calc(var(--ico) * .7); margin-left: calc(var(--gap) * .25); opacity: .8; }
+/* a version: its name, and under it the shipped sentence that says what it is */
+.pd-cols .pl-opt.two { height: auto; min-height: calc(var(--row) * 1.45); padding-top: calc(var(--gap) * .4); padding-bottom: calc(var(--gap) * .4); box-sizing: border-box; }
+.pd-cols .pl-opt .os { font-size: var(--fs-small); font-weight: 500; line-height: 1.3; margin-top: 4px; opacity: .8; }
+/* a list longer than the panel: a window of it. The rows at a cut edge fade, and a thumb says where
+   in the list the window is. Gradients over a flat plate — no mask. */
+.rows.cut { position: relative; padding-right: calc(var(--gap) * .6); }
+.rows.cut .thumb { position: absolute; right: 0; width: 4px; border-radius: 2px; background: rgba(255,255,255,.44); }
+.rows.cut::before, .rows.cut::after { content: ''; position: absolute; z-index: 1; left: 0; right: calc(var(--gap) * .6); height: calc(var(--row) * .5); opacity: 0; }
+.rows.cut.up::before { top: 0; opacity: 1; background: linear-gradient(180deg, rgba(14,17,27,.9), rgba(14,17,27,0)); }
+.rows.cut.down::after { bottom: 0; opacity: 1; background: linear-gradient(0deg, rgba(14,17,27,.9), rgba(14,17,27,0)); }
+.pd-cols .pl-opt .tick { width: calc(var(--ico) * .86); height: calc(var(--ico) * .86); font-size: calc(var(--ico) * .5); border-color: rgba(255,255,255,.34);
+  transition: background-color var(--m-tick) var(--c-arrive), border-color var(--m-tick) var(--c-arrive); }
+.pd-cols .pl-opt .tick > span { display: block; opacity: 0; transform: scale(.6); transition: opacity var(--m-tick) var(--c-arrive), transform var(--m-tick) var(--c-arrive); }
+.pd-cols .pl-opt.sel .tick > span { opacity: 1; transform: none; }
+.pd-cols .pl-chip { font-size: var(--fs-small); padding: 2px .6em; border: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); background: rgba(255,255,255,.08); color: var(--ink); }
+/* selected is a tick and a tint; focus is the paint's treatment. Neither is colour alone. */
+.pd-cols .pl-opt.sel:not(.focused) { background: rgba(255,255,255,.07); }
+.pd-cols .pl-opt.sel .tick { background: var(--ink); border-color: var(--ink); color: var(--dark); }
+.dir-B .pd-cols .pl-opt.sel:not(.focused) { background: rgba(var(--pc-rgb), .16); }
+.dir-B .pd-cols .pl-opt.sel .tick { background: var(--pc); border-color: var(--pc); color: var(--pc-ink); }
+/* the shipped .pl-opt.focused (fill AND ring AND a nudge) loses to the FOCUS block on specificity:
+   every row here is `.fx.row`, so it takes its paint's one treatment and nothing else. */
+.pd-cols .pl-opt.focused .pl-chip { color: inherit; background: rgba(10,12,19,.10); box-shadow: inset 0 0 0 1px rgba(10,12,19,.4); }
+.dir-A .pd-cols .pl-opt.focused .tick, .dir-B .pd-cols .pl-opt.focused .tick { border-color: rgba(10,12,19,.5); }
+.dir-A .pd-cols .pl-opt.sel.focused .tick, .dir-B .pd-cols .pl-opt.sel.focused .tick { background: var(--dark); border-color: var(--dark); color: #fff; }
+
+/* a list's last row: what it is about, what it is set to, and that it opens */
+.pd-frow { display: flex; align-items: center; min-height: calc(var(--row) * 1.2); padding: 0 calc(var(--gap) * .6); border-radius: var(--rb); color: var(--ink); }
+.pd-frow .l { flex: 1; min-width: 0; }
+.pd-frow .k { font-size: var(--fs-body); font-weight: 500; opacity: .8; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-frow .v { font-size: var(--fs-body); font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-frow svg.go { width: calc(var(--ico) * .8); height: calc(var(--ico) * .8); flex: none; opacity: .7; margin-left: calc(var(--gap) * .5); }
+.pd-frow.focused svg.go { opacity: 1; }
+/* a row of the phone's More, and of the one-list alternative's rows that carry no flag */
+.pd-mrow { display: flex; align-items: center; height: var(--row); padding: 0 calc(var(--gap) * .7); border-radius: var(--rb);
+  font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
+.pd-mrow + .pd-mrow { margin-top: 2px; }
+.pd-mrow svg.lead { width: var(--ico); height: var(--ico); flex: none; margin-right: calc(var(--gap) * 1.2); opacity: .8; }
+.pd-mrow .lbl { flex: 1; min-width: 0; }
+.pd-crumb { display: flex; align-items: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700;
+  font-size: var(--fs-h); color: var(--ink); padding: 0 calc(var(--gap) * .3) calc(var(--gap) * .7); }
+
+/* ---- the alternative: one list, and the two (or three) words above it are tabs ------------------ */
+.pd-tabs { display: flex; align-items: center; padding-bottom: calc(var(--gap) * .5); margin-bottom: calc(var(--gap) * .5); box-shadow: inset 0 -1px 0 rgba(255,255,255,.12); }
+.pd-tab { position: relative; height: calc(var(--row) * .82); padding: 0 calc(var(--gap) * .85); border-radius: 99px; display: inline-flex; align-items: center;
+  font-family: 'Space Grotesk', sans-serif; font-size: var(--fs-body); font-weight: 700; color: var(--ink); white-space: nowrap; flex: none; }
+.pd-tab > span { opacity: .7; }
+.pd-tab + .pd-tab { margin-left: calc(var(--gap) * .3); }
+/* the open tab: full ink over a line — a shape, not a colour */
+.pd-tab.cur > span { opacity: 1; }
+.pd-tab.cur::after { content: ''; position: absolute; left: calc(var(--gap) * .85); bottom: 2px; width: 1.9em; height: 4px; border-radius: 2px; background: var(--accent); }
+.pd-panel.one .col > .rows, .pd-panel.one .col > .foot { opacity: 1; }
+/* under tabs the open language's heading is a crumb: the tab already carries the line */
+.pd-panel.one .pd-colh::after { display: none; }
+.pd-panel.one .pd-colh { margin-top: calc(var(--gap) * .2); }
+
+/* ================================================================================================
+   THE ACTION SLOT — one place, above the bar on the right: Skip Intro or the card at the credits,
+   never both. WHEN each appears, for how long, and what its buttons do is the shipped player's and
+   is not drawn here; this is how they look, arrive and leave. The slot carries its own paint class.
+
+   IT STANDS IN ONE PLACE WHETHER THE CONTROLS ARE UP OR NOT (--slot-bot, measured by pd-kit.js from
+   the bar), because the shipped player brings the controls up on any key while a card is showing:
+   the card must not jump, and must not cover the row.
+   ================================================================================================ */
+.pd-slotwrap { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.pd-slot { position: absolute; left: 0; top: 0; right: calc(var(--gut) + var(--edge) + var(--ring-w) * 2); bottom: var(--slot-bot, calc(var(--bot) + var(--gap))); z-index: 6; }
+.pd-arr { position: absolute; right: 0; bottom: 0; opacity: 0; transform: translateY(var(--rise)); }
+/* each brings its own ground: there may be no chrome scrim behind it, and a white face in focus has
+   to be a shape on a bright picture too */
+.pd-arr::before { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: 0; bottom: 0; border-radius: var(--rb);
+  box-shadow: 0 0 calc(var(--gap) * 1.5) calc(var(--gap) * .92) rgba(0,0,0,.64); }
+/* the pill's ground is a shadow in the pill's own shape, tight to it: a wide soft ground read as a
+   smudge on a bright sky, and a narrow one that fades at once leaves a white face in focus under 3:1
+   against white video. A phone's pill is a lifted fill of its own and is never in focus: its shadow
+   only takes the edge off a bright picture. */
+.sf-ph .pd-arr.skip::before { box-shadow: 0 0 16px 4px rgba(0,0,0,.24); }
+.pd-arr.nu::before { left: -24%; right: -24%; top: -34%; bottom: -34%; border-radius: 0; box-shadow: none; background: radial-gradient(closest-side, rgba(0,0,0,.7) 0%, rgba(0,0,0,.6) 55%, rgba(0,0,0,0) 100%); }
+.pd-arr.skip { transition: opacity var(--m-skip-out) var(--c-arrive), transform 0s linear var(--m-skip-out); }
+.st-intro .pd-arr.skip { opacity: 1; transform: none; transition: opacity var(--m-skip-in) var(--c-arrive), transform var(--m-skip-in) var(--c-arrive); }
+.pd-arr.nu { transform: translateY(calc(var(--rise) * 2)); transition: opacity var(--m-nextup-out) var(--c-arrive), transform 0s linear var(--m-nextup-out); }
+.st-nextup .pd-arr.nu { opacity: 1; transform: none; transition: opacity var(--m-nextup-in) var(--c-arrive), transform var(--m-nextup-in) var(--c-arrive); }
+.pd-skip { height: calc(var(--ctl) * 1.06); }
+
+/* the card: the next episode's picture with the countdown ring on it, a kicker, one title line, two
+   buttons — what the shipped card carries, and nothing it is not sent */
+.pd-nu { position: relative; right: auto; bottom: auto; margin: 0; opacity: 1; transform: none; transition: none;
+  width: max-content; min-width: calc(var(--tile-w) * 1.34); max-width: calc(var(--tile-w) * 2.06); box-sizing: border-box; padding: calc(var(--gap) * .8); }
+.sf-ph .pd-nu { position: relative; top: auto; right: auto; bottom: auto; min-width: 230px; max-width: 330px; padding: 10px 12px; }
+.pd-nu .row1 { display: flex; align-items: center; padding-right: calc(var(--gap) * .5); }
+.pd-nu .tx { min-width: 0; flex: 1; }
+.pd-nu .th { position: relative; width: calc(var(--tile-w) * .62); height: calc(var(--tile-h) * .62); flex: none; border-radius: calc(var(--rb) * .7); overflow: hidden; margin-right: calc(var(--gap) * .8); }
+.sf-ph .pd-nu .th { width: 96px; height: 54px; }
+/* the ring: on the picture's bottom corner, on a dark disc so it reads on any still */
+.pd-nu .th svg.count { position: absolute; right: calc(var(--gap) * .3); bottom: calc(var(--gap) * .3); width: calc(var(--tile-h) * .29); height: calc(var(--tile-h) * .29); color: #fff; }
+.pd-nu .th svg.count .bg { fill: rgba(10,12,19,.78); }
+.pd-nu .th svg.count .trk { opacity: .3; }
+.dir-B .pd-nu .th svg.count .run { stroke: var(--pc); }
+.pd-nu .k { font-size: var(--fs-small); font-weight: 600; color: var(--ink-soft); letter-spacing: .04em; }
+.pd-nu .b { font-size: var(--fs-small); font-weight: 600; color: var(--ink); margin-top: 4px; }
+.pd-nu .b > span { margin-right: .4em; }
+.pd-nu .tt { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: var(--fs-h); color: var(--ink); margin-top: 4px; line-height: 1.15;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* "Are you still watching?" is a question to the viewer: it is the card's big line, and what would
+   play is the small one */
+.pd-nu.ask .row1 .tx { display: flex; flex-direction: column; }
+.pd-nu.ask .k { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: var(--fs-h); color: var(--ink); letter-spacing: 0; line-height: 1.15; }
+.pd-nu.ask .tt { font-family: 'Sora', sans-serif; font-weight: 600; font-size: var(--fs-small); color: var(--ink-soft); margin-top: 6px; }
+.pd-nu .acts { display: flex; margin-top: calc(var(--gap) * .8); }
+.pd-nu .acts > * + * { margin-left: calc(var(--gap) * .6); }
+.pd-nu .acts .pd-btn svg { width: calc(var(--ico) * .74); height: calc(var(--ico) * .74); }
+
+/* ================================================================================================
+   REDUCED MOTION — the house's three, and here it is nearly always the first: a cut. Focus and the
+   tick keep their end state and lose the travel; the countdown ring steps once a second.
+   ================================================================================================ */
+.pd-frame.reduced, .pd-frame.reduced *, .pd-frame.reduced *::before, .pd-frame.reduced *::after { transition: none !important; }
+/* a still is an end state: nothing is on its way anywhere (frames.html, and the motion page while it measures) */
+.still, .still *, .still *::before, .still *::after { transition: none !important; }
+
+/* ================================================================================================
+   THE FLOOR — the TV chrome as Chromium 47 / old WebKit can draw it: no backdrop-filter, no blur,
+   no mask, no grid. No TV frame uses any of the four (flex and margins, never `gap`; shadows and
+   gradients — the one drop-shadow filter is on the pointer surfaces' bare icons, which a TV never
+   draws), so the floor frame gives up exactly one thing: the plate's glass.
+   ================================================================================================ */
+.pd-frame.floor .pd-panel { background: #0e111b; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+
+/* ================================================================================================
+   THE SETTING — Settings › Playback, as the shipped Compose rows draw it (SettingsScreen.kt
+   ToggleRow, SectionHeader). 1 dp is 2 px on the TV stage and 1 px on the phone. One row is new.
+   ================================================================================================ */
+.pd-set { position: relative; box-sizing: border-box; background: var(--bg); color: #f3f4fb; font-family: 'Sora', sans-serif; --u: 1px; --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --set-surface: #1b2031; --set-text: #f3f4fb; --set-text2: #aeb4cb; --set-accent: #7b6ef0; --set-on-accent: #ffffff; --set-ring: #8e82ff; }
+.pd-set.sf-tv { width: 1920px; height: auto; --u: 2px; padding: 72px 96px 80px; }
+.pd-set.sf-ph { width: 412px; height: auto; border-radius: 0; padding: 24px 16px 28px; }
+.pd-set .col { width: calc(640 * var(--u)); max-width: 100%; }
+.pd-set .sec { font-size: calc(12 * var(--u)); font-weight: 600; letter-spacing: calc(1 * var(--u)); color: var(--set-text2); text-transform: uppercase; margin-bottom: calc(12 * var(--u)); }
+.pd-set .trow { display: flex; align-items: center; background: var(--set-surface); border-radius: calc(10 * var(--u)); padding: calc(16 * var(--u)) calc(20 * var(--u));
+  margin-bottom: calc(8 * var(--u)); font-size: calc(15 * var(--u)); color: var(--set-text2); }
+.pd-set .trow .lbl { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; }
+.pd-set .trow .badge { font-size: calc(12 * var(--u)); font-weight: 600; color: var(--set-text); padding: calc(3 * var(--u)) calc(10 * var(--u)); border-radius: 99px;
+  box-shadow: inset 0 0 0 calc(1 * var(--u)) rgba(174,180,203,.5); margin-left: calc(12 * var(--u)); white-space: nowrap; }
+.pd-set .trow .pill { flex: none; font-size: calc(12 * var(--u)); font-weight: 600; padding: calc(4 * var(--u)) calc(12 * var(--u)); border-radius: 99px;
+  background: rgba(27,32,49,.5); box-shadow: inset 0 0 0 calc(1 * var(--u)) rgba(174,180,203,.28); color: var(--set-text2); margin-left: calc(16 * var(--u)); }
+.pd-set .trow .pill.on { background: var(--set-accent); color: var(--set-on-accent); box-shadow: none; }
+.pd-set .trow.focused { color: var(--set-text); box-shadow: 0 0 0 calc(2 * var(--u)) var(--set-ring); }
+.pd-set .help { font-size: calc(13 * var(--u)); line-height: 1.45; color: var(--set-text2); padding: calc(2 * var(--u)) calc(20 * var(--u)) 0; max-width: calc(560 * var(--u)); }
+.pd-set .cap { font-family: var(--mono); font-size: calc(11 * var(--u)); color: var(--set-text2); margin-top: calc(28 * var(--u)); opacity: .9; }

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>The new player's TV row — what goes left of ▶ — frames</title>
+<!--
+  frames.html — every still of this round, built from pd-data.js by pd-kit.js (both copied from the calm
+  second pass and extended; what is new is marked ROW-LEFT in them).
+
+  The element's id IS the PNG's name (render-design.sh `--all .pd-frame` names each file after it, with
+  the prefix row-left-): tv-<option>-<state>.
+
+  LINKED, NOT COPIED:
+      ../../ravilo/ravilo.css          the TV family's tokens, its skins, the ease curve
+      ../../ravilo/ravilo-player.css   the player's track rows
+      ../../flags.css                  flags
+  pd-round.css is the calm round's, unchanged; pr-round.css is this round's and loads last.
+
+  ?only=<id>   one frame
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../ravilo/ravilo-player.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="pd-round.css">
+<link rel="stylesheet" href="pr-round.css">
+</head>
+<body>
+<div class="pd-frames still" id="frames"></div>
+<script src="pd-data.js"></script>
+<script src="pd-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = window.PDKit, q = new URLSearchParams(location.search), only = q.get('only');
+  var h = K.motionVars();
+  K.FRAMES.forEach(function (f) { if (!only || f.id === only) h += K.frame(f); });
+  var root = document.getElementById('frames');
+  root.innerHTML = h;
+  K.fitWhenReady(root);
+})();
+</script>
+</body>
+</html>
