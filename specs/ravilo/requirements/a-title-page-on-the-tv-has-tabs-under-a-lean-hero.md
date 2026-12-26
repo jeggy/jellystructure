@@ -186,6 +186,10 @@ Focus inside the tab:
 
   On a one-season series Shuffle is reached by walking the row to the right and pressing Up. This applies wherever FR-7's
   focus rules apply (the TV, and the keyboard on Ravilo Web and the desktop); the Samsung app draws no Shuffle (FR-14).
+- *Amendment (2026-12-26, DEB-10700):* **Left from Shuffle with no season control stays on Shuffle.** The rule above says
+  Left from Shuffle reaches the control and is silent when there is none; there Left was left to the native search, which
+  found the rightmost tab, focused *Details* and swapped the page under the viewer. With no control there is nothing to the left
+  on the line, so Left is consumed: focus stays on Shuffle and the open tab never changes. Right is already consumed.
 
 **FR-8 — The season control** is one filled pill, **Season 2 ▾** (`detail.season_n`), drawn only on a series with two
 or more seasons. It does not read as a tab: it is filled, and there is only one.

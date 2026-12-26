@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -311,6 +312,19 @@ class SeriesDetailFocusTest {
         shuffle().assertIsFocused()
         press(Key.DirectionUp)
         tab(TitleTab.EPISODES).assertIsFocused()
+    }
+
+    @Test fun `DEB-10700 FR-7 — a one-season series of 13, Left from Shuffle stays on Shuffle and the page keeps the Episodes tab`() {
+        val d = series(1, 13, shuffle = true)
+        render(d, watched(d, upToSeason = 0))
+        control().assertDoesNotExist()
+        press(Key.DirectionDown); press(Key.DirectionDown)
+        walkRightToLastCardOnScreen()
+        press(Key.DirectionUp)
+        shuffle().assertIsFocused()
+        press(Key.DirectionLeft)
+        shuffle().assertIsFocused()
+        tab(TitleTab.EPISODES).assertIsSelected()
     }
 
     @Test fun `DEB-10717 FR-7 — 3 x 10, row at its start, control Right Shuffle Down lands on a card that scrolls the row and Up still goes back to Shuffle, Left to the control`() {

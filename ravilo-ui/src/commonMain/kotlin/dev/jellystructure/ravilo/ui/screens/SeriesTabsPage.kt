@@ -501,7 +501,8 @@ internal fun SeriesTabsLoaded(
                             Spacer(Modifier.weight(1f))
                             if (hasShuffle) ShuffleButton(
                                 label = str("detail.shuffle"), requester = shuffleFR, onUp = focusOpenTab,
-                                onLeft = if (hasSeasonControl) {{ runCatching { seasonControlFR.requestFocus() } }} else null,
+                                // DEB-10700 — no control, nothing to the left: consumed, or the native search finds the tab and swaps the page.
+                                onLeft = if (hasSeasonControl) {{ runCatching { seasonControlFR.requestFocus() } }} else {{ }},
                                 onDown = focusCardUnderShuffle, onSelect = startShuffle,
                             )
                         }
