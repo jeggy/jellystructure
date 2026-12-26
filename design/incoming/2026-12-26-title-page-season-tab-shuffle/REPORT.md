@@ -180,3 +180,9 @@ B's own amendments from round 5 still apply under every option: FR-5, FR-8, FR-1
   - `frames.html`: `--viewport 1920x1080 --all '#frames > .tp-frame'`
   - `strips.html`: `--viewport 5200x1400 --all '.tn-sheet'`
   - both with `--prefix title-page-shuffle-`
+
+> **Pruned at adoption, 2026-12-26.** The owner picked round 5's settled notes and phone P1, and round 6's
+> S1. They were promoted by hand into `design/ravilo/ravilo.css` and `design/ravilo/mobile/ravilo-phone.css`
+> in `c82b48988`, under the page's own `d*` / `ep-*` names. Round 5's A and A + B, P2's zones, and
+> round 6's S0 and S2 were not promoted. Every source file and PNG this report names was removed, as
+> `PROCESS.md`'s *The archive and the prune at adoption* says. **Read any of them from commit `1e1f81fd5`.**

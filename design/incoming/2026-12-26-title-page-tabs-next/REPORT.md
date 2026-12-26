@@ -303,3 +303,9 @@ Fixed before reporting, because the pictures showed them:
   - `strips.html`: `--viewport 5200x1400 --all '.tn-sheet'`
   - `frames-phone.html`: `--viewport 412x915 --scale 2 --all '#frames > *'`
   - all with `--prefix title-page-next-`
+
+> **Pruned at adoption, 2026-12-26.** The owner picked round 5's settled notes and phone P1, and round 6's
+> S1. They were promoted by hand into `design/ravilo/ravilo.css` and `design/ravilo/mobile/ravilo-phone.css`
+> in `c82b48988`, under the page's own `d*` / `ep-*` names. Round 5's A and A + B, P2's zones, and
+> round 6's S0 and S2 were not promoted. Every source file and PNG this report names was removed, as
+> `PROCESS.md`'s *The archive and the prune at adoption* says. **Read any of them from commit `eb5ba25c2`.**
