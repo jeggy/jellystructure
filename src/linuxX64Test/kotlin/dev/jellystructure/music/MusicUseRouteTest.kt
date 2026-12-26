@@ -47,6 +47,11 @@ class MusicUseRouteTest {
             if (answers) Pressings.group().copy(artistCredit = listOf(MbArtistCredit("Harbour Lights", artist = MbArtistRef("mb-hl", "Harbour Lights")))) else null
         override suspend fun releasesOf(releaseGroupMbid: String): List<MbRelease> = if (answers) listOf(jp) else emptyList()
         override suspend fun recording(mbid: String): MbRecording? = null
+        // The follow pass reads these too; left alone they are real HTTP calls (and the 1 req/s limiter), and a CI box without a network hangs on them.
+        override suspend fun releaseWithRels(mbid: String): MbRelease? = null
+        override suspend fun recordingRels(mbid: String): MbRecording? = null
+        override suspend fun recordingCredit(mbid: String): MbRecording? = null
+        override suspend fun releaseUrlRels(mbid: String): MbRelease? = null
     }
 
     private fun app(answers: Boolean, gate: CompletableDeferred<Unit>? = null, block: suspend io.ktor.server.testing.ApplicationTestBuilder.(MusicStore, MusicMatchService, Mb) -> Unit): Unit = testApplication {
