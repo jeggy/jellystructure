@@ -399,7 +399,10 @@ internal fun SeasonControl(
     }
 }
 
-/** One row of the season list or the More panel. */
+/**
+ * One row of the season list or the More panel. An open panel holds focus until a row is chosen or Back closes it (FR-8, FR-4; the
+ * *Build note* of DEB-10104): Left and Right are consumed here, or the native search leaves it for a tab and the page swaps (DEB-10698).
+ */
 @Composable
 internal fun PanelRow(
     text: String,
@@ -417,7 +420,7 @@ internal fun PanelRow(
     val shape = RoundedCornerShape(8.dp)
     Row(
         modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(if (focused) colors.text else Color.Transparent)
-            .dpadFocusable(focusRequester = requester, onFocused = { focused = true }, onBlurred = { focused = false }, onUp = onUp, onDown = onDown, onBack = onBack, onSelect = onSelect)
+            .dpadFocusable(focusRequester = requester, onFocused = { focused = true }, onBlurred = { focused = false }, onLeft = {}, onRight = {}, onUp = onUp, onDown = onDown, onBack = onBack, onSelect = onSelect)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
