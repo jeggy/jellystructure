@@ -105,6 +105,12 @@ object FetchCommands {
     fun firstTopLevel(path: String): String =
         "mkvinfo -v ${q(path)} 2>/dev/null | grep -E -m1 '^\\|?\\+ (Tracks|Cluster)'"
 
-    fun frame(input: String, atSec: Int, out: String): String =
-        "nice -n 19 ffmpeg -nostdin -y -ss $atSec -i ${q(input)} -frames:v 1 -vf \"scale='min(1920,iw)':-2,signalstats,metadata=mode=print:key=lavfi.signalstats.YAVG\" -q:v 3 ${q(out)} 2>&1"
+    /**
+     * One frame at [atSec] with `signalstats` printing its luma. Auto-fetch's stills are 1920 px wide or narrower; the artwork studio passes
+     * `maxWidth = null` (the source's own resolution, never upscaled), a better [quality] and [lowIo] (DEB-10841, studio FR-2.2, FR-2.6, FR-2.7).
+     */
+    fun frame(input: String, atSec: Int, out: String, maxWidth: Int? = 1920, lowIo: Boolean = false, quality: Int = 3): String {
+        val scale = if (maxWidth == null) "" else "scale='min($maxWidth,iw)':-2,"
+        return "nice -n 19 ${if (lowIo) "ionice -c3 " else ""}ffmpeg -nostdin -y -ss $atSec -i ${q(input)} -frames:v 1 -vf \"${scale}signalstats,metadata=mode=print:key=lavfi.signalstats.YAVG\" -q:v $quality ${q(out)} 2>&1"
+    }
 }

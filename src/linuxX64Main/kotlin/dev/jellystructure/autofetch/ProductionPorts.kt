@@ -16,6 +16,7 @@ import dev.jellystructure.media.FfmpegRunner
 import dev.jellystructure.media.FfprobeRunner
 import dev.jellystructure.media.MediaHistory
 import dev.jellystructure.media.MediaStore
+import dev.jellystructure.media.StillPick
 import dev.jellystructure.model.TrackKind
 import dev.jellystructure.nowEpochSec
 import dev.jellystructure.tmdb.TmdbClient
@@ -236,23 +237,14 @@ class ProductionMediaTools(private val shell: FileFixShell = PosixFileFixShell) 
      * 120 s and 150 s first (FR-15.7, amended 2026-11-24, DEB-5432): a bulletin's title is its lead story, which a frame from the middle does not show.
      */
     internal fun thumbnailMoments(durationSec: Double, numbering: String): List<Int> {
-        val (lo, hi) = stillWindow(durationSec)
+        val (lo, hi) = StillPick.window(durationSec)
         val fixed = listOf(0.5, 0.35, 0.65, 0.25, 0.75).map { (durationSec * it).coerceIn(lo, hi).toInt() }
         return if (numbering == "datetime" && durationSec > 150) listOf(90, 120, 150) + fixed else fixed
     }
 
-    /** The middle 80 % of the runtime, and outside the first and last minute where a title card and the credits sit (FR-9.4). */
-    private fun stillWindow(durationSec: Double): Pair<Double, Double> =
-        if (durationSec > 150) maxOf(60.0, durationSec * 0.1) to minOf(durationSec - 60.0, durationSec * 0.9) else durationSec * 0.1 to durationSec * 0.9
-
-    /** One frame, kept only when it is not (near) black; a rejected frame is removed. */
-    private suspend fun cut(path: String, atSec: Int, out: String): Boolean {
-        val r = shell.run(FetchCommands.frame(path, atSec, out))
-        val yavg = Regex("""lavfi\.signalstats\.YAVG=([0-9.]+)""").find(r.output)?.groupValues?.get(1)?.toDoubleOrNull()
-        if (r.ok && shell.exists(out) && (yavg == null || yavg >= 24.0)) return true
-        shell.remove(out)
-        return false
-    }
+    /** One frame, kept only when it is not (near) black; a rejected frame is removed. The rule is [StillPick]'s, shared with the artwork studio (DEB-10841). */
+    private suspend fun cut(path: String, atSec: Int, out: String): Boolean =
+        StillPick.cut(shell, FetchCommands.frame(path, atSec, out), out)
 
     /** FR-9.4 — the admin's own moment gets the same not-black rule as the automatic ones; it is cut aside so a refused frame leaves the slot's old picture. */
     override suspend fun frameAt(path: String, atSec: Int, out: String): Boolean {
@@ -267,22 +259,8 @@ class ProductionMediaTools(private val shell: FileFixShell = PosixFileFixShell) 
      * FR-9.4 — three frames, one in each quarter of the window, spread so that no two sit within an eighth of it of each other (a near
      * duplicate is a frame of the same moment), and none black. A candidate that fails is nudged along the window; fewer than asked is an answer.
      */
-    override suspend fun stills(path: String, durationSec: Double, outFiles: List<String>): List<Int> {
-        val (lo, hi) = stillWindow(durationSec)
-        val span = hi - lo
-        if (span <= 0 || outFiles.isEmpty()) return emptyList()
-        val gap = span / 8
-        val picked = ArrayList<Int>()
-        for ((i, out) in outFiles.withIndex()) {
-            val base = lo + span * (i + 1.0) / (outFiles.size + 1)
-            for (nudge in listOf(0.0, 0.05, -0.05, 0.1, -0.1, 0.15, -0.15)) {
-                val at = (base + span * nudge).coerceIn(lo, hi).toInt()
-                if (picked.any { kotlin.math.abs(it - at) < gap }) continue
-                if (cut(path, at, out)) { picked += at; break }
-            }
-        }
-        return picked
-    }
+    override suspend fun stills(path: String, durationSec: Double, outFiles: List<String>): List<Int> =
+        StillPick.pick(outFiles.size, durationSec) { at, slot -> cut(path, at, outFiles[slot]) }.map { it.at }
 }
 
 /** The household's TMDB, Sonarr, Jellyfin, playback and history, as the engine sees them. */

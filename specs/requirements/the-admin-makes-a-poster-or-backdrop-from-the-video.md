@@ -117,6 +117,13 @@ change, a fix or a layer.
      IO priority, so a studio session never takes a frame from a playing viewer (Phase 178).
    - A file that cannot be read answers `502` with a message the studio shows. An item with no video file answers
      `404`, and the grid offers only FR-2.5's sources.
+   - **Detail the build fixed (2026-12-26, DEB-10841).** The request takes an additive `season` for a season poster's
+     frames (FR-2.1). Every answer item also carries `source` (`snapshot`, `poster`, `backdrop` or `upload`, which FR-5.4
+     records), and an enlarged one `enlarged: { factor, fromWidth, fromHeight }`. An `exclude` that is not empty makes the
+     cut random (FR-2.3): no moment within a sixty-fourth of the window, and at least 2 s, of an excluded one. A moment the
+     admin enters (`at`) is cut as asked, black or not, and a series' `at` needs its `episode` (`400` otherwise). A
+     picture that is not a JPEG, PNG or WebP by its signature, or is over 30 MB, is refused (`400`, `413`); a PNG or WebP
+     is converted to the token's JPEG. Tokens are held in memory: a restart deletes the directory's files with them.
 
 ### FR-3 — Crop and fix: the target's ratio
 
@@ -338,6 +345,10 @@ server after every change.
    - **Enlarge ×1.5** and **Enlarge ×2** are offered when the picture is smaller than FR-3.4's minimum.
    - The server enlarges with ffmpeg's Lanczos filter (no new dependency) into a new token:
      `POST /api/media/{id}/artwork/snapshots/{token}/enlarge` with `{ "factor": 1.5|2 }`.
+   - The request may carry `target` (`poster` or `backdrop`). The route refuses (`400`) a picture that already meets that
+     target's minimum (FR-3.4), or with no target one that meets both (1920 × 1500), a `factor` other than 1.5 or 2, and
+     a result more than 8192 px a side. It answers one item, as FR-2.7 does. Enlarging an enlarged picture keeps its first
+     size in the label (*Enlarged ×3 from 720 × 1080*).
    - The tile and the size note then say *Enlarged ×2 from 720 × 1080*, and so does the item's history.
    - This is the one place anything is upscaled. It is pressed by the admin and always labelled (the owner's rule
      on DEB-6195: say which images are upscaled).

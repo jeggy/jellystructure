@@ -16,6 +16,7 @@ import dev.jellystructure.media.MediaHistory
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.Scanner
 import dev.jellystructure.media.ScanTracker
+import dev.jellystructure.server.routes.artworkSnapshotRoutes
 import dev.jellystructure.server.routes.invitePageRoute
 import dev.jellystructure.server.routes.samsungDirectPlayRoutes
 import dev.jellystructure.server.routes.activityRoutes
@@ -194,6 +195,7 @@ fun startServer(
     lidarrClient: dev.jellystructure.arr.LidarrClient? = null,   // Phase 284
     tvEventBus: TvEventBus,
     imageProxyService: RaviloArtworkService? = null,
+    artworkSnapshots: dev.jellystructure.media.ArtworkSnapshots? = null,   // DEB-10841 (studio FR-2.7)
     mediaJobQueue: dev.jellystructure.media.MediaJobQueue,
     sessionBridge: dev.jellystructure.tv.JellyfinSessionBridge,
     apiKeyStore: dev.jellystructure.auth.ApiKeyStore,
@@ -712,6 +714,7 @@ fun startServer(
                 setupRoutes(configStore, jellyfinClient)
                 jellyfinRoutes(configStore, jellyfinClient, mediaStore)
                 mediaRoutes(mediaStore, scanner, artworkDownloader, tmdbClient, appScope, scanTracker, broadcaster, jellyfinClient, configStore, mediaHistory, scanDispatcher, seedingGuard, seedingSnapshot, raviloConfigService, logoDownloader, arrRescan, sonarrEnrich, mediaJobQueue, imdbClient, fingerprintService, mediaSegmentStore, realtimeIngest, dirtyItemStore, imageProxyService = imageProxyService, musicPipeline = musicPipeline, processingRuns = processingRuns, jsTagStore = jsTagStore, jellyfinCollections = jellyfinCollections, onAgeRatingChanged = tvEventBus::notifyHomeChangedForAll)
+                artworkSnapshots?.let { artworkSnapshotRoutes(mediaStore, it) }   // DEB-10841 (studio FR-2.7, FR-13.2)
                 jellyfinCollections?.let { jellyfinCollectionsRoutes(it, mediaStore, configStore, jellyfinClient) }   // DEB-4075 (DEB-4032, FR-5..FR-7)
                 processingRoutes(configStore, processingRuns, mediaJobQueue, scanTracker, mediaStore, processingActivity)   // DEB-1664 (FR-9)
                 activityRoutes(activityLog)
