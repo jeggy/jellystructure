@@ -154,10 +154,11 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
             post("/use") {
                 val id = call.parameters["id"]!!
                 val req = call.receive<MusicUseRequest>()
+                music.store.album(id) ?: return@post call.respond(HttpStatusCode.NotFound)
                 matcher.applyMatch(id, req.releaseGroup, req.release, req.source, req.lock)
+                    ?: return@post call.respond(HttpStatusCode.BadGateway, noAnswer)
                 // Phase 284 (FR-284-2 moment A) — a pick in *Find match…* writes identity + ids at once, on the media lane.
                 if (configStore.current.music.writeTags && music.tags?.available() == true) jobs?.enqueue("write_tags", id, "Tags into the files · ${music.store.album(id)?.title ?: id}", dev.jellystructure.jobs.MediaJobParams(), fileCount = music.store.snapshot().tracksByAlbum[id]?.size ?: 1)
-                    ?: return@post call.respond(HttpStatusCode.BadGateway, noAnswer)
                 call.respond(music.store.album(id) ?: return@post call.respond(HttpStatusCode.NotFound))
             }
             post("/lock") {
