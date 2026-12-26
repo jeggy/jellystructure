@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>Round 6 — the TV press strips for Today, S0, S1 and S2, and the comparison</title>
+<!--
+  strips.html — the canvas sheets. Every step of every strip is a 1920 × 1080 frame from the same
+  builder as frames.html (ts-kit.js), scaled; the press counts are counted from the steps drawn, and
+  checked against ts-frames.js's TABLE after layout (a mismatch paints the sheet red).
+  Render: --viewport 5200x1400 --all '.tn-sheet' --prefix title-page-shuffle-
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="tp-round.css">
+<link rel="stylesheet" href="tn-round.css">
+<link rel="stylesheet" href="ts-round.css">
+<style>
+  .tn-sheets > * { display: block; width: max-content; }
+  .tn-sheets > * + * { margin-top: 40px; }
+  .tn-path { margin-top: 44px; }
+  .tn-path h3 { font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700; margin: 0; color: #12141b; }
+  .tn-path h3 .cnt { display: inline-block; margin-left: 14px; padding: 2px 16px; border-radius: 99px; background: #12141b; color: #fff; font-size: 26px; vertical-align: 3px; }
+  .tn-path .tn-strip { margin-top: 18px; }
+  .tn-tl { position: relative; margin-top: 40px; width: 2400px; }
+  .tn-tl .row { position: relative; height: 92px; margin-top: 52px; }
+  .tn-tl .row .lb { position: absolute; left: 0; top: 0; width: 420px; font-size: 26px; font-weight: 600; line-height: 1.3; color: #12141b; }
+  .tn-tl .row .lb span { display: block; font-size: 22px; font-weight: 400; color: #262a35; }
+  .tn-tl .seg { position: absolute; top: 16px; height: 52px; border-radius: 10px; box-sizing: border-box; padding: 0 14px; display: flex; align-items: center; font-size: 22px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; }
+  .tn-tl .seg.cut { background: #9a3b20; }
+  .tn-tl .seg.run { background: #3c3f8f; }
+  .tn-tl .seg.done { background: #1f6b4f; }
+  .tn-tl .seg.ghost { background: transparent; box-shadow: inset 0 0 0 2px #8a8d99; color: #262a35; }
+  .tn-tl .tick { position: absolute; top: 0; width: 3px; height: 84px; background: #12141b; }
+  .tn-tl .tick b { position: absolute; top: -34px; left: -30px; width: 64px; text-align: center; font-size: 20px; font-weight: 700; color: #12141b; }
+  .tn-tl .axis { position: relative; height: 40px; margin-left: 440px; border-top: 2px solid #12141b; }
+  .tn-tl .axis span { position: absolute; top: 6px; font-size: 20px; color: #262a35; transform: translateX(-50%); }
+  .tn-bad { outline: 12px solid #c0392b; }
+</style>
+</head>
+<body style="background:#d9dbe2">
+<div class="tn-sheets" id="sheets"></div>
+<script>Date.now = function () { return Date.UTC(2026, 11, 21, 12, 0, 0); };</script>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="tp-data.js"></script>
+<script src="ts-kit.js"></script>
+<script src="tn-data.js"></script>
+<script src="ts-data.js"></script>
+<script src="ts-frames.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = window.TPKit, N = window.TN, S = window.TP, uid = 0, h = '';
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function cell(spec, cap, sub, sc) {
+    var w = Math.round(1920 * sc), ht = Math.round(1080 * sc), x = {}; for (var k in spec) x[k] = spec[k];
+    x.id = 'c' + (uid++);
+    return '<div class="tn-cell" style="width:' + w + 'px"><div class="scr" style="width:' + w + 'px;height:' + ht + 'px">'
+      + K.frame(x).replace('class="tp-frame', 'style="transform:scale(' + sc + ')" class="tp-frame') + '</div>'
+      + '<div class="cap">' + esc(cap) + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div></div>';
+  }
+  function key(k, n) { return '<div class="tn-key"><b>' + esc(k) + '</b><i>press ' + n + '</i></div>'; }
+  function presses(p) { return p.steps.length - 1; }
+  var COLS = ['today', 's0', 's1', 's2'], NAME = { today: 'Today', s0: 'S0', s1: 'S1', s2: 'S2' };
+
+  /* ---- one sheet per option ------------------------------------------------------------------- */
+  ['s1', 's0', 's2', 'today'].forEach(function (o) {
+    var O = N.PATHS[o];
+    h += '<div class="tn-sheet" id="tv-' + o + '-presses" data-opt="' + o + '"><h2>' + esc(O.name) + (O.rec ? '<span class="rec">recommended</span>' : '') + '</h2><p class="sub">' + esc(O.sub) + '</p>';
+    O.paths.forEach(function (p) {
+      var n = presses(p);
+      h += '<div class="tn-path" data-k="' + p.k + '" data-n="' + n + '"><h3>' + esc(p.title) + '<span class="cnt">' + n + (n === 1 ? ' press' : ' presses') + '</span></h3><div class="tn-strip">';
+      p.steps.forEach(function (s, i) {
+        if (i === 0) h += cell(s[0], s[1], (s[0].view === 'fold' ? 'start · folded' : 'start · hero unfolded'), 0.26);
+        else h += key(s[0], i) + cell(s[1], s[2], (s[1].view === 'fold' ? 'folded' : 'hero unfolded'), 0.26);
+      });
+      h += '</div></div>';
+    });
+    h += '</div>';
+  });
+
+  /* ---- the comparison: the table, then the five paths as columns of thumbnails ------------------ */
+  h += '<div class="tn-sheet" id="tv-presses-compared" style="width:3000px"><h2>Presses per path: Today, S0, S1, S2</h2><p class="sub">Nordvest, resuming S02E03. Counted from the strips; green is the fewest on the row, red is more than today. Every option keeps the no-skip rule: each press goes to the nearest thing you can select directly beneath or above, and nothing passes over a visible row.</p>'
+    + '<table class="tn-table"><tr><th>From → to</th>' + COLS.map(function (c) { return '<th>' + NAME[c] + (c === 's1' ? ' (recommended)' : '') + '</th>'; }).join('') + '<th></th></tr>';
+  N.TABLE.forEach(function (r) {
+    var v = r[2], min = Math.min.apply(null, COLS.map(function (c) { return v[c]; }));
+    h += '<tr><td>' + esc(r[0]) + '</td>';
+    COLS.forEach(function (o) { h += '<td class="n' + (v[o] === min ? ' best' : '') + (v[o] > v.today ? ' worse' : '') + '">' + v[o] + '</td>'; });
+    h += '<td class="w">' + esc(r[3] || '') + '</td></tr>';
+  });
+  h += '</table></div>';
+
+  /* the same five paths, each option's end frame side by side, so the landing can be compared */
+  h += '<div class="tn-sheet" id="tv-presses-compared-frames"><h2>Where each path lands, per option</h2><p class="sub">The last frame of each path, with its press count. Columns: Today, S0, S1, S2.</p>';
+  N.TABLE.forEach(function (r) {
+    h += '<div class="tn-path"><h3>' + esc(r[0]) + '</h3><div class="tn-strip">';
+    COLS.forEach(function (o, i) {
+      var p = N.PATHS[o].paths.filter(function (x) { return x.k === r[1]; })[0], last = p.steps[p.steps.length - 1], n = presses(p);
+      h += (i ? '<div class="tn-key" style="width:60px"></div>' : '') + cell(last[1], NAME[o] + ' · ' + n + (n === 1 ? ' press' : ' presses'), p.steps.slice(1).map(function (s) { return s[0]; }).join(', ') + ' → ' + last[2], 0.26);
+    });
+    h += '</div></div>';
+  });
+  h += '</div>';
+
+  document.getElementById('sheets').innerHTML = h;
+  /* the strips' counts must be the table's */
+  document.querySelectorAll('.tn-sheet[data-opt]').forEach(function (sh) {
+    var o = sh.getAttribute('data-opt');
+    sh.querySelectorAll('.tn-path').forEach(function (p) {
+      var k = p.getAttribute('data-k'), row = N.TABLE.filter(function (r) { return r[1] === k; })[0];
+      if (row && +p.getAttribute('data-n') !== row[2][o]) { sh.classList.add('tn-bad'); console.error('count mismatch', o, k); }
+    });
+  });
+  COLS.forEach(function (o) { N.TABLE.forEach(function (r) { if (!N.PATHS[o].paths.some(function (x) { return x.k === r[1]; })) { document.getElementById('tv-presses-compared').classList.add('tn-bad'); console.error('no path', o, r[1]); } }); });
+  document.fonts.ready.then(function () { K.settle(); N.panels(); });
+})();
+</script>
+</body>
+</html>
