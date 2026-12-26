@@ -12,8 +12,9 @@ Task: DEB-10826
 
 ## Scope
 
-Admin frontend, plus two admin-only backend routes (FR-2). No Ravilo client change and no change to the Ravilo wire:
-what the studio saves is an ordinary uploaded poster or backdrop, which Ravilo already serves from disk.
+Admin frontend plus admin-only backend routes, one new table (FR-11) and the recipe and history files under the data
+directory (FR-14). No Ravilo client change and no change to the Ravilo wire: what the studio saves is an ordinary
+poster, backdrop, logo, season poster or collection logo, which Ravilo already serves.
 
 - **Who it is for.** Mostly items TMDB has no artwork for: home videos, films and series with no TMDB match, music
   videos, and series that auto-fetch fills from a broadcaster's page (their poster is the page's image, often 16:9, and they have
@@ -31,10 +32,26 @@ what the studio saves is an ordinary uploaded poster or backdrop, which Ravilo a
   rules from those rounds carry over: several options to choose from, *"properly good, not okayish"*, never invented
   text, never text over a face. The first and third are enforced below. The second and fourth are left to the
   person making the artwork, who sees the result before saving.
-- **The owner's numbered suggestions** (the investigation note on DEB-10826) that he has not yet picked are not in
-  this spec. Each one he picks is added here as a dated amendment.
-- **Design.** A new screen, so a design round comes before the build (`design/PROCESS.md`). The FRs fix what the
-  screen does, and the round draws it.
+- **All nine of the owner's suggestions are in** (decision `e015f437`, 2026-12-26: *core plus all nine*). They are
+  listed in the investigation note on DEB-10826.
+
+  | Suggestion | Where |
+  |---|---|
+  | 1, the title saved as the logo | FR-8 |
+  | 2, Ravilo-slot guides and preview | FR-9 |
+  | 3, readable by default | FR-10 |
+  | 4, styles you can reuse, and season posters | FR-11 |
+  | 5, the *Artwork to make* list | FR-12 |
+  | 6, fix a picture you already have | FR-13 |
+  | 7, re-edit and restore | FR-14 |
+  | 8, collection logos | FR-15 |
+
+  **Suggestion 9 needs no work.** A Ravilo tile with no artwork already shows its title on its own gradient
+  (`one-look-for-waiting-and-for-nothing-here.md` FR-6, DEB-5837; `TileTitleFallback` in `Tile.kt`). The
+  investigation note was wrong to say it shows a blank tint.
+- **Design.** New screens, so a design round comes before the build (`design/PROCESS.md`): the studio on phone and
+  desktop, the *Artwork to make* page, and the collection editor's logo maker. The FRs fix what the screens do, and the
+  round draws them.
 
 ## Requirements
 
@@ -48,19 +65,25 @@ time:
 |---|---|---|
 | Poster | 2:3 | the item's poster, JPEG |
 | Backdrop | 16:9 | the item's backdrop (`fanart`), JPEG |
+| Logo | free, trimmed (FR-8) | the item's clearlogo, transparent PNG |
+| Season poster (series only, FR-11) | 2:3 | that season's poster, JPEG |
 
-When the item has no TMDB match, or is a home video, *Make artwork* is the tab's first action, ahead of the empty TMDB grid. When it is
-matched, it sits with *Upload* and *Paste URL*.
+Two more targets are reached from elsewhere: *Collection logo* from the collection editor (FR-15), and *Edit* on an
+asset made here before (FR-14).
 
-The studio has three steps, always in this order: **Pick a picture → Crop → Text**, then *Save*. *Back* returns to
-the previous step and keeps what was done in it. Closing the studio throws the draft away. It asks first only when
-the Text step has a layer.
+When the item has no TMDB match, or is a home video, *Make artwork* is the tab's first action, ahead of the empty TMDB
+grid. When it is matched, it sits with *Upload* and *Paste URL*.
+
+The studio has three steps, always in this order: **Pick a picture → Crop and fix → Text**, then *Save*. The *Logo*
+and *Collection logo* targets have no picture, so they open on the Text step. *Back* returns to the previous step and
+keeps what was done in it. Closing the studio throws the draft away. It asks first only when the draft has a crop
+change, a fix or a layer.
 
 ### FR-2 — Pick a picture: snapshots from the video
 
 1. **Six snapshots at once.** Opening the studio cuts six frames from the item's video and shows them as a grid to
-   pick from. For a series the six come from different episodes, spread across the series. For a film or music
-   video they come from its one file.
+   pick from. For a series the six come from different episodes, spread across the series. For a season poster they
+   come from that season's episodes. For a film, music video or home video they come from its one file.
 2. **The rule that picks them** is the one auto-fetch already uses for episode stills (auto-fetch FR-9.4,
    `ProductionMediaTools.stills` and `stillWindow`). Only the middle 80 % of the runtime is used, and on anything
    longer than 150 s never the first or last minute, where title cards and credits sit. No frame is black (the
@@ -71,13 +94,20 @@ the Text step has a layer.
    above, so a good one is never lost by pressing again.
 4. **Pick a moment** cuts one frame at a time the admin enters (`mm:ss` or `h:mm:ss`), and for a series also an
    episode. Seconds past the runtime are refused with a message; a field is never silently clamped.
-5. **Other sources in the same grid.** The item's current poster and current backdrop, when present, and *Upload
-   a picture* from the device. Each is cropped like a snapshot. This is how a broadcaster's 16:9 page image is
-   turned into a 2:3 poster.
+5. **Other sources in the same grid.**
+   - The item's current poster and current backdrop, when present.
+   - *Upload a picture* from the device.
+
+   Each is cropped like a snapshot. This is how a broadcaster's 16:9 page image is turned into a 2:3 poster. The
+   server copies each into the same token store as a snapshot (FR-2.7), so every source is handled one way from here
+   on, and FR-14 can keep it.
 6. **Resolution.** A frame is cut at the source's resolution and never upscaled. Each tile shows its pixel size.
 7. **Routes** (admin session only, never under `/api/tv/`):
    - `POST /api/media/{id}/artwork/snapshots` with `{ "count": 6, "exclude": [<seconds>…], "at": <seconds>?,
      "episode": "<filename>"? }`. It answers a list of `{ "token", "at", "episode"?, "width", "height" }`.
+   - `POST /api/media/{id}/artwork/snapshots/from` with `{ "asset": "poster|backdrop" }`, or a multipart `file`,
+     copies the current picture or an upload into a token. Same answer shape. An upload that is not a JPEG, PNG or
+     WebP by its signature (FR-192-1) is refused with `400`.
    - `GET /api/media/{id}/artwork/snapshots/{token}` answers the JPEG with `Cache-Control: no-store`.
    - Frames are written under the server's data directory, never under the media folder, where Jellyfin could pick
      them up. They are deleted when the studio saves or after one hour, whichever comes first.
@@ -86,7 +116,7 @@ the Text step has a layer.
    - A file that cannot be read answers `502` with a message the studio shows. An item with no video file answers
      `404`, and the grid offers only FR-2.5's sources.
 
-### FR-3 — Crop to the target's ratio
+### FR-3 — Crop and fix: the target's ratio
 
 1. **Fixed ratio.** The crop box is always exactly the target's ratio (FR-1). It starts as the largest box that
    fits, centred.
@@ -96,12 +126,13 @@ the Text step has a layer.
    - With a keyboard: the arrow keys move the box, and Shift with an arrow moves it further.
 
    The box never leaves the picture.
-3. **Fill with blur.** As well as *Crop*, the step offers *Fit*. The whole picture goes in, and the empty bands are
-   filled with the same picture, scaled to cover and blurred. This is how a 16:9 frame becomes a poster without
-   losing its sides.
+3. **Fit.** As well as *Crop*, the step offers *Fit*. The whole picture goes in, and the empty bands are filled
+   (FR-13.1 lists the fills; blur is the default). This is how a 16:9 frame becomes a poster without losing its sides.
 4. **The output size is shown** as the crop's pixel size at source resolution: for example *720 × 1080 from a 1080p
-   frame*. It is never upscaled. Below 1000 × 1500 for a poster or 1920 × 1080 for a backdrop, a quiet note says
-   *Smaller than a TMDB poster; fine for Ravilo*. The note is information, never a block.
+   frame*. Nothing is upscaled unless the admin presses *Enlarge* (FR-13.2). Below 1000 × 1500 for a poster or
+   1920 × 1080 for a backdrop, a quiet note says *Smaller than a TMDB poster; fine for Ravilo*. The note is
+   information, never a block.
+5. The step also holds FR-13's fixes.
 
 ### FR-4 — Text on the picture
 
@@ -111,10 +142,12 @@ the Text step has a layer.
 2. **Per layer:**
    - **Font.** A short set of open-licence (SIL OFL) display fonts, served from `design/app/fonts/` like the admin's
      own. No font is fetched from a third party at run time. The design round picks the set.
-   - **Size** and **alignment** (left, centre, right).
-   - **Colour:** a picker plus swatches.
-   - **Effect:** none, shadow, outline, glow or gradient fill (two colours). Each effect has one strength control.
-     That is the whole effect set.
+   - **Size**, **alignment** (left, centre, right), **letter spacing** (−5 % to +40 % of the size) and **line
+     height** for text of more than one line.
+   - **Fill:** a solid colour, or a gradient of two colours at an angle. A picker plus FR-10's swatches.
+   - **Edge:** none, shadow, outline or glow, in a colour, with one strength control.
+
+     Fill and edge combine, so a gradient title with a shadow is one layer. That is the whole effect set.
 3. **Placement.**
    - Drag the layer, by mouse or finger. Pinch or a handle resizes it.
    - It snaps to the horizontal centre and to the picture's safe margin (5 % of each edge), and shows the guide
@@ -124,10 +157,17 @@ the Text step has a layer.
 
 ### FR-5 — Save
 
-1. The browser draws the result at the crop's output size (FR-3.4): the picture, then the layers, in order. It
-   saves a JPEG (quality 0.92) through the existing `POST /api/media/{id}/artwork/upload` with
-   `type=poster|backdrop`.
-2. That route's existing rules hold unchanged:
+1. The browser draws the result at the crop's output size (FR-3.4). It draws the picture with its fixes, then the
+   layers, in order, and encodes a JPEG (quality 0.92). The *Logo* and *Collection logo* targets are encoded as PNG
+   instead.
+   - Everything except a collection logo goes to `POST /api/media/{id}/artwork/studio`, a multipart request with
+     `target` (`poster`, `backdrop`, `clearlogo` or `season:<n>`), the rendered `file`, and the `recipe` JSON
+     (FR-14).
+   - That route writes the file through **the same code as `POST …/artwork/upload`** (a season poster through the same
+     code as `/{season}/poster/save`'s write and lock), so the rules below cannot drift apart. It then stores the
+     recipe.
+   - A collection logo saves as in FR-15.
+2. That write's existing rules hold unchanged:
    - the file is written beside the media;
    - the `.manual` marker and `lockedArtwork` lock it against every automatic overwrite (Phase 133, Phase 151);
    - a film in a library root is refused (Phase 316);
@@ -136,6 +176,8 @@ the Text step has a layer.
    are deleted (FR-2.7).
 4. The item's history records `artwork_made` with the target and the source: the snapshot's moment and episode, or
    *current poster*, *current backdrop* or *upload*.
+5. When FR-8's *Also save the text as the logo* is ticked, the logo goes as a second `studio` request after the
+   picture's has answered `200`. If it fails, the picture stays saved and the studio says the logo did not save.
 
 ### FR-6 — Phone and desktop
 
@@ -155,7 +197,165 @@ the Text step has a layer.
 
 The studio's draft (the chosen picture, the crop, the layers) is input the admin is making, like a form field before
 *Save*. Showing it is not derived or optimistic state. Everything else the tab shows as the item's artwork is still
-the server's answer, and the studio never shows a picture as saved before the upload has answered `200`.
+the server's answer, and the studio never shows a picture as saved before the upload has answered `200`. The same
+holds for the *Artwork to make* list (FR-12), the style list (FR-11) and *Previous* (FR-14): each is redrawn from the
+server after every change.
+
+### FR-8 — The title becomes the logo (suggestion 1)
+
+1. **On a poster or backdrop with at least one text layer,** *Save* offers **Also save the text as the logo**. It is
+   ticked by default when the item has no logo, and unticked when it has one.
+2. **The logo is the text layers alone:**
+   - drawn on a transparent canvas, with their fills and edges;
+   - trimmed to their bounds plus 4 % padding;
+   - drawn at a scale that makes it at least 800 px wide. Text is drawn from the font, never enlarged from pixels.
+
+   It is a PNG saved as the item's clearlogo (FR-5.5). It then gets the same ink handling and the same lock as an
+   uploaded logo (Phase 151, Phase 232).
+3. **The *Logo* target** (FR-1) makes a logo with no picture. It opens on the Text step over a checkerboard and saves
+   the same way.
+4. **A backdrop with text:** the Text step says *The TV draws the logo over the backdrop. Text here may show twice.*
+   The layers are still allowed.
+
+### FR-9 — Ravilo's slots, drawn over the draft (suggestion 2)
+
+1. **Guides.** The Crop and Text steps have *Guides*, on by default. Over the draft they outline what each Ravilo
+   screen does to this target:
+   - **Poster:** the tile's rounded corners, and the corners where the tile draws its badges and ribbons (`Tile.kt`).
+   - **Backdrop:**
+     - the TV hero's scrims, and the box where it draws the logo or title (`HeroScrims.kt`, `FocusDetailScrims.kt`);
+     - the phone hero's crop;
+     - the 640 px landscape tile.
+   - **Season poster:** as the poster.
+2. **One table of geometry.** The geometry lives in one table in the admin. Each line cites the Ravilo file and
+   constant it copies. A Ravilo change that moves a scrim, a badge or the hero's crop updates that table in the same
+   commit, and `ArtworkGuidesTest` holds the table's values.
+3. **A warning on the layer.** A text layer that crosses a darkened, cropped or badge area is outlined in the warning
+   colour, with *Hidden on the TV*, *Cut off on a phone* or *Under a badge*. It is a warning, never a block.
+4. **Preview.** The draft is drawn small into its real slots:
+   - a poster as a tile, at Ravilo's tile size;
+   - a backdrop as the TV hero and the phone hero, with the item's logo where Ravilo draws it (the FR-8 draft logo
+     when that is ticked);
+   - a logo over the item's backdrop as the TV hero.
+
+   The preview follows every change in the draft.
+
+### FR-10 — Readable by default (suggestion 3)
+
+1. **Swatches.** The colour picker offers six colours taken from the picture under the crop (median cut on a 64 × 64
+   copy), plus white and black. The swatches change when the crop changes.
+2. **Contrast.** For each layer, the studio measures the contrast between the layer's fill (for a gradient, its
+   worse stop) and the average of the picture under the layer's box, using the WCAG contrast formula. Below 3 : 1,
+   with no edge effect, the layer shows *Hard to read here* and an **Add shadow** button. The button sets a shadow at
+   the default strength, and the warning goes.
+3. **Letter spacing and line height** are part of every layer (FR-4.2).
+
+### FR-11 — Styles, and season posters (suggestion 4)
+
+1. **Save style** stores the selected layer's look under a name the admin types. A style holds:
+   - the font, the fill and the edge;
+   - the size, as a share of the picture's height;
+   - letter spacing, line height and alignment;
+   - the position, as a share of the picture;
+   - a text template.
+2. **Templates take only stored data:** `{title}`, `{year}`, `{season}` (the season's number) and `{season_name}`
+   (its name, `SeasonNames`). A token with no stored value is left empty, and the studio says which one. Nothing else
+   can be filled in.
+3. **Apply style** in the Text step adds a layer with that look and its template filled in, or restyles the selected
+   layer and keeps its text.
+4. **Styles are global.** Any item can use any style, so a set of titles or a collection looks like one family.
+5. **Storage.** A new table `artwork_style` (`id`, `name` unique, `spec` JSON, `created_at`), in the next schema
+   version. Routes `GET /api/artwork/styles`, `POST /api/artwork/styles` (create, or replace by name),
+   `DELETE /api/artwork/styles/{id}`. Admin session only.
+6. **Season posters.**
+   - A series' Artwork tab gains *Make season poster* on each season.
+   - *Make every season poster* walks the seasons in order. Each one opens the studio on that season, with the
+     last style used in this walk applied. *Skip* moves to the next season, and the walk ends after the last.
+   - A season poster is saved locked, as a picked season poster is today (Phase 151).
+
+### FR-12 — *Artwork to make* (suggestion 5)
+
+1. **A page,** `#/artwork-missing`, linked from the Library as **Artwork to make (n)**, the way *Audio to label (n)*
+   is (DEB-10766).
+2. **What makes a problem:**
+   - **No poster.**
+   - **Not poster-shaped:** the poster's width ÷ height is more than 5 % off 2 : 3, read from the image header.
+   - **No backdrop.**
+   - **No logo.**
+   - For a series, **seasons without a poster**, counted as one problem.
+3. **Rows.** Each row shows:
+   - a small current poster, the title and the kind;
+   - one badge per problem;
+   - **Make artwork**, which opens the studio on the target of the row's first problem.
+
+   After a save, the page is read again from the server.
+4. **Filters.**
+   - Problem chips and kind chips, *Home videos* among them.
+   - **No TMDB match or home video** is on by default. Turning it off shows matched items too.
+   - Order: home videos and unmatched items first, then by title.
+5. **Served by** `GET /api/media/health/artwork-missing`, like `GET /media/health/audio-editions`. Image sizes are
+   read from the file header and cached by file size and modification time. No image is decoded to answer it.
+6. **Home videos are listed** (the home-video spec's amendment, A-4). The *attention* filter, the Triage dock and
+   every automatic sweep still leave them out.
+
+### FR-13 — Fix a picture you already have (suggestion 6)
+
+1. **Fit fills,** for FR-3.3:
+   - **blur**, the default: the picture scaled to cover, then blurred;
+   - **colour**: one of FR-10's swatches;
+   - **edge colours**: each band takes the average colour of the picture's nearest edge, fading towards the outside.
+2. **Enlarge.**
+   - **Enlarge ×1.5** and **Enlarge ×2** are offered when the picture is smaller than FR-3.4's minimum.
+   - The server enlarges with ffmpeg's Lanczos filter (no new dependency) into a new token:
+     `POST /api/media/{id}/artwork/snapshots/{token}/enlarge` with `{ "factor": 1.5|2 }`.
+   - The tile and the size note then say *Enlarged ×2 from 720 × 1080*, and so does the item's history.
+   - This is the one place anything is upscaled. It is pressed by the admin and always labelled (the owner's rule
+     on DEB-6195: say which images are upscaled).
+3. **Erase.**
+   - The admin draws one or more rectangles over unwanted text or a logo baked into the picture.
+   - Each rectangle is filled by a harmonic (Laplace) fill from its border: solved on a copy at a quarter of the size,
+     scaled back, and given light grain to match. This is the method in `ARTWORK.md` that seats used by hand.
+   - **Hold to compare** shows the picture without the erases.
+   - Each erase is one undo step.
+4. Fixes are kept in the draft and in the recipe (FR-14). They never change the source token.
+
+### FR-14 — Re-edit and restore (suggestion 7)
+
+1. **The recipe.** Each `studio` save stores a recipe for the item and target:
+   - the source picture, copied from its token to `artwork-recipes/{itemId}/{target}/source.jpg` under the data
+     directory;
+   - the crop, the fit and its fill, the enlargement, the erases and the layers, as JSON.
+
+   A new save replaces the recipe. *Clear* on the target deletes it.
+2. **Edit.** An asset with a recipe shows **Edit** on the Artwork tab. It opens the studio on the Text step with
+   everything restored, and every step can be changed.
+3. **Previous.**
+   - Before any admin write replaces or clears a poster, backdrop, logo or season poster, the old file is copied to
+     `artwork-history/{itemId}/{target}/{epochMs}.{ext}` under the data directory. The admin writes are: a studio
+     save, an upload, *Paste URL*, a TMDB candidate saved, and *Clear*. The copy carries whether it was manual, and
+     its recipe if it had one.
+   - The five newest are kept per target.
+   - The Artwork tab shows **Previous (n)** as small pictures. **Restore** writes the chosen one back through the same
+     write and lock path, and the current file goes into history first, so a restore can itself be undone.
+4. **Storage stays bounded:** at most five files per target. An item that leaves the library loses its recipes and
+   history with the rest of its records. None of it is ever under the media folder.
+
+### FR-15 — Collection logos (suggestion 8)
+
+1. **Where.** Ravilo Config's collection editor (`RaviloConfig.kt`, *✎ Edit on a collection*) gains **Make logo**
+   beside *⬆ Upload*.
+2. **The canvas.** It opens the studio's Text step on a transparent canvas with the tile's ratio (224 × 94) less the
+   collection's `padding_logo`.
+   - Behind it, the collection's `brand_color` is drawn with the tile's 8 % sheen and 6 % name watermark, as Ravilo
+     draws them. This backdrop is preview only and is not saved.
+   - Styles (FR-11), swatches and contrast (FR-10) work as for a poster.
+3. **Save.** The logo is a PNG at three times the padded tile size, trimmed like FR-8. It goes through the editor's
+   existing upload (`POST /api/tv/admin/channel-logos`), so the logo library and its rules hold unchanged. The editor
+   then fills its logo field with the stored logo, as after any upload.
+4. **The fill builder.**
+   - Next to the `brand_color` field: two or three colour stops and an angle, with swatches taken from the logo's
+     colours.
+   - It writes the same `linear-gradient(…)` string the field takes today, and typing in the field still works.
 
 ## Tests
 
@@ -168,16 +368,38 @@ the server's answer, and the studio never shows a picture as saved before the up
   - a series' six come from more than one episode when it has more than one.
 - `ArtworkCropTest` (`commonTest` or `wasmJsTest`): the crop maths (largest box, clamped moves, output size, never
   above source size) and *Fit*'s band sizes for 16:9 into 2:3.
-- `ArtworkTextLayerTest`: a new layer's text is the stored title verbatim, snapping, and undo depth.
-- **QA, on a phone and a desktop browser.** Make a poster for an unmatched item, and a poster and backdrop for a
-  home video:
-  - from a snapshot, with a title in a chosen font and effect;
-  - see it in the admin and in Ravilo;
-  - run a scan, and confirm it is not replaced.
+- `ArtworkTextLayerTest`:
+  - a new layer's text is the stored title verbatim;
+  - snapping and undo depth;
+  - a style template with a missing token leaves it empty and names it.
+- `ArtworkStudioRouteTest` (`linuxX64Test`):
+  - a `studio` save writes the same file, marker and `lockedArtwork` as `upload` for each target;
+  - it stores the recipe;
+  - a following scan leaves the file in place;
+  - `Clear` deletes the recipe;
+  - history keeps five and restores with the lock, and a restore goes into history itself.
+- `ArtworkStyleRouteTest`: create, replace by name, delete, and a name that is not unique.
+- `ArtworkMissingRouteTest`:
+  - each problem kind, including a 16:9 poster and seasons without a poster;
+  - home videos are listed here but not in the *attention* filter;
+  - the size cache is reused when the file is unchanged.
+- `ArtworkGuidesTest`: the guide table's values.
+- `ArtworkContrastTest`: the WCAG ratio and the swatch extraction on fixed pixel data.
+- `ArtworkEraseTest`: a harmonic fill of a rectangle in a flat field gives that flat colour, and a fill between two
+  colours gives a smooth ramp.
+- **QA, on a phone and a desktop browser:**
+  - make a poster for an unmatched item from a snapshot, with a title in a chosen font, fill and edge, and save its
+    text as the logo;
+  - make a poster and a backdrop for a home video;
+  - make every season poster of a series with one style;
+  - erase a broadcaster's baked-in title, enlarge a small picture, and fit a 16:9 frame into a poster;
+  - edit one again, then restore the previous one;
+  - make a collection logo;
+  - see each one in the admin and in Ravilo, run a scan, and confirm nothing is replaced.
 
 ## Non-goals
 
 - AI-made pictures, and sending any picture off the server.
-- Season posters, episode stills, logos and collections. The Artwork tab keeps its existing tools for these.
-- Keeping the layers after *Save* for re-editing, and *Restore previous*. Both are owner's suggestion 7, not picked
-  yet.
+- Episode stills. The Artwork tab keeps its existing tools for them.
+- A batch that makes artwork for many items at once without the admin picking each picture.
+- Any Ravilo client change. Suggestion 9 already shipped (see *Scope*).

@@ -271,20 +271,20 @@ and a new tags-only NFO writer): FR-1 to FR-10 together. Then the deploy (Viti, 
 library mapping must have `local_path` set, since `scanItem` drops a library with a blank one), then acceptance 7 on
 the QA queue.
 
-## Amendment — 2026-12-26: the admin may make a home video's poster and backdrop (DEB-10826)
+## Amendment — 2026-12-26: the admin may make a home video's poster, backdrop and logo (DEB-10826)
 
 > Owner, DEB-10826, 2026-12-26: *"Home videos are very much in scope"*, about the artwork studio in
 > `the-admin-makes-a-poster-or-backdrop-from-the-video.md`.
 
 FR-4 said jellystructure writes no artwork file for a home video, and FR-7 said its title page shows no artwork
 section. Both still hold for everything **automatic**. The one change is that the admin may now make or upload a
-home video's poster and backdrop.
+home video's poster, backdrop and logo.
 
 **A-1 — Only the admin writes a home video's artwork.**
-- A home video's poster or backdrop is written only when the admin saves one in the artwork studio or uploads one.
-  It is written through the same `POST /api/media/{id}/artwork/upload`, as a per-file name beside the video
-  (`<base>-poster.jpg`, `<base>-fanart.jpg`; `ArtworkDownloader.assetFilePath`, which already gives `HOME_VIDEO`
-  per-file names).
+- A home video's poster, backdrop or logo is written only when the admin saves one in the artwork studio, uploads
+  one, or restores a previous one. It goes through the same write as `POST /api/media/{id}/artwork/upload`, under a
+  per-file name beside the video: `<base>-poster.jpg`, `<base>-fanart.jpg` or `<base>-clearlogo.png`
+  (`ArtworkDownloader.assetFilePath`, which already gives `HOME_VIDEO` per-file names).
 - The scan, `fetch_artwork`, the batch artwork routes and every sweep still write nothing for a home video
   (`ArtworkDownloader.kt:190/299/560` stay as they are). Nothing ever fetches, replaces or removes a home video's
   picture by itself.
@@ -293,12 +293,18 @@ home video's poster and backdrop.
 - Ravilo serves the file the way it serves any title's on-disk poster (`RaviloArtworkService.sourceFile` reads
   `assetPath`). When there is no such file, FR-4's fallback to Jellyfin's `Primary` image holds unchanged.
 
-**A-2 — The home video's title page gains an Artwork tab with three actions only:** *Make artwork*, *Upload* and
-*Clear*. It has no TMDB grid, no *Paste URL* and no language filter. *Clear* removes only a file the admin made or
+**A-2 — The home video's title page gains an Artwork tab** with *Make artwork*, *Upload* and *Clear*, and the
+studio's *Edit* and *Previous* (FR-14 of the studio spec). It has no TMDB grid, no *Paste URL* and no language
+filter. *Clear* removes only a file the admin made or
 uploaded (a `.manual` marker beside it). Every other line of FR-7 is unchanged: still no TMDB, matching or
 age-rating section, and no *attention* or *missing* sweep counts a home video without a poster.
 
 **A-3 — FR-8 holds.** The studio uses no AI, and no frame, title or file name of a home video leaves the server.
+
+**A-4 — The *Artwork to make* page lists home videos** (studio spec FR-12, owner's suggestion 5, decision
+`e015f437`). That page opens only when the admin opens it, and it is not FR-7's *attention* filter, the Triage dock
+or a sweep. So FR-7's "never in the attention filter or the Triage dock, never picked by any missing sweep" holds
+unchanged.
 
 **Test:** `HomeVideoPipelineTest` keeps its *no artwork write* assertion for the scan and the pipeline, and gains one
 case: an upload with `type=poster` writes `<base>-poster.jpg` and its `.manual` marker, and a following scan leaves
