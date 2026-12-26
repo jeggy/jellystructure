@@ -1283,6 +1283,7 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
                 episodes        = epList,
                 currentEpIndex  = currentEpIndex,
                 focusedEpIdx    = focusedEpIdx,
+                showHint        = !calm,
             )
         }
     }
@@ -2801,11 +2802,12 @@ internal fun SkipIntroPill(colors: RaviloColors, countdown: Int, totalSecs: Int,
 // ─── Episode rail panel ───────────────────────────────────────────────────────
 
 @Composable
-private fun EpisodeRail(
+internal fun EpisodeRail(
     colors: RaviloColors,
     episodes: List<PlayerEpisodeEntry>,
     currentEpIndex: Int,
     focusedEpIdx: Int,
+    showHint: Boolean = true,
 ) {
     val gradient = remember {
         Brush.verticalGradient(
@@ -2831,11 +2833,13 @@ private fun EpisodeRail(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(seasonLabel, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk)
-                Text(
-                    str("player.rail_hint"),
-                    color = Color.White.copy(0.45f),
-                    fontSize = 12.sp,
-                )
+                if (showHint) {
+                    Text(
+                        str("player.rail_hint"),
+                        color = Color.White.copy(0.45f),
+                        fontSize = 12.sp,
+                    )
+                }
             }
             Spacer(Modifier.height(14.dp))
 
