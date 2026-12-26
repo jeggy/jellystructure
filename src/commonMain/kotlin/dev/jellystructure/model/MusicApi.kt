@@ -66,6 +66,7 @@ data class MusicStatusDto(
 @Serializable data class MusicMatchRequest(@SerialName("album_ids") val albumIds: List<String>? = null, val scope: String = "missing")
 @Serializable data class MusicSearchRequest(val query: String? = null, val url: String? = null)
 @Serializable data class MusicUseRequest(@SerialName("release_group") val releaseGroup: String, val release: String? = null, val lock: Boolean = false, val source: String = "manual")
+@Serializable data class MusicRefreshRequest(@SerialName("release_group") val releaseGroup: String)
 @Serializable data class MusicLockRequest(val locked: Boolean)
 @Serializable data class MusicGenresRequest(val genres: List<String>? = null)
 @Serializable data class MusicRecordingRequest(val recording: String)
@@ -73,6 +74,11 @@ data class MusicStatusDto(
 /** A candidate as Find match… shows it: the fit already in words (H2's lean). */
 @Serializable
 data class MusicCandidateDto(val candidate: MusicCandidate, val fit: String, val usable: Boolean)
+
+/** FR-276-A2 — *Refresh from MusicBrainz*: the candidate rescored against the fresh answer, and its pressings in the
+ *  panel's order (best agreement first). */
+@Serializable
+data class MusicRefreshDto(val candidate: MusicCandidateDto, val releases: List<MusicReleaseOption>)
 
 /** FR-276-8 — the Metadata providers card. Keys never leave the server: `*_key_set` says whether one is saved. */
 @Serializable

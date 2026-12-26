@@ -203,6 +203,8 @@ class MusicMatchTest {
 
     /** Answers from fixed data; `down = true` answers nothing, like an unreachable MusicBrainz. */
     private inner class FakeMb(val groups: List<MbReleaseGroup>, val releases: Map<String, List<MbRelease>>, var down: Boolean = false) : MusicBrainzClient(config) {
+        val evicted = mutableListOf<String>()
+        override suspend fun evictReleaseGroup(releaseGroupMbid: String) { evicted += releaseGroupMbid }
         override suspend fun searchReleaseGroups(artist: String, album: String, limit: Int) = if (down) null else groups
         override suspend fun releaseGroup(mbid: String) = if (down) null else groups.firstOrNull { it.id == mbid }?.copy(genres = listOf(MbGenre("folk", 12)))
         override suspend fun releasesOf(releaseGroupMbid: String) = if (down) null else releases[releaseGroupMbid].orEmpty()
@@ -285,5 +287,51 @@ class MusicMatchTest {
         val mb = FakeMb(listOf(MbReleaseGroup("rg1", "Salt", 100)), mapOf("rg1" to listOf(release("r1", 200, 210))))
         assertEquals(0, service(mb).matchAlbums(null, scopeAll = false).tried)
         assertEquals(1, service(mb).matchAlbums(listOf("alb"), scopeAll = false).tried)   // Match now ignores the day
+    }
+
+    // ── FR-276-A2/A3: Refresh from MusicBrainz, and Re-pull ──
+
+    private fun cand(rg: String, agreeing: Int, score: Int = 100) = MusicCandidate(rg, "Salt", "Harbour Lights", score = score, agreeing = agreeing, total = 2)
+
+    @Test
+    fun refresh_evicts_rescores_and_replaces_the_stored_candidate() = runBlocking {
+        store.putAlbum(store.album("alb")!!.copy(matchState = MusicMatch.UNMATCHED, candidates = listOf(cand("rg1", 0, score = 77), cand("rg2", 0))))
+        // MusicBrainz now has the lengths the files have: 2 of 2 on r1, not r1b.
+        val mb = FakeMb(listOf(MbReleaseGroup("rg1", "Salt", 100, "Album")), mapOf("rg1" to listOf(release("r1b", 100, 100), release("r1", 200, 211))))
+        val (c, rels) = service(mb).refresh("alb", "rg1")!!
+        assertEquals(listOf("rg1"), mb.evicted)
+        assertEquals(2, c.agreeing); assertEquals("r1", c.bestRelease?.mbid); assertEquals(77, c.score)
+        assertEquals(listOf("r1", "r1b"), rels.map { it.mbid })
+        val stored = store.album("alb")!!.candidates
+        assertEquals(listOf(2, 0), stored.map { it.agreeing }); assertEquals(listOf("rg1", "rg2"), stored.map { it.releaseGroupMbid })
+    }
+
+    @Test
+    fun refresh_without_an_answer_replaces_nothing() = runBlocking {
+        store.putAlbum(store.album("alb")!!.copy(matchState = MusicMatch.UNMATCHED, candidates = listOf(cand("rg1", 0))))
+        val before = store.album("alb")
+        assertNull(service(FakeMb(emptyList(), emptyMap(), down = true)).refresh("alb", "rg1"))
+        assertEquals(before, store.album("alb"))
+    }
+
+    @Test
+    fun re_pull_reads_musicbrainz_again_and_an_all_run_does_not_ask_for_it() = runBlocking {
+        val mb = FakeMb(listOf(MbReleaseGroup("rg1", "Salt", 100)), mapOf("rg1" to listOf(release("r1", 200, 210))))
+        val svc = service(mb)
+        svc.matchAlbums(null, scopeAll = false)
+        assertTrue(mb.evicted.isEmpty())               // a first match has nothing cached to drop
+        svc.matchAlbums(null, scopeAll = true)
+        assertTrue(mb.evicted.isEmpty())
+        svc.matchAlbums(listOf("alb"), scopeAll = false)   // Re-pull → From MusicBrainz
+        assertEquals(listOf("rg1"), mb.evicted)
+    }
+
+    @Test
+    fun a_candidate_that_agrees_on_nothing_is_still_never_picked() = runBlocking {
+        val mb = FakeMb(listOf(MbReleaseGroup("rg1", "Salt", 100)), mapOf("rg1" to listOf(release("r1", 100, 100))))
+        val s = service(mb).matchAlbums(null, scopeAll = false)
+        assertEquals(0, s.matched); assertEquals(1, s.unmatched)
+        assertEquals(MusicMatch.UNMATCHED, store.album("alb")!!.matchState)
+        assertNull(store.album("alb")!!.releaseGroupMbid)
     }
 }

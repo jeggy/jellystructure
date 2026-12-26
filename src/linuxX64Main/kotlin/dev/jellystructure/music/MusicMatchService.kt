@@ -180,6 +180,8 @@ class MusicMatchService(
             albums.forEachIndexed { i, a ->
                 statusRef.value = statusRef.value.copy(done = i, currentAlbum = a.title)
                 val tracks = tracksOf(a.id)
+                // FR-276-A2 — Re-pull → From MusicBrainz reads MusicBrainz, not the cache: the admin asked for these albums.
+                if (ids != null && a.matchState == MusicMatch.MATCHED && a.releaseGroupMbid != null) mb.evictReleaseGroup(a.releaseGroupMbid)
                 val outcome = if (a.matchState == MusicMatch.MATCHED && a.releaseGroupMbid != null)
                     Outcome.Picked(MusicCandidate(a.releaseGroupMbid, a.title), a.matchSource ?: "search", a.releaseMbid)
                 else runCatching { ladder(a, tracks, allowSound) }.getOrElse { e ->
@@ -628,13 +630,38 @@ class MusicMatchService(
 
     /** The pressings of one candidate, best-agreeing first (the panel preselects the first). */
     suspend fun releases(albumId: String, rgMbid: String): List<MusicReleaseOption>? {
+        val releases = mb.releasesOf(rgMbid) ?: return null
+        return orderedOptions(albumId, releases)
+    }
+
+    private fun orderedOptions(albumId: String, releases: List<MbRelease>): List<MusicReleaseOption> {
         val album = store.album(albumId)
         val tracks = tracksOf(albumId)
-        val releases = mb.releasesOf(rgMbid) ?: return null
         return MusicScoring.orderReleases(
             releases.map { MusicScoring.option(it, MusicScoring.agreement(it, tracks)) },
             current = album?.releaseMbid, named = album?.jellyfinProviderIds?.get("MusicBrainzAlbum"),
         )
+    }
+
+    /**
+     * FR-276-A2/A3 — *Refresh from MusicBrainz*: drop every cached answer about [rgMbid], read the group and its
+     * releases again, rescore against the tracks on disk (the candidate carries the best release's count), and replace
+     * the matching entry among the album's stored candidates. Null = MusicBrainz did not answer (nothing is replaced).
+     */
+    suspend fun refresh(albumId: String, rgMbid: String): Pair<MusicCandidate, List<MusicReleaseOption>>? {
+        val album = store.album(albumId) ?: return null
+        val tracks = tracksOf(albumId)
+        mb.evictReleaseGroup(rgMbid)
+        val rg = mb.releaseGroup(rgMbid) ?: return null
+        val releases = mb.releasesOf(rgMbid) ?: return null
+        val stored = album.candidates.firstOrNull { it.releaseGroupMbid == rgMbid }
+        // A group read by id carries no search score or source: the stored candidate's stay.
+        val fresh = MusicScoring.candidate(rg, MusicScoring.bestRelease(releases, tracks), tracks.count { it.position != null }, stored?.source ?: "search")
+            .let { c -> if (stored != null) c.copy(score = stored.score) else c }
+        if (stored != null) store.putAlbum((store.album(albumId) ?: album).let { a ->
+            a.copy(candidates = a.candidates.map { if (it.releaseGroupMbid == rgMbid) fresh else it })
+        })
+        return fresh to orderedOptions(albumId, releases)
     }
 
     suspend fun identifyBySound(albumId: String): MusicSoundResult {

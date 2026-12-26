@@ -3,6 +3,7 @@ package dev.jellystructure.music
 import dev.jellystructure.OutboundHttp
 import dev.jellystructure.ServerVersion
 import dev.jellystructure.config.ConfigStore
+import dev.jellystructure.nowEpochSec
 import dev.jellystructure.log.Logger
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -143,17 +144,22 @@ data class MbArtist(
 /**
  * Phase 276 (FR-276-2) — the MusicBrainz client. **One request a second** (MusicBrainz's published rule, 503 beyond
  * it), a `User-Agent` naming jellystructure, its version and the configured contact, a 503/429 backed off and
- * retried, and every answer cached for the process's life in a small LRU (a run asks for the same release-group
- * and artist many times). Every call returns null/empty on failure — a failed lookup never blanks a good match.
+ * retried, and every answer cached in a small LRU for at most [CACHE_TTL_SEC] (a run asks for the same release-group
+ * and artist many times; MusicBrainz is edited, so a day-old answer is read again — FR-276-A1). One release-group's
+ * answers can be dropped on their own with [evictReleaseGroup] (FR-276-A2). Every call returns null/empty on failure —
+ * a failed lookup never blanks a good match.
  */
 open class MusicBrainzClient(
     private val configStore: ConfigStore,
     val limiter: FixedRateLimiter = FixedRateLimiter(1.0),
     private val base: String = "https://musicbrainz.org/ws/2",
+    /** Seconds since the epoch; a test moves it. */
+    private val clock: () -> Long = ::nowEpochSec,
 ) {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private val cacheLock = Mutex()
-    private val cache = LinkedHashMap<String, String>()
+    private class Cached(val body: String, val readAt: Long)
+    private val cache = LinkedHashMap<String, Cached>()
     private val http get() = OutboundHttp.client
 
     val userAgent: String get() = "jellystructure/${ServerVersion.current.ifBlank { "dev" }} ( ${configStore.current.musicbrainz.effectiveContact} )"
@@ -164,7 +170,12 @@ open class MusicBrainzClient(
 
     private suspend fun getText(pathAndQuery: String): String? {
         val url = "$base$pathAndQuery${if ('?' in pathAndQuery) "&" else "?"}fmt=json"
-        cacheLock.withLock { cache[url]?.let { hit -> cache.remove(url); cache[url] = hit; return hit } }
+        cacheLock.withLock {
+            cache[url]?.let { hit ->
+                cache.remove(url)
+                if (clock() - hit.readAt <= CACHE_TTL_SEC) { cache[url] = hit; return hit.body }
+            }
+        }
         var backoff = 2_000L
         repeat(4) {
             limiter.acquire()
@@ -185,7 +196,7 @@ open class MusicBrainzClient(
             when {
                 status == HttpStatusCode.OK -> {
                     lastOutcome = "ok"
-                    cacheLock.withLock { cache[url] = body; while (cache.size > 600) cache.remove(cache.keys.first()) }
+                    cacheLock.withLock { cache[url] = Cached(body, clock()); while (cache.size > 600) cache.remove(cache.keys.first()) }
                     return body
                 }
                 status == HttpStatusCode.ServiceUnavailable || status == HttpStatusCode.TooManyRequests -> {
@@ -198,6 +209,31 @@ open class MusicBrainzClient(
             }
         }
         return null
+    }
+
+    /**
+     * FR-276-A2 — drop every cached answer about one release-group and nothing else: the group, every page of its
+     * release browse (the unfiltered fallback too) and each of its releases read singly, whatever the `inc`. The cache
+     * is keyed by URL, so the release ids come from the cached browse answers, and from the release-group a singly-read
+     * release's own answer names (a release reached from a pasted `/release/…` URL).
+     */
+    open suspend fun evictReleaseGroup(releaseGroupMbid: String) {
+        if (releaseGroupMbid.isBlank()) return
+        cacheLock.withLock {
+            val groupPrefix = "$base/release-group/$releaseGroupMbid?"
+            val browsePrefix = "$base/release?release-group=$releaseGroupMbid&"
+            val releasePrefix = "$base/release/"
+            val ids = HashSet<String>()
+            for ((k, v) in cache) {
+                if (k.startsWith(browsePrefix)) runCatching { json.decodeFromString(MbReleaseBrowse.serializer(), v.body) }.getOrNull()?.releases?.forEach { ids += it.id }
+                else if (k.startsWith(releasePrefix) && runCatching { json.decodeFromString(MbRelease.serializer(), v.body) }.getOrNull()?.releaseGroup?.id == releaseGroupMbid)
+                    ids += k.removePrefix(releasePrefix).substringBefore('?')
+            }
+            cache.keys.removeAll { k ->
+                k.startsWith(groupPrefix) || k.startsWith(browsePrefix) ||
+                    (k.startsWith(releasePrefix) && k.removePrefix(releasePrefix).substringBefore('?') in ids)
+            }
+        }
     }
 
     private suspend fun <T> get(pathAndQuery: String, serializer: KSerializer<T>): T? =
@@ -284,6 +320,9 @@ open class MusicBrainzClient(
         get("/artist/$mbid?inc=genres+url-rels+aliases", MbArtist.serializer())
 
     companion object {
+        /** FR-276-A1 — a cached answer is served for at most a day after it was read. */
+        const val CACHE_TTL_SEC = 24L * 60 * 60
+
         /** Lucene-escape a phrase for MusicBrainz's search syntax. */
         fun lucene(s: String): String = buildString {
             for (c in s) { if (c in "+-&|!(){}[]^\"~*?:\\/") append('\\'); append(c) }

@@ -9,6 +9,8 @@ import dev.jellystructure.model.MusicArtistArtworkDto
 import dev.jellystructure.model.MusicArtworkDto
 import dev.jellystructure.model.MusicBiographyRequest
 import dev.jellystructure.model.MusicCandidateDto
+import dev.jellystructure.model.MusicRefreshDto
+import dev.jellystructure.model.MusicRefreshRequest
 import dev.jellystructure.model.MusicGenresRequest
 import dev.jellystructure.model.MusicNfoDto
 import io.ktor.http.ContentType
@@ -138,6 +140,15 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
                 val req = runCatching { call.receive<MusicSearchRequest>() }.getOrDefault(MusicSearchRequest())
                 val cands = matcher.search(id, req.query, req.url) ?: return@post call.respond(HttpStatusCode.BadGateway, noAnswer)
                 call.respond(cands.map { MusicCandidateDto(it, MusicScoring.fitSentence(it), it.agreeing > 0) })
+            }
+            // FR-276-A2 — *Refresh from MusicBrainz*: one release-group's cached answers dropped and read again.
+            post("/refresh") {
+                val id = call.parameters["id"]!!
+                val req = call.receive<MusicRefreshRequest>()
+                if (req.releaseGroup.isBlank()) return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "release_group is required"))
+                if (music.store.album(id) == null) return@post call.respond(HttpStatusCode.NotFound)
+                val (cand, rels) = matcher.refresh(id, req.releaseGroup) ?: return@post call.respond(HttpStatusCode.BadGateway, noAnswer)
+                call.respond(MusicRefreshDto(MusicCandidateDto(cand, MusicScoring.fitSentence(cand), cand.agreeing > 0), rels))
             }
             get("/releases") {
                 val id = call.parameters["id"]!!
