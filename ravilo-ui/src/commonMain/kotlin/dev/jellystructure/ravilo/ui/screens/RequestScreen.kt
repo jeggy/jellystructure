@@ -56,6 +56,7 @@ import dev.jellystructure.shared.tv.DiscoverEntry
 import dev.jellystructure.shared.tv.DiscoverResponse
 import dev.jellystructure.shared.tv.MediaKind
 import dev.jellystructure.shared.tv.RequestEntry
+import dev.jellystructure.shared.tv.requestFeedTitle
 import kotlinx.coroutines.launch
 
 /** R170 — the Discover tab is always index 3: with the nav collapsed to one optional slot (this
@@ -144,9 +145,10 @@ fun RequestContent(
             }
             items(data.rows.size, key = { ri -> data.rows[ri].feedId }) { ri ->
                 val row = data.rows[ri]
+                val lang = LocalLang.current
                 Spacer(Modifier.height(raviloRowGap))
                 StaticContentRow(
-                    title = row.feedName,
+                    title = requestFeedTitle(row.feedName, row.endpoint) { k, v -> t(k, lang, v) },
                     items = row.entries,
                     itemKey = { e -> "${row.feedId}:${e.entry.tmdbId}" },
                     // Bug fix: only the row we last opened a tile from carries a restore target.

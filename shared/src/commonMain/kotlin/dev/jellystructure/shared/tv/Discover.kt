@@ -28,6 +28,10 @@ data class DiscoverRow(
     val feedId: String,
     val feedName: String,
     val entries: List<DiscoverEntry> = emptyList(),
+    /** DEB-10701 (R171 amendment) — the feed's [SeerrDiscoverEndpoint] name, additive and a plain string so an app that does
+     *  not know it (or a value from a newer server) ignores it; the app uses it to name an unrenamed system row in the
+     *  viewer's language ([requestFeedTitle]). Null from a server that does not send it. */
+    val endpoint: String? = null,
 )
 
 /** R171 — a request entry with its live acquisition status merged in (what the TV renders per tile). */

@@ -244,3 +244,22 @@ draft mapping assumed, and a couple of design decisions were made explicitly rat
 The viewer-facing text no longer names Seerr: `search_seerr` reads *Search to request* and `request.empty` reads
 *Nothing suggested yet. Search for a title to request it.* (no mention of the Ravilo config editor, which a viewer cannot
 open). Keys, call sites and behaviour are unchanged. Spec: `the-words-on-screen-are-right.md`.
+
+## Amendment 2026-12-26 (DEB-10701) — an unrenamed system rail is named in the viewer's language
+
+On a Danish app the Request tab showed *Discover (popular)*, *Trending* and *Upcoming* in English, and the films' and the
+series' *Discover (popular)* were the same words twice. The heading is `DiscoverRow.feedName`, the feed's admin-typed name; the
+admin editor fills it with an English catalogue label when a row is added (`ui/RaviloConfig.kt`, `SEERR_ENDPOINTS`).
+
+- **FR-R171-A1.** `DiscoverRow` gains an additive `endpoint: String? = null`, the feed's `SeerrDiscoverEndpoint` name (a plain
+  string, so an installed app ignores it and a value from a newer server cannot fail the payload). `SeerrDiscoverService.getRequestFeeds`
+  sends it. No field is removed or retyped.
+- **FR-R171-A2.** The app (`requestFeedTitle`, shared) shows `request.feed.<endpoint>` from the shipped `i18n/*.json` when the
+  row's name is still exactly the editor's English label for its endpoint — *Discover (popular)* (`MOVIES_POPULAR`,
+  `TV_POPULAR`), *Upcoming* (`MOVIES_UPCOMING`, `TV_UPCOMING`), *Trending* (`TRENDING`). The two Discover rails and the two
+  Upcoming rails therefore read *Popular films* / *Popular series* and *Upcoming films* / *Upcoming series*.
+- **FR-R171-A3.** Everything else shows the name as sent: a row the admin renamed (the admin's word wins, as FR-R320-7 says),
+  a parameterised row (*By genre · 18*, a network's or studio's own name such as *Netflix*, which is a brand), *Suggested for you*,
+  a row from a server that sends no `endpoint`, and a language that has no such key. An app installed before this amendment
+  shows `feedName` as before.
+- Danish and Faroese values are drafts for a native reader. The admin editor stays English (it is the admin's tool).

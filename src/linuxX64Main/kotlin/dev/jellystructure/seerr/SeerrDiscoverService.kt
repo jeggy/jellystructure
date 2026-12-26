@@ -106,7 +106,7 @@ class SeerrDiscoverService(
                 .filter { !(it.mediaType == "movie" && it.id in hidden) }
                 .filter { !lib.hides(it.mediaKind(), it.id) }   // DEB-2518 (FR-4)
                 .map { toDiscoverEntry(it, lib) }
-            DiscoverRow(feedId = feed.id, feedName = feed.name, entries = entries)
+            DiscoverRow(feedId = feed.id, feedName = feed.name, entries = entries, endpoint = feed.endpoint.name)
         }
         val viewerDefault = raviloConfigService.getBehaviourOverlay(userId).requestLanguage
         val (languages, defaultLanguage) = requestLanguageService?.optionsFor(viewerDefault, isKids) ?: (emptyList<dev.jellystructure.shared.tv.RequestLanguageOption>() to null)
