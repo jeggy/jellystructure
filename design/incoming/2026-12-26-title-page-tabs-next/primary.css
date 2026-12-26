@@ -1,0 +1,70 @@
+/* ================================================================================================
+   primary.css — round 4: the phone's primary button, not gutter to gutter. Loads LAST, after
+   ../../ravilo/mobile/ravilo-phone.css and the kit (tp-phone.css, dl-phone.css — rounds 2 and 3,
+   restored unchanged from e7042b2bd and a8ec5829c, because both rounds were pruned at adoption).
+   Sizes are dp, rendered 2×. THE HOUSE'S PHONE FLOOR: 13 sp text, 48 × 48 dp hits.
+
+   .dir-a   A — the button hugs its label, at the left gutter; the icon row under it, left-aligned
+   .dir-b   B — Play shares its line with My List and More (and the film's Download); Trailer moves
+            into More; the minutes move under the line
+   .dir-c   C — a fixed two-thirds of the width, centred; the label breaks at its first ' · ' into
+            two lines inside the button
+   The label is split by primary.js into .v (the verb), .c (· the code) and .m (· the minutes), so
+   each direction can say where every part goes without a new string.
+   ================================================================================================ */
+.ph-pri .v, .ph-pri .c, .ph-pri .m { white-space: nowrap; }
+
+/* ---- A: hugs its label ------------------------------------------------------------------------ */
+.dir-a .ph-pri { width: max-content; min-width: 168px; max-width: 100%; box-sizing: border-box; padding: 0 24px 0 20px; }
+.dir-a .ph-irow { justify-content: flex-start; margin-left: -8px; }
+.dir-a .ph-ib { flex: 0 1 84px; width: auto; }
+/* the cap: past 248 dp (two thirds of the 412 dp content width, C's width there) the minutes leave the
+   button for the caption under it. A label without minutes may run to the gutter: its code is never cut */
+.dir-a .ph-pri.tight .m { display: none; }
+.pr-cap { margin-top: 6px; font-size: 13px; line-height: 18px; color: var(--ink-soft); white-space: nowrap; }
+
+/* ---- B: one line — the primary, then 52 dp icon buttons ---------------------------------------- */
+.pr-line { display: flex; align-items: center; margin-top: 18px; }
+.dir-b .pr-line .ph-pri { margin-top: 0; flex: 1 1 auto; min-width: 0; padding: 0 18px; }
+.dir-b .ph-pri .m { display: none; }
+.pr-ib { position: relative; flex: none; width: 52px; height: 52px; margin-left: 8px; border-radius: 14px; background: rgba(255,255,255,.12);
+  display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.pr-ib svg { width: 24px; height: 24px; }
+.pr-ib.done svg { color: #7fe4c0; }
+.dir-b .pr-cap { margin-top: 8px; }
+/* the More sheet, opened, to show where Trailer went (frame b-04) */
+.pr-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 40; padding: 10px 8px 26px; border-radius: 20px 20px 0 0; background: #161a28; }
+.pr-sheet .hd { width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.28); margin: 0 auto 10px; }
+.pr-sheet .rw { display: flex; align-items: center; min-height: 52px; padding: 0 16px; font-size: 15px; font-weight: 600; }
+.pr-sheet .rw svg { width: 22px; height: 22px; margin-right: 16px; color: var(--ink-soft); }
+/* Trailer, first in the sheet: no highlight — a tint would read as a selected row */
+.pr-dim { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 39; background: rgba(0,0,0,.5); }
+
+/* ---- C: two thirds, centred, two lines inside ------------------------------------------------- */
+.dir-c .ph-pri { width: 66.667%; margin-left: auto; margin-right: auto; box-sizing: border-box; padding: 0 14px; }
+.dir-c .ph-pri .lb { display: flex; flex-direction: column; align-items: flex-start; }
+.dir-c .ph-pri .v { line-height: 18px; }
+.dir-c .ph-pri .l2 { margin-top: 1px; line-height: 16px; font-size: 13px; font-weight: 500; white-space: pre; }
+.dir-c .ph-pri.two { justify-content: flex-start; padding-left: 18px; }
+.dir-c .ph-pri.two .lb { margin-top: -7px; }
+.dir-c .ph-pri .pg { left: 18px; right: 18px; bottom: 6px; }
+.dir-c .ph-pri.two:not(:has(.pg)) .lb { margin-top: 0; }
+/* B's fallback when a label does not fit beside the icons (Byrja av nýggjum · S01E01 at 360): C's two lines */
+.ph-pri svg { flex: none; }
+.dir-b .ph-pri .lb { min-width: 0; overflow: hidden; }
+.dir-b .ph-pri.two { justify-content: flex-start; padding-left: 16px; }
+.dir-b .ph-pri.two .lb { display: flex; flex-direction: column; align-items: flex-start; }
+.dir-b .ph-pri.two .v { line-height: 18px; }
+.dir-b .ph-pri.two .l2 { margin-top: 1px; line-height: 16px; font-size: 13px; font-weight: 500; }
+
+/* ---- the canvas: the widths strip ------------------------------------------------------------- */
+.pr-strip .cv-ph { padding: 12px 0 10px; }
+.pr-strip .cv-ph .ph-body { margin-top: 0; }
+.pr-strip .cv-lab .fit { display: block; margin-top: 2px; }
+.pr-note { position: absolute; z-index: 50; }
+.pr-strip .cv-ph .ph-pri { margin: 0 0 4px; }
+.pr-strip .cv-ph.dir-c .ph-pri { margin: 0 auto 4px; }
+.pr-strip .cv-ph .pr-line { margin-top: 0; }
+.dir-b .ph-pri.two .lb { margin-top: -7px; }
+.dir-b .ph-pri.two:not(:has(.pg)) .lb { margin-top: 0; }
+.dir-b .ph-pri.two .pg { bottom: 6px; }

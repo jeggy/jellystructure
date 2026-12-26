@@ -1,0 +1,324 @@
+/* ================================================================================================
+   tp-round.css — the film and series page on the TV and the computer: direction B, tabs under a
+   lean hero, in every state the brief asks for.
+
+   Loads AFTER ../../ravilo/ravilo.css (tokens, skins, --ease, fonts) and ../../flags.css. A colour
+   that is not a skin token is the skin's accent the kit passes in (--ac / --ac-rgb / --ac-ink), the
+   page's own background as rgb (--bg-rgb: R255, a scrim is the page's background, never black), or
+   a value named once here.
+
+   ONE STAGE: 1920×1080, sizes in stage px (1 dp = 2 px). THE PAGE'S FLOOR (FR-12): nothing under
+   22 px, and anything read to act on is 26 px or more, so both survive the 92.5 % screen scale. The
+   computer frame is the same CSS on a 2880×1800 stage (1440×900 dp at 2 px per dp).
+
+   FOCUS IS ONE TREATMENT, IN ONE BLOCK (§ FOCUS, last): the face turns white and the label dark, no
+   ring. A resting edge is always an inset box-shadow the focus block removes, so two strokes cannot
+   be drawn at once.
+
+   THE SAMSUNG FLOOR (FR-14): nothing here uses backdrop-filter, filter, mask or CSS grid, and no
+   flex container uses `gap` — margins only. tp-floor.css is this file with every custom property
+   written out in aurora's values (floor.py makes it); the floor frames load that file alone.
+   CANVAS RULES: no content-visibility, no blur, no infinite animation.
+   ================================================================================================ */
+
+html, body { height: auto; overflow: visible; background: #d9dbe2; margin: 0; }
+body { font-family: 'Sora', sans-serif; }
+.tp-frames { display: flex; flex-direction: column; align-items: flex-start; padding: 0; }
+.tp-frames > * + * { margin-top: 40px; }
+
+.tp-frame { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--ink);
+  font-family: 'Sora', sans-serif; --dark: #0a0c13; --gut: 96px; }
+.tp-frame.desk { width: 2880px; height: 1800px; }
+.tp-frame svg { display: block; }
+
+/* ================================================================================================
+   THE PICTURE — gradient stand-ins, no artwork
+   ================================================================================================ */
+.tp-pic { position: absolute; left: 0; top: 0; right: 0; height: 1080px; }
+.pic-film { background:
+  radial-gradient(1.2% 2% at 22% 46%, rgba(255,196,120,.95), transparent 70%),
+  radial-gradient(1% 1.8% at 31% 45%, rgba(255,186,110,.9), transparent 70%),
+  radial-gradient(.9% 1.6% at 47% 47%, rgba(255,206,140,.85), transparent 70%),
+  radial-gradient(1.1% 1.9% at 63% 44%, rgba(255,190,115,.9), transparent 70%),
+  radial-gradient(.8% 1.5% at 78% 46%, rgba(255,200,130,.8), transparent 70%),
+  radial-gradient(3% 22% at 22% 70%, rgba(255,170,90,.28), transparent 70%),
+  radial-gradient(3% 20% at 47% 70%, rgba(255,180,100,.22), transparent 70%),
+  radial-gradient(3% 22% at 63% 70%, rgba(255,170,90,.26), transparent 70%),
+  linear-gradient(180deg, transparent 47%, rgba(8,30,32,.6) 48%, transparent 49%),
+  linear-gradient(180deg, #06171c 0%, #0b3a3c 34%, #12554f 46%, #0a2e30 49%, #0d4744 62%, #082a2b 82%, #041416 100%); }
+.pic-film::after { content: ''; position: absolute; left: 0; right: 0; top: 30%; height: 18%;
+  background: linear-gradient(180deg, transparent, rgba(4,20,22,.9) 70%, transparent);
+  clip-path: polygon(0 60%, 8% 40%, 14% 55%, 26% 20%, 38% 50%, 52% 35%, 61% 52%, 74% 25%, 86% 48%, 100% 38%, 100% 100%, 0 100%); }
+.pic-series { background:
+  linear-gradient(180deg, rgba(200,215,235,.0) 26%, rgba(200,215,235,.20) 54%, rgba(200,215,235,0) 84%),
+  radial-gradient(60% 30% at 70% 40%, rgba(180,200,230,.35), transparent 70%),
+  linear-gradient(180deg, #1a2a45 0%, #2d4a78 36%, #45669a 54%, #3a5788 72%, #22385c 100%); }
+.pic-series::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 60%;
+  background: linear-gradient(180deg, #13223c 0%, #0d182c 55%, #070d1a 100%);
+  clip-path: polygon(0 38.5%, 12% 21%, 24% 32.2%, 40% 8.4%, 55% 28%, 68% 15.4%, 82% 31.5%, 100% 19.6%, 100% 100%, 0 100%); }
+/* Lundin: a bird cliff over a green-grey sea, daylight */
+.pic-kids { background:
+  radial-gradient(40% 26% at 74% 24%, rgba(255,236,190,.38), transparent 70%),
+  linear-gradient(180deg, #6f93ae 0%, #8fb0c2 38%, #4f7a86 58%, #2c5560 76%, #173640 100%); }
+.pic-kids::before { content: ''; position: absolute; left: 52%; right: 0; top: 18%; bottom: 0;
+  background: linear-gradient(180deg, #31423f 0%, #1d2b2a 70%, #121b1b 100%);
+  clip-path: polygon(0 100%, 8% 54%, 22% 30%, 30% 8%, 52% 0, 70% 12%, 100% 4%, 100% 100%); }
+/* Havets Hjarta: open sea at dusk */
+.pic-sea { background:
+  linear-gradient(180deg, transparent 49.6%, rgba(255,200,150,.4) 50%, transparent 51.2%),
+  radial-gradient(30% 14% at 62% 50%, rgba(255,170,120,.4), transparent 70%),
+  linear-gradient(180deg, #2a2440 0%, #5a3f5c 30%, #a86a5f 48%, #24384d 51%, #142636 72%, #0b1724 100%); }
+/* the sparse title has no backdrop: the page's own background, lit faintly in the accent */
+.pic-sparse { background: radial-gradient(52% 64% at 80% 26%, rgba(var(--ac-rgb), .20), rgba(var(--ac-rgb), 0) 72%), var(--bg); }
+
+.tp-scrim { position: absolute; left: 0; top: 0; right: 0; height: 1080px; background:
+  linear-gradient(90deg, rgba(var(--bg-rgb), .94) 0%, rgba(var(--bg-rgb), .78) 32%, rgba(var(--bg-rgb), .2) 60%, rgba(var(--bg-rgb), 0) 78%),
+  linear-gradient(0deg, rgba(var(--bg-rgb), 1) 0%, rgba(var(--bg-rgb), .9) 18%, rgba(var(--bg-rgb), 0) 52%),
+  linear-gradient(180deg, rgba(var(--bg-rgb), .7) 0%, rgba(var(--bg-rgb), 0) 14%); }
+/* FR-11 — folded: the picture rides up and keeps a band of its own top behind the title */
+.v-fold .tp-pic { transform: translateY(-38%); }
+.v-fold .tp-scrim { background:
+  linear-gradient(90deg, rgba(var(--bg-rgb), .8) 0%, rgba(var(--bg-rgb), .2) 60%, rgba(var(--bg-rgb), 0) 80%),
+  linear-gradient(180deg, rgba(var(--bg-rgb), .25) 0%, rgba(var(--bg-rgb), .7) 10%, rgba(var(--bg-rgb), .97) 19%, rgba(var(--bg-rgb), 1) 23%); }
+/* the computer: the picture is the hero's, and the page's background takes over under it */
+.desk .tp-pic { height: 1320px; }
+.desk .tp-scrim { height: 1320px; background:
+  linear-gradient(90deg, rgba(var(--bg-rgb), .94) 0%, rgba(var(--bg-rgb), .7) 30%, rgba(var(--bg-rgb), .1) 60%, rgba(var(--bg-rgb), 0) 76%),
+  linear-gradient(0deg, rgba(var(--bg-rgb), 1) 0%, rgba(var(--bg-rgb), .92) 16%, rgba(var(--bg-rgb), 0) 50%),
+  linear-gradient(180deg, rgba(var(--bg-rgb), .7) 0%, rgba(var(--bg-rgb), 0) 12%); }
+
+/* ================================================================================================
+   THE TOP BAR — ravilo.css .appbar as shipped; not drawn while folded
+   ================================================================================================ */
+.tp-top { position: absolute; left: 0; right: 0; top: 0; height: 92px; display: flex; align-items: center; padding: 0 var(--gut); z-index: 4; }
+.tp-top .brand { display: flex; align-items: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 31px; letter-spacing: -1px; }
+.tp-top .brand .mark { width: 48px; height: 48px; margin-right: 14px; }
+.tp-top .nav { display: flex; margin-left: 38px; }
+.tp-top .ni { font-size: 21px; font-weight: 500; color: var(--ink-soft); padding: 9px 20px; border-radius: 11px; }
+.tp-top .ni.cur { color: var(--ink); font-weight: 600; }
+.tp-top .r { margin-left: auto; display: flex; align-items: center; }
+.tp-top .r > * + * { margin-left: 22px; }
+.tp-top .si { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink-soft); }
+.tp-top .si svg { width: 24px; height: 24px; }
+.tp-top .clk { font-size: 19px; color: var(--ink-soft); }
+.tp-top .av { width: 44px; height: 44px; border-radius: 50%; background: var(--grad); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; color: #fff; }
+
+/* ================================================================================================
+   WHAT THE TITLE IS — logo (typographic stand-in), or the name as text (R303)
+   ================================================================================================ */
+.tp-logo { font-family: 'Space Grotesk', sans-serif; color: #f6f1e6; line-height: 1; white-space: nowrap; display: flex; }
+.tp-logo i { font-style: normal; }
+.tp-logo.word { font-size: 96px; letter-spacing: .2em; align-items: baseline; }
+.tp-logo.word i { font-weight: 400; }
+.tp-logo.word b { font-weight: 700; }
+.tp-logo.stack { flex-direction: column; align-items: flex-start; }
+.tp-logo.stack i { font-size: 40px; letter-spacing: .5em; font-weight: 600; margin-bottom: .2em; }
+.tp-logo.stack b { font-size: 104px; letter-spacing: .05em; font-weight: 700; }
+.tp-name { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 72px; line-height: 1.06; letter-spacing: -.015em;
+  color: #fff; max-width: 1100px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* FR-11 — the folded band: the logo small, the meta line beside it */
+.tp-band { position: absolute; left: var(--gut); right: var(--gut); top: 40px; height: 76px; display: flex; align-items: center; z-index: 3; }
+.tp-logo.mini.word { font-size: 44px; }
+.tp-logo.mini.stack { flex-direction: row; align-items: baseline; }
+.tp-logo.mini.stack i { font-size: 22px; letter-spacing: .3em; margin: 0 .6em 0 0; }
+.tp-logo.mini.stack b { font-size: 44px; }
+.tp-name.mini { font-size: 40px; -webkit-line-clamp: 1; max-width: 760px; white-space: nowrap; text-overflow: ellipsis; display: block; }
+.tp-band .tp-meta { margin: 0 0 0 36px; font-size: 26px; flex-wrap: nowrap; }
+
+/* FR-2 — the meta line */
+.tp-meta { display: flex; flex-wrap: wrap; align-items: center; margin-top: 24px; font-size: 28px; font-weight: 600; color: var(--ink); }
+.tp-meta .pc { display: inline-flex; align-items: center; white-space: nowrap; }
+.tp-meta .sep { color: var(--ink-soft); margin: 0 14px; }
+.tp-age, .tp-q { display: inline-block; font-size: 22px; font-weight: 700; line-height: 1; padding: 6px 11px; border-radius: 8px;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.62); color: var(--ink); }
+.tp-imdb { display: inline-flex; align-items: center; }
+.tp-imdb b { font-size: 22px; font-weight: 800; color: #000; background: #f5c518; border-radius: 6px; padding: 4px 9px; margin-right: 10px; line-height: 1; }
+/* FR-1 — two lines at most, cut with an ellipsis, not a focus stop */
+.tp-syn { margin-top: 28px; font-size: 28px; line-height: 1.45; color: #dadeeb; max-width: 960px;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+[data-skin="noir"] .tp-syn { color: #e6e0d2; }
+.tp-kick { display: flex; align-items: center; font-size: 24px; font-weight: 700; letter-spacing: .24em; color: var(--ink); margin-bottom: 20px; }
+.tp-kick::before { content: ''; width: 36px; height: 5px; border-radius: 3px; background: var(--ac); margin-right: 16px; }
+
+/* FR-3 — the status line */
+.tp-status { display: flex; flex-wrap: wrap; align-items: center; margin-top: 22px; font-size: 26px; font-weight: 600; }
+.tp-status .done { display: inline-flex; align-items: center; color: var(--ink); margin-right: 28px; }
+.tp-status .ck { width: 38px; height: 38px; border-radius: 50%; background: var(--ac); color: var(--ac-ink); display: inline-flex; align-items: center; justify-content: center; margin-right: 14px; }
+.tp-status .ck svg { width: 24px; height: 24px; }
+.tp-status .nx { display: inline-flex; align-items: center; color: var(--ink); font-weight: 500; }
+.dotm { width: 12px; height: 12px; border-radius: 50%; background: var(--ac); margin-right: 14px; flex: none; }
+/* DEB-2916 FR-12 on the status line: the Newest first pill and the state pill */
+.tp-spill { display: inline-flex; align-items: center; height: 50px; padding: 0 20px; border-radius: 99px; font-size: 26px; font-weight: 600; color: var(--ink);
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.3); white-space: nowrap; }
+.tp-spill + .tp-spill { margin-left: 14px; }
+.tp-spill svg { width: 26px; height: 26px; margin-right: 10px; }
+.tp-spill.acc { background: var(--ac); color: var(--ac-ink); box-shadow: none; }
+
+/* ================================================================================================
+   FR-4 — THE BUTTONS
+   ================================================================================================ */
+.fx { transition: transform .15s var(--ease), background-color .15s var(--ease), color .15s var(--ease); }
+.tp-acts { position: relative; z-index: 5; display: flex; align-items: center; margin-top: 36px; }
+.tp-acts > * + * { margin-left: 24px; }
+.tp-btn { position: relative; height: 80px; padding: 0 34px; border-radius: 18px; display: inline-flex; align-items: center; box-sizing: border-box;
+  font-size: 28px; font-weight: 600; white-space: nowrap; flex: none; color: var(--ink); }
+.tp-btn svg { width: 30px; height: 30px; margin-right: 14px; flex: none; }
+.tp-btn.ghost { background: rgba(255,255,255,.14); }
+.tp-btn.pri { background: var(--ac); color: var(--ac-ink); }
+/* where the resume is, inside the button that resumes it */
+.tp-btn .pg { position: absolute; left: 34px; right: 34px; bottom: 10px; height: 5px; border-radius: 3px; overflow: hidden; }
+.tp-btn .pg .pgt { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: currentColor; opacity: .26; }
+.tp-btn .pg i { position: absolute; left: 0; top: 0; bottom: 0; background: currentColor; }
+.tp-more-wrap { position: relative; flex: none; }
+
+/* ---- panels: the page's own background, lifted; never cover the row, More or the title ------- */
+.tp-panel { position: absolute; z-index: 10; border-radius: 22px; padding: 12px;
+  background: linear-gradient(rgba(255,255,255,.07), rgba(255,255,255,.07)), rgb(var(--bg-rgb));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 30px 80px rgba(0,0,0,.6); }
+/* Continue Watching FR-6: on the row's upper edge, its right edge on More's, so it keeps the gutter */
+.tp-morep { right: 0; bottom: 100%; margin-bottom: 18px; }
+.tp-mrow { display: flex; align-items: center; height: 76px; padding: 0 22px; border-radius: 14px; font-size: 28px; font-weight: 600; color: var(--ink); white-space: nowrap; box-sizing: border-box; }
+.tp-mrow + .tp-mrow { margin-top: 6px; }
+.tp-mrow svg { width: 30px; height: 30px; margin-right: 16px; flex: none; }
+.tp-mrow .sub { font-size: 24px; font-weight: 500; color: var(--ink-soft); margin-left: auto; padding-left: 28px; }
+.tp-mrow .ckr { width: 30px; height: 30px; margin-left: 18px; flex: none; }
+.tp-mrow .ckr svg { margin: 0; }
+.tp-mrow.sel { background: rgba(255,255,255,.08); }
+
+/* ================================================================================================
+   THE PAGE — hero, the tab row under it, one tab's content
+   ================================================================================================ */
+.tp-hero { position: absolute; left: var(--gut); bottom: 316px; width: 1400px; z-index: 2; }
+.notabs .tp-hero { bottom: 120px; }
+.tp-under { position: absolute; left: var(--gut); right: 0; top: 792px; z-index: 2; }
+.v-fold .tp-under { top: 148px; }
+.desk .tp-hero { bottom: 620px; }
+.desk .tp-under { top: 1214px; }
+
+/* FR-5 — words on an underline, not pills; the open one has its ink AND a bar */
+.tp-tabs { display: flex; align-items: center; padding-bottom: 10px; box-shadow: inset 0 -2px 0 rgba(255,255,255,.12); margin-right: var(--gut); }
+.tp-tab { position: relative; height: 64px; padding: 0 26px; border-radius: 99px; display: inline-flex; align-items: center; box-sizing: border-box;
+  font-size: 28px; font-weight: 600; color: var(--ink-soft); white-space: nowrap; flex: none; }
+.tp-tab + .tp-tab { margin-left: 12px; }
+.tp-tab.cur { color: var(--ink); }
+.tp-tab.cur::after { content: ''; position: absolute; left: 26px; right: 26px; bottom: -10px; height: 5px; border-radius: 3px; background: var(--ac); }
+.tp-tabbody { margin-top: 32px; }
+
+.tp-h2s { font-size: 26px; font-weight: 500; color: var(--ink-soft); margin-left: 26px; white-space: nowrap; }
+.tp-h2s.first { margin-left: 0; }
+.tp-h3 { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 30px; color: var(--ink); margin-bottom: 10px; }
+
+/* ---- FR-7 the season line; FR-8 the season control: filled, and only one ---------------------- */
+.tp-sline { position: relative; z-index: 5; display: flex; align-items: center; height: 64px; margin-right: var(--gut); }
+.tp-sline .sp { flex: 1 1 auto; }
+.tp-drop-wrap { position: relative; flex: none; }
+.tp-pill { position: relative; height: 64px; padding: 0 28px; border-radius: 99px; display: inline-flex; align-items: center; box-sizing: border-box;
+  font-size: 28px; font-weight: 600; color: var(--ink); background: rgba(255,255,255,.14); white-space: nowrap; flex: none; }
+.tp-pill svg { width: 28px; height: 28px; flex: none; }
+.tp-pill.drop svg { margin-left: 14px; }
+.tp-pill.shuf svg { margin-right: 12px; }
+.tp-pill.shuf { transform-origin: 100% 50%; }
+.tp-dropp { left: 0; top: 100%; margin-top: 12px; width: 560px; box-sizing: border-box; }
+.tp-dropp .win { height: 650px; overflow: hidden; }
+.tp-dropp .fade { position: absolute; left: 12px; right: 12px; top: 12px; height: 64px; border-radius: 14px 14px 0 0;
+  background: linear-gradient(180deg, rgba(var(--bg-rgb), 1), rgba(var(--bg-rgb), 0)); }
+
+/* ---- the episode row: today's card (EpisodeCard, 320 dp) and today's toggle under it --------- */
+.tp-railwin { margin-top: 32px; }
+.tp-rail { display: flex; align-items: flex-start; }
+.tp-col { width: 640px; flex: none; display: flex; flex-direction: column; align-items: center; }
+.tp-col + .tp-col { margin-left: 32px; }
+.tp-ep { position: relative; width: 640px; border-radius: 24px; overflow: hidden; background: #0e111b; box-sizing: border-box; }
+[data-skin="midnight"] .tp-ep { background: #07151f; }
+[data-skin="noir"] .tp-ep { background: #0d0c0a; }
+/* a watched card: today dims the whole card to 62 %, which puts its date and overview at ~4.1 : 1; the
+   round dims the still only, so the words keep the 4.5 : 1 floor (REPORT: a line that differs from today) */
+.tp-ep.seen .st { opacity: .62; }
+.tp-ep .st { position: relative; height: 360px; overflow: hidden; }
+.pic-ep { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,.06) 0%, transparent 40%, rgba(0,0,0,.34) 100%); }
+.pic-ep::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 42%; background: rgba(5,9,18,.45);
+  clip-path: polygon(0 50%, 18% 22%, 34% 44%, 52% 8%, 70% 38%, 86% 18%, 100% 36%, 100% 100%, 0 100%); }
+.st .num { position: absolute; left: 24px; top: 14px; font-family: 'Space Grotesk', sans-serif; font-size: 60px; font-weight: 700; line-height: 1; color: rgba(255,255,255,.85); }
+.st .rt { position: absolute; right: 20px; top: 20px; font-size: 24px; font-weight: 600; line-height: 1; padding: 7px 14px; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; }
+.st .rib { position: absolute; left: 0; bottom: 0; font-size: 22px; font-weight: 800; letter-spacing: .06em; line-height: 1; padding: 10px 20px; border-radius: 0 16px 0 0;
+  background: var(--ac); color: var(--ac-ink); }
+.st .wk { position: absolute; right: 16px; bottom: 16px; width: 44px; height: 44px; border-radius: 50%; background: #2dd49a; color: #06281c; display: flex; align-items: center; justify-content: center; }
+.st .wk svg { width: 26px; height: 26px; }
+.st .pg { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(255,255,255,.3); }
+.st .pg i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ac); }
+.tp-ep .tx { padding: 22px 28px 26px; }
+.et { font-size: 34px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.em { font-size: 26px; font-weight: 500; color: var(--ink-soft); margin-top: 6px; white-space: nowrap; }
+.eo { font-size: 26px; line-height: 1.38; color: var(--ink-soft); margin-top: 8px; height: 72px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* the next episode, not aired yet: a place, not a target */
+.tp-ep.coming { background: transparent; }
+.tp-ep.coming .st { background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 2px rgba(255,255,255,.2); border-radius: 24px; display: flex; align-items: center; justify-content: center; }
+.tp-ep.coming .cm { font-size: 32px; font-weight: 600; color: var(--ink); }
+.tp-ep.coming .et { color: var(--ink-soft); }
+/* R296's toggle: today's shape, at this page's 26 px */
+.tp-tog { margin-top: 20px; height: 56px; padding: 0 24px; border-radius: 16px; display: inline-flex; align-items: center; box-sizing: border-box;
+  font-size: 26px; font-weight: 500; color: var(--ink); background: rgba(255,255,255,.1); white-space: nowrap; }
+.tp-tog svg { width: 26px; height: 26px; margin-right: 12px; color: var(--ink-soft); flex: none; }
+.tp-tog.on { background: rgba(45,212,154,.16); }
+.tp-tog.on svg { color: #2dd49a; }
+
+/* ---- FR-9 Details ------------------------------------------------------------------------------ */
+.tp-details .cols { display: flex; }
+.tp-details .l { width: 860px; flex: none; }
+.tp-details .r { flex: 1 1 auto; margin-left: 88px; max-width: 820px; }
+.tp-details .r.solo { margin-left: 0; }
+.tp-details .dr + .dr { margin-top: 30px; }
+.tp-full { font-size: 28px; line-height: 1.45; color: var(--ink); }
+.tp-details .dl { font-size: 22px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 12px; }
+.tp-chips { display: flex; flex-wrap: wrap; }
+.tp-chip { height: 60px; padding: 0 28px; border-radius: 99px; display: inline-flex; align-items: center; box-sizing: border-box;
+  font-size: 26px; font-weight: 600; color: var(--ink); background: rgba(255,255,255,.12); }
+.tp-chip + .tp-chip { margin-left: 12px; }
+.tp-chip:first-child { transform-origin: 0 50%; }
+.lgs { display: flex; flex-wrap: wrap; }
+.lg { display: inline-flex; align-items: center; font-size: 26px; font-weight: 500; color: var(--ink); margin-right: 30px; white-space: nowrap; }
+.tp-flag { width: 40px; height: 30px; border-radius: 4px; margin-right: 12px; flex: none; background-size: cover; }
+.lg .tp-q { margin-left: 12px; }
+.cnt { font-size: 26px; font-weight: 600; color: var(--ink); }
+.tp-about .gr { display: flex; flex-wrap: wrap; }
+.tp-about .ar { width: 50%; box-sizing: border-box; padding: 10px 24px 10px 0; }
+.tp-about .al { display: block; font-size: 22px; font-weight: 500; color: var(--ink-soft); }
+.tp-about .av { display: block; font-size: 26px; font-weight: 500; color: var(--ink); margin-top: 3px; }
+
+/* ---- FR-10 Cast & Crew (CastCircle, 72 dp) and More Like This (Tile, 155 × 232 dp) --------------- */
+.tp-cast { display: flex; }
+.tp-person { width: 230px; padding: 16px 10px 18px; box-sizing: border-box; border-radius: 24px; display: flex; flex-direction: column; align-items: center; text-align: center; flex: none; }
+.tp-person + .tp-person { margin-left: 12px; }
+.tp-person .ph { width: 144px; height: 144px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-family: 'Space Grotesk', sans-serif; font-size: 44px; font-weight: 700; color: #fff; }
+.pn { font-size: 26px; font-weight: 600; color: var(--ink); margin-top: 16px; }
+.pr { font-size: 22px; font-weight: 500; color: var(--ink-soft); margin-top: 4px; }
+.tp-posters { display: flex; }
+.tp-poster { padding: 10px 10px 14px; border-radius: 24px; flex: none; width: 330px; box-sizing: border-box; }
+.tp-poster + .tp-poster { margin-left: 12px; }
+.tp-poster .pp { display: block; width: 310px; height: 464px; border-radius: 16px; }
+.tp-poster .pt { display: block; font-size: 30px; font-weight: 500; color: var(--ink-soft); margin-top: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the first of a row grows from its left edge, so in focus it never leaves the gutter */
+.tp-person:first-child, .tp-poster:first-child, .tp-col.lead .tp-ep { transform-origin: 0 50%; }
+.tp-tab:first-child, .tp-acts > :first-child, .tp-sline > :first-child, .tp-sline > :first-child > .tp-pill { transform-origin: 0 50%; }
+
+/* the computer: a pointer, drawn where the click landed */
+.tp-cursor { position: absolute; width: 48px; height: 48px; z-index: 20; }
+.tp-cursor svg { width: 48px; height: 48px; }
+
+/* ================================================================================================
+   FOCUS — the white face, dark label, no ring. THE WHOLE OF FOCUS.
+   ================================================================================================ */
+.tp-frame .fx.focused { background: var(--ink); color: var(--dark); box-shadow: none; transform: scale(1.05); }
+.tp-frame .tp-mrow.focused { transform: none; }
+.tp-frame .tp-ep.focused, .tp-frame .tp-person.focused, .tp-frame .tp-poster.focused { transform: scale(1.04); opacity: 1; }
+.tp-frame .fx.focused .et, .tp-frame .fx.focused .em, .tp-frame .fx.focused .eo, .tp-frame .fx.focused .pt,
+.tp-frame .fx.focused .pn, .tp-frame .fx.focused .pr, .tp-frame .fx.focused .sub, .tp-frame .tp-tog.focused svg { color: var(--dark); }
+.tp-frame .fx.focused .pt { font-weight: 600; }
+/* ================================================================================================ */
+
+/* FR-11 motion: the fold is transform + opacity, ≤ 250 ms; a cut under reduced motion */
+.tp-band, .tp-hero, .tp-under { transition: transform .25s var(--ease), opacity .25s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .fx, .tp-band, .tp-hero, .tp-under { transition: none; } }
