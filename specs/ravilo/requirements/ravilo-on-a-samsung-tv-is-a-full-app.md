@@ -2873,3 +2873,56 @@ slide that is showing*, and the hero advances whether or not it has focus.
 - **No wire change and no new string.**
 - **Test.** A case in `ravilo-screen-home.spec.ts` on Playwright's clock: OK half a second after an auto-advance opens
   the slide before it, and OK two seconds after opens the slide showing.
+
+## Amendment 2026-12-26 (DEB-10684) — the focused hero counts down, and a floor sits under the dots
+
+> Owner, on the Decisions tab, from the pictures of the round `design/incoming/2026-12-25-tv-hero-focus-mark/`: on
+> 2026-12-26, option **A — the current dot counts down to the next slide**, and **add Android TV's dark fade under
+> the hero's dots**.
+
+FR-38 said *the dots and the moving slide show where focus is*. On Android TV, QA could not tell (DEB-10667), and the
+Samsung's dots are harder still to see: they sit on the bare picture, which on a bright slide is grass or sky. Android
+TV's rule is `phase-R374-the-home-hero-has-no-focus-border.md`, amendment 2026-12-26. This is the same rule in DOM.
+FR-38 is amended. Its *No focus ring on the hero* stands.
+
+**FR-71 · A floor under the words and the dots.** Every slide gets Android TV's `homeFloor` under its copy and the
+dots: a gradient from the page's background colour at the bottom, through 60 % at 45 % of the height, to transparent
+at the top (`linear-gradient(0deg, #0a0c13 0%, rgba(10,12,19,.6) 45%, rgba(10,12,19,0) 100%)` in the default
+theme).
+- It is inside each slide, under the copy, so it crossfades with its slide and never covers the words.
+- It is static and the same in every state. It is not a focus mark.
+
+**FR-72 · While the hero has focus, the current pill counts down.** Applies while the hero holds focus and it
+advances on its own (`auto_advance_seconds` above 0, two slides or more).
+- **The pill becomes a countdown.** The current 56 × 16 px pill keeps its size and place. Its fill becomes a track,
+  white at 45 % (opacity 1). On it, a fixed 56 px accent bar grows from its left edge by `transform: scaleX()`, with
+  `transform-origin` at the left, linear over the interval. Never a `width` transition (FR-13, Chromium 63).
+- **It shows the real count and follows it exactly.** It holds when the count stops (FR-38's off-screen rule, a page
+  over Home, the app hidden). It starts again from empty on Left, Right, Back to a title opened from the hero, and
+  after each auto-advance. A restart uses the same reset-and-reflow `ScreenHero.kt` already uses for the drift.
+- **Focus leaves, the pill is solid again.** It snaps to today's solid pill. The other dots never change.
+- **Accepted cost.** For about a second after each advance the pill is nearly all track, which is also FR-70's
+  1,500 ms. The owner chose this with frame `tv-hero-focus-mark-a-tz-03-grace.png` in front of him.
+
+**FR-73 · A focused hero that does not advance wakes its dots.** With `auto_advance_seconds` 0 and two slides or
+more, focus brings every dot to opacity 1 and scales the dot group 1.25× from its right edge
+(`transform-origin: right center`), a 300 ms transform. When focus leaves, the dots are today's.
+
+**FR-74 · A focused one-slide hero shows the OK hint.** With one slide there are no dots. While the hero has focus, a
+key hint sits 96 px from the hero's right edge and 76 px from its bottom:
+- a keycap reading `OK`, 20 px bold, line height 28 px, padding 4 × 12 px, radius 10 px, with a 2 px inset outline
+  (`box-shadow: inset`) in the ink colour;
+- then `action.more_info` at 26 px, 14 px after the keycap.
+
+It fades in and out over 250 ms (opacity). With focus elsewhere nothing shows.
+
+- **No new string** (`action.more_info` is in `i18n/`), **no wire change**, and no new focus stop: the hero stays one
+  target. The bar, the woken dots and the hint are `aria-hidden`.
+- **Test.** Cases in `ravilo-screen-home.spec.ts` on Playwright's clock, two slides at 7 s:
+  - the focused hero at 3.5 s has the bar at `scaleX` 0.5 ± 0.03, and its computed `width` stays 56 px;
+  - after Down the pill is solid with no bar;
+  - with `auto_advance_seconds` 0, the dots are woken while focused;
+  - with one slide, the hint shows while focused;
+  - every slide holds the floor element under its copy.
+- **QA** on the lab Tizen emulator: the bar fills and the slide changes when it is full, and the floor and dots read
+  on the *Big Buck Bunny* slide.
