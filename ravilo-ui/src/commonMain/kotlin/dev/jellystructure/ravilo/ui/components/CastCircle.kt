@@ -36,6 +36,9 @@ import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.shared.tv.Person
 
+/** DEB-10675 (FR-RV-PPL1-1) — a face without a photo shows its initial, except while the focused `→` replaces it. */
+internal fun castFaceShowsInitial(focused: Boolean, activatable: Boolean): Boolean = !(focused && activatable)
+
 @Composable
 fun CastCircle(
     person: Person,
@@ -100,7 +103,7 @@ fun CastCircle(
                     contentDescription = person.name,
                     modifier = Modifier.matchParentSize().clip(CircleShape),
                 )
-            } else {
+            } else if (castFaceShowsInitial(isFocused, onSelect != null)) {
                 Text(
                     text = person.name.take(1),
                     color = colors.textSecondary,

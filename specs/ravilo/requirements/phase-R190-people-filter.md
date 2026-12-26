@@ -215,3 +215,11 @@ Discover tab. No new unknowns; proceeding with full implementation of §A–§D 
 The overflow row's heading `browse.seerr_more` reads *More with {name} you can request*, not "… · request on Seerr".
 Copy says what the viewer can do, not which service answers. Key and behaviour unchanged. Spec:
 `the-words-on-screen-are-right.md`.
+
+## Amendment 2026-12-26 (DEB-10675, FR-RV-PPL1-1)
+
+The `→` on a focused face never sits on top of the face's initial. A face **with a photo** keeps the
+affordance as it was: the photo dimmed, the `→` over it. A face **without a photo** shows the `→` *instead
+of* the initial in the circle, because the two drawn together read as a struck-through letter (seen on a
+TV, Danish, 2026-12-26). Unfocused, or a face with nothing to open, still shows the initial. Test:
+`CastCircleGlyphTest`.
