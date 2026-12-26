@@ -548,6 +548,75 @@
   .ddetails .al{ display:block; font-size:13px; color:var(--ink-soft); }
   .ddetails .av{ display:block; font-size:15px; margin-top:2px; }
 
+  /* DEB-10830 FR-22 to FR-26 — the title page after the owner lived with it, on the phone. Hand-edited from
+     design/incoming/2026-12-26-title-page-tabs-next/tn-phone.css (round 5), pruned to its REPORT.md, so read the
+     source from the round's commit. The owner picked P1, the episodes as a vertical list (decision b59f4aeb).
+     The round's tn- prefix is gone: d* names, and ep-* for the episode as above. Not promoted: P2's swipe zones,
+     the flags-at-the-meta-line's-end comparison, the finger and the canvas. The phone keeps its season line
+     (.dsline, FR-19), so round 6 changes nothing here. Floors: 13 sp, 48 dp hits. */
+  /* FR-22 — the flags line, its own line 10 dp under the meta line: audio flags, the speech-box glyph and the
+     subtitle flags, +N per group. 22 × 16 dp flags, 6 dp apart, 16 dp between groups. Not a tap target. This is
+     the hero's line; the older R239 strip (.dflags) is not drawn on this page */
+  .dfline{ margin-top:10px; height:18px; display:flex; align-items:center; white-space:nowrap; }
+  .dfline .grp{ display:inline-flex; align-items:center; }
+  .dfline .grp + .grp{ margin-left:16px; }
+  .dfl{ display:inline-block; flex:none; width:22px; height:16px; border-radius:2px; background-size:cover; background-position:center; box-shadow:0 0 0 .5px rgba(0,0,0,.4); }
+  .dfl + .dfl{ margin-left:6px; }
+  .dfline .dsubg{ flex:none; width:18px; height:18px; margin-right:7px; color:var(--ink); }
+  .dfline .dplus{ font-size:13px; font-weight:600; color:var(--ink); margin-left:7px; }
+  /* Details: a language with no flag keeps its name and an outlined flag's place */
+  .ddetails .fl.noflag{ display:inline-block; background:none; box-shadow:inset 0 0 0 1px rgba(255,255,255,.35); }
+  /* FR-24 — More Like This: posters three across, 116 × 174 dp, the title at 13 sp under each */
+  .dpgrid{ padding:6px 20px 0; font-size:0; }
+  .dpp{ display:inline-block; vertical-align:top; width:116px; margin:0 12px 18px 0; }
+  .dpp:nth-child(3n){ margin-right:0; }
+  .dpp .pp{ display:block; height:174px; border-radius:10px; background-size:cover; background-position:center; }
+  .dpp .pt{ display:block; font-size:13px; line-height:18px; color:var(--ink-soft); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* FR-24 — Cast & Crew: a list, a 64 dp row per person — a 48 dp face, the name at 15 sp, the role at 13 sp,
+     a chevron at the end. Names and roles stay whole where three across cut them */
+  .dclist{ padding:2px 8px 0; }
+  .dcr{ display:flex; align-items:center; height:64px; padding:0 12px; border-radius:12px; }
+  .dcr .av{ flex:none; width:48px; height:48px; border-radius:50%; display:flex; align-items:center; justify-content:center; background-size:cover; background-position:center;
+    font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:16px; color:#fff; }
+  .dcr .tx{ flex:1 1 auto; min-width:0; margin-left:14px; }
+  .dcr .cn{ display:block; font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dcr .cr{ display:block; font-size:13px; color:var(--ink-soft); margin-top:2px; }
+  .dcr svg{ flex:none; width:18px; height:18px; color:var(--ink-soft); }
+  /* FR-26 — P1: the Episodes tab is a vertical list under the season line. A row: the 136 × 77 dp still at the
+     left (the UP NEXT ribbon, progress, ✓ and the downloaded mark, as the card carried them; a watched row dims
+     its still only), the code and title at 15 sp and runtime · date at 13 sp beside it, two lines of overview
+     across the full width, then FR-19's line (.ep-line) across the full width. A hairline between rows */
+  .ep-list{ padding:6px 20px 0; }
+  .ep-row{ padding:12px 0 10px; box-shadow:inset 0 -1px 0 rgba(var(--fg),.08); }
+  .ep-row .top{ display:flex; align-items:center; }
+  .ep-row .st{ position:relative; flex:none; width:136px; height:77px; border-radius:8px; overflow:hidden; }
+  .ep-row.seen .st{ opacity:.62; }
+  .ep-row .rib{ position:absolute; left:0; bottom:0; font-size:13px; font-weight:800; letter-spacing:.03em; line-height:1; padding:4px 7px 4px 6px; border-radius:0 7px 0 0; background:var(--accent); color:var(--accent-ink); }
+  .ep-row .wk{ position:absolute; right:5px; bottom:6px; width:20px; height:20px; border-radius:50%; background:var(--good); color:#06281c; display:flex; align-items:center; justify-content:center; }
+  .ep-row .wk svg{ width:12px; height:12px; }
+  .ep-row .pg{ position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(255,255,255,.3); }
+  .ep-row .pg i{ position:absolute; left:0; top:0; bottom:0; background:var(--accent); }
+  .ep-row .ep-dlm.up{ bottom:25px; }
+  .ep-row .tx{ flex:1 1 auto; min-width:0; margin-left:14px; }
+  .ep-row .et{ font-size:15px; font-weight:600; line-height:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ep-row .em{ font-size:13px; line-height:18px; color:var(--ink-soft); margin-top:3px; }
+  .ep-row .eo{ font-size:13px; line-height:18px; color:var(--ink-soft); margin-top:8px; height:36px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .ep-row .ep-line{ width:auto; margin-top:4px; }
+  /* the next episode, not aired: text in the still's place, no line under it, not a tap target */
+  .ep-row.coming{ box-shadow:none; }
+  .ep-row.coming .st{ display:flex; align-items:center; justify-content:center; text-align:center; padding:0 8px; box-sizing:border-box;
+    background:rgba(var(--fg),.05); box-shadow:inset 0 0 0 1.5px rgba(var(--fg),.22); font-size:13px; font-weight:600; line-height:17px; }
+  .ep-row.coming .et{ color:var(--ink-soft); }
+  /* FR-25 / FR-26 — two tab bodies side by side while a tab moves or a swipe follows the finger (1 : 1, no fade);
+     the build sets transform and opacity per frame. The open tab's bar travels as .dtbar, its ::after hidden */
+  .dpanes{ position:relative; overflow-x:clip; }
+  .dpane.out{ position:absolute; left:0; top:0; right:0; }
+  .dpane.in{ position:relative; }
+  .dtabs .in{ position:relative; }
+  .dtabs.moving .dtab.cur::after{ display:none; }
+  .dtbar{ position:absolute; bottom:0; height:3px; border-radius:2px; background:var(--accent); }
+  @media (prefers-reduced-motion: reduce){ .dpane, .dtbar{ transition:none; } }
+
   /* Multi-episode files — combined triptych card (Option B) */
   .melist{ display:flex; flex-direction:column; gap:14px; }
   .mecombo{ border:1px solid var(--line); border-radius:14px; overflow:hidden; background:rgba(var(--fg),.03); }

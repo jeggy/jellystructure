@@ -727,6 +727,88 @@ body { font-family: 'Sora', sans-serif; }
   .dband, .dhero-body, .dunder, .dtab, .dpill, .ep-tog { transition: none; }
 }
 
+/* ---------- the title page after the owner lived with it (DEB-10830, rounds 5 and 6) ----------
+   Hand-edited from design/incoming/2026-12-26-title-page-tabs-next/tn-round.css (round 5) and
+   …-title-page-season-tab-shuffle/ts-round.css (round 6, S1); both rounds are pruned to their REPORT.md,
+   so read the sources from the round commits. Spec: the same file as above, amendment 2026-12-26
+   (DEB-10830), FR-22 to FR-28. The round's tn- prefix is dropped for the page's own d* names.
+   The owner picked round 5's settled notes (decision b59f4aeb) and round 6's S1 (decision e7dc6381).
+   Not promoted: round 5's A and A + B, round 6's S0 and S2 (S2's divider and tab-row Shuffle), the
+   flags-at-the-meta-line's-end comparison, and the canvas.
+   Same floors as above: FR-12's 22 / 26 px, and FR-14's Samsung floor — no gap, grid, filter, mask or
+   backdrop-filter; the grids are inline-blocks with margins, so the Samsung page draws THIS css. */
+
+/* FR-22 — the flags line: its own line, 20 px under the meta line, 36 px tall. Audio flags, then the
+   speech-box glyph and the subtitle flags, then +N per group. Not a focus stop. The folded band (.dband)
+   does not carry it. A language with no flag keeps its name and an outlined flag's place in Details. */
+.dfline { margin-top: 20px; height: 36px; display: flex; align-items: center; white-space: nowrap; }
+.dfline .grp { display: inline-flex; align-items: center; }
+.dfline .grp + .grp { margin-left: 34px; }
+.dfl { display: inline-block; width: 40px; height: 30px; border-radius: 4px; background-size: cover; background-position: center; flex: none;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.dfl + .dfl { margin-left: 10px; }
+.dfline .dsubg { width: 36px; height: 36px; margin-right: 12px; color: var(--ink); flex: none; }
+.dfline .dplus { font-size: 26px; font-weight: 600; color: var(--ink); margin-left: 12px; line-height: 1; }
+.ddetails .noflag { display: inline-block; background: none; box-shadow: inset 0 0 0 2px rgba(255,255,255,.3); }
+
+/* FR-27 — the season control is the first tab: Season 2 ▾, a word on the underline like every tab (not
+   filled), the ▾ at the word's size. OK opens the season list (.dseasons, above) anchored under the tab,
+   which .dtab's position: relative already holds. It is the first tab, so it grows from its left edge. */
+.dtab.dstab { transform-origin: 0 50%; }
+.dtab.dstab svg { width: 26px; height: 26px; margin-left: 10px; flex: none; }
+.dtab.dstab .dseasons { font-size: 28px; color: var(--ink); text-align: left; }
+
+/* FR-28 — S1: Shuffle is a hero button (.dactions, today's button with its glyph and word, second in the
+   row, third on a Surprise me page), so it needs no rule of its own. The season line is not drawn on the
+   TV, Ravilo Web or the desktop: the episode row sits right under the tab row with the line's air.
+   The .dsline / .dpill.shuf rules above stay for the phone's line and are not drawn here. */
+.dtabbody > .eprow:first-child { margin-top: 40px; }
+
+/* FR-24 — More Like This and Cast & Crew run downwards, six across in 1728 px (278 px tiles, 12 px apart).
+   The window is the DEB-10668 window, under the tab row to the screen's foot; the grid moves inside it
+   only as far as the focused row needs (24 px clear of the foot), by transform. */
+.dgwin { position: relative; overflow: hidden; height: 826px; margin-top: -14px; padding-top: 14px; margin-right: var(--dgut); box-sizing: border-box; }
+.dgrid { font-size: 0; line-height: 0; white-space: normal; transition: transform .22s var(--ease); }
+.dgi { display: inline-block; vertical-align: top; width: 278px; margin: 0 12px 20px 0; line-height: normal; box-sizing: border-box; border-radius: 24px;
+  transition: transform .15s var(--ease), background-color .15s var(--ease); }
+.dgi.cl { margin-right: 0; }
+/* the first of a row grows from its left edge and the last from its right: focus keeps the gutter */
+.dgi.c0 { transform-origin: 0 50%; }
+.dgi.cl { transform-origin: 100% 50%; }
+/* More Like This: a 258 × 387 poster, the title at 26 px with an ellipsis */
+.dgi.dgp { padding: 10px 10px 12px; }
+.dgp .pp { display: block; width: 258px; height: 387px; border-radius: 16px; background-size: cover; background-position: center; }
+.dgp .pt { display: block; font-size: 26px; font-weight: 500; color: var(--ink-soft); margin-top: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Cast & Crew: a 160 px face, the name at 26 px, the role at 22 px, both cut with an ellipsis */
+.dgi.dgc { padding: 16px 12px 18px; text-align: center; }
+.dgc .ph { display: flex; align-items: center; justify-content: center; width: 160px; height: 160px; margin: 0 auto; border-radius: 50%;
+  font-family: 'Space Grotesk', sans-serif; font-size: 48px; font-weight: 700; color: #fff; background-size: cover; background-position: center; }
+.dgc .pn, .dgc .pr { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dgc .pn { font-size: 26px; font-weight: 600; color: var(--ink); margin-top: 16px; }
+.dgc .pr { font-size: 22px; font-weight: 500; color: var(--ink-soft); margin-top: 4px; }
+/* focus: the white face, dark ink, no ring, as everywhere on this page */
+.dgi.focused { background: var(--ink); box-shadow: none; transform: scale(1.04); }
+.dgi.focused .pt, .dgi.focused .pn, .dgi.focused .pr { color: #0a0c13; }
+.dgi.focused .pt { font-weight: 600; }
+/* Ravilo Web and the desktop scroll as one column (FR-13): no window, as many across as the column holds.
+   .desk is a new hook on .detail for the pointer layout; this stage file had none */
+.detail.desk .dgwin { height: auto; overflow: visible; }
+
+/* FR-25 — the tabs move: 220 ms, transform and opacity only. The outgoing content (.dout) moves 48 px
+   toward its side and is gone by 45 %; the incoming (.din) starts at 25 % and comes in from 120 px on
+   its side, on an ease-out; the build sets both per frame. The open tab's bar travels as .dtbar
+   (the .cur::after bar is hidden while it does), arriving at 80 %. A cut under reduced motion. */
+.danim { position: relative; }
+.dout { position: absolute; left: 0; top: 0; right: 0; }
+.din { position: relative; }
+.dout, .din { transition: transform .22s var(--ease), opacity .22s var(--ease); }
+.dtabs.moving { position: relative; }
+.dtabs.moving .dtab.cur::after { display: none; }
+.dtbar { position: absolute; bottom: 0; height: 5px; border-radius: 3px; background: var(--accent); z-index: 3; transition: left .176s var(--ease), width .176s var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .dout, .din, .dgrid, .dgi, .dtbar { transition: none; }
+}
+
 /* ---------- browse grid + search ---------- */
 .gridscreen, .searchscreen { padding-top: 120px; }
 .gridhead { display: flex; align-items: baseline; gap: 16px; padding: 0 64px; margin-bottom: 26px; }
