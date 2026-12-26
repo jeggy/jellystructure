@@ -760,7 +760,8 @@ test("Tizen Back from a title opened on slide 2 shows slide 2 with a full interv
 });
 
 test("Tizen the hero is one target with stacked slides, no ring, and dots 96 px from the right and 88 px from the bottom (DEB-5487, FR-38)", async ({ page }) => {
-  await bootHero(page, heroFeed(3, 0));
+  // A long interval, not 0: with none, a focused hero wakes its dots (opacity 1, 1.25x; DEB-10796 FR-73) and these are the resting ones.
+  await bootHero(page, heroFeed(3, 600));
   await expect(page.locator(".home-heroes")).toHaveCount(0);
   await expect(page.locator("#shell-body .home-hero")).toHaveCount(1);
   await expect(page.locator("#home-hero .hero-slide")).toHaveCount(3);
@@ -1479,4 +1480,107 @@ test.describe("a failure says its cause and offers what fixes it (DEB-5685, FR-6
     await page.keyboard.press("Enter");
     await expect.poll(() => seen.homeReads).toBeGreaterThanOrEqual(2);
   });
+});
+
+// DEB-10796 (DEB-4654 FR-71..74, DEB-10684) — what a focused hero shows besides its slide: no ring, outline or glow, and nothing when focus is elsewhere.
+const heroBar = (page: Page) => page.locator("#home-hero .hero-dot.on .hero-dot-bar");
+/** The bar's fill, from its transform (`matrix(a, 0, 0, 1, 0, 0)`), and its computed width. */
+const barFill = (page: Page) => heroBar(page).evaluate(bar => {
+  const style = getComputedStyle(bar);
+  const m = /matrix\(([^,]+),/.exec(style.transform);
+  return { fill: m ? parseFloat(m[1]) : 1, width: style.width, display: style.display };
+});
+async function bootPaused(page: Page, feed: object) {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await bootHero(page, feed);
+  // The clock stops here, so the seconds the test fast-forwards are the only ones the interval has counted.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 50);
+  await page.clock.runFor(100);
+}
+
+test("Tizen a focused hero's current pill counts down: a 56 px bar scaled from the left, the real fraction, gone after Down, empty after Right (DEB-10796, FR-72)", async ({ page }) => {
+  await bootPaused(page, heroFeed(2, 7));
+  const start = await barFill(page);
+  expect(start.display).toBe("block");
+  expect(start.width).toBe("56px");
+  expect(start.fill).toBeLessThan(0.2);   // the real seconds the boot took, a fraction of the interval, never a full bar
+  await page.clock.runFor(3_500);
+  const half = await barFill(page);
+  expect(half.fill - start.fill).toBeCloseTo(0.5, 1);
+  expect(half.width).toBe("56px");   // grown by scale, never by width (Chromium 63)
+  const pill = await page.locator("#home-hero .hero-dot.on").evaluate(dot => {
+    const style = getComputedStyle(dot);
+    return { background: style.backgroundColor, width: dot.getBoundingClientRect().width, height: dot.getBoundingClientRect().height };
+  });
+  expect(pill).toEqual({ background: "rgba(255, 255, 255, 0.45)", width: 56, height: 16 });
+  expect(await page.locator("#home-hero").evaluate(hero => getComputedStyle(hero).boxShadow)).toBe("none");
+
+  // The count goes on while the remote is elsewhere, and the pill is today's solid one.
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#home-hero")).not.toHaveClass(/focused/);
+  expect((await barFill(page)).display).toBe("none");
+  expect(await page.locator("#home-hero .hero-dot.on").evaluate(dot => getComputedStyle(dot).backgroundColor)).toBe("rgb(123, 110, 240)");
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("#home-hero")).toHaveClass(/focused/);
+  await page.clock.runFor(100);
+  const back = await barFill(page);   // Up again resumes counting, whichever count that is (FR-38's off-screen rule decides)
+  expect(back.display).toBe("block");
+  await page.clock.runFor(1_000);
+  expect((await barFill(page)).fill - back.fill).toBeCloseTo(1 / 7, 1);
+
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".hero-dot").nth(1)).toHaveClass(/on/);
+  await page.clock.runFor(100);
+  expect((await barFill(page)).fill).toBeLessThan(0.05);
+  await page.clock.runFor(3_500);
+  expect((await barFill(page)).fill).toBeCloseTo(0.51, 1);   // 3.6 s of 7
+});
+
+test("Tizen with auto_advance_seconds 0 a focused hero wakes its dots: opacity 1, 1.25x from the right, and none of it after Down (DEB-10796, FR-73)", async ({ page }) => {
+  await bootHero(page, heroFeed(3, 0));
+  await expect(page.locator("#home-hero")).toHaveClass(/awake/);
+  await expect(page.locator("#home-hero .hero-dots")).toHaveCSS("transform", "matrix(1.25, 0, 0, 1.25, 0, 0)");
+  await expect(page.locator("#home-hero .hero-dots")).toHaveCSS("transform-origin", /^(?!0px)\d+(\.\d+)?px /);   // the right edge, not the left
+  await expect(page.locator(".hero-dot").nth(1)).toHaveCSS("opacity", "1");
+  expect((await barFill(page)).display).toBe("none");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#home-hero .hero-dots")).toHaveCSS("transform", "none");
+  await expect(page.locator(".hero-dot").nth(1)).toHaveCSS("opacity", "0.35");
+});
+
+test("Tizen a focused one-slide hero shows the OK hint 96 px from the right and 76 px from the bottom, aria-hidden, and Down takes it away (DEB-10796, FR-74)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await bootHero(page, heroFeed(1, 7));
+  await expect(page.locator("#home-hero .hero-dot")).toHaveCount(0);
+  const hint = page.locator("#home-hero .hero-hint");
+  await expect(hint).toHaveAttribute("aria-hidden", "true");
+  await expect(hint).toHaveCSS("opacity", "1");
+  await expect(hint.locator(".hero-key")).toHaveText("OK");
+  await expect(hint.locator(".hero-hint-label")).toHaveText(/more info/i);
+  await expect(hint.locator(".hero-key")).toHaveCSS("font-size", "20px");
+  await expect(hint.locator(".hero-hint-label")).toHaveCSS("font-size", "26px");
+  const place = await page.locator("#home-hero").evaluate(hero => {
+    const box = hero.getBoundingClientRect();
+    const at = hero.querySelector(".hero-hint")!.getBoundingClientRect();
+    return { right: box.right - at.right, bottom: box.bottom - at.bottom };
+  });
+  expect(place.right).toBeCloseTo(96, 0);
+  expect(place.bottom).toBeCloseTo(76, 0);
+  await page.keyboard.press("ArrowDown");
+  await expect(hint).toHaveCSS("opacity", "0");
+});
+
+test("Tizen every slide holds Android TV's floor under its copy (DEB-10796, FR-71)", async ({ page }) => {
+  await bootHero(page, heroFeed(3, 0));
+  const slides = await page.locator("#home-hero .hero-slide").evaluateAll(list => list.map(slide => {
+    const kids = Array.from(slide.children).map(kid => kid.className);
+    const floor = slide.querySelector(":scope > .hero-floor");
+    return { kids, image: floor ? getComputedStyle(floor).backgroundImage : "" };
+  }));
+  expect(slides).toHaveLength(3);
+  for (const slide of slides) {
+    expect(slide.kids.indexOf("hero-floor")).toBeGreaterThan(slide.kids.indexOf("hero-art"));
+    expect(slide.kids.indexOf("hero-floor")).toBeLessThan(slide.kids.indexOf("hero-copy"));
+    expect(slide.image).toContain("linear-gradient(0deg, rgb(10, 12, 19) 0%, rgba(10, 12, 19, 0.6) 45%, rgba(10, 12, 19, 0) 100%)");
+  }
 });

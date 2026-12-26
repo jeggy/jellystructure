@@ -1,9 +1,12 @@
 package dev.jellystructure.ravilo.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.ContentTransform
@@ -17,6 +20,7 @@ import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,13 +32,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
@@ -47,8 +55,15 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -72,6 +87,7 @@ import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.accentGradient
 import dev.jellystructure.shared.tv.Hero
 import dev.jellystructure.shared.tv.MediaCard
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -136,10 +152,13 @@ private fun HeroCarouselContent(
     val heroScrims = rememberHeroScrims()
     val tintGradient = heroScrims.tint
     val floorGradient = heroScrims.homeFloor
-    val dotInactiveColor = remember(colors.textSecondary) { colors.textSecondary.copy(alpha = 0.35f) }
 
     var activeIndex by remember { mutableIntStateOf(heroStartIndex(items.map { it.item.id }, initialHeroId)) }
     var resetTick   by remember { mutableIntStateOf(0) }
+    // DEB-10684 (FR-R374-5..7) — whether the remote is on the hero, and where the advance count stands. Read only by
+    // HeroDots / HeroKeyHint, so a focus move recomposes those and not the slide.
+    val heroFocused = remember { mutableStateOf(false) }
+    val countdown = remember { HeroCountdown() }
     // R374 — the hero draws no focus ring (reverses R350 FR-R350-8's hero ring, owner 2026-10-04). It is still the
     // focus target on arrival (R53); Left/Right page it, Up/Down/OK as before.
 
@@ -219,12 +238,21 @@ private fun HeroCarouselContent(
     }
 
     // Auto-advance; resets when the user manually changes slide. 0 seconds = off.
-    if (heroAutoAdvances(autoAdvanceSeconds, items.size, reducedMotion)) {
+    val advances = heroAutoAdvances(autoAdvanceSeconds, items.size, reducedMotion)
+    if (advances) {
         LaunchedEffect(resetTick, autoAdvanceSeconds) {
+            // DEB-10684 (FR-R374-5) — the countdown bar shows this very count: it starts when the wait starts, holds when the wait is dropped.
+            var started: kotlinx.coroutines.Job? = null
+            val onCounting: (Boolean) -> Unit = { counting ->
+                started?.cancel()
+                countdown.counting = counting
+                countdown.startNanos = HERO_COUNT_PENDING
+                if (counting) started = launch { countdown.startNanos = withFrameNanos { it } }
+            }
             // DEB-4283 (FR-R383-3) — the interval runs only while the hero can be seen: a slide change off screen is a
             // crossfade, a backdrop decode and ~35 frames drawn for nobody (Stue TV, Home rows 3-5).
             // DEB-6761 (FR-4, am. 2) — off screen the hero holds still: a TV put into standby on Home comes back on the slide it left.
-            awaitHeroAdvance(autoAdvanceSeconds * 1_000L) { heroMayAdvance(inView(), onScreenState.value, hovered.value) }
+            awaitHeroAdvance(autoAdvanceSeconds * 1_000L, onCounting) { heroMayAdvance(inView(), onScreenState.value, hovered.value) }
             grace.arm(activeIndex)
             activeIndex = (activeIndex + 1) % items.size
             resetTick++
@@ -248,6 +276,8 @@ private fun HeroCarouselContent(
             // the 1st (confirmed live on soveværelse TV). The caller now bridges explicitly, like onUp.
             .dpadFocusable(
                 focusRequester = focusRequester,
+                onFocused = { heroFocused.value = true },
+                onBlurred = { heroFocused.value = false },
                 onLeft  = { grace.clear(); activeIndex = (activeIndex - 1 + items.size) % items.size; resetTick++ },
                 onRight = { grace.clear(); activeIndex = (activeIndex + 1) % items.size; resetTick++ },
                 onUp    = onUp,
@@ -409,28 +439,146 @@ private fun HeroCarouselContent(
 
         // R53: page dots moved to the bottom-right (design `.hero-dots`); active = accent pill.
         if (items.size > 1) {
-            Row(
+            HeroDots(
+                count = items.size, activeIndex = activeIndex, desk = desk, reducedMotion = reducedMotion,
+                focused = heroFocused, advances = advances, intervalMs = autoAdvanceSeconds * 1_000L, countdown = countdown,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = if (desk) 28.dp else 48.dp, bottom = if (desk) 34.dp else RaviloDimens.heroBodyBot),
-                horizontalArrangement = Arrangement.spacedBy(if (desk) 6.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                onDot = { grace.clear(); activeIndex = it; resetTick++ },
+            )
+        } else if (!desk) {
+            // DEB-10684 (FR-R374-7) — one slide, no dots: the remote's OK, in the dots' place.
+            HeroKeyHint(
+                focused = heroFocused, reducedMotion = reducedMotion,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 48.dp, bottom = RaviloDimens.heroBodyBot),
+            )
+        }
+    }
+}
+
+/** DEB-10684 (FR-R374-5) — the advance count as the hero's countdown bar reads it. */
+internal class HeroCountdown {
+    /** False while the interval is dropped (the hero off screen, the app hidden): the bar holds. */
+    var counting by mutableStateOf(false)
+    /** The frame time the interval began at, [HERO_COUNT_PENDING] until the frame after it. */
+    var startNanos by mutableLongStateOf(HERO_COUNT_PENDING)
+    /** 0 → 1 over the interval, written about 20 times a second while the bar is drawn. */
+    var fraction by mutableFloatStateOf(0f)
+}
+
+internal const val HERO_COUNT_PENDING = Long.MIN_VALUE
+private const val HERO_COUNT_STEP_MS = 50L
+
+/** DEB-10684 (FR-R374-9) — what a test reads the countdown bar's fill from; a lambda, so a step never invalidates the semantics. */
+internal val HeroCountdownFraction = SemanticsPropertyKey<() -> Float>("HeroCountdownFraction")
+private var SemanticsPropertyReceiver.heroCountdownFraction by HeroCountdownFraction
+
+/**
+ * R53 — the page dots, bottom-right. DEB-10684 (FR-R374-5, 6) — on a TV, while the remote is on the hero the current pill is
+ * a countdown to the next slide ([advances]), or, with nothing to count down to, the dots wake. Neither draws a border,
+ * ring or outline (FR-R374-1), and no dot changes size or place.
+ */
+@Composable
+private fun HeroDots(
+    count: Int,
+    activeIndex: Int,
+    desk: Boolean,
+    reducedMotion: Boolean,
+    focused: State<Boolean>,
+    advances: Boolean,
+    intervalMs: Long,
+    countdown: HeroCountdown,
+    modifier: Modifier,
+    onDot: (Int) -> Unit,
+) {
+    val colors = RaviloTheme.colors
+    val dotInactiveColor = remember(colors.textSecondary) { colors.textSecondary.copy(alpha = 0.35f) }
+    val trackColor = remember(colors.textSecondary) { colors.textSecondary.copy(alpha = 0.6f) }
+    val tvFocus = !desk && focused.value
+    val counting = tvFocus && advances
+    val awake = tvFocus && !advances
+    // FR-R374-6 — a 300 ms transform, a cut under reduced motion.
+    val wake by animateFloatAsState(if (awake) 1f else 0f, if (reducedMotion) snap() else tween(300), label = "heroDotsWake")
+
+    if (counting) {
+        LaunchedEffect(countdown, intervalMs) {
+            try {
+                snapshotFlow { countdown.counting to countdown.startNanos }.collectLatest { (running, start) ->
+                    if (!running) return@collectLatest   // the count is dropped: the bar holds
+                    if (start == HERO_COUNT_PENDING) { countdown.fraction = 0f; return@collectLatest }
+                    while (true) {
+                        val f = ((withFrameNanos { it } - start) / 1_000_000f / intervalMs).coerceIn(0f, 1f)
+                        countdown.fraction = f
+                        if (f >= 1f) break
+                        delay(HERO_COUNT_STEP_MS)
+                    }
+                }
+            } finally { countdown.fraction = 0f }
+        }
+    }
+
+    Row(
+        modifier = modifier
+            // FR-R374-6 — 1.25x from the right edge, so no dot crosses the gutter.
+            .graphicsLayer { scaleX = 1f + 0.25f * wake; scaleY = scaleX; transformOrigin = TransformOrigin(1f, 0.5f) }
+            .then(if (awake) Modifier.semantics { testTag = "hero-dots-awake" } else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(if (desk) 6.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val inactive = if (wake > 0f) lerp(dotInactiveColor, colors.textSecondary, wake) else dotInactiveColor
+        repeat(count) { i ->
+            val dotWidth: Dp by animateDpAsState(
+                targetValue = if (i == activeIndex) (if (desk) 20.dp else 28.dp) else (if (desk) 6.dp else 8.dp),
+                animationSpec = tween(RaviloMotion.HERO_DOT_TWEEN_MS),
+                label = "dot$i",
+            )
+            val bar = counting && i == activeIndex
+            Box(
+                modifier = Modifier
+                    .size(dotWidth, if (desk) 6.dp else 8.dp)
+                    .clip(CircleShape)
+                    .background(if (i != activeIndex) inactive else if (bar) trackColor else colors.accent)
+                    // R337 — a pointer picks a slide by its dot.
+                    .then(if (desk) Modifier.clickable { onDot(i) } else Modifier),
             ) {
-                items.forEachIndexed { i, _ ->
-                    val dotWidth: Dp by animateDpAsState(
-                        targetValue = if (i == activeIndex) (if (desk) 20.dp else 28.dp) else (if (desk) 6.dp else 8.dp),
-                        animationSpec = tween(RaviloMotion.HERO_DOT_TWEEN_MS),
-                        label = "dot$i",
-                    )
+                // FR-R374-5 — the accent bar grows from the left edge by scale, over the pill's own width.
+                if (bar) {
                     Box(
-                        modifier = Modifier
-                            .size(dotWidth, if (desk) 6.dp else 8.dp)
-                            .clip(CircleShape)
-                            .background(if (i == activeIndex) colors.accent else dotInactiveColor)
-                            // R337 — a pointer picks a slide by its dot.
-                            .then(if (desk) Modifier.clickable { grace.clear(); activeIndex = i; resetTick++ } else Modifier),
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { scaleX = countdown.fraction; transformOrigin = TransformOrigin(0f, 0.5f) }
+                            .background(colors.accent)
+                            .semantics { testTag = "hero-countdown"; heroCountdownFraction = { countdown.fraction } },
                     )
                 }
+            }
+        }
+    }
+}
+
+/** DEB-10684 (FR-R374-7) — a one-slide hero with the remote on it: a keycap `OK` and *More Info*, in the dots' place. */
+@Composable
+private fun HeroKeyHint(focused: State<Boolean>, reducedMotion: Boolean, modifier: Modifier) {
+    val colors = RaviloTheme.colors
+    // The box is the dots' row (8 dp tall); the hint is taller and sits centred on it.
+    Box(modifier.height(8.dp)) {
+        AnimatedVisibility(
+            visible = focused.value,
+            enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(250)),
+            exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(250)),
+            modifier = Modifier.align(Alignment.CenterEnd).wrapContentHeight(Alignment.CenterVertically, unbounded = true),
+        ) {
+            // FR-R374-8 — decorative: the hero's own announcement is unchanged.
+            Row(Modifier.clearAndSetSemantics { testTag = "hero-key-hint" }, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "OK", color = colors.text, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = Sora,
+                    modifier = Modifier.border(2.dp, colors.text, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(str("action.more_info"), color = colors.text, fontSize = 13.sp, fontFamily = Sora)
             }
         }
     }
@@ -443,11 +591,12 @@ fun heroStartIndex(heroIds: List<String>, savedId: String?): Int =
 /**
  * DEB-4283 — returns once [inView] has held true for [intervalMs] without a break. A hero that leaves view mid-interval
  * drops the wait; coming back starts the interval again, so a viewer scrolling up always gets a full slide to read.
+ * DEB-10684 — [onCounting] is told when the wait starts (true) and when it is dropped (false), for the countdown bar.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal suspend fun awaitHeroAdvance(intervalMs: Long, inView: () -> Boolean) {
+internal suspend fun awaitHeroAdvance(intervalMs: Long, onCounting: (Boolean) -> Unit = {}, inView: () -> Boolean) {
     snapshotFlow(inView)
-        .transformLatest { visible -> if (visible) { delay(intervalMs); emit(Unit) } }   // a false cancels the wait in flight
+        .transformLatest { visible -> onCounting(visible); if (visible) { delay(intervalMs); emit(Unit) } }   // a false cancels the wait in flight
         .first()
 }
 

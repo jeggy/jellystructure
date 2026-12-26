@@ -305,10 +305,22 @@
     /* DEB-6627 — only the backdrop covers; at 0,1,1 this rule also beat .hero-logo (0,1,0) and drew the logo as cover, cutting its top. */
     .home-hero .hero-art img { width: 100%; height: 100%; object-fit: cover; }
     .hero-slide:after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(90deg, rgba(10,12,19,.92), transparent 75%); pointer-events: none; }
-    .hero-dots { position: absolute; z-index: 2; right: 96px; bottom: 88px; display: flex; align-items: center; }
+    /* DEB-10796 (FR-71) — Android TV's homeFloor, in each slide, under the copy: the page's background at the foot, 60 % at 45 % of the height, clear at the top. */
+    .hero-floor { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(0deg, #0a0c13 0%, rgba(10,12,19,.6) 45%, rgba(10,12,19,0) 100%); pointer-events: none; }
+    .hero-dots { position: absolute; z-index: 2; right: 96px; bottom: 88px; display: flex; align-items: center; transition: transform .3s linear; transform-origin: right center; }
     .hero-dot { width: 16px; height: 16px; border-radius: 8px; background: rgba(255,255,255,.72); opacity: .35; transition: opacity .3s linear; }
     .hero-dot + .hero-dot { margin-left: 16px; }
     .hero-dot.on { width: 56px; background: #7b6ef0; opacity: 1; }
+    /* DEB-10796 (FR-72..74) — what a focused hero shows besides its slide; no ring, outline or glow (FR-38). The bar is a fixed 56 px wide and grows by
+       transform (written by ScreenHero from the interval it is counting), never by width. */
+    .hero-dot-bar { display: none; position: absolute; top: 0; left: 0; width: 56px; height: 16px; background: #7b6ef0; transform: scaleX(0); transform-origin: left center; }
+    .home-hero.counts.focused .hero-dot.on { position: relative; overflow: hidden; background: rgba(255,255,255,.45); }
+    .home-hero.counts.focused .hero-dot.on .hero-dot-bar { display: block; }
+    .home-hero.awake.focused .hero-dots { transform: scale(1.25); }
+    .home-hero.awake.focused .hero-dot { opacity: 1; }
+    .hero-hint { position: absolute; z-index: 2; right: 96px; bottom: 76px; display: flex; align-items: center; font-size: 26px; line-height: 40px; text-shadow: 0 1px 6px rgba(0,0,0,.7); opacity: 0; transition: opacity .25s linear; pointer-events: none; }
+    .home-hero.focused .hero-hint { opacity: 1; }
+    .hero-key { display: inline-block; margin-right: 14px; padding: 4px 12px; border-radius: 10px; font-size: 20px; font-weight: 700; line-height: 28px; letter-spacing: .5px; box-shadow: inset 0 0 0 2px currentColor; text-shadow: none; }
     .hero-copy { position: absolute; z-index: 1; left: 5%; bottom: 12%; max-width: 1120px; text-shadow: 0 2px 8px #000; }
     /* DEB-5852 (FR-1) — HeroCarousel.kt at 2 px per dp: the kicker 11 sp, the title 34 / 40 sp (TitleLogo's default), the synopsis 14 sp / 20 sp, the logo 300 x 80 dp. */
     .hero-kicker { color: #3fb6f5; text-transform: uppercase; font-size: 22px; letter-spacing: 2px; font-weight: 700; }

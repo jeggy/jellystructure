@@ -13,6 +13,10 @@ import org.w3c.dom.HTMLElement
  * The slide that shows is route state (the caller keeps it), so a redraw after Back lands on the same slide and starts a full
  * interval. The timer counts only while [sync] says the hero is on screen and the app is in front; it is the router that knows
  * about the page over Home and the app being hidden, the hero that knows whether it has been scrolled out of view.
+ *
+ * DEB-10796 (FR-71..74) — while the hero has focus (the router's `focused` class), the current pill is a countdown to the
+ * next slide, or, with no countdown, the dots wake (two slides or more) or an OK hint shows (one). All of it is CSS keyed on
+ * the `focused` class; the bar's fill is the one thing the hero writes, a fraction of the interval it is counting.
  */
 internal class ScreenHero(private val absoluteUrl: (String) -> String) {
     private var root: HTMLElement? = null
@@ -26,6 +30,9 @@ internal class ScreenHero(private val absoluteUrl: (String) -> String) {
     private var trimTimer: Int? = null
     private var running = false
     private var request = 0
+    private var countFrom = 0.0
+    private var held = 0.0
+    private var barTimer: Int? = null
 
     val slideCount get() = slides.size
 
@@ -38,6 +45,8 @@ internal class ScreenHero(private val absoluteUrl: (String) -> String) {
         current = slide.coerceIn(0, heroes.size - 1)
         running = false
         val target = node("div", "shell-target home-hero")
+        // FR-72..74 — which mark a focused hero gets is fixed by its feed.
+        if (heroes.size >= 2) target.classList.add(if (intervalMs > 0) "counts" else "awake")
         target.id = ID
         target.setAttribute("data-row", "heroes")
         target.setAttribute("tabindex", "-1")
@@ -45,6 +54,7 @@ internal class ScreenHero(private val absoluteUrl: (String) -> String) {
         slides = heroes.map { hero ->
             val slide = node("div", "hero-slide")
             slide.appendChild(node("div", "hero-art"))
+            slide.appendChild(node("div", "hero-floor"))   // FR-71 — Android TV's homeFloor, under the copy and in the slide, so it crossfades with it
             val copy = node("div", "hero-copy")
             hero.taglineKicker?.takeIf { it.isNotBlank() }?.let { copy.appendChild(label("div", "hero-kicker", it)) }
             if (hero.logoUrl != null) copy.appendChild(node("div", "hero-logo-slot"))
@@ -57,10 +67,19 @@ internal class ScreenHero(private val absoluteUrl: (String) -> String) {
         }
         dots = if (heroes.size >= 2) {
             val bar = node("div", "hero-dots")
-            val made = heroes.map { node("div", "hero-dot").also(bar::appendChild) }
+            val made = heroes.map { node("div", "hero-dot").also { dot -> dot.appendChild(node("div", "hero-dot-bar")); bar.appendChild(dot) } }
             target.appendChild(bar)
             made
         } else emptyList()
+        if (heroes.size == 1) {
+            val key = label("span", "hero-key", "OK")
+            val hint = node("div", "hero-hint")
+            hint.setAttribute("aria-hidden", "true")
+            hint.appendChild(key)
+            hint.appendChild(label("span", "hero-hint-label", ScreenLanguage.t("action.more_info")))
+            target.appendChild(hint)
+        }
+        dots.forEach { it.setAttribute("aria-hidden", "true") }
         applyTarget(target)
         root = target
         return target
@@ -112,11 +131,34 @@ internal class ScreenHero(private val absoluteUrl: (String) -> String) {
             timer = null
             step(1)
         }, intervalMs)
+        // FR-72 — the bar starts from empty, with the interval.
+        countFrom = window.performance.now()
+        held = 0.0
+        paintBar()
+        if (barTimer == null) barTimer = window.setInterval({ paintBar() }, BAR_STEP_MS)
     }
 
     private fun cancel() {
+        if (timer != null) held = fraction()   // the bar holds where the count stopped
         timer?.let { window.clearTimeout(it) }
         timer = null
+        barTimer?.let { window.clearInterval(it) }
+        barTimer = null
+        paintBar()
+    }
+
+    private fun fraction(): Double =
+        if (timer == null) held else ((window.performance.now() - countFrom) / intervalMs).coerceIn(0.0, 1.0)
+
+    /**
+     * FR-72 — the accent bar is a fixed 56 px wide and its fill is `scaleX`, never a width (Chromium 63). It is written ten times
+     * a second whatever has focus: the CSS shows it only on a focused hero, so arriving 3 s into an interval shows 3 s of it.
+     */
+    private fun paintBar() {
+        dots.forEachIndexed { index, dot ->
+            val bar = dot.firstElementChild as? HTMLElement ?: return@forEachIndexed
+            bar.style.transform = "scaleX(${if (index == current) fraction() else 0.0})"
+        }
     }
 
     private fun restart() {
@@ -145,6 +187,7 @@ internal class ScreenHero(private val absoluteUrl: (String) -> String) {
         slides[next].classList.add("on")
         dots.getOrNull(next)?.classList?.add("on")
         root?.let(::applyTarget)
+        paintBar()   // the bar moves to the new current pill
         load(next)
         onSlide(next)
         trimTimer?.let { window.clearTimeout(it) }
@@ -206,5 +249,6 @@ internal class ScreenHero(private val absoluteUrl: (String) -> String) {
     companion object {
         const val ID = "home-hero"
         private const val FADE_OUT_MS = 400
+        private const val BAR_STEP_MS = 100
     }
 }
