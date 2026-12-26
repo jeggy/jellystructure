@@ -49,9 +49,11 @@ poster, backdrop, logo, season poster or collection logo, which Ravilo already s
   **Suggestion 9 needs no work.** A Ravilo tile with no artwork already shows its title on its own gradient
   (`one-look-for-waiting-and-for-nothing-here.md` FR-6, DEB-5837; `TileTitleFallback` in `Tile.kt`). The
   investigation note was wrong to say it shows a blank tint.
-- **Design.** New screens, so a design round comes before the build (`design/PROCESS.md`): the studio on phone and
-  desktop, the *Artwork to make* page, and the collection editor's logo maker. The FRs fix what the screens do, and the
-  round draws them.
+- **Design.** Drawn in round DEB-10831 (`design/incoming/2026-12-26-artwork-studio/`, `d3eab63ce`): the studio on
+  phone and desktop, the *Artwork to make* page, and the collection editor's logo maker. The FRs fix what the screens
+  do, and the round's recommended frames are how they look. The round's own `REPORT.md` holds the class names, the
+  contrast table and the en/da/fo strings. Its open questions were settled on 2026-12-26 (FR-4.2, FR-4.5, FR-6.5,
+  FR-9.1).
 
 ## Requirements
 
@@ -140,8 +142,14 @@ change, a fix or a layer.
    add more layers. The studio never fills in text of its own: no tagline, no year, nothing the admin did not type
    or the item did not already carry.
 2. **Per layer:**
-   - **Font.** A short set of open-licence (SIL OFL) display fonts, served from `design/app/fonts/` like the admin's
-     own. No font is fetched from a third party at run time. The design round picks the set.
+   - **Font.** The round's set, all SIL OFL: Space Grotesk, Bebas Neue, Archivo Black, Playfair Display and Caveat.
+     - They are served from `design/app/fonts/` like the admin's own, with their licences beside them. No font is
+       fetched from a third party at run time. The poster fonts are for the picture only and never style the admin.
+     - **Each font file covers at least Latin-1 and Latin Extended-A.** The round's files are Latin-1 only. That covers
+       Danish and Faroese, but not č, ć, š, ž or đ, and the library holds Serbian and Croatian titles. The files are
+       re-subset at promotion.
+     - A character the chosen font still lacks is never drawn in a fallback font without notice. The layer shows
+       *This font has no "č"*.
    - **Size**, **alignment** (left, centre, right), **letter spacing** (−5 % to +40 % of the size) and **line
      height** for text of more than one line.
    - **Fill:** a solid colour, or a gradient of two colours at an angle. A picker plus FR-10's swatches.
@@ -154,6 +162,11 @@ change, a fix or a layer.
      while it snaps.
    - Arrow keys nudge the selected layer.
 4. **Delete** removes the selected layer. *Undo* steps back through the Text step's changes, at least 20 deep.
+5. **A layer wider than the picture** wraps at the safe margin (FR-4.3), between words, and keeps its size.
+   - A single word that is still wider than the margin shrinks the whole layer until that word fits, and the layer
+     says *Shrunk to fit*.
+   - A style applied to a long title therefore wraps it rather than running off the poster. The round found this
+     with the stand-in style at 9 % of the height: any title of about twelve characters or more needs it.
 
 ### FR-5 — Save
 
@@ -192,6 +205,13 @@ change, a fix or a layer.
    pinching never zooms the page.
 4. `scripts/check-mobile-css.sh` passes. A new component's classes go in `design/app/app.css`, as that file's rules
    require.
+5. **The phone Artwork tab** shows the asset rail as an **Asset** select, as the round drew it. The current picture,
+   *Make artwork*, *Edit* and *Previous* are then on the first screen, not under a stack of every asset. Desktop keeps
+   its rail.
+6. **States the round did not draw** use the admin's existing patterns:
+   - the ask-first when the studio closes with changes (FR-1) uses the admin's existing confirm dialog;
+   - a logo that failed after the picture saved (FR-5.5) is a line in the save bar;
+   - a missing template token (FR-11.2) is a line under the layer, in the warning ink of *Hard to read here*.
 
 ### FR-7 — What the admin draws
 
@@ -221,7 +241,9 @@ server after every change.
 
 1. **Guides.** The Crop and Text steps have *Guides*, on by default. Over the draft they outline what each Ravilo
    screen does to this target:
-   - **Poster:** the tile's rounded corners, and the corners where the tile draws its badges and ribbons (`Tile.kt`).
+   - **Poster:** the tile's rounded corners, and the corners where a film's or series' tile draws its badges and
+     ribbons (`Tile.kt`). Only those: the round's top-right plate is `RadioMarkPlate`, which only radio tiles draw
+     (`RadioMusic.kt`), so it is not a poster guide.
    - **Backdrop:**
      - the TV hero's scrims, and the box where it draws the logo or title (`HeroScrims.kt`, `FocusDetailScrims.kt`);
      - the phone hero's crop;
@@ -229,7 +251,9 @@ server after every change.
    - **Season poster:** as the poster.
 2. **One table of geometry.** The geometry lives in one table in the admin. Each line cites the Ravilo file and
    constant it copies. A Ravilo change that moves a scrim, a badge or the hero's crop updates that table in the same
-   commit, and `ArtworkGuidesTest` holds the table's values.
+   commit, and `ArtworkGuidesTest` holds the table's values. The round guessed two values, marked as guesses in its
+   table: the TV logo box and the phone hero's crop. The build reads both from Ravilo's code
+   (`FocusDetailScrims.kt` and the phone hero) and never copies the round's numbers.
 3. **A warning on the layer.** A text layer that crosses a darkened, cropped or badge area is outlined in the warning
    colour, with *Hidden on the TV*, *Cut off on a phone* or *Under a badge*. It is a warning, never a block.
 4. **Preview.** The draft is drawn small into its real slots:
