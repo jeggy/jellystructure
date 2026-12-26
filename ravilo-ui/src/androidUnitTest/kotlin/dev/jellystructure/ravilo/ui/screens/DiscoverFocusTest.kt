@@ -90,6 +90,34 @@ class DiscoverFocusTest {
         focusedWithText("Networks")
     }
 
+    // DEB-10781 — the destination's token is spent the instant the strip takes focus (RaviloApp: replaceTop(copy(focusSegment = false))),
+    // and the wall composes a frame later (DEB-4287) or when its store has loaded. The test above never spent the token, so it
+    // missed the wall reading the spent token and sending focus back to the bar.
+    @Test fun `DEB-10781 — the token is spent as the strip takes focus, and the wall that composes after it leaves focus on the strip`() {
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val taxonomy = TaxonomyStore { facets }
+        var token by mutableStateOf(true)
+        rule.setContent {
+            DiscoverScreen(
+                segment = DiscoverSegment.NETWORKS,
+                segments = listOf(DiscoverSegment.NETWORKS, DiscoverSegment.STUDIOS, DiscoverSegment.GENRES),
+                onSegment = {}, focusSegmentOnEntry = token, onFocusSegmentConsumed = { token = false },
+                displayName = "Olivar", onNavSelect = {}, onProfile = {}, onSearch = {},
+                upcomingStore = null, onUpcomingItemSelect = {}, requestStore = null, onEntrySelect = { _, _ -> },
+                onSearchSeerr = {}, taxonomyStore = taxonomy, onTileSelect = { _, _, _ -> },
+            )
+        }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Network 1"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        focusedWithText("Networks")                  // not the app bar's Discover
+        press(Key.DirectionUp)
+        focusedWithText("Discover")
+        press(Key.DirectionDown)
+        focusedWithText("Networks")
+    }
+
     @Test fun `R361 — Back to a wall value that is gone lands on the value now in its place`() {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         var served = facets

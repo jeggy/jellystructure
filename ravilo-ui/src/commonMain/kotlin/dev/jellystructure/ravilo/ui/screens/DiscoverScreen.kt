@@ -137,6 +137,13 @@ fun DiscoverScreen(
         }   // the flag stays up until focus leaves the pill, so the tab's focus-on-entry cannot take it back
     }
 
+    // DEB-10781 — the strip spends the destination's token the instant it takes focus, but the wall composes a frame
+    // later (DEB-4287) or once its store has loaded, and reads the token then: spent, it sent focus back to the app bar,
+    // one Down short of the page. This remembers, per segment on screen, that the strip was asked for, so the wall reads it.
+    var stripAsked by remember(segment) { mutableStateOf(false) }
+    if (focusSegmentOnEntry && !stripAsked) stripAsked = true
+    val wallFocusSegmentOnEntry = focusSegmentOnEntry || stripAsked
+
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Box(
             // FR-R262-5/6 — "at the top" is the content region's own scroll state, never which element
@@ -219,7 +226,7 @@ fun DiscoverScreen(
                                             listState = activeListState,
                                             navBarFR = navBarFR,
                                             columnFR = activeColumnFR,
-                                            focusSegmentOnEntry = focusSegmentOnEntry,
+                                            focusSegmentOnEntry = wallFocusSegmentOnEntry,
                                             onItemSelect = onUpcomingItemSelect,
                                         )
                                     }
@@ -240,7 +247,7 @@ fun DiscoverScreen(
                                             listState = activeListState,
                                             navBarFR = navBarFR,
                                             columnFR = activeColumnFR,
-                                            focusSegmentOnEntry = focusSegmentOnEntry,
+                                            focusSegmentOnEntry = wallFocusSegmentOnEntry,
                                             onEntrySelect = onEntrySelect,
                                         )
                                     }
@@ -260,7 +267,7 @@ fun DiscoverScreen(
                                         listState = activeListState,
                                         navBarFR = navBarFR,
                                         columnFR = activeColumnFR,
-                                        focusSegmentOnEntry = focusSegmentOnEntry,
+                                        focusSegmentOnEntry = wallFocusSegmentOnEntry,
                                         onTileSelect = onTileSelect,
                                     )
                                 }
