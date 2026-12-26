@@ -582,6 +582,14 @@
     "note": "R197 — reworded: R195 originally described a \"moving down the list previews each one\" flow that was never actually built (OK/tap always applied-and-stayed-open, never previewed on focus move); now OK/tap applies and closes, same as every other row."
   },
   "player.variant_ordinal_suffix": "{name} · {n}/{total}",
+  "player.variant_detail_suffix": "{name} · {detail}",
+  "audio.edition.original": "Original dub",
+  "audio.edition.new": "New dub",
+  "audio.edition.theatrical": "Theatrical",
+  "audio.edition.tv": "TV version",
+  "audio.edition.home_video": "Video version",
+  "audio.edition.restored": "Restored",
+  "audio.edition.remastered": "Remastered",
   "player.skip_intro": {
     "text": "Skip Intro",
     "note": "R182 — Skip Intro / Skip Credits"

@@ -61,3 +61,43 @@ object AudioEditionRules {
         return null
     }
 }
+
+/** One version of an ambiguous cluster, as [editionRowWords] reads it: the picker's flat [id], the cluster it sits in, its edition. */
+class EditionSlot(val id: Int, val cluster: String, val edition: AudioEdition?)
+
+/**
+ * What an edition adds to its version row (DEB-10754, FR-7). [detail] is what follows the language in the row's name
+ * (`Dansk · 1962`) — null when the row falls back to today's `{n}/{total}`. [chip] is the first badge, kept either way.
+ */
+class EditionRowWords(val detail: String?, val chip: String?)
+
+/**
+ * FR-7 — the words the picker and the TV-drawn picker put on the versions of one language that sit in an ambiguous
+ * cluster ([slots]: only those). A labelled version gets its year as the detail and its kind word (or the `other` text)
+ * as the chip; with no year the kind word or the text is the detail and there is no chip. An edition that says nothing
+ * a client can draw (no year, and a kind it does not know) gets no entry, so its row keeps `{n}/{total}`. Two slots of
+ * one cluster that would draw the same detail and chip both fall back to `{n}/{total}`, keeping the chip. [kindWord] is
+ * the i18n word of one of the seven listed kinds.
+ */
+fun editionRowWords(slots: List<EditionSlot>, kindWord: (String) -> String): Map<Int, EditionRowWords> {
+    val drawn = LinkedHashMap<Int, Pair<String, EditionRowWords>>()
+    for (s in slots) {
+        val e = s.edition.orNone() ?: continue
+        val word = when {
+            e.kind == AudioEditionRules.OTHER -> AudioEditionRules.cleanText(e.text)
+            e.kind != null && e.kind in AudioEditionRules.KINDS -> kindWord(e.kind)
+            else -> null
+        }
+        val year = e.year?.toString()
+        drawn[s.id] = s.cluster to when {
+            year != null -> EditionRowWords(year, word)
+            word != null -> EditionRowWords(word, null)
+            else -> continue
+        }
+    }
+    val seen = drawn.values.groupingBy { (cluster, w) -> Triple(cluster, w.detail, w.chip) }.eachCount()
+    return drawn.mapValues { (_, v) ->
+        val (cluster, w) = v
+        if ((seen[Triple(cluster, w.detail, w.chip)] ?: 0) > 1) EditionRowWords(null, w.chip) else w
+    }
+}

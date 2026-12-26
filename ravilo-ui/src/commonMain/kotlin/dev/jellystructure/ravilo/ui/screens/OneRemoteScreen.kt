@@ -543,7 +543,7 @@ private fun CastTrackSheet(actions: RemoteActions, status: CastRemoteStatus, dev
     val audioGroups = remember(status.audioTracks, lang) {
         val effective = status.audioTracks.ifEmpty { listOf(dev.jellystructure.shared.tv.CastTrack(0, "Default", null)) }
         buildLanguageGroups(effective.mapIndexed { i, t ->
-            PickerEntryInput(t.language, t.label, forced = false, isDefault = t.isDefault, badges = audioBadges(PlayerAudioTrack(i, t.label ?: "", t.language, isDefault = t.isDefault), null, lang))
+            PickerEntryInput(t.language, t.label, forced = false, isDefault = t.isDefault, badges = audioBadges(PlayerAudioTrack(i, t.label ?: "", t.language, isDefault = t.isDefault), null, lang), edition = t.edition)   // DEB-10754 (FR-11)
         })
     }
     val subGroups = remember(status.subtitleTracks, lang) {

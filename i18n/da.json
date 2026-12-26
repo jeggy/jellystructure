@@ -606,6 +606,14 @@
   "player.variant_no_distinguishing_data": "Denne har intet navn — vælg den for at se den.",
   "player.picker_preview_hint": "Vælg en for at skifte med det samme",
   "player.variant_ordinal_suffix": "{name} · {n}/{total}",
+  "player.variant_detail_suffix": "{name} · {detail}",
+  "audio.edition.original": "Original tale",
+  "audio.edition.new": "Ny tale",
+  "audio.edition.theatrical": "Biografversion",
+  "audio.edition.tv": "TV-version",
+  "audio.edition.home_video": "Videoversion",
+  "audio.edition.restored": "Restaureret",
+  "audio.edition.remastered": "Remastret",
   "player.skip_intro": {
     "text": "Spring intro over",
     "note": "R182 — Skip Intro / Skip Credits"

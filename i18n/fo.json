@@ -606,6 +606,14 @@
   "player.variant_no_distinguishing_data": "Hendan hevur einki navn — vel hana fyri at síggja hana.",
   "player.picker_preview_hint": "Vel eina fyri at skifta beinanvegin",
   "player.variant_ordinal_suffix": "{name} · {n}/{total}",
+  "player.variant_detail_suffix": "{name} · {detail}",
+  "audio.edition.original": "Upprunalig talsetan",
+  "audio.edition.new": "Nýggj talsetan",
+  "audio.edition.theatrical": "Biografútgáva",
+  "audio.edition.tv": "Sjónvarpsútgáva",
+  "audio.edition.home_video": "Videoútgáva",
+  "audio.edition.restored": "Endurbøtt",
+  "audio.edition.remastered": "Remastrað",
   "player.skip_intro": {
     "text": "Skip intro",
     "note": "R182 — Skip Intro / Skip Credits"

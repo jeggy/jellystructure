@@ -305,7 +305,7 @@ internal class PlayerScreenState(
         // Phase 314b — an added copy rides its source's row.
         foldedAudioGroups(effectiveAudio) { list ->
             buildLanguageGroups(list.map {
-                PickerEntryInput(it.language, it.label, forced = false, isDefault = it.isDefault, badges = audioBadges(it, originalLanguage, lang))
+                PickerEntryInput(it.language, it.label, forced = false, isDefault = it.isDefault, badges = audioBadges(it, originalLanguage, lang), edition = it.edition)
             })
         }
     }
@@ -1210,7 +1210,7 @@ internal class PlayerScreenState(
             // DEB-10445 (DEB-3093 FR-8) — a pause after the start; the start's own hold before the latch is not one.
             paused = bk.latchedForItemId == itemId && pausedNow(isPlaying, player.isEnded, player.playbackFailed),
         )
-        audioTracks = sessionAudioTracks(bk.sessionAudio, bk.sessionAudioIndex, player.audioTracks)
+        audioTracks = withTicketEditions(sessionAudioTracks(bk.sessionAudio, bk.sessionAudioIndex, player.audioTracks), bk.ticketAudio)   // DEB-10754 (FR-7)
         subtitleTracks = player.subtitleTracks
 
         // R181 — resolve once per item, the first tick after the (now-current) stream's tracks are actually discovered.

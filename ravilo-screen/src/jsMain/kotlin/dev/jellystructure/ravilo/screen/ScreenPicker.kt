@@ -1,10 +1,12 @@
 package dev.jellystructure.ravilo.screen
 
+import dev.jellystructure.shared.tv.EditionSlot
 import dev.jellystructure.shared.tv.StreamTicket
 import dev.jellystructure.shared.tv.VariantKind
 import dev.jellystructure.shared.tv.VersionGroup
 import dev.jellystructure.shared.tv.VersionCore
 import dev.jellystructure.shared.tv.VersionInput
+import dev.jellystructure.shared.tv.editionRowWords
 import dev.jellystructure.shared.tv.endonymOf
 import dev.jellystructure.shared.tv.flagCountryFor
 import dev.jellystructure.shared.tv.groupVersions
@@ -45,7 +47,7 @@ internal fun subtitleGroups(ticket: StreamTicket?): List<VersionGroup> =
     groupVersions(receiverSubtitles(ticket).map { VersionInput(it.language, it.label, it.forced, it.isDefault) })
 
 internal fun audioGroups(ticket: StreamTicket?): List<VersionGroup> =
-    groupVersions((ticket?.audio ?: emptyList()).map { VersionInput(it.language, it.label, forced = false, isDefault = it.isDefault) })
+    groupVersions((ticket?.audio ?: emptyList()).map { VersionInput(it.language, it.label, forced = false, isDefault = it.isDefault, edition = it.edition) })
 
 /**
  * The name a language row carries, language first (DEB-4899; R180 FR-RV-ASP1-1): the language's own name from `:shared`'s table
@@ -134,10 +136,16 @@ internal fun pickerRows(
     )
     if (group != null) {
         val g = groups.getOrNull(group) ?: return emptyList()
+        // DEB-10754 (FR-11) — the words of FR-7 for a labelled version of an ambiguous cluster, in place of trackDetail.
+        val editions = if (tab == PickerTab.AUDIO) editionRowWords(
+            g.versions.filter { it.clusterSize > 1 }.map { EditionSlot(it.flatIndex, "${it.kind}|${it.region?.code}", it.edition) },
+        ) { kind -> t("audio.edition.$kind") } else emptyMap()
         return g.versions.map { v ->
+            val words = editions[v.flatIndex]
+            val name = groupName(labels.getOrNull(v.flatIndex), languages.getOrNull(v.flatIndex), t("player.unnamed"))
             PickerRow(
-                label = detail(v.flatIndex) ?: tn("player.version_n", v.ordinal + 1),
-                line = t(variantLineKey(v.kind)),
+                label = words?.detail?.let { "$name · $it" } ?: detail(v.flatIndex) ?: tn("player.version_n", v.ordinal + 1),
+                line = (listOfNotNull(words?.chip) + t(variantLineKey(v.kind))).joinToString(" · "),
                 selected = v.flatIndex == selected,
                 action = pick(v.flatIndex),
             )

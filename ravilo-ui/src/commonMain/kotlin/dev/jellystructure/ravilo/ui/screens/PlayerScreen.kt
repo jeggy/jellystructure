@@ -2389,10 +2389,9 @@ private fun PickerVersionRow(
     // the narrower "nothing at all is knowable" case) — append an explicit ordinal so this can never
     // render as two identical rows again, whatever the kind.
     val ambiguous = !group.isUnnamed && version.clusterSize > 1
-    val name = if (ambiguous) {
-        t("player.variant_ordinal_suffix", lang, mapOf("name" to baseName, "n" to (version.ordinal + 1).toString(), "total" to version.clusterSize.toString()))
-    } else baseName
-    val badges = version.badges + listOfNotNull(
+    // DEB-10754 (FR-7) — an ambiguous version the owner labelled reads "Dansk · 1962" with its kind as the first chip.
+    val (name, editionChip) = pickerVersionNameAndChip(group, version, baseName, lang)
+    val badges = listOfNotNull(editionChip) + version.badges + listOfNotNull(
         version.region?.name?.takeIf { version.kind == VariantKind.PLAIN || version.region.flag != null },
         // "Now showing" also earns its keep on an ambiguous-but-named cluster (e.g. two ordinally-
         // suffixed "English" rows) — not just the whole-group Unnamed case — since the ordinal alone
@@ -3245,6 +3244,8 @@ internal data class PickerEntryInput(
     val forced: Boolean,
     val isDefault: Boolean,
     val badges: List<String>,
+    /** DEB-10754 (FR-7) — the owner's label for this audio track; null for subtitles and unlabelled tracks. */
+    val edition: dev.jellystructure.shared.tv.AudioEdition? = null,
 )
 
 /** One selectable version within a language group. [flatIndex] is this version's index into the
@@ -3267,12 +3268,30 @@ internal data class PickerVersion(
     val hadTitleText: Boolean,
     val ordinal: Int,
     val clusterSize: Int,
+    /** DEB-10754 (FR-7, FR-9) — the owner's label for this track; null when none. */
+    val edition: dev.jellystructure.shared.tv.AudioEdition? = null,
 )
+
+/**
+ * DEB-10754 (FR-7) — the row name and first chip of [version]. Only a version in an ambiguous cluster
+ * (`!group.isUnnamed && clusterSize > 1`) changes: with an edition it reads `{name} · {year}` (or the kind word, or the
+ * owner's text, when there is no year) and the edition's kind word is the chip; without one, or when two rows would
+ * read the same, it keeps today's `{name} · {n}/{total}`. Everything else is [baseName] and no chip.
+ */
+internal fun pickerVersionNameAndChip(group: PickerLanguage, version: PickerVersion, baseName: String, lang: String): Pair<String, String?> {
+    if (group.isUnnamed || version.clusterSize <= 1) return baseName to null
+    val words = dev.jellystructure.shared.tv.editionRowWords(
+        group.versions.filter { it.clusterSize > 1 }.map { dev.jellystructure.shared.tv.EditionSlot(it.flatIndex, "${it.kind}|${it.region?.code}", it.edition) },
+    ) { kind -> t("audio.edition.$kind", lang) }[version.flatIndex]
+    val name = words?.detail?.let { t("player.variant_detail_suffix", lang, mapOf("name" to baseName, "detail" to it)) }
+        ?: t("player.variant_ordinal_suffix", lang, mapOf("name" to baseName, "n" to (version.ordinal + 1).toString(), "total" to version.clusterSize.toString()))
+    return name to words?.chip
+}
 
 /** R195 (FR-RV §5.4) — the opaque signature a [PickerVersion] resolves to for [RememberedChoice].
  *  Never contains `:` or `,` — see [RememberedChoice]'s doc (the wasm actual's hand-rolled parser
  *  splits on both). Format: `"<kind>|<regionCode>|<ordinal>"`. */
-internal fun PickerVersion.signature(): String = dev.jellystructure.shared.tv.variantSignature(kind, region?.code, ordinal)   // R291 — the server signs the same way
+internal fun PickerVersion.signature(): String = dev.jellystructure.shared.tv.variantSignature(kind, region?.code, ordinal, edition)   // R291 — the server signs the same way
 
 internal data class PickerLanguage(
     val language: String?,
@@ -3316,6 +3335,15 @@ internal fun sessionAudioTracks(sessionAudio: List<dev.jellystructure.shared.tv.
         PlayerAudioTrack(i, a.label?.takeIf { it.isNotBlank() } ?: languageName(a.language) ?: a.language?.uppercase() ?: "Track ${i + 1}", a.language, a.channels, a.isDefault,
             copyOf = a.copyOf?.let { src -> sessionAudio.indexOfFirst { it.index == src } }?.takeIf { it >= 0 }, edition = a.edition)
     }
+
+/**
+ * DEB-10754 (FR-7) — the ticket's editions on the player's own tracks, by flat position: the same alignment as
+ * `bk.ticketAudio.getOrNull(selectedAudio)`. When the player's list and the ticket's differ in length the match is a
+ * guess, so no track gets an edition and the picker draws today's ordinal.
+ */
+internal fun withTicketEditions(tracks: List<PlayerAudioTrack>, ticketAudio: List<dev.jellystructure.shared.tv.AudioTrack>): List<PlayerAudioTrack> =
+    if (tracks.isEmpty() || tracks.size != ticketAudio.size || ticketAudio.all { it.edition == null }) tracks
+    else tracks.mapIndexed { i, t -> if (t.edition != null) t else t.copy(edition = ticketAudio[i].edition) }
 
 /**
  * Phase 314b (FR-314-4/-5) — the audio picker's groups with every added copy folded onto its source's row: a copy
@@ -3395,7 +3423,7 @@ internal fun buildLanguageGroups(entries: List<PickerEntryInput>): List<PickerLa
     // R291 (FR-R291-1) — the grouping, clustering, numbering and provenance collapse are :shared's
     // groupVersions(): the server resolves a remembered audio choice with the very same function, so
     // the signature a pick remembers here is the signature the next start asks for.
-    val groups = dev.jellystructure.shared.tv.groupVersions(entries.map { dev.jellystructure.shared.tv.VersionInput(it.language, it.title, it.forced, it.isDefault) })
+    val groups = dev.jellystructure.shared.tv.groupVersions(entries.map { dev.jellystructure.shared.tv.VersionInput(it.language, it.title, it.forced, it.isDefault, edition = it.edition) })
     return groups.map { g ->
         val versions = g.versions.map { v ->
             PickerVersion(
@@ -3408,6 +3436,7 @@ internal fun buildLanguageGroups(entries: List<PickerEntryInput>): List<PickerLa
                 hadTitleText = v.hadTitleText,
                 ordinal = v.ordinal,
                 clusterSize = v.clusterSize,
+                edition = v.edition,
             )
         }
         val sampleTitle = entries.filter { sameLanguage(it.language, g.language) }.firstNotNullOfOrNull { e ->

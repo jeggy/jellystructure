@@ -479,8 +479,8 @@ private fun CalmVersionsHeader(group: PickerLanguage, lang: String) {
 private fun CalmVersionRow(group: PickerLanguage, version: PickerVersion, selected: Boolean, focused: Boolean, lang: String, onTap: () -> Unit) {
     val baseName = if (group.isUnnamed) t("player.version_n", lang, mapOf("n" to (version.ordinal + 1).toString())) else groupDisplayName(group, lang)
     val ambiguous = !group.isUnnamed && version.clusterSize > 1
-    val name = if (ambiguous) t("player.variant_ordinal_suffix", lang, mapOf("name" to baseName, "n" to (version.ordinal + 1).toString(), "total" to version.clusterSize.toString())) else baseName
-    val badges = version.badges + listOfNotNull(
+    val (name, editionChip) = pickerVersionNameAndChip(group, version, baseName, lang)   // DEB-10754 (FR-7)
+    val badges = listOfNotNull(editionChip) + version.badges + listOfNotNull(
         version.region?.name?.takeIf { version.kind == VariantKind.PLAIN || version.region.flag != null },
         if (selected) t("player.now_showing", lang).takeIf { group.isUnnamed || ambiguous } else null,
     )
