@@ -146,4 +146,4 @@ private fun toRemoteStatus(s: ScreenStatus): CastRemoteStatus = CastRemoteStatus
 // A screen's own tracks carry no trackId (they're selected by plain index, FR-236-3) — the index doubles
 // as CastRemoteStatus's Long trackId so the shared remote UI's selectAudio/selectSubtitle round-trip it
 // straight back to an index in ScreenSender's own overrides above.
-private fun ScreenTrack.toCastTrack() = CastTrack(index = index, label = label, language = language, forced = forced, isDefault = isDefault, trackId = index.toLong())
+internal fun ScreenTrack.toCastTrack() = CastTrack(index = index, label = label, language = language, forced = forced, isDefault = isDefault, trackId = index.toLong(), edition = edition)   // DEB-10754 (FR-4)

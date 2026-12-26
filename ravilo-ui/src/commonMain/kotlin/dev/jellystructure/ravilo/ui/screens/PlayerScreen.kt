@@ -3300,7 +3300,7 @@ internal fun sessionAudioTracks(sessionAudio: List<dev.jellystructure.shared.tv.
     if (carriedIndex == null || sessionAudio.isEmpty() || playerTracks.isEmpty()) playerTracks
     else sessionAudio.mapIndexed { i, a ->
         PlayerAudioTrack(i, a.label?.takeIf { it.isNotBlank() } ?: languageName(a.language) ?: a.language?.uppercase() ?: "Track ${i + 1}", a.language, a.channels, a.isDefault,
-            copyOf = a.copyOf?.let { src -> sessionAudio.indexOfFirst { it.index == src } }?.takeIf { it >= 0 })
+            copyOf = a.copyOf?.let { src -> sessionAudio.indexOfFirst { it.index == src } }?.takeIf { it >= 0 }, edition = a.edition)
     }
 
 /**

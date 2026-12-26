@@ -49,6 +49,8 @@ private data class FfprobeStream(
     // declared length in seconds (a string, like every ffprobe number). MP4 carries it per stream; matroska
     // usually carries the `DURATION` tag instead, which `tags` already holds.
     val duration: String? = null,
+    // DEB-10765 (DEB-10754 FR-2) — an audio stream's channel count, the third part of an audio edition's fingerprint.
+    val channels: Int? = null,
 )
 
 @Serializable
@@ -180,6 +182,7 @@ object FfprobeRunner {
                     default = stream.disposition.default != 0,
                     forced = stream.disposition.forced != 0,
                     attachedPic = if (kind == TrackKind.VIDEO) stream.disposition.attachedPic != 0 else null,   // DEB-10571 (FR-144-A1)
+                    channels = if (kind == TrackKind.AUDIO) stream.channels?.takeIf { it > 0 } else null,   // DEB-10765 (FR-2)
                     width = if (kind == TrackKind.VIDEO) stream.width else null,
                     height = if (kind == TrackKind.VIDEO) stream.height else null,
                     videoRange = videoRange,

@@ -46,7 +46,7 @@ fun audioTracksOf(ticket: StreamTicket?, trackIdBase: Long? = null): List<CastTr
     // R285 — index is the position a receiver is addressed by ("audio" command / "audio_track").
     // [trackIdBase] gives a Cast sender a handle to send back (its remote UI speaks in trackIds); it is
     // deliberately NOT a CAF track id — an HLS stream has one audio track, there is nothing to activate.
-    ticket?.audio?.mapIndexed { i, a -> CastTrack(index = i, label = a.label, language = a.language, isDefault = a.isDefault, trackId = trackIdBase?.plus(i)) } ?: emptyList()
+    ticket?.audio?.mapIndexed { i, a -> CastTrack(index = i, label = a.label, language = a.language, isDefault = a.isDefault, trackId = trackIdBase?.plus(i), edition = a.edition) } ?: emptyList()   // DEB-10754 (FR-4)
 
 /**
  * R279 — the receiver's language, and the `localStorage` it remembers it in.

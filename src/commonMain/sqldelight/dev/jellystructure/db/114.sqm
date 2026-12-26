@@ -1,0 +1,20 @@
+-- DEB-10765 (DEB-10754 FR-2) — the owner's edition label for one audio track: which of a language's dubs it is (a kind from a fixed list, a year, and for
+-- `other` a short text). One row per labelled track of one file: `media_id` is the jellystructure item, `episode` the episode's filename ('' for a film), and
+-- `stream_index` the track's container stream index. `language`, `codec` and `channels` are the track's fingerprint as scanned when the label was saved: a
+-- later scan that finds another track there marks the row `stale`, and a stale row is never served. Never written into the file. This file is the migration;
+-- AudioEdition.sq carries the same table.
+CREATE TABLE audio_edition (
+    media_id TEXT NOT NULL,
+    episode TEXT NOT NULL DEFAULT '',
+    stream_index INTEGER NOT NULL,
+    language TEXT NOT NULL DEFAULT '',
+    codec TEXT NOT NULL DEFAULT '',
+    channels INTEGER NOT NULL,
+    kind TEXT,
+    year INTEGER,
+    text TEXT,
+    stale INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (media_id, episode, stream_index)
+);
+CREATE INDEX audio_edition_by_stale ON audio_edition(stale);

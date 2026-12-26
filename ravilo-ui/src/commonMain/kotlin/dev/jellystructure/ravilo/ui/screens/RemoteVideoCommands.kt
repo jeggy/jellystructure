@@ -108,7 +108,7 @@ internal fun castVideoLists(
     val off = subGroupsWithOff.firstOrNull { it.isOff }?.let { g -> g.versions.firstOrNull()?.let { CastPickEntry(g, it) } }
     val audio = audioEntries.mapIndexed { i, e ->
         CastTrack(index = i, label = audioTracks.getOrNull(e.version.flatIndex)?.label, language = e.group.language,
-            isDefault = e.version.isDefault, trackId = 200L + i)
+            isDefault = e.version.isDefault, trackId = 200L + i, edition = audioTracks.getOrNull(e.version.flatIndex)?.edition)   // DEB-10754 (FR-4)
     }
     val subs = subEntries.mapIndexed { i, e ->
         CastTrack(index = i, label = subOptions.getOrNull(e.version.flatIndex)?.label, language = e.group.language,

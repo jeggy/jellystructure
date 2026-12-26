@@ -7,6 +7,9 @@ import dev.jellystructure.auth.JellyfinMediaStream
 import dev.jellystructure.filefix.DV_VERSION_LABEL
 import dev.jellystructure.filefix.JellyfinAudio
 import dev.jellystructure.filefix.copySourcesOf
+import dev.jellystructure.model.Track
+import dev.jellystructure.model.TrackKind
+import dev.jellystructure.shared.tv.AudioEdition
 import dev.jellystructure.shared.tv.AudioTrack
 import dev.jellystructure.shared.tv.ScrubPreviews
 import dev.jellystructure.shared.tv.VideoVersion
@@ -52,6 +55,27 @@ internal fun ticketAudioTracks(
             externalUrl = if (s.isExternal) externalUrls[s.index] else null,
             copyOf = copies[s.index]?.takeIf { src -> ordered.any { it.index == src } },
         )
+    }
+}
+
+/**
+ * DEB-10765 (DEB-10754 FR-4) — the ticket's audio list with the owner's edition labels on it. A label is keyed to the file's own
+ * stream; the ticket's list is Jellyfin's. The two are joined by R382's [fileAudioOrder], the rule the encoder already trusts to put
+ * a Jellyfin track on a file stream. **No confident match means no edition on any track.** An external (sidecar) track and a copy
+ * jellystructure added carry none of their own (the picker folds a copy onto its source, whose label shows).
+ *
+ * [editions] are the labels the store serves for the file (stale ones never reach here), by file stream index.
+ */
+internal fun withEditions(tracks: List<AudioTrack>, file: List<Track>, emptyStreams: Set<Int>, editions: Map<Int, AudioEdition>): List<AudioTrack> {
+    if (editions.isEmpty()) return tracks
+    val embedded = tracks.filter { !it.external }
+    val order = fileAudioOrder(embedded, file, emptyStreams) ?: return tracks
+    // fileAudioOrder answers with each track's place among the file's audio streams (`0:a:N`); a label is keyed by container stream index.
+    val streamOfPlace = file.filter { it.kind == TrackKind.AUDIO }.sortedBy { it.streamIndex }.map { it.streamIndex }
+    val byJellyfinIndex = embedded.filter { it.index !in emptyStreams }.zip(order).mapNotNull { (t, place) -> streamOfPlace.getOrNull(place)?.let { t.index to it } }.toMap()
+    return tracks.map { t ->
+        if (t.external || t.copyOf != null) t
+        else byJellyfinIndex[t.index]?.let { editions[it] }?.let { t.copy(edition = it) } ?: t
     }
 }
 

@@ -16,6 +16,8 @@ data class PlayerAudioTrack(
     val copyOf: Int? = null,
     /** Phase 314b — the device can decode this track (Media3's renderer support); true where the player can't tell. */
     val supported: Boolean = true,
+    /** DEB-10754 (FR-4) — the owner's label for this track, from the ticket's audio list; null when none. */
+    val edition: dev.jellystructure.shared.tv.AudioEdition? = null,
 )
 data class PlayerSubtitleTrack(
     val index: Int,

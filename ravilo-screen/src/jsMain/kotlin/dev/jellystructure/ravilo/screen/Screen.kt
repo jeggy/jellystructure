@@ -2081,7 +2081,7 @@ private class Screen(private val serverUrl: String) {
 /** [dev.jellystructure.ravilo.receiver.audioTracksOf]/[subtitleTracksOf] build [CastTrack]s (the Cast
  *  wire shape, carrying a `trackId` CAF needs); a screen's own status wire shape is [ScreenTrack] — same
  *  fields minus `trackId`, since ScreenStatus's `selected_audio`/`selected_sub` already select by index. */
-private fun CastTrack.toScreenTrack() = ScreenTrack(index = index, label = label, language = language, forced = forced, isDefault = isDefault)
+private fun CastTrack.toScreenTrack() = ScreenTrack(index = index, label = label, language = language, forced = forced, isDefault = isDefault, edition = edition)
 
 /** FR-25 — an HTTP status inside AVPlay's error text, when it carries one. */
 private val HTTP_STATUS = Regex("""\b[45]\d\d\b""")

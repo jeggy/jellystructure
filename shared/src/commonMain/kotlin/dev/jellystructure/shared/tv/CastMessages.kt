@@ -189,6 +189,8 @@ data class CastTrack(
     @SerialName("is_default") val isDefault: Boolean = false,
     /** The Cast media track id the phone selects it by (null for "Off"). */
     @SerialName("track_id") val trackId: Long? = null,
+    /** DEB-10754 (FR-4) — the audio track's edition (see [AudioEdition]); null on subtitles and unlabelled tracks. */
+    val edition: AudioEdition? = null,
 )
 
 /** Receiver → phone. One message type, optional fields; the receiver sends it on every state change. */

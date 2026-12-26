@@ -1369,6 +1369,7 @@ fun Route.mediaRoutes(
                     // Keep item.tracks in sync with the first episode's tracks so repull language resolution is correct
                     val updatedItemTracks = if (epIdx == 0) newTracks else item.tracks
                     store.updateOne(item.copy(episodes = updatedEpisodes, tracks = updatedItemTracks, resolvedLanguage = seriesResolved))
+                    mediaJobQueue.audioEditions?.languageChanged(id, ep.filename, ep.tracks, newTracks, targetTrack.streamIndex)   // DEB-10765 (FR-3)
 
                     // Verify the tag actually persisted (B/T-agnostic); report disk truth, not the request.
                     val probed = newTracks.firstOrNull { it.specifier == req.specifier }?.language

@@ -1,0 +1,41 @@
+-- DEB-10765 (DEB-10754 FR-2) — the owner's edition label for one audio track, tied to it by a fingerprint. Keep this CREATE TABLE and 114.sqm identical.
+CREATE TABLE audio_edition (
+    media_id TEXT NOT NULL,
+    episode TEXT NOT NULL DEFAULT '',
+    stream_index INTEGER NOT NULL,
+    language TEXT NOT NULL DEFAULT '',
+    codec TEXT NOT NULL DEFAULT '',
+    channels INTEGER NOT NULL,
+    kind TEXT,
+    year INTEGER,
+    text TEXT,
+    stale INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (media_id, episode, stream_index)
+);
+CREATE INDEX audio_edition_by_stale ON audio_edition(stale);
+
+forFile:
+SELECT * FROM audio_edition WHERE media_id = :media_id AND episode = :episode ORDER BY stream_index;
+
+put:
+INSERT OR REPLACE INTO audio_edition(media_id, episode, stream_index, language, codec, channels, kind, year, text, stale, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?);
+
+clear:
+DELETE FROM audio_edition WHERE media_id = :media_id AND episode = :episode AND stream_index = :stream_index;
+
+clearFile:
+DELETE FROM audio_edition WHERE media_id = :media_id AND episode = :episode;
+
+markStale:
+UPDATE audio_edition SET stale = 1 WHERE media_id = :media_id AND episode = :episode AND stream_index = :stream_index;
+
+staleFiles:
+SELECT DISTINCT media_id, episode FROM audio_edition WHERE stale = 1;
+
+forMedia:
+SELECT * FROM audio_edition WHERE media_id = :media_id;
+
+anyLive:
+SELECT 1 FROM audio_edition WHERE stale = 0 LIMIT 1;

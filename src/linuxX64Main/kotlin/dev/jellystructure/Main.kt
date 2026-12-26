@@ -303,9 +303,10 @@ fun main(): Unit = runBlocking {
     val playbackQoeStore = dev.jellystructure.tv.PlaybackQoeStore(db)
     // Phase 310 (owner decision 2) — queued stops survive a restart: kept in SQLite until Jellyfin has them.
     val playbackOutbox = dev.jellystructure.tv.SqlPlaybackOutbox(db, { id, uid -> raviloDeviceService.listSessions(id).firstOrNull { it.jellyfinUserId == uid } })
+    val audioEditionStore = dev.jellystructure.media.AudioEditionStore(db)   // DEB-10765 (DEB-10754 FR-2)
     val playbackService = PlaybackService(mediaStore, jellyfinClient, configStore, playbackQoeStore, playbackStartSampleStore, raviloDeviceService, castService, writerScope = rootScope,
         playbackOutbox = playbackOutbox, streamRecords = dev.jellystructure.tv.StreamRecordStore(db), streamPlans = dev.jellystructure.tv.StreamPlanStore(db),
-        soundDelayVotes = dev.jellystructure.tv.SoundDelayVotes(db))   // 309 (FR-309-1); DEB-9814 (FR-17)
+        soundDelayVotes = dev.jellystructure.tv.SoundDelayVotes(db), audioEditions = audioEditionStore)   // 309 (FR-309-1); DEB-9814 (FR-17); DEB-10765 (FR-4)
     // Phase 310 (FR-310-7) / 312 (FR-312-5) — the one-off repair's candidates, prepared from the logs next to the database.
     playbackService.repairCandidatesFile = "${dbFile.substringBeforeLast('/')}/playback-repair-candidates.json"
     // R248 (FR-R248-2) — once a queued stop has landed in Jellyfin, fold it into the Home feed and tell
@@ -486,7 +487,7 @@ fun main(): Unit = runBlocking {
     val embeddedSubtitleCache = dev.jellystructure.tv.EmbeddedSubtitleCache("$dataDir/subtitles/embedded", rootScope)
     playbackService.embeddedSubtitles = embeddedSubtitleCache
     playbackService.scrubPreviews = dev.jellystructure.tv.ScrubPreviewService(dataDir, configStore)   // DEB-5849 (FR-3)
-    val mediaJobQueue = dev.jellystructure.media.MediaJobQueue(db, mediaStore, broadcaster, jellyfinClient, configStore, mediaHistory, seedingGuard, arrRescan, rootScope, mediaSegmentStore, fingerprintService, artworkService = imageProxyService, fileIntegrity = fileIntegrity, trackCoverage = trackCoverage, stepRuns = stepRuns, subtitleChecks = subtitleChecks, avSync = avSync, embeddedSubtitles = embeddedSubtitleCache)
+    val mediaJobQueue = dev.jellystructure.media.MediaJobQueue(db, mediaStore, broadcaster, jellyfinClient, configStore, mediaHistory, seedingGuard, arrRescan, rootScope, mediaSegmentStore, fingerprintService, artworkService = imageProxyService, fileIntegrity = fileIntegrity, trackCoverage = trackCoverage, stepRuns = stepRuns, subtitleChecks = subtitleChecks, avSync = avSync, embeddedSubtitles = embeddedSubtitleCache, audioEditions = audioEditionStore)
     // DEB-3642 — the playback plan reads the file checks (ghost tracks, a broken header), and a rescued start queues its own check.
     playbackService.fileChecks = dev.jellystructure.media.StoredFileChecks(fileIntegrity, mediaJobQueue, { mediaStore.allItems() }, rootScope, trackCoverage)
     // Phase 278 (FR-278-7) — music's Convert…, a job on the media lane.

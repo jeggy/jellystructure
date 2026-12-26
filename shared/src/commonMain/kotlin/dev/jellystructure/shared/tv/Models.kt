@@ -443,6 +443,9 @@ data class AudioTrack(
      *  E-AC-3 *Surround*): the source's [index]. A picker shows the source and its copy as one row and plays the
      *  copy only on a device that can't decode the source. Null for every original track. */
     @SerialName("copy_of") val copyOf: Int? = null,
+    /** DEB-10754 (FR-4) — the owner's label for this track; null when none, when stale, or when the file and Jellyfin's
+     *  track list could not be matched. Older clients ignore it. */
+    val edition: AudioEdition? = null,
 )
 
 /** Phase 314c — one picture version of a film (Jellyfin's media sources: the original and, say, a Dolby Vision
@@ -2081,6 +2084,8 @@ data class ScreenTrack(
     val language: String? = null,
     val forced: Boolean = false,
     @SerialName("is_default") val isDefault: Boolean = false,
+    /** DEB-10754 (FR-4) — the audio track's edition, for the remote and receiver surfaces that draw the same version rows. */
+    val edition: AudioEdition? = null,
 )
 
 /**

@@ -198,6 +198,8 @@ class MediaJobQueue(
     val stepRuns: StepRunStore? = null,
     // DEB-5537 (FR-1) — failures that will repeat, so the scheduled pass stops asking for them every hour.
     private val knownFailures: KnownFailures = KnownFailures(db),
+    // DEB-10765 (DEB-10754 FR-3) — the owner's audio edition labels; the editor's reorder, removal and language rewrites carry them to the tracks' new places.
+    val audioEditions: AudioEditionStore? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -961,6 +963,8 @@ class MediaJobQueue(
             val newResolved = if (kind == TrackKind.AUDIO) primaryAudioLanguage(configStore.current, targetPath, newTracks) else fresh.resolvedLanguage
             store.updateOne(fresh.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = newResolved, probeStamp = probeStamp))
         }
+        // DEB-10765 (FR-3) — an audio reorder's list is the file's new audio order; any other kind leaves the audio where it was.
+        audioEditions?.rewrite(row.media_id, params.episodeFilename.orEmpty(), if (kind == TrackKind.AUDIO) orderedIndices else AudioEditionStore.audioOrderOf(tracks), newTracks)
         mediaHistory.record(row.media_id, "reorder_tracks", "${params.episodeFilename?.let { "ep=$it " } ?: ""}kind=${params.kind} order=${order.joinToString(",")}")
         postWriteSync(fresh)
         return Success
@@ -1052,6 +1056,8 @@ class MediaJobQueue(
         } else {
             store.updateOne(fresh.copy(tracks = newTracks, issueCount = newIssue, probeStamp = probeStamp))
         }
+        // DEB-10765 (FR-3) — the removed track loses its label; the audio tracks after it are one place earlier.
+        audioEditions?.rewrite(row.media_id, params.episodeFilename.orEmpty(), AudioEditionStore.audioOrderOf(tracks).filter { it != target.streamIndex }, newTracks)
         mediaHistory.record(row.media_id, "remove_track", "${params.episodeFilename?.let { "ep=$it " } ?: ""}specifier=$specifier")
         postWriteSync(fresh)
         return Success

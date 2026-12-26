@@ -155,6 +155,9 @@ data class Track(
      *  a video stream with this flag, and is not a track any player selects. Null on every other kind, and on a video track
      *  stored before the field existed: *not read*, never *not attached*. */
     val attachedPic: Boolean? = null,
+    /** DEB-10765 (DEB-10754 FR-2): only set for kind == AUDIO — ffprobe's `streams[].channels`, the third part of an audio
+     *  edition's fingerprint (language, codec, channels). Null until the file is next examined: *not read*, never *no channels*. */
+    val channels: Int? = null,
 )
 
 /** Phase 222 (FR-222-3) — the one place a unit's measured length is read from: the video track's

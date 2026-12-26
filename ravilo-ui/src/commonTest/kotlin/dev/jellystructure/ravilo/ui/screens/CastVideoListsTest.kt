@@ -42,4 +42,12 @@ class CastVideoListsTest {
         assertEquals("dan", l.audioEntries[2].group.language)
         assertEquals(2, l.subtitleEntries[2].version.flatIndex)
     }
+
+    @Test fun `an audio track's edition rides its cast track, a subtitle's never does (DEB-10754 FR-4)`() {
+        val e = dev.jellystructure.shared.tv.AudioEdition("original", 1962, null)
+        val labelled = audio.mapIndexed { i, t -> if (i == 1) t.copy(edition = e) else t }
+        val l = castVideoLists(audioGroups, subGroups, labelled, subs, selectedAudioFlat = 0, selectedSubFlat = -1)
+        assertEquals(listOf(null, null, e), l.audio.map { it.edition }, "the picker lists English 5.1, Commentary, then Dansk (flat 1)")
+        assertEquals(listOf(null, null, null), l.subtitles.map { it.edition })
+    }
 }

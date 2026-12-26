@@ -458,7 +458,7 @@ internal fun fileAudioOrder(jellyfin: List<AudioTrack>, file: List<Track>, empty
     return fileAudio.map { it.index }
 }
 
-private fun sameAudioCodec(a: String?, b: String?): Boolean {
+internal fun sameAudioCodec(a: String?, b: String?): Boolean {
     if (a.isNullOrBlank() || b.isNullOrBlank()) return true
     fun n(c: String) = when (val x = c.lowercase()) { "dca" -> "dts"; "e-ac-3", "ec-3" -> "eac3"; "a_aac", "mp4a" -> "aac"; else -> x }
     return n(a) == n(b)

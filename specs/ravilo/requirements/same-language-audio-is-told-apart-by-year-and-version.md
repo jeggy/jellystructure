@@ -96,6 +96,18 @@ Primary key (`media_id`, `stream_index`).
   normalisation as `sameAudioCodec` in `AudioRenditions.kt` (`dca` = `dts`, `ec-3` = `eac3`, …).
 - Editions are never written into the file, and never sent to Jellyfin.
 
+**Amendment 2026-12-26 (DEB-10765, slice 1 of the build).** Three details the first sentence of FR-2 and FR-10 left open, settled
+while building the store:
+
+- **An episode file has its own labels.** A series is one `media_id` and holds many files, so the primary key is
+  (`media_id`, `episode`, `stream_index`), `episode` being the episode file's name and `''` for a film. Nothing else about the
+  table changes.
+- **Untagged matches untagged.** Two tracks with no language tag carry the same language in a fingerprint; a tag against no tag
+  is a mismatch. A scan that has no channel count for a track yet (not examined since the field existed) cannot disprove a
+  fingerprint, so language and codec decide until the file is next examined.
+- **FR-10 compares the text too.** Two `other` editions with different texts and the same year are different editions, so
+  their tracks are never collapsed; the free text still never enters a signature.
+
 ### FR-3 — A replaced file never puts a label on the wrong track
 
 - Every time the server reads an edition (ticket, editor, list), it checks the fingerprint against the file's current

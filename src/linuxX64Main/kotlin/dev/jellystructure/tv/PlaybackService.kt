@@ -566,6 +566,8 @@ class PlaybackService(
     private val streamPlans: StreamPlanStore? = null,
     /** DEB-9814 (DEB-8494 FR-17) — what viewers' settled Audio delay fine-tunes have taught; null in tests that never look at it. */
     val soundDelayVotes: SoundDelayVotes? = null,
+    /** DEB-10765 (DEB-10754 FR-4) — the owner's labels for same-language audio tracks; null in tests that never look at them. */
+    private val audioEditions: dev.jellystructure.media.AudioEditionStore? = null,
 ) {
     private val writer: PlaybackWriter? = writerScope?.let { PlaybackWriter(it, JellyfinSink(), outbox = playbackOutbox) }
 
@@ -1104,7 +1106,11 @@ class PlaybackService(
     /** R291 — the file on this server's disk behind a Jellyfin id (a movie, or one series' episode), and its
      *  length; the same top-level-or-episode lookup [requireVisible] does. */
     /** The file on this server's disk for [jellyfinId]: its path, length and our scan's tracks (R382 maps by them). */
-    internal data class LocalFile(val first: String, val second: Long?, val tracks: List<dev.jellystructure.model.Track>, val contentEndMs: Long? = null) {
+    internal data class LocalFile(
+        val first: String, val second: Long?, val tracks: List<dev.jellystructure.model.Track>, val contentEndMs: Long? = null,
+        /** DEB-10765 (FR-4) — the jellystructure item and, for an episode, its file's name: what an audio edition is stored under. */
+        val mediaId: String? = null, val episode: String = "",
+    ) {
         /** DEB-3642 (FR-7) — the length our encoder's playlist has: where the content ends when the header claims more. */
         val encoderMs: Long? get() = contentLimited(second, contentEndMs)
     }
@@ -1149,9 +1155,9 @@ class PlaybackService(
     }
 
     internal suspend fun localFileOf(jellyfinId: String): LocalFile? {
-        mediaStore.resolveByJellyfinId(jellyfinId)?.takeIf { it.episodes.isEmpty() }?.let { return LocalFile(it.path, it.tracks.fileDurationMs(), it.tracks, contentEndOf(it.path)) }
-        val ep = mediaStore.allItems().firstNotNullOfOrNull { series -> series.episodes.firstOrNull { it.jellyfinId == jellyfinId } } ?: return null
-        return LocalFile(ep.path, ep.tracks.fileDurationMs(), ep.tracks, contentEndOf(ep.path))
+        mediaStore.resolveByJellyfinId(jellyfinId)?.takeIf { it.episodes.isEmpty() }?.let { return LocalFile(it.path, it.tracks.fileDurationMs(), it.tracks, contentEndOf(it.path), it.id) }
+        val (series, ep) = mediaStore.allItems().firstNotNullOfOrNull { s -> s.episodes.firstOrNull { it.jellyfinId == jellyfinId }?.let { s to it } } ?: return null
+        return LocalFile(ep.path, ep.tracks.fileDurationMs(), ep.tracks, contentEndOf(ep.path), series.id, ep.filename)
     }
 
     /**
@@ -1557,8 +1563,8 @@ class PlaybackService(
         val mediaSourceId = chooseMediaSource(itemDetail?.mediaSources.orEmpty(), null, decodesDolbyVisionEl(capabilities))
             ?.also { Logger.info("playback start: device=${device.deviceId} item=$jellyfinId version $it of ${itemDetail?.mediaSources?.size} (314)", "tv") }
         val wantedAudioIndex = audioLanguage?.let { lang ->
-            val tracks = buildAudioTracks(itemDetail, mediaSourceId)
-            dev.jellystructure.shared.tv.resolveAudioChoice(lang, audioVariant, tracks.map { dev.jellystructure.shared.tv.VersionInput(it.language, it.label, forced = false, isDefault = it.isDefault) })
+            val tracks = withEditionsOf(jellyfinId, buildAudioTracks(itemDetail, mediaSourceId))
+            dev.jellystructure.shared.tv.resolveAudioChoice(lang, audioVariant, tracks.map { it.toVersionInput() })
                 ?.let { tracks[it].index }
                 ?.also { Logger.info("playback start: device=${device.deviceId} item=$jellyfinId audio $lang/${audioVariant ?: "-"} → stream $it (R291)", "tv") }
         }
@@ -1822,9 +1828,9 @@ class PlaybackService(
         audioLanguage: String?, audioVariant: String?,
     ): Pair<EncoderPlan?, String> {
         val file = localFileOf(jellyfinId) ?: return null to "file not on this server's disk"
-        val audio = buildAudioTracks(itemDetail, mediaSourceId)
+        val audio = withEditionsOf(jellyfinId, buildAudioTracks(itemDetail, mediaSourceId))
         val wanted = audioLanguage?.let { lang ->
-            dev.jellystructure.shared.tv.resolveAudioChoice(lang, audioVariant, audio.map { dev.jellystructure.shared.tv.VersionInput(it.language, it.label, forced = false, isDefault = it.isDefault) })
+            dev.jellystructure.shared.tv.resolveAudioChoice(lang, audioVariant, audio.map { it.toVersionInput() })
                 ?.let { audio[it].index }
         }
         val ghosts = ghostFactsOf(jellyfinId)
@@ -1886,9 +1892,9 @@ class PlaybackService(
         val identity = JellyfinDeviceIdentity.forDevice(target)
         val itemDetail = jellyfinClient.getItemDetail(jellyfinBase, token, target.jellyfinUserId, jellyfinId)
         val startPositionMs = resolveStartPositionTicks(null, itemDetail?.userData) / TICKS_PER_MS
-        val audio = buildAudioTracks(itemDetail)
+        val audio = withEditionsOf(jellyfinId, buildAudioTracks(itemDetail))
         val wantedAudioIndex = audioLanguage?.let { lang ->
-            dev.jellystructure.shared.tv.resolveAudioChoice(lang, audioVariant, audio.map { dev.jellystructure.shared.tv.VersionInput(it.language, it.label, forced = false, isDefault = it.isDefault) })
+            dev.jellystructure.shared.tv.resolveAudioChoice(lang, audioVariant, audio.map { it.toVersionInput() })
                 ?.let { audio[it].index }
         }
         val take = takeOf(target)
@@ -2991,6 +2997,21 @@ class PlaybackService(
     private fun buildAudioTracks(itemDetail: JellyfinItemDetail?, mediaSourceId: String? = null): List<AudioTrack> =
         ticketAudioTracks(streamsOf(itemDetail, mediaSourceId), includeExternal = true, externalUrls = emptyMap())
 
+    /**
+     * DEB-10765 (DEB-10754 FR-4) — [tracks] with the owner's edition labels, through R382's match of Jellyfin's list onto the file's
+     * streams ([withEditions]). The list the remembered-choice resolver reads and the one the ticket carries, so a pick signs and
+     * resolves the same on both sides. Unchanged when nothing is labelled, the file is not ours, or the lists do not match.
+     */
+    private suspend fun withEditionsOf(jellyfinId: String, tracks: List<AudioTrack>): List<AudioTrack> {
+        val store = audioEditions?.takeIf { it.hasAny() } ?: return tracks
+        val file = localFileOf(jellyfinId) ?: return tracks
+        val served = store.served(file.mediaId ?: return tracks, file.episode, file.tracks)
+        return withEditions(tracks, file.tracks, ghostFactsFor(file).empty, served)
+    }
+
+    /** The resolver's input for [track]: language, title and — DEB-10754 (FR-9) — its edition. */
+    private fun AudioTrack.toVersionInput() = dev.jellystructure.shared.tv.VersionInput(language, label, forced = false, isDefault = isDefault, edition = edition)
+
     /** DEB-3101 (FR-313-5c) — Jellyfin's `BitRate` of each audio stream of the chosen version, by stream index (those it knows). */
     private fun audioBitratesOf(itemDetail: JellyfinItemDetail?, mediaSourceId: String?): Map<Int, Long> =
         streamsOf(itemDetail, mediaSourceId).filter { it.type.equals("Audio", ignoreCase = true) }
@@ -3065,7 +3086,7 @@ class PlaybackService(
             }
         }
         // A sidecar this client can't be handed (no file found) is left out of a direct play's list, like an older client.
-        val tracks = ticketAudioTracks(streams, includeExternal = needsTranscode || canExternal, externalUrls = urls)
+        val tracks = withEditionsOf(jellyfinId, ticketAudioTracks(streams, includeExternal = needsTranscode || canExternal, externalUrls = urls))   // DEB-10765 (FR-4)
         return if (needsTranscode) tracks else tracks.filter { !it.external || it.externalUrl != null }
     }
 

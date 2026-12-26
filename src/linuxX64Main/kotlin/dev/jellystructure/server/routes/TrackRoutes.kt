@@ -5,6 +5,7 @@ import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.jobs.JobEvent
 import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.log.Logger
+import dev.jellystructure.media.AudioEditionStore
 import dev.jellystructure.media.FfmpegRunner
 import dev.jellystructure.media.FfprobeRunner
 import dev.jellystructure.media.ProbeLine
@@ -410,6 +411,7 @@ fun Route.trackRoutes(
                 (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null
             }
             store.updateOne(item.copy(tracks = newTracks, issueCount = newIssueCount, probeStamp = probeStamp))
+            mediaJobQueue.audioEditions?.languageChanged(id, "", item.tracks, newTracks, targetTrack.streamIndex)   // DEB-10765 (FR-3)
 
             val probed = newTracks.firstOrNull { it.specifier == req.specifier }?.language
             val persisted = probed != null && LanguageResolver.normalize(probed) == LanguageResolver.normalize(req.language)
@@ -648,6 +650,8 @@ fun Route.trackRoutes(
                         }
                         store.updateOne(latestItem.copy(episodes = updatedEps))
                     }
+                    // DEB-10765 (FR-3) — an audio reorder's list is the file's new audio order; a subtitle reorder leaves the audio where it was.
+                    mediaJobQueue.audioEditions?.rewrite(id, ep.filename, if (kind == TrackKind.AUDIO) orderedIndices else AudioEditionStore.audioOrderOf(ep.tracks), newTracks)
 
                     store.resolve(id)?.let { broadcaster.broadcast(JobEvent.ItemScanned(jobId, it)) }
                     broadcaster.broadcast(JobEvent.FileDone(jobId, epPlan.code, true, null))

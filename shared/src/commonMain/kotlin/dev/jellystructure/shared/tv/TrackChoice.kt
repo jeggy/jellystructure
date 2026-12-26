@@ -11,7 +11,7 @@ data class RememberedChoice(
     val subtitleLanguage: String? = null,
     val subtitlesOff: Boolean = false,
     /** R195 (FR-RV §5.4) — which same-language VERSION was picked, not just the language: opaque signature
-     *  `"<kind>|<regionCode>|<ordinal>"` (see [variantSignature]). Never colons/commas (the wasm store's
+     *  `"<kind>|<regionCode>|<ordinal>"`, plus `"|<editionKind>|<year>"` on a labelled audio track (see [variantSignature]). Never colons/commas (the wasm store's
      *  hand-rolled parser splits on both). Falls back to a language-only match when the next file has no such
      *  variant. */
     val audioVariant: String? = null,
@@ -35,12 +35,16 @@ fun rememberPick(
 )
 
 /** One track as [resolveTrackChoice] reads it. [index] is the caller's own track index (what it hands its player). */
-data class TrackInput(val index: Int, val language: String?, val label: String?, val forced: Boolean = false, val isDefault: Boolean = false)
+data class TrackInput(
+    val index: Int, val language: String?, val label: String?, val forced: Boolean = false, val isDefault: Boolean = false,
+    /** DEB-10754 (FR-9) — an audio track's edition, so a pick signs and a remembered pick resolves with it. */
+    val edition: AudioEdition? = null,
+)
 
 /** R196 (FR-RV-TRK2-4) — result of [resolveTrackChoice]: the indices to select (subtitle `-1` = off). */
 data class TrackSelectionResult(val audioIndex: Int, val subIndex: Int)
 
-private fun List<TrackInput>.asVersions() = map { VersionInput(it.language, it.label, it.forced, it.isDefault) }
+private fun List<TrackInput>.asVersions() = map { VersionInput(it.language, it.label, it.forced, it.isDefault, it.edition) }
 
 /**
  * R181's audio tier for one remembered [choice]: the exact variant signature first, else the language's first PLAIN version
@@ -50,8 +54,7 @@ private fun List<TrackInput>.asVersions() = map { VersionInput(it.language, it.l
 fun rememberedAudioIndex(choice: RememberedChoice?, audio: List<TrackInput>): Int? {
     val lang = choice?.audioLanguage ?: return null
     val group = groupVersions(audio.asVersions()).firstOrNull { sameLanguage(it.language, lang) } ?: return null
-    val bySignature = choice.audioVariant?.let { sig -> group.versions.firstOrNull { it.signature() == sig } }
-    return (bySignature ?: group.versions.firstOrNull { it.kind == VariantKind.PLAIN } ?: group.versions.firstOrNull())?.flatIndex
+    return (group.versionBySignature(choice.audioVariant) ?: group.versions.firstOrNull { it.kind == VariantKind.PLAIN } ?: group.versions.firstOrNull())?.flatIndex
 }
 
 /**

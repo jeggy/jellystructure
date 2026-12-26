@@ -131,7 +131,7 @@ private data class AssignLanguageRequest(val language: String)
 @Serializable
 private data class AssignLanguageResponse(val ok: Boolean, val language: String)
 
-fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, configStore: ConfigStore, mediaHistory: MediaHistory, seedingGuard: SeedingGuard, segmentStore: MediaSegmentStore, music: dev.jellystructure.media.MusicPipeline? = null, awaitFirstBuild: suspend () -> Unit = {}) {
+fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, configStore: ConfigStore, mediaHistory: MediaHistory, seedingGuard: SeedingGuard, segmentStore: MediaSegmentStore, music: dev.jellystructure.media.MusicPipeline? = null, awaitFirstBuild: suspend () -> Unit = {}, audioEditions: dev.jellystructure.media.AudioEditionStore? = null) {
     route("/triage") {
         // Phase 285 — the count the Dashboard's last build held (kind-split). DEB-7043 (FR-285-22): a request never computes it; only before
         // the first build after a boot is there nothing to answer with, and then it waits for that build ([awaitFirstBuild]) rather than starting one.
@@ -230,6 +230,7 @@ fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, config
             val updatedItemTracks = if (updatedEpisodes.firstOrNull()?.filename == epFilename) newTracks else item.tracks
             val updatedItem = item.copy(episodes = updatedEpisodes, issueCount = totalIssues, tracks = updatedItemTracks)
             store.updateOne(updatedItem)
+            audioEditions?.languageChanged(mediaId, epFilename, ep.tracks, newTracks, track.streamIndex)   // DEB-10765 (FR-3)
             mediaHistory.record(mediaId, "ep_assign_language", "ep=$epFilename specifier=$specifier lang=$lang")
 
             val cfg = configStore.current
@@ -293,6 +294,7 @@ fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, config
             }
             val updated = item.copy(tracks = newTracks, issueCount = newIssueCount, probeStamp = probeStamp)
             store.updateOne(updated)
+            audioEditions?.languageChanged(mediaId, "", item.tracks, newTracks, track.streamIndex)   // DEB-10765 (FR-3)
             mediaHistory.record(mediaId, "assign_language", "specifier=$specifier lang=$lang")
 
             val cfg = configStore.current
