@@ -194,10 +194,16 @@ change, a fix or a layer.
 
 ### FR-6 — Phone and desktop
 
-1. **Desktop:** the picture in the middle, the step's controls beside it, and the three steps as a row above.
+1. **Desktop:** the picture in the middle, the step's controls in a **right-hand panel**, the FR-9.4 preview strip
+   under the picture, and the three steps as a row above (owner, decision `7d61bcb7`, 2026-12-26: *A · Right-hand
+   panel*; the round's `as-lean-d-*` frames).
 2. **Phone** (412 px wide and up):
    - The studio fills the screen.
    - One step is shown at a time, with the picture above its controls.
+   - On the Text step the controls are a **bottom sheet over the stage, with the picture fitted above it**. Dragged
+     up, the sheet shrinks the picture to a strip that stays visible. It never covers the picture (owner, decision
+     `8be2281d`, 2026-12-26: *A · Bottom sheet*; frames `as-lean-p-text` and `as-lean-p-text-up`).
+   - *Preview* (FR-9.4) is a button in the top bar that opens a sheet.
    - *Back* and *Next* (or *Save*) sit in a bar fixed to the bottom.
    - The snapshot grid has two columns.
 3. **Touch** follows `the-admin-is-sized-for-a-thumb-on-a-touch-screen.md`: every control and crop handle has at
