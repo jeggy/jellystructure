@@ -5,8 +5,8 @@
 Written 2026-09-28 from `specs/design-brief-music-in-the-admin-2026-09-27.md` (§B1, §B2, §E2, §H2, §H5), the
 research report §3.1–§3.3 and §4.3, and the mockups `design/app/album.js` (the Find match… panel) and
 `design/app/settings.html#sect-musicprov`. **Dev-reviewed 2026-09-28 against `main` `728f22ea`** (below). Builds on
-**275**. Numbering: see 275. Amended 2026-09-28 (the providers card's Save) and 2026-10-17 (a track with no track
-number), both at the end.
+**275**. Numbering: see 275. Amended 2026-09-28 (the providers card's Save), 2026-10-17 (a track with no track
+number) and 2026-12-26 (Find match… re-reads MusicBrainz and says when it failed, DEB-10751), all at the end.
 
 ## Decisions (round 1 — leans; not yet answered)
 
@@ -294,3 +294,105 @@ the existing *new tracks mapped on N albums* clause.
    official song count goes down. The albums whose counts changed are listed.
 4. The admin's Tracks tab on one of those albums shows no *from a different release* mark on a track whose tags
    name the album's release.
+
+## Amendment (2026-12-26) — Find match… re-reads MusicBrainz, takes a no-agreement match after a confirmation, and says when it failed (DEB-10751)
+
+**What was wrong.** The owner reported this on v1.85-24. Someone added track lengths to a release on MusicBrainz after
+the album's candidates had been read. MusicBrainz then gave the same five lengths as the files, but Find match… still
+said *No track agrees* and 0 of 5, and refused the match. Only a server restart would have changed that. Checked
+against `main` `5bef0c573`:
+
+- `MusicBrainzClient.getText` keeps every 200 body in a 600-answer LRU **for the process's life**: the class's own
+  doc comment says so, although FR-276-2 says *cached for the run*. *Re-pull → From MusicBrainz* (FR-276-6) and an
+  `all`-scope run read the same cache, so neither of them re-reads MusicBrainz either.
+- The panel opens with the candidates stored on the album by the last run (`fmOpen`). Both *Use* buttons, and the
+  click itself, are gated on that stored `agreeing == 0`, never on the release that is actually selected.
+- A `/releases` request that got no answer becomes an empty list (`fmClick`: `rels ?: emptyList()`), with a toast.
+  The buttons are then enabled, a click does nothing (`fmReleases?.getOrNull(…) ?: return`), and clicking the same
+  candidate again returns early (`if (fmChosen == i) return`), so there is no way to retry.
+- *Use* has no busy state. The route waits for the version facts (292), the editions and each artist lookup, at
+  one request a second with retries, so a save can take over a minute and can be sent twice.
+- In `POST /album/{id}/use`, the `?: …BadGateway` belongs to 284's `jobs?.enqueue(…)` expression, not to
+  `applyMatch`. A null from `applyMatch` (MusicBrainz did not answer, nothing written) therefore answers 200 with the
+  unchanged album, and the panel says *Matched*.
+
+**FR-276-A1 — A cached answer expires after a day.** Replaces FR-276-2's *Responses are cached for the run*. A
+MusicBrainz answer is served from the cache for at most **24 hours** after it was read. After that, the next request
+for it goes to MusicBrainz. The 600-answer cap stays. A failure is never cached, as today. Pacing is unchanged.
+
+**FR-276-A2 — Refresh from MusicBrainz.** The chosen candidate's releases block has a ***Refresh from MusicBrainz***
+action, on the line *Releases · the best-agreeing one is preselected*. It drops every cached answer about that
+release-group and nothing else:
+- the group itself;
+- every page of its release browse, including the unfiltered fallback page;
+- each of its releases read singly, with any `inc`. This includes a release reached from a pasted `/release/…` URL.
+
+It then re-reads the group and its releases. The candidate's fit (the *N of M* line, its sentence and its colour) and
+the releases list are redrawn from the new answer, and the best release is preselected again. If that candidate is
+among the album's **stored** candidates (*needs you* or *unmatched*), the stored copy is replaced, so the album page's
+sentence matches the panel. While the refresh runs, the releases block reads *Re-reading from MusicBrainz…*. When
+MusicBrainz does not answer, the block shows FR-276-A5's error row. ***Re-pull → From MusicBrainz*** (FR-276-6)
+drops the same answers for the album's own group before it re-reads, so it reads MusicBrainz and not the cache.
+
+**FR-276-A3 — A candidate's count follows its releases.** When a candidate's releases arrive, on choosing it or on a
+refresh, its *N of M* line shows the best release's count from that answer, not the count stored at the last run.
+A pasted release link and the same group in the list below therefore never show different counts for the same
+release once its releases have been read.
+
+**FR-276-A4 — A match where no track agrees can be used after a confirmation.** Replaces FR-276-4's *cannot be used*
+and acceptance 3. The candidate is still drawn red with *No track agrees with that candidate*. When *Use this match*
+or *Use and lock* is pressed and the **selected release** agrees on 0 tracks, the admin asks *No track agrees with
+this release. Use it anyway?* with `window.confirm`, the admin's existing idiom. OK applies the match like any other
+(source `manual`; the history note already says *0 of N tracks agree*). Cancel changes nothing. The check is on the
+selected release, which is what `/use` applies, not on the candidate's stored count. **Automatic matching does not
+change:** the pick rule (build note 2) still never picks a candidate that agrees on nothing, and AcoustID's rule is
+unchanged. This amendment touches the panel only.
+
+**FR-276-A5 — A release list that failed says so and can be retried.** When `/releases` or a refresh gets no answer,
+the releases block keeps a row that says *MusicBrainz didn't answer, so this candidate's releases aren't known.*,
+with ***Try again*** (the same request again). It is not a toast. Clicking the chosen candidate again also retries.
+When MusicBrainz answers with no release at all, the row says *MusicBrainz lists no release for this candidate.*
+**Both *Use* buttons stay disabled until a release is selected**: the releases have loaded, the list is not empty,
+and one release is marked.
+
+**FR-276-A6 — Saving shows progress and is sent once.** After *Use this match* or *Use and lock*, the footer shows
+*Saving match…* with the spinner, and until the answer arrives:
+- both *Use* buttons and *Refresh from MusicBrainz* are disabled;
+- clicks on candidates and releases are ignored;
+- a second click sends nothing.
+
+Cancel and ✕ still close the panel. The save carries on at the server, and the page reloads when it answers. If the
+save fails (any non-2xx, or no answer), the panel stays open with its selection, and the footer keeps the line
+*MusicBrainz didn't answer, so nothing was saved.* The buttons work again.
+
+**FR-276-A7 — A failed save answers 502.** This restores build notes 4 and 11. `POST /album/{id}/use` answers
+**404** for an unknown album and **502** with the usual `noAnswer` body when `applyMatch` returns null, which means
+MusicBrainz did not answer and nothing was written. 284's tag-write job is queued only after a stored match.
+
+**FR-276-A8 — The reply comes once the match is stored.** *Waiting on the owner's decision on DEB-10751; dropped if
+the answer is no.* `/use` answers as soon as the album and its tracks are written: the group and the release are
+read, which is at most two requests and usually cached. The version facts (292), the editions and the artist lookups
+then continue at the server, one album at a time, and the album page shows them on its next load. A failure in that
+second half is logged and leaves what was stored.
+
+**Wire.** Additive, admin only: `POST /api/music/album/{id}/refresh` with `{"release_group": "…"}` answers
+`{candidate: MusicCandidateDto, releases: [MusicReleaseOption]}`, or 502 when MusicBrainz did not answer. It is a new
+`commonMain` class in `model/MusicApi.kt`. No field is removed or retyped, and no Ravilo client reads these routes.
+
+**Tests** (`linuxX64Test`, a fake MusicBrainz, and an injected clock on the client):
+- An answer read at *t* is served from the cache at *t* + 23 h 59 m and re-read at *t* + 24 h + 1 s.
+- Refreshing group A drops A's group answer, its browse pages and its singly-read releases (one of them read through
+  a pasted release URL). Group B's answers and an artist's answer are still served without a request.
+- `/refresh` returns the rescored candidate and the releases, and replaces the album's stored candidate.
+- `/use` against a MusicBrainz that does not answer returns 502, leaves the album and its tracks unchanged, and queues
+  no `write_tags` job. `/use` for an unknown album returns 404.
+- The ladder still leaves an album whose only candidate agrees on nothing *unmatched* (it is never picked).
+
+**Acceptance** (from the owner's report):
+1. After a MusicBrainz edit, *Refresh from MusicBrainz* shows the new data without a server restart.
+2. Refreshing one release-group leaves every other cached answer in place.
+3. The reported album shows 5/5 and can be matched.
+4. A match where no track agrees can be used after confirming, and is never picked automatically.
+5. A 502 on the release list shows the error row and *Try again*, and nothing can be submitted.
+6. Saving shows *Saving match…*, and a double click sends one request.
+7. A failed save never shows *Matched*.
