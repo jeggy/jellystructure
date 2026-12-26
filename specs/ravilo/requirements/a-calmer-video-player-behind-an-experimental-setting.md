@@ -406,3 +406,87 @@ the season (`playerRailSeasonLabel`, R350 FR-R350-6) and, beside it, a key hint,
 
 Acceptance: with the new player on, open the episode row on the TV: the header reads *Season 2* (or the series' one
 season label) and nothing else. With it off, the shipped row still shows the hint. A desktop test covers both.
+
+## Amendment 2026-12-26: ▶ stays centred, with Previous and Episodes on its left (DEB-10830)
+
+> Owner, on DEB-10830: *"in the overlay where the pause/play buttons are, we have some nice buttons on the right side
+> of the play/pause button but on the left side we have nothing and it feels pretty empty."*
+> Picked in the Decisions tab, 2026-12-26 22:29Z (decision `ef187acc`): **B, ▶ stays centred, with Previous and
+> Episodes on its left**, over A (the row from the left gutter, recommended), D (the times move left of ▶) and C
+> (−10 ▶ +30, which failed the two-press rule).
+
+The round is `design/incoming/2026-12-26-player-row-left/` (DEB-10840), frames `tv-B-1` … `tv-B-5` and
+`tv-B-previous`. Its `REPORT.md` has the measured sizes. The owner picked B knowing that a film's row is as empty on the
+left as today: Previous and Episodes show only for an episode. This amendment is **for the TV only**. The phone (FR-9) and
+the desktop and web (FR-10) keep their rows.
+
+### FR-14 — The TV row splits around ▶
+
+This replaces FR-2's *The row* bullet and FR-3's *The row* order.
+
+- **▶/❚❚ stays centred on the screen**, as in FR-2.
+- **Left of ▶, held against the left gutter: Previous · Episodes**, in that order, each by name with its glyph (FR-2's
+  look). There is a gap between Episodes and ▶, so the two groups don't touch it.
+- **Right of ▶, held against the right gutter: Audio & Subs · Next (· Speakers)**, then picture in picture and full
+  screen where the TV offers them (FR-2, unchanged).
+- **What shows:**
+  - *Episodes* shows only for an episode (unchanged).
+  - *Next* shows only when there is a next episode (unchanged).
+  - *Previous* shows only for an episode **with one before it** (FR-15). A season's first episode has one, the last
+    episode of the season before. A series' very first episode has none, and then the left holds Episodes alone.
+  - A film draws nothing left of ▶.
+- **Speakers never moves ▶.** The round measured ▶ centred at x = 960 with Speakers shown. If a TV ever offers so many
+  right-hand controls that the right group would reach ▶, the right group drops picture in picture and full screen
+  into nothing (the shipped TV has neither today), and ▶ stays centred.
+- **Keys (FR-3's *The row*, rewritten):**
+  - The order Left to Right is **Previous, Episodes, ▶, Audio & Subs, Next, Speakers**.
+  - The first focus when the chrome comes up is still ▶.
+  - **From ▶, Audio & Subs is Right, OK** (two presses, as the round promised).
+  - Left from ▶ is Episodes, and Left from Episodes is Previous. Left from the leftmost control and Right from the
+    rightmost do nothing.
+  - Up from any control goes to the bar, and Down opens the episode rail, as FR-3 says.
+- **The paused hint** (FR-6, *Back · Hide controls*) moves from the row's left end to **the middle of the times line**
+  under the bar, because both ends of the row now hold buttons (`tv-B-5`).
+
+### FR-15 — Previous
+
+- **Which episode:** the entry just before the playing episode in the episode rail's own list (`PlayerEpisodeEntry`),
+  in the rail's order, crossing into the season before when needed (*S3 E1* → the last episode of season 2). Whatever
+  the rail lists comes into it, and that includes specials when the rail shows them.
+- **Not drawn:**
+  - when the rail's list has no entry before the playing episode (a series' first episode, or no list loaded);
+  - on a newest-first series (DEB-2916), which has no Next either;
+  - while a shuffle plays (the shuffle has no *before*).
+- **OK on Previous** plays that episode exactly as picking it in the episode rail does: the same start, resume point
+  and track choices. The current episode's position is saved first, as a pick in the rail saves it.
+- **Words:** `player.previous`, new in all three tables: *Previous* · *Forrige* · *Undanfarni* (da and fo are the
+  shipped `mac.dock.previous`'s words). The glyph is ⏮, drawn in the row's style. The screen-reader name is the word
+  with the episode's code, `{Previous} · S02E10`.
+- FR-11 and FR-12's floors hold for it as for every control on the row.
+
+### FR-16 — The episode rail in the new player takes the TV's card focus
+
+Rannvá's round found three shipped flaws in the rail the new player opens (REPORT, *Open, for Bárður*, 1–3). With
+the new player on:
+
+- **Focus on a card is DEB-9945's tile look, not a ring.** The still lifts, and the card's title under it becomes a
+  white plate with a dark label (`#0a0c13`), grown 10 %. The 2 dp `#8e82ff` ring is gone, and so is the confusion with
+  the playing card's resting accent edge (FR-4: *"no ring … anywhere in the new chrome or its panels"*).
+- **A focused card never leaves the gutter.** The first card grows from its left edge and the last from its right
+  edge (the title page's rule, DEB-9839 FR-12), so the first card's left edge stays at the gutter (it sat 10 px past
+  it).
+- **The length line (`52m`) is drawn in `textSecondary`**, which is at least 4.5 : 1 on the rail's dark, in place of
+  40 % white (about 3.6 : 1).
+
+With the new player off the shipped rail is unchanged.
+
+Acceptance:
+- On an episode that has one before it, the TV row reads *Previous · Episodes* at the left gutter, ▶ in the middle,
+  and *Audio & Subs · Next* at the right gutter. A film's row has nothing left of ▶.
+- From ▶: Right, OK opens Audio & Subs; Left reaches Episodes, Left again Previous.
+- Previous on S03E01 plays the last episode of season 2, as the rail would. On S01E01 there is no Previous.
+- Paused, *Back · Hide controls* sits in the middle of the times line.
+- In the rail, a focused card's title is a white plate, there is no ring, the first card stays inside the gutter, and
+  the length line passes 4.5 : 1.
+- Unit tests cover the previous-episode rule (across a season, none for the first episode, none on a newest-first series
+  or a shuffle) and the row's key order. Desktop tests draw the split row and the rail's focus.
