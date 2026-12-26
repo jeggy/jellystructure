@@ -125,6 +125,8 @@ class AutofetchStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS autofetch_once", 0)
         // …and DEB-9814's 113 creates sound_delay_vote (its index goes with it).
         raw.execute(null, "DROP TABLE IF EXISTS sound_delay_vote", 0)
+        // …and DEB-10765's 114 creates audio_edition (its index goes with it).
+        raw.execute(null, "DROP TABLE IF EXISTS audio_edition", 0)
         raw.execute(null, "DROP TABLE IF EXISTS recent_search", 0)
         raw.execute(null, "DROP TABLE IF EXISTS continue_hidden", 0)
         raw.execute(null, "DROP TABLE IF EXISTS music_lidarr_tagged", 0)
