@@ -172,6 +172,12 @@ private fun buildGuideCells(programs: List<LiveTvGuideProgram>, originMs: Long, 
     if (endMs > cursor) add(GuideCell.Gap((endMs - cursor) / 60_000f))
 }
 
+// DEB-10787 (tv-guide-right-from-channel FR-4) — a cell is as wide as its programme is long, to the second. It was cut to
+// whole minutes, so a line of 9 min 54 s programmes drew each cell 54 s too narrow and, 25 cells in, stood two cells ahead
+// of the clock the viewport is measured in: Left found the previous programme "already in view", moved nothing, and the
+// cell it asked for was scrolled off and never drawn. One minute is still the least a cell is given.
+private fun guideCellMinutes(p: LiveTvGuideProgram): Float = ((p.endMs - p.startMs) / 60_000f).coerceAtLeast(1f)
+
 /** DEB-10017 (FR-4) — a move along a line to a programme that is not drawn yet: the control it left, and the wait for the cell. */
 private class GuideLineMove {
     var from: String? = null
@@ -775,7 +781,7 @@ private fun GuideChannelRow(
                 cells.map { cell ->
                     when (cell) {
                         is GuideCell.Gap -> cell.minutes
-                        is GuideCell.Prog -> ((cell.program.endMs - cell.program.startMs) / 60_000L).coerceAtLeast(1L).toFloat()
+                        is GuideCell.Prog -> guideCellMinutes(cell.program)
                     }
                 }
             }
@@ -834,8 +840,7 @@ private fun GuideChannelRow(
                     }
                     val p = (cell as GuideCell.Prog).program
                     val isNow = nowMs in p.startMs until p.endMs
-                    val minutes = ((p.endMs - p.startMs) / 60_000L).coerceAtLeast(1L).toInt()
-                    val cellWidthDp = minutes * PX_PER_MINUTE
+                    val cellWidthDp = guideCellMinutes(p) * PX_PER_MINUTE
                     // Bug fix: short programs (a real, common case — e.g. DR Ramasjang's ~15min
                     // segments) render as narrow cells by design (no width floor — see the comment
                     // above buildGuideCells' caller on why one cell must never be wider than its own
