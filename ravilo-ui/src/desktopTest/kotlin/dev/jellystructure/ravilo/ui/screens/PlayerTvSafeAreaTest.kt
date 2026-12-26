@@ -80,17 +80,20 @@ class PlayerTvSafeAreaTest {
     )
 
     @Test
-    fun `the film player's control row, Episodes pill and Back sit inside the TV's safe area`() = screen(LayoutFamily.TV, { EpisodeChrome() }) {
+    fun `the film player's control row, Episodes pill sit inside the TV's safe area`() = screen(LayoutFamily.TV, { EpisodeChrome() }) {
         val pill = onNodeWithTag(PLAYER_EPISODES_TAG).getUnclippedBoundsInRoot()
         assertEquals(513.dp, pill.bottom)
         assertTrue(pill.left >= 48.dp, "the Episodes pill starts at ${pill.left}")
         val skipBack = onNodeWithText("−10s").getUnclippedBoundsInRoot()
         assertTrue(skipBack.bottom < pill.top && skipBack.left >= 48.dp, "the control row is above the pill and inside the side: $skipBack")
         assertTrue(onNodeWithText("Next", substring = true).getUnclippedBoundsInRoot().right <= 912.dp, "the row's last button ends inside the side")
-        val back = onNodeWithTag(PLAYER_BACK_TAG).getUnclippedBoundsInRoot()
-        assertEquals(31.dp, back.top)
-        assertEquals(34.dp, back.bottom - back.top)
-        assertTrue(back.left >= 48.dp, "Back starts at ${back.left}")
+    }
+
+    // DEB-10676 (seven-small-tv-papercuts FR-16) — the remote cannot reach the button, so the TV does not draw it.
+    @Test
+    fun `the film player draws no Back button on a TV`() {
+        screen(LayoutFamily.TV, { EpisodeChrome() }) { onNodeWithTag(PLAYER_BACK_TAG).assertDoesNotExist() }
+        screen(LayoutFamily.TV, { FilmChrome(PlFocus.PLAY) }) { onNodeWithTag(PLAYER_BACK_TAG).assertDoesNotExist() }
     }
 
     @Composable
@@ -111,7 +114,6 @@ class PlayerTvSafeAreaTest {
         screen(LayoutFamily.TV, { FilmChrome(PlFocus.PLAY) }) {
             val play = onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot()
             assertEquals(513.dp, play.top + focusedDrawnSize)
-            assertTrue(onNodeWithTag(PLAYER_BACK_TAG).getUnclippedBoundsInRoot().top - 1.dp >= 27.dp, "Back grown by 1 dp starts at 27 dp or below")
         }
         screen(LayoutFamily.TV, { FilmChrome(PlFocus.SKIP_BACK) }) {
             val play = onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot()

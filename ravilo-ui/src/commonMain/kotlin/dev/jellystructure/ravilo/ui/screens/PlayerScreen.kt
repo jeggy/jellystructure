@@ -1380,7 +1380,8 @@ internal fun PlayerChrome(
                 .padding(start = MAC_LIGHTS_PAD),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BackButton(
+            // DEB-10676 (FR-16) — no Back button on a TV: the remote cannot reach it (FR-R232-1), and its Back key does the job.
+            if (!tv) BackButton(
                 focused = focus == PlFocus.BACK,
                 // Matches the root's onSelect { focus == PlFocus.BACK -> onBack() } — a direct click
                 // on the visible back button navigates immediately (not the two-press hardware-Back

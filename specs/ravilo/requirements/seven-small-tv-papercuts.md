@@ -480,3 +480,26 @@ row's last button and the Skip Intro pill.
     computer a film's play/pause still ends at 524 dp.
 21. **On a TV:** `lab-tv`, then the Stue TV. Play a film and press a key. In a screenshot the focused play/pause ends
     27 dp or more above the bottom edge.
+
+## Amendment 2026-12-26 — The film player draws no Back button on a TV (FR-16)
+
+> DEB-10676, found on `lab-tv` in the UI/UX pass of DEB-10662 (Ravilo `1.85-40-g1ca1b3357`, the film player that is on
+> by default). FR-12 gave the film player's Back a place in the TV's safe area. It never said the remote could reach it,
+> and it cannot: R232 FR-R232-1 took `PlFocus.BACK` out of the transport order, so Up from the seek bar does nothing
+> and the button is drawn for nobody to press. The calm player already says it plainly: "there is no Back button on
+> the TV" (`a-calmer-video-player-behind-an-experimental-setting`, the TV's top).
+
+### FR-16 — On a TV the film player's top bar has no Back button
+
+In the TV layout (`LayoutFamily.TV`) the film player draws no *‹ Back* button. The remote's Back key already does what
+the button did (R112's two steps: close the picker, the rail or the chrome, then leave). The title's logo or name stays
+where FR-12 put it, at the top right, from 27 dp. R232 FR-R232-1 is unchanged: Back is still not in the transport order,
+and nothing in the D-pad order is added. FR-12's table row for the film player's top bar reads, for the TV, *the logo
+from 27 dp* and no Back. The phone and the computer keep the button, its place and its hover (FR-R232-1).
+
+### Acceptance (FR-16)
+
+22. `PlayerTvSafeAreaTest` draws a film's chrome in the TV layout: no node is tagged `player-back`, with an episode pill
+    and without one. On a computer the button is still there at 17 dp.
+23. **On a TV:** `lab-tv`. Play a film and press a key. No *‹ Tilbage* is drawn in the top left corner. Back on the
+    remote hides the controls, and a second Back leaves the player.
