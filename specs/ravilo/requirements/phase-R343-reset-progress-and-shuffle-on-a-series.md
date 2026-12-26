@@ -609,3 +609,21 @@ The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-
   phone's *Episodes* header goes too; its focus test is not, as the phone has no D-pad.
 - **FR-R343-2** is unchanged in substance. *✓ All {n} episodes watched* is on the hero's status line, and *Start over ·
   S01E01* keeps the house spelling (R346 FR-R346-5).
+
+## Amendment (2026-12-26, DEB-10861) — on every layout but the phone, Shuffle is a button in the hero
+
+The owner picked round 6's S1 for the tabbed title page (decision `e7dc6381`;
+[`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md), FR-27 and
+FR-28). On the TV, Ravilo Web and the desktop:
+
+- **FR-R343-5, TV bullet (replaces the 2026-12-22 one).** Shuffle is a button in the hero's row, after the primary button
+  (after *Another one* on a *Surprise me* page), with its shuffle glyph and `detail.shuffle`, like every button there.
+  Right from the primary button reaches it, and Down from it focuses the open tab. It is no longer on a season line.
+  When it is drawn (9+ counted episodes, never on a newest-first series), the order, the player and the carry-over are
+  unchanged.
+- **FR-R343-9, the order.** Hero, then the tab row, then the open tab. On a series with two or more seasons the first tab
+  is the season control, *Season 2 ▾*; with one season it is *Episodes*. That tab holds the episode row directly, with
+  no season line: the season's count is on its row in the season list, and the series' total is in *Details*. The focus
+  guard holds as written; the focus-path test walks hero → Shuffle → tab → row → back up (FR-15 there).
+- **The phone bullet and the Samsung app are unchanged.** The phone keeps Shuffle as the icon on its season line; the
+  Samsung app draws no Shuffle.

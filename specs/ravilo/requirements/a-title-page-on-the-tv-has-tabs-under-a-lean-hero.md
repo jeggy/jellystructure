@@ -59,6 +59,7 @@ full-screen backdrop as today:
 6. the buttons (FR-4).
 
 Nothing else is in the hero. Genres, the audio and subtitle flags and the watched count are in *Details*.
+*Amended 2026-12-26 (DEB-10830): the flags come back to the hero, on their own line under the meta line (FR-22).*
 
 **FR-2 — One meta line.** Each piece is its own box and the line wraps by pieces (R307 FR-1):
 
@@ -100,6 +101,8 @@ always shown, in *Details*).
    row, and the meta line has no *✓ Watched* chip: *Play again* already says the film is watched.
    *Round 2 (2026-12-22):* the TV panel opens above the row, **anchored to More's right edge**, so it stays inside the
    gutter when More is the last button (round 2, frame 14). *Amended 2026-12-26 (DEB-10680): the left edge, see the last section.*
+*Amended 2026-12-26 (DEB-10861): Shuffle joins the row after Another one, and Trailer moves into More when the row would
+hold six (FR-28). Not on the phone.*
 
 **The episode code keeps the house spelling, S02E03** (R346 FR-R346-5: *"Episode codes are S01E05 on every viewer
 screen"*), from the shared `episodeCode`. The round drew *S2 E3* on this page alone; that would bring back the mixed
@@ -111,6 +114,8 @@ written that way.
 **FR-5 — A row of tabs under the buttons.** A series: **Episodes · More Like This · Cast & Crew · Details**. A film:
 **More Like This · Cast & Crew · Details**. Labels: `detail.episodes`, `section.related`, `detail.cast`,
 `detail.details`.
+*Amended 2026-12-26 (DEB-10830): the order is now Episodes · Details · Cast & Crew · More Like This, and a film opens on
+Details (FR-23).*
 
 - **A tab with nothing in it is not drawn.** No related titles, no *More Like This*; no cast or crew, no *Cast & Crew*;
   no genre, no language, no About value and no cut synopsis, no *Details*. *Episodes* is always drawn on a series (a
@@ -126,6 +131,7 @@ written that way.
 - **Down from any button** focuses the **open** tab, never the first one (R350 FR-1 as amended).
 - **Left and Right** move along the tabs, and **the tab that has focus opens**: its content replaces the last one's as a
   cut, with no animation. Left from the first tab and Right from the last do nothing.
+  *Amended 2026-12-26 (DEB-10830): the new tab's content slides in from its side (FR-25).*
 - **Down from a tab** enters its content at its entry point (FR-7 to FR-10).
 - **Up from a tab** returns to the button focus last left, the primary button the first time.
 - **Up from the top of a tab's content** returns to the open tab.
@@ -142,6 +148,8 @@ written that way.
    not on a newest-first series), and **Shuffle** at the line's right end (R343 FR-5 as amended; only with 9+ counted
    episodes, never on a newest-first series). A series with one season has no season control; its line keeps the count
    and Shuffle. A line with nothing in it is not drawn.
+   *Amended 2026-12-26 (DEB-10861): on every layout but the phone this line is not drawn, and Focus inside the tab below
+   is replaced (FR-27, FR-28).*
 2. **The episode row**, today's row of cards for the shown season, unchanged: a card's title is *S02E03 · {title}*
    (R350 FR-R350-10), and the *UP NEXT* ribbon, the ✓, the progress bar, the runtime and the air date stay on it. The
    round drew *3 · {title}*; R350 FR-10 already turned that down.
@@ -193,6 +201,8 @@ Focus inside the tab:
 
 **FR-8 — The season control** is one filled pill, **Season 2 ▾** (`detail.season_n`), drawn only on a series with two
 or more seasons. It does not read as a tab: it is filled, and there is only one.
+*Amended 2026-12-26 (DEB-10861): on every layout but the phone it is the first tab, Season 2 ▾, and the list opens under
+the tab (FR-27).*
 
 - **OK opens a short list** anchored under it: one row per season, in today's season order, each *Season {n}* with its
   *{w} of {n} watched* (not on a newest-first series), the shown season marked with a ✓. Focus opens on the shown season.
@@ -227,6 +237,7 @@ or more seasons. It does not read as a tab: it is filled, and there is only one.
 
 **FR-10 — More Like This and Cast & Crew** carry today's related row and cast row, unchanged in content and in what OK
 does. Down from the tab enters the row on its first item.
+*Amended 2026-12-26 (DEB-10830): both are grids that run downwards now (FR-24).*
 
 ### The page as a whole
 
@@ -287,6 +298,7 @@ rewritten for the tabs:
 the Episodes tab; Down → the entry card → Right to the last card on screen → Up → Shuffle → Down → that card**. And a series of
 3 × 13 walks: Down, Down → the control → Right → Shuffle → Down → the last card on screen → Up → Shuffle → Left → the control →
 Down → the entry card → Up → the control.
+*Amended 2026-12-26 (DEB-10861): the episode paths are rewritten for FR-27 and FR-28, in the DEB-10830 amendment's Tests.*
 
 **FR-16 — Strings** × en · da · fo. Drafts; the shipped table wins, and a native speaker checks da and fo:
 
@@ -419,7 +431,8 @@ The phone is `LayoutFamily.PHONE`, which includes a desktop window narrower than
    - It scrolls sideways when the tabs don't fit.
    - It **sticks under the top bar** once the page scrolls past it. The top bar is opaque, so nothing under it reads
      through.
-   - A tap opens a tab.
+   - A tap opens a tab. *Amended 2026-12-26 (DEB-10830): a sideways swipe on the open tab's content changes tab too,
+     and the Episodes tab is a vertical list (FR-26).*
    - The open tab's content is at least one screen tall under the stuck row, so the page does not jump when a short tab
      opens (round 3, frame 3b).
 5. **The open tab.** The page scrolls as one column, and the hero **does not fold** (FR-11 is not on the phone).
@@ -619,7 +632,8 @@ before it cut mid-word beside it (found on `lab-tv`, Android TV, `1.85-40-g1ca1b
 - **The rule is FR-11's.** When a card of the episode row takes focus, the row scrolls only as far as it must to put the whole card
   between the two `raviloHPad` gutters (48 dp on the TV); a card already wholly between them does not move the row. A card without
   focus may still peek into a gutter.
-- **Cast & Crew and More Like This** are drawn by the same row and follow the same rule.
+- **Cast & Crew and More Like This** are drawn by the same row and follow the same rule. *Superseded for these two on
+  2026-12-26 (DEB-10830): they are grids now, and FR-24 says how a grid keeps its focused item whole.*
 - **Unchanged:** where the row opens (`railOpeningIndex`), the *Coming* card as text, touch and wheel scrolling, the page's vertical scroll.
 - **Tests.** `SeriesDetailFocusTest` (`:ravilo-ui:testDebugUnitTest`), Right then Left along a 13-card row: after every key the focused card's
   edges are no closer than 48 dp to either edge of the window. It fails on the old code at the second Right.
@@ -654,3 +668,300 @@ it (found on `lab-tv`, `1.85-40-g1ca1b3357`, on DEB-10662). The panel's left edg
 as it takes to keep its right edge `raviloHPad` inside the page, and never past the page's left edge. The gutter promise stands; the
 anchor is the other edge. Everything else about the panel is unchanged. Spec and tests:
 [`three-small-tv-things-cut-or-misplaced.md`](three-small-tv-things-cut-or-misplaced.md) FR-2.
+
+## Amendment 2026-12-26: after the owner lived with it (DEB-10830)
+
+The owner used the page from v1.85 and sent five notes on DEB-10830 (2026-12-26 20:20Z):
+
+> **TV:** On a series it feels like too many clicks down to reach the episode picker. Not sure how to solve?
+>
+> **Shared:** would still like to see audio and preferably subtitle flags on the top section · animate between the tabs ·
+> episodes page as first (series only), then details page, then cast, then More like this · more like this and cast would be
+> downwards instead of a horizontal scroll. Then the horizontal scroll is to swipe between the tabs (mobile only)
+
+Round 5 drew them (`design/incoming/2026-12-26-title-page-tabs-next/`, DEB-10836; its `REPORT.md` has every frame and its
+measured sizes). Three notes were clear as written and are drawn once. For the phone's episodes the owner picked **P1, a
+vertical list**, over keeping the sideways row with the swipe split by zone (decision `b59f4aeb`, 2026-12-26 20:53Z).
+
+The TV's path from the buttons to the episodes took two picks. On round 5 the owner ruled out every option that skips a
+row (*"The one thing i want to rule out is anything that magically skips any buttons"*) and asked for B, the season
+control as the first tab, to be explored, adding *"One thing that is important is the shuffle button"*. Round 6
+(`design/incoming/2026-12-26-title-page-season-tab-shuffle/`, DEB-10861) drew three homes for Shuffle under B. The owner
+picked **S1, Shuffle as a button in the hero's row** (decision `e7dc6381`, 2026-12-26 21:47Z), over Shuffle at the end of
+the tab row (5 presses) and B as round 5 drew it (Shuffle 3 presses away, the last a diagonal move). FR-27 and FR-28 are
+that pick. **The rule both keep:** Down and Up go to the nearest thing that can take focus directly below or above, and
+nothing passes over a visible row; presses are saved only by having fewer rows.
+
+- **No wire change and no new dependency.** The flags are `audio_languages` and `subtitle_languages`, already on the detail.
+- **Applies to** every layout: the TV, Ravilo Web and the desktop, the phone, and the Samsung app (FR-14). Where a layout
+  differs, the FR says so.
+
+**FR-22 — The flags in the hero.** FR-1's list gains one item, **directly under the meta line** (FR-2) and above the status
+line (FR-3): **the flags line.**
+
+- **Audio first**: each audio language as its flag, with no word before them. Then a **speech-box glyph** and each
+  subtitle language as its flag. A group with no language at all is not drawn, and the glyph goes with its group.
+  - Example: one audio track and no subtitles draws one flag and nothing else.
+  - With no language in either group, the line takes no space.
+- **The counting is R239's, unchanged**, from the shared `countFlagStrip` with `FLAG_STRIP_MAX` (5):
+  - at most **5 flags per group**;
+  - a language with no flag is passed over for the next one that has one;
+  - each group's **+N** counts every one of its languages not drawn, flagless ones included;
+  - a group whose languages have no flag at all is drawn as its glyph (for subtitles) and *+N*, never as nothing.
+
+  The cap stays at 5. This is the deliberate choice FR-R239-6 asked for: the honest +N carries the overflow.
+- **One flag per language.** An SDH track is a variant of its language, not another language, and its badge stays in
+  *Details* (FR-21). The hero shows no language names; *Details* keeps the full list with names (FR-9).
+- **The line fits by drawing fewer flags, never by clipping.** It keeps today's `AudioSubtitleFlagLine` rule (2026-09-24):
+  while the line overflows, one flag moves from the larger group into its +N.
+- **It is not a focus stop.** For a screen reader it is one sentence, for example: *Audio: English, Danish, Norwegian.
+  Subtitles: English, Danish, Norwegian, Swedish, Finnish and 9 more.* The names come from R247, and *and {n} more* is
+  `detail.languages_more_a11y`.
+- **Sizes:**
+  - **TV, Ravilo Web and the desktop:** flags 40 × 30 stage px at radius 4, 10 px apart, 34 px between the groups. The
+    glyph is 36 px with 12 px after it; *+N* is 26 px semibold in the page's ink. The line is 36 px tall, 20 px under the
+    meta line.
+  - **The phone:** flags 22 × 16 dp, 6 dp apart, 16 dp between the groups; a 18 dp glyph; *+N* at 13 sp. The line adds
+    28 dp to the hero, and acceptance 13 still holds: the tab row sits at 465–559 dp of a 915 dp first screen in the
+    round's three cases.
+  - **The Samsung app:** the TV's sizes, with no `gap`, `filter`, grid or `backdrop-filter` (FR-14).
+- **The folded band (FR-11) is unchanged:** the logo and the meta line, with no flags.
+- **Removed:** the flags are no longer "only in *Details*" (FR-1's last sentence, and the Scope's *R239's flag strip moves
+  into Details*). *Details* still draws them with names.
+
+**FR-23 — The tab order.** FR-5's lists become:
+
+- a series: **Episodes · Details · Cast & Crew · More Like This**;
+- a film: **Details · Cast & Crew · More Like This**.
+
+A series still opens on *Episodes*, and a film on its first drawn tab, which is now *Details*. FR-5's other rules are
+unchanged (a tab with nothing in it is not drawn, and so on). FR-15's first path becomes: primary → Down → the open tab →
+Right → *Details* open → Down → the first genre chip → Up → *Details* → Up → primary.
+
+**FR-24 — More Like This and Cast & Crew are grids that run downwards.** They replace FR-10's two rows. What each item
+shows and what OK on it does are unchanged.
+
+- **TV and the Samsung app: six across.** Each tile is 278 stage px wide.
+  - More Like This: a 258 × 387 poster, with the title under it at 26 px.
+  - Cast & Crew: a 160 px face, then the name at 26 px and the role at 22 px.
+  - A name or a title too long for its tile is cut with an ellipsis. Six across is what keeps names at FR-12's 26 px;
+    seven would cut most of them.
+- **Focus (the TV, and the keyboard on Ravilo Web and the desktop):**
+  - Down from the tab enters on the first item.
+  - Left and Right move along a row. Left from the first of a row and Right from the last stay put; nothing wraps.
+  - Down and Up move to the row below or above, in the same column. When the row below is shorter, focus goes to its
+    last item. Down from the last row does nothing.
+  - Up from the first row returns to the tab.
+  - Coming back from a cast member's page or a related title opens the same tab with that item focused (FR-6).
+- **The window.** On the TV the open grid is the DEB-10668 window, from under the tab row to the screen's foot, and it
+  scrolls inside it only as far as the focused row needs. That row comes wholly into the window, 24 px clear of the foot
+  going down, and wholly under the window's top going up. A grid that fits does not scroll. Opening the tab starts at the
+  top.
+- **The gutter.** A focused item grows from its edge nearest the gutter: the first of a row from its left edge, the last
+  from its right. So nothing focused leaves `raviloHPad` (FR-12).
+- **Ravilo Web and the desktop:** the same tile and type, as many across as the page's column holds (nine at
+  1440 × 900). The last row may end short of the right edge. The page scrolls as one column (FR-13), with no window.
+- **The Samsung app** builds the grid from inline-blocks with margins: no CSS grid, no flex `gap` (FR-14).
+- **The phone:**
+  - More Like This: posters **three across**, 116 × 174 dp, with the title at 13 sp under each.
+  - Cast & Crew: **a list**, one 64 dp row per person: a 48 dp face, the name at 15 sp, the role at 13 sp in
+    `textSecondary`, and a chevron at the row's end. A tap opens the person, as today. At three across a 116 dp column
+    cut both long names and long roles (*Cinematographer*).
+- **Superseded:** DEB-10671's line that Cast & Crew and More Like This are drawn by the episode row and follow its reveal.
+  The episode row itself keeps that rule.
+
+**FR-25 — The tabs move.** Replaces FR-6's *as a cut, with no animation*. When a tab opens, by Left/Right on the TV, a
+click, a tap or the end of a swipe (FR-26), its content slides in from the side it lies on:
+
+- **The move is 220 ms**, animates `transform` and `opacity` only, and applies on every layout, the Samsung app included
+  (Chromium 47 has both).
+  - The outgoing content moves 48 px (TV stage; 19 dp on the phone) toward the side it lies on, and has faded out by
+    45 % of the move (100 ms).
+  - The incoming content starts at 25 % (55 ms) and comes in from 120 px (48 dp on the phone) on the side it lies on,
+    fading in, on an ease-out.
+  - The fades are staggered so the two tabs are never drawn over each other at full strength.
+  - The open tab's bar travels between the two words on an ease-out, arriving at 80 % of the move (176 ms).
+- **Holding a key never queues moves.** Each press moves focus and the bar at once. A press during a move cancels it and
+  starts the next move from where the content is drawn at that moment, so only one move is ever on screen. The content
+  lands 220 ms after the last press. **A tab passed through in under 120 ms is never built**: only its word lights up.
+- **Under reduced motion, every change of tab is a cut**, the bar included.
+- **Unchanged:** the hero's fold (FR-11), which tab is focused when, and every focus target.
+
+**FR-26 — The phone: the episodes are a list, and a sideways swipe changes tab** (decision `b59f4aeb`).
+
+- **The Episodes tab is a vertical list** instead of FR-18's row of cards. The season line (FR-19, with Download season and
+  Shuffle) stays above it. Each episode is one row:
+  - **the still at the left**, 136 × 77 dp, carrying the *UP NEXT* ribbon, the progress bar, the ✓ and the downloaded
+    mark exactly as the card carried them (FR-18 item 5's card changes hold: the still dims, the ribbon is a solid
+    accent);
+  - beside it, **S02E03 · {title}** at 15 sp, and under that **{runtime} · {air date}** at 13 sp in `textSecondary`;
+  - under both, **two lines of overview** across the list's full width, cut with an ellipsis;
+  - under that, **FR-19's line across the full width**: the Watched toggle at its start and the 58 × 44 dp download
+    control at its end. With no downloads, the line has the toggle alone at its start.
+  - Rows are separated by a hairline. The episode code is S02E03 (R346).
+- **The list starts at the season's first episode.** It does not open scrolled to the *UP NEXT* row, because the page
+  scrolls as one column and that would scroll the hero away. The primary button already resumes that episode, and the
+  row is marked *UP NEXT*.
+  - On a newest-first series the list runs newest to oldest, as the row did (FR-7 point 4).
+  - Coming back to the page (from the player, a person, a related title) opens the same tab with the page where it was
+    left.
+- **The next episode that has not aired** is the list's last row, or its first on a newest-first series. It reads
+  **Coming {date} · S03E01 · {title}** as text, with no still and no line under it, is not a tap target, and is read whole by a screen
+  reader (FR-17).
+- **A sideways swipe on the open tab's content changes tab.** The phone keeps the tap (FR-18 item 4).
+  - A drag that starts mostly sideways, past the touch slop, takes the tab. A mostly vertical drag scrolls the page, as
+    today. A swipe on the tab row scrolls the tab row, as today; on the hero it does nothing.
+  - **The content follows the finger 1 : 1**, with no fade, and the neighbouring tab's content comes in beside it. The bar
+    under the tab row moves between the two words in step with the finger.
+  - **On release**, past half the content's width or on a fling, the move finishes into the neighbouring tab with FR-25's
+    ease. Otherwise it springs back.
+  - From the first tab rightwards, or from the last leftwards, the content resists and springs back, and the tab does
+    not change.
+  - Under reduced motion the content still follows the finger, and the finish or the spring back is a cut.
+  - The swipe changes neither the page's scroll nor the stuck tab row. FR-18 item 4's one-screen floor holds, so the
+    page does not jump.
+- **Nothing else on the page scrolls sideways:** the episodes are a list, and More Like This, Cast & Crew and *Details*
+  run downwards (FR-24, FR-18 item 5).
+- **Replaces:** FR-18 item 5's *Episodes: … the line under each card*, and FR-19's *Under each episode card … 320 × 48
+  dp*. The line now runs under each row at the list's width. Its states, colours and taps are unchanged.
+
+**FR-27 — The season control is the first tab** (every layout but the phone; round 5's B, decision `e7dc6381`). Replaces
+FR-8's pill and FR-7 item 1's season control.
+
+- **On a series with two or more seasons, the first tab reads *Season 2 ▾*** (`detail.season_n` and a ▾ glyph at the
+  word's size) instead of *Episodes*. It names the shown season. It is still a word on the underline, one focus stop,
+  marked open by its ink and its bar like any tab (FR-5); it is not filled. A series with one season keeps *Episodes*.
+- **It is the Episodes tab.** Focus on it opens the episodes, Left and Right move along the tabs, and *Details · Cast &
+  Crew · More Like This* follow it (FR-23). A series still opens on it.
+- **OK on it opens FR-8's season list**, anchored under the tab, and everything FR-8 says about the list holds: its
+  rows and counts, focus on the shown season, Up and Down, never outside the screen or the gutter, an always-composed
+  column. **OK on a row** closes the list, shows that season, and the tab's word becomes that season (*Season 1 ▾*);
+  focus returns to the tab. **Back** closes the list with no change, focus on the tab.
+- **Removed:** FR-8's *"It does not read as a tab: it is filled, and there is only one."* FR-5's *"never read as a second
+  row of buttons"* still holds; this is the one tab that also opens a list, and its ▾ says so.
+- **The phone is unchanged.** Its season control stays on its season line (FR-19, FR-26).
+
+**FR-28 — Shuffle is a button in the hero, and the season line is gone** (every layout but the phone; round 6's S1,
+decision `e7dc6381`).
+
+- **FR-4's row becomes, in this order:** the primary button · *Another one* (only on a *Surprise me* page) · **Shuffle**
+  · *My List* · *Trailer* (only when there is one) · *More*. Shuffle is drawn when R343 FR-5 draws it (9 or more
+  counted episodes, never on a newest-first series), with its shuffle glyph and its word (`detail.shuffle`), like every
+  button in the row. OK starts shuffled playback, as today. Example: *Resume · S02E03 · 32 min left · ⤨ Shuffle · + My
+  List · Trailer · ⋯ More*.
+- **Still at most five.** When the row would hold six (a *Surprise me* page with Shuffle, a trailer and a Continue
+  Watching item), **Trailer moves into *More***, as its first row, with its glyph and `action.trailer` (as the phone
+  does, FR-18). With five or fewer, Trailer stays a button: a *Surprise me* page with a trailer and nothing in Continue
+  Watching reads *Play · Another one · Shuffle · My List · Trailer*, with no *More* (FR-4: a series with no Continue
+  Watching item has no *More*). Round 6 measured the widest rows inside the gutter: 1584 px (fo) and 1591 px (da) for
+  the five buttons, 1636 px for the Faroese *Surprise me* row. Six buttons end at 1852 px, past it.
+- **The season line (FR-7 item 1) is not drawn.** Its control is the first tab (FR-27), Shuffle is in the hero, and
+  the shown season's *{w} of {n} watched* is on that season's row in the season list (FR-8), with the series' total in
+  *Details* (FR-9). So the Episodes tab holds the episode row, then the toggles: under the hero there are two levels,
+  the tabs and the episodes.
+- **Focus.** Each press goes to the nearest thing directly below or above; nothing passes over a row.
+  - Right from the primary button reaches Shuffle (on a *Surprise me* page, *Another one* first). Left and Right move
+    along the row as today.
+  - **Down from any button, Shuffle included,** focuses the open tab (FR-6, unchanged). Up from a tab returns to the
+    button last left, so Shuffle → Down → Up is Shuffle again. Down from Shuffle passes over no row, and the hero folds
+    on that press (FR-11).
+  - **Down from the Episodes tab (or *Season 2 ▾*)** enters the row: on the *UP NEXT* card when the shown season has
+    one, else its first card (on a newest-first series, its first real card, FR-7 item 4).
+  - **Up from any card returns to the tab.** Down from a card still focuses its toggle, and Up from a toggle its card
+    (R296 FR-1).
+- **No longer apply on these layouts:** FR-7's *Focus inside the tab* list, and its amendments of 2026-12-25 (DEB-10666,
+  Shuffle above the last card on screen) and 2026-12-26 (DEB-10700, Left from Shuffle). Nothing on the episode row is
+  under Shuffle any more. FR-12's *"Shuffle from its right"* edge goes too: Shuffle is not at an edge.
+- **Presses from the primary button** (round 6's sheet, Nordvest resuming S02E03): Shuffle **1** (today 3); the *UP
+  NEXT* card **2** (today 3); the season list open **2** (today 3); *Details* 2 (unchanged); the *UP NEXT* card back to
+  the primary **2** (today 3).
+- **The Samsung app** gets FR-27 and the missing season line, under FR-14. It draws no Shuffle (FR-14's build note), so
+  its row is unchanged.
+- **The phone is unchanged.** Shuffle stays the icon at the end of its season line (FR-19, R343 FR-5's phone bullet).
+- **Amends R343 FR-5 and FR-9 in their own file** (dated amendment 2026-12-26, DEB-10861).
+
+**Strings (FR-16)** gain two keys. Both are spoken only: on screen *+N* is a plus and a number, and the season tab shows
+its word and ▾.
+
+| Key | en | da | fo |
+|---|---|---|---|
+| `detail.languages_more_a11y` | and {n} more | og {n} mere | og {n} afturat |
+| `detail.season_tab_a11y` | Season {n}, episodes, opens a list of seasons | Sæson {n}, afsnit, åbner en liste over sæsoner | Sesong {n}, partar, letur ein lista við sesongum upp |
+
+**Names (FR-17):** the season tab speaks `detail.season_tab_a11y`, and *selected* when open. Shuffle speaks *Shuffle*
+as a button, as it did on the line.
+
+**Tests (FR-15)** gain these paths, asserting the focused node after every key:
+
+- More Like This with 20 titles: Down from the tab → the first title → Right → the second → Down, Down → the first title
+  of the third row, wholly inside the window → Up ×3 → the tab;
+- Cast & Crew with 7 faces: Down → the first face → Right ×5 → the sixth, its right edge inside the gutter → Right → still
+  the sixth → Down → the seventh → Down → still the seventh;
+- a film opens on *Details*, and Down from Play focuses the *Details* tab.
+
+FR-27 and FR-28 rewrite FR-15's episode paths (and drop the DEB-10666 ones), in `SeriesDetailFocusTest`:
+
+- 2 seasons, 14 episodes, resuming S02E03: primary → Right → Shuffle → Down → *Season 2 ▾* → Up → Shuffle → Left →
+  primary → Down → *Season 2 ▾* → Down → the *UP NEXT* card S02E03 → Down → its toggle → Up → the card → Up →
+  *Season 2 ▾* → Up → primary;
+- the same series: Down → *Season 2 ▾* → OK → the list on Season 2 → Up → OK → the tab reads *Season 1 ▾*, focused, the
+  row now Season 1 → Down → its first card; and *Season 2 ▾* → OK → Back → the tab, unchanged;
+- a one-season series of 13: primary → Right → Shuffle; Down → *Episodes* → Down → the row's entry card → Right to the
+  last card on screen → Up → *Episodes*;
+- a one-season series of 6: no Shuffle in the row (primary → Right → *My List*); Down, Down → the row's entry card → Up
+  → *Episodes*;
+- a *Surprise me* page with a trailer, a Continue Watching item and 14 episodes: the row is *Resume · Another one ·
+  Shuffle · My List · More*, and *More* opens with *Trailer* first; with no Continue Watching item the row is *Play ·
+  Another one · Shuffle · My List · Trailer*;
+- the existing walk to *Details*: primary → Down → *Season 2 ▾* → Right → *Details* open.
+
+The row's composition (which buttons, in which order, and when Trailer moves into *More*) is a pure function with
+`:ravilo-ui:desktopTest` cases covering the six combinations above.
+
+The move's timing (FR-25) and the swipe's finish-or-spring-back decision (FR-26) are pure functions with
+`:ravilo-ui:desktopTest` cases:
+
+- a press at 60 ms restarts the move from the drawn offset;
+- a tab passed through in 80 ms is never composed;
+- a release at 0.4 of the width with no fling springs back;
+- a release at 0.6, or a fling, finishes;
+- an edge tab never finishes outward.
+
+**Acceptance** (the TV, `lab-tv`, aurora; the phone at 412 and 360 dp; the lab Tizen):
+
+23. A series with two audio and three subtitle languages shows a flags line under its meta line: two flags, the glyph,
+    three flags. A film with three audio and fourteen subtitle languages shows three flags, the glyph, five flags and
+    *+9*. A title with one audio track and no subtitles shows one flag and no glyph. The folded band shows no flags.
+24. A series' tabs read *Episodes · Details · Cast & Crew · More Like This*. A film opens on *Details*.
+25. More Like This on the TV is six across. From the tab, Down, Down, Down reaches the third row with the focused poster
+    wholly on screen and inside the gutter. Up ×3 returns to the tab. On the Samsung app, the same grid draws with no CSS
+    grid.
+26. Right along the tabs slides the new content in from the right, and Left from the left. Holding Right from *Episodes*
+    lands on *More Like This* with one move on screen at a time. With reduced motion on, each change is a cut.
+27. On the phone, a series resuming S02E03 with an unaired S03E01 has an Episodes tab that is a list from S02E01 down to
+    the *Coming* row. S02E03 carries *UP NEXT* and its
+    progress, and a downloading row shows its percent at the line's end. Swiping *Details* left part way and letting go
+    springs back. Swiping it past half opens *Cast & Crew*, and the bar follows the finger.
+28. On the phone, Cast & Crew is a list with whole names and roles, and More Like This is posters three across.
+29. On the TV, a series of 2 seasons and 14 episodes resuming S02E03 reads *Resume · S02E03 · … · Shuffle · My List ·
+    …* and, under it, the tabs starting *Season 2 ▾*, then the episode row, with no season line. Right from Resume
+    focuses Shuffle; Down from Resume, then Down, focuses the *UP NEXT* card; Up, Up returns to Resume. Down from
+    Shuffle focuses *Season 2 ▾*, and Up returns to Shuffle. OK on *Season 2 ▾* opens the list under it; choosing
+    Season 1 makes the tab read *Season 1 ▾*.
+30. A one-season series of 13 has Shuffle in the row and a first tab reading *Episodes*. A series of 6 episodes has no
+    Shuffle. A newest-first series has no Shuffle.
+31. A *Surprise me* page for a series of 9+ episodes with a trailer and a Continue Watching item has five buttons, ending
+    with *More*, and *More* opens with *Trailer* first. The row stays inside the gutter in en, da and fo.
+32. On the lab Tizen, a series of 2+ seasons has *Season 2 ▾* as its first tab, OK opens the season list, and there is no
+    season line.
+
+**Build order:**
+
+1. Promote round 5's and round 6's settled CSS into the reference (`ravilo.css`, `ravilo-phone.css`): the flags line,
+   the grids, the move, B's season tab and S1's row. P2's zone frame, S0 and S2 are not promoted.
+2. Android TV, Ravilo Web and the desktop: FR-22, FR-23, FR-24 and FR-25 in `ravilo-ui`. The tests run under
+   `:ravilo-ui:testDebugUnitTest` (Robolectric) and `:ravilo-ui:desktopTest`, so this is not a junior piece.
+3. Android TV, Ravilo Web and the desktop: FR-27 and FR-28 (the season tab, Shuffle in the row, the season line gone,
+   the focus paths), after piece 2 because both rewrite `SeriesDetailFocusTest`.
+4. The phone: FR-22 to FR-26.
+5. The Samsung app: FR-22 to FR-25 and FR-27 under FR-14.
