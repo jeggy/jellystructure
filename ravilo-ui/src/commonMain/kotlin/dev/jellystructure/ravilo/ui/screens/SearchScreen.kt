@@ -73,7 +73,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -453,6 +455,11 @@ fun SearchScreen(
     // did not: Back from a result showed the previous results under an EMPTY field, relabelled
     // "Suggestions" (stue TV, 2026-09-17). The field starts from the query the results belong to.
     var query by remember { mutableStateOf(externalQuery ?: (store.state.value as? SearchState.Loaded)?.query.orEmpty()) }
+    // DEB-10697 — the caret's place, so Right at the end of the text can reach Clear; the text itself stays [query].
+    var fieldValue by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    val shownField = if (fieldValue.text == query) fieldValue else TextFieldValue(query)
+    // A query set from outside (a recent search, Back from a result): the caret goes to its end once the field has laid the text out.
+    LaunchedEffect(query) { if (fieldValue.text != query) fieldValue = TextFieldValue(query, TextRange(query.length)) }
     val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
     LaunchedEffect(externalQuery) { if (externalQuery != null && (externalQuery != query || (store.state.value as? SearchState.Loaded)?.query != externalQuery)) { query = externalQuery; store.onQuery(externalQuery) } }
 
@@ -704,8 +711,8 @@ fun SearchScreen(
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
-                value = query,
-                onValueChange = { query = it; store.onQuery(it) },
+                value = shownField,
+                onValueChange = { fieldValue = it; if (it.text != query) { query = it.text; store.onQuery(it.text) } },
                 readOnly = edit.readOnly,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -718,14 +725,16 @@ fun SearchScreen(
                     // D-pad Down moves focus into the results grid and hides the IME
                     .onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        // R365 (FR-R365-1) — Right from the field (not editing: while the keyboard is up, Right is
-                        // the caret's) reaches Clear on a TV.
-                        if (ev.key == Key.DirectionRight && !handset && edit.readOnly && query.isNotEmpty()) {
+                        // R365 (FR-R365-1) — Right from the field reaches Clear on a TV; while the field is being edited it
+                        // is the caret's until the caret is at the end (DEB-10697: Back hides the keyboard but leaves the field editing).
+                        if (ev.key == Key.DirectionRight && !handset && query.isNotEmpty() &&
+                            (edit.readOnly || (shownField.selection.collapsed && shownField.selection.end >= query.length))) {
                             clearFR.tryRequestFocus()
                             return@onPreviewKeyEvent true
                         }
-                        // DEB-9812 (FR-3) — Up from the field (not editing) reaches the bar's Search on the TV layout.
-                        if (ev.key == Key.DirectionUp && tvBarShown && edit.readOnly) {
+                        // DEB-9812 (FR-3) — Up from the field reaches the bar's Search on the TV layout. Editing or not: the field is one
+                        // line, so Up is never the caret's, and with the keyboard up the keyboard takes the key first (DEB-10697).
+                        if (ev.key == Key.DirectionUp && tvBarShown) {
                             keyboardController?.hide()
                             barSearchFR.tryRequestFocus()
                             return@onPreviewKeyEvent true

@@ -92,6 +92,23 @@ FR-3 gains one line, for the library Search page on the TV layout (the request s
 Where the page draws no bar, Up from *Clear* stays on *Clear* as R365 built it. Left, Down, Right and OK on *Clear* are
 R365's and unchanged.
 
+## Amendment 2026-12-26 — Up and Right leave a field that Back has only hidden the keyboard of (FR-3)
+
+> QA, on DEB-10697, 2026-12-26 (Android TV, the second pass of DEB-10662): with a query that finds nothing, after OK, typing and Back,
+> Up twice does not reach the bar and *Clear* cannot be reached; only Back gets out.
+
+Back hides the keyboard and leaves the field in the editing state R350 gave it; with results, Down and Up out of the field
+reset it, with no results there is no Down, so the field stayed "being edited" and FR-3's *while it is not being edited* and
+R365's Right never fired. FR-3 and R365's Right are restated for the TV layout:
+
+- **Up** from the field reaches the bar's Search whether or not the field is being edited (a one-line field has no Up; with the
+  keyboard up, the keyboard takes the key first).
+- **Right** from the field reaches *Clear* when the field is not being edited, or when it is and the caret is at the end of
+  the text. Elsewhere in the text Right is still the caret's.
+
+Acceptance 6: a D-pad test with a query that finds nothing, the field in editing, the caret at the end: Right puts focus on
+*Clear* and, from the field, Up puts focus on the bar's Search.
+
 ## Acceptance
 
 1. A TV-layout test of `SearchScreen` with the bar's callbacks finds the brand and the four tab labels on screen; with

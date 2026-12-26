@@ -139,6 +139,24 @@ class SearchPagesTopBarTest {
         field.assertIsFocused()                       // Down from the bar is the field's, never Clear's
     }
 
+    @Test fun `with no results and the field still being edited, Right at the end reaches Clear and Up reaches the bar's Search`() {
+        val store = SearchStore { q -> SearchResults(q, emptyList()) }
+        val clear = rule.onNodeWithTag(SearchTags.CLEAR, useUnmergedTree = true)
+        rule.setContent { SearchScreen(store = store, onBack = {}, onItemSelect = {}, topBar = bar) }
+        rule.waitForIdle()
+        press(Key.DirectionCenter)                    // OK starts editing; Back would hide the keyboard and leave it so
+        field.performTextInput("zzqx")
+        rule.waitForIdle()
+        press(Key.DirectionRight)                     // the caret is at the end of the text: Clear
+        clear.assertIsFocused()
+        press(Key.DirectionLeft)
+        field.assertIsFocused()
+        press(Key.DirectionUp)                        // still editing, one line: Up is the bar's
+        field.assertIsNotFocused()
+        press(Key.DirectionLeft)
+        tabFocused("Discover")
+    }
+
     @Test fun `the request search page draws the TV bar, Up reaches its Search and OK there opens the library Search`() {
         var opened = 0
         rule.setContent {
