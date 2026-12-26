@@ -383,3 +383,26 @@ alone ships nothing a viewer sees until the setting is turned on.
   tinted in the title's colour as part of the later colour step. The owner has not contradicted that reading.
 - The colour per title is its own spec, once the owner has seen it on clearly different titles.
 - When the new player becomes the default: a separate piece, carrying the amendments listed in the round's report.
+
+## Amendment 2026-12-26: the episode row has no key hint (DEB-10830)
+
+> Owner, on DEB-10830, after living with the new player on the TV: *"'Switch', 'play' and 'back up' labels in the
+> episode overlay is useless and feels like it makes it look less good, lets remove this text"*
+
+The new player opens the shipped player's episode row (*Episodes* on the row, or Down; FR-3). The row's header carries
+the season (`playerRailSeasonLabel`, R350 FR-R350-6) and, beside it, a key hint, `player.rail_hint`
+(*← → switch · ↵ play · ↑ back*). That hint dates from R14/R15 and no spec since has asked for it.
+
+### FR-13 — The episode row's header is the season alone
+
+- **With the new player on**, the episode row's header draws only the season label. The `player.rail_hint` text is not
+  drawn, and nothing takes its place: the header keeps its height, and the cards do not move.
+- This holds on every surface that opens the row in the new player (the TV, and the keyboard on Ravilo Web and the
+  desktop).
+- **With the new player off**, the shipped player is unchanged and keeps its hint (Scope: *"With the setting off nothing
+  changes"*). Making the new player the default (*Open, not blocking*) drops the hint everywhere with it, and then
+  `player.rail_hint` is deleted from en, da and fo.
+- The hint was never spoken, so screen-reader names don't change.
+
+Acceptance: with the new player on, open the episode row on the TV: the header reads *Season 2* (or the series' one
+season label) and nothing else. With it off, the shipped row still shows the hint. A desktop test covers both.
