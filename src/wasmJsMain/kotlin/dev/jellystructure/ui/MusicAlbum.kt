@@ -909,7 +909,7 @@ private fun fmClick(t: Element, scope: CoroutineScope) {
                     return@launch
                 }
                 if (open) fmClose()
-                muToast("Matched${if (lock) " and locked" else ""} · the cover, genres and album.nfo come with the next run — or Save & Sync now")
+                muToast("Matched${if (lock) " and locked" else ""} · versions, editions and artists follow in a minute; the cover, genres and album.nfo come with the next run — or Save & Sync now")
                 alReload(scope)
             }
         }

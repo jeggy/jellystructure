@@ -15,6 +15,10 @@ import dev.jellystructure.model.MusicReleaseOption
 import dev.jellystructure.model.MusicSoundResult
 import dev.jellystructure.model.MusicTrack
 import dev.jellystructure.nowEpochSec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.AtomicReference
@@ -536,13 +540,22 @@ class MusicMatchService(
      * artists were matched, or null when MusicBrainz did not answer (nothing is written then).
      */
     suspend fun applyMatch(albumId: String, rgMbid: String, releaseMbid: String?, source: String, lock: Boolean): Int? {
-        val album = store.album(albumId) ?: return null
+        if (!storeMatch(albumId, rgMbid, releaseMbid, source, lock)) return null
+        return followMatch(albumId)
+    }
+
+    /**
+     * FR-276-A8 — the first half of [applyMatch]: read the group and the release, write the album and its tracks, move
+     * the version choices. False when there is no album or MusicBrainz did not answer (nothing is written then).
+     */
+    suspend fun storeMatch(albumId: String, rgMbid: String, releaseMbid: String?, source: String, lock: Boolean): Boolean {
+        val album = store.album(albumId) ?: return false
         val tracks = tracksOf(albumId)
-        val rg = mb.releaseGroup(rgMbid) ?: return null
+        val rg = mb.releaseGroup(rgMbid) ?: return false
         val (release, agreement) = if (releaseMbid != null) {
-            val r = mb.release(releaseMbid) ?: return null
+            val r = mb.release(releaseMbid) ?: return false
             r to MusicScoring.agreement(r, tracks)
-        } else MusicScoring.bestRelease(mb.releasesOf(rgMbid) ?: return null, tracks) ?: return null
+        } else MusicScoring.bestRelease(mb.releasesOf(rgMbid) ?: return false, tracks) ?: return false
         val now = nowEpochSec()
         val mbArtists = MusicScoring.credits(rg.artistCredit.ifEmpty { release.artistCredit })
         // Phase 305 (dev review 3) — another group: the owner's pick and the old group's lists go.
@@ -580,10 +593,49 @@ class MusicMatchService(
         store.putTracks(updated)
         // Phase 292 (dev review 6) — a song that gained its recording takes its own version ticks along.
         moveVersionChoices(tracks, updated)
+        return true
+    }
+
+    /**
+     * FR-276-A8 — the second half of [applyMatch], read back from what the first half stored: the album's version
+     * facts and editions, then the album's and tracks' artists. Returns how many artists were matched.
+     */
+    suspend fun followMatch(albumId: String): Int {
+        val album = store.album(albumId) ?: return 0
+        val tracks = tracksOf(albumId)
         runCatching { readVersionFacts(albumId) }.onFailure { Logger.warn("versions: $albumId: ${it.message}", "music") }
         runCatching { readEditions(albumId) }.onFailure { Logger.warn("editions: $albumId: ${it.message}", "music") }
-        return matchArtists(album.albumArtists.map { it.artistId to it.name }, mbArtists) +
+        return matchArtists(album.albumArtists.map { it.artistId to it.name }, album.mbArtists) +
             tracks.sumOf { t -> matchArtists(t.artists.map { it.artistId to it.name }, store.track(t.id)?.mbArtists.orEmpty()) }
+    }
+
+    // FR-276-A8 — `/use` replies once the match is stored; the second half runs here, one album at a time, in save order.
+    private val followLock = Mutex()
+    private val followQueue = LinkedHashSet<String>()
+    private var followRunning = false
+    private val followScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Albums waiting for their second half (a running pass is not counted). */
+    suspend fun followQueued(): Int = followLock.withLock { followQueue.size }
+
+    /** Queue [albumId]'s second half. A newer save of an album still queued replaces its place, at the back. */
+    suspend fun followLater(albumId: String) {
+        val start = followLock.withLock {
+            followQueue.remove(albumId); followQueue.add(albumId)
+            (!followRunning).also { if (it) followRunning = true }
+        }
+        if (start) followScope.launch { drainFollows() }
+    }
+
+    private suspend fun drainFollows() {
+        while (true) {
+            val next = followLock.withLock {
+                val n = followQueue.firstOrNull()
+                if (n == null) followRunning = false else followQueue.remove(n)
+                n
+            } ?: return
+            runCatching { followMatch(next) }.onFailure { Logger.warn("follow: $next: ${it.message}", "music") }
+        }
     }
 
     /** Pair Jellyfin's credits with MusicBrainz's by name and look each new artist up once. */

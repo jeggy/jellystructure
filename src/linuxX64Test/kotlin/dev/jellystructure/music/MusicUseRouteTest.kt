@@ -21,8 +21,11 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import platform.posix.getpid
 import kotlin.test.AfterTest
@@ -35,37 +38,42 @@ class MusicUseRouteTest {
     private val base = "/tmp/jellystructure-test-use-route-${getpid()}"
     @AfterTest fun tearDown() { listOf("$base.db", "$base.db-wal", "$base.db-shm", "$base.toml").forEach { runCatching { platform.posix.remove(it) } } }
 
-    private class Mb(cfg: ConfigStore, private val answers: Boolean) : MusicBrainzClient(cfg) {
+    internal class Mb(cfg: ConfigStore, private val answers: Boolean, private val gate: CompletableDeferred<Unit>? = null) : MusicBrainzClient(cfg) {
+        val artistCalls = mutableListOf<String>()
+        override suspend fun artist(mbid: String): MbArtist? { artistCalls += mbid; gate?.await(); return MbArtist(id = mbid, name = "Harbour Lights") }
         val jp = Pressings.release("kw-rel-jp", Pressings.ELEVEN + "kw-r12", "2006-03-08", country = "JP").copy(releaseGroup = MbReleaseGroup("rg-kw", "Kite Weather"))
         override suspend fun release(mbid: String): MbRelease? = if (answers && mbid == "kw-rel-jp") jp else null
-        override suspend fun releaseGroup(mbid: String): MbReleaseGroup? = if (answers) Pressings.group() else null
+        override suspend fun releaseGroup(mbid: String): MbReleaseGroup? =
+            if (answers) Pressings.group().copy(artistCredit = listOf(MbArtistCredit("Harbour Lights", artist = MbArtistRef("mb-hl", "Harbour Lights")))) else null
         override suspend fun releasesOf(releaseGroupMbid: String): List<MbRelease> = if (answers) listOf(jp) else emptyList()
         override suspend fun recording(mbid: String): MbRecording? = null
     }
 
-    private fun app(answers: Boolean, block: suspend io.ktor.server.testing.ApplicationTestBuilder.(MusicStore) -> Unit) = testApplication {
+    private fun app(answers: Boolean, gate: CompletableDeferred<Unit>? = null, block: suspend io.ktor.server.testing.ApplicationTestBuilder.(MusicStore, MusicMatchService, Mb) -> Unit): Unit = testApplication {
         runCatching { platform.posix.remove("$base.db") }
         val store = MusicStore(createDatabase("$base.db"))
         runBlocking { store.replaceLibrary(EditionsFixture.library().rows()) }
         val cfg = ConfigStore("$base.toml").also { it.load() }
         val jf = JellyfinClient()
+        val mb = Mb(cfg, answers, gate)
+        val matcher = MusicMatchService(store, mb, AcoustIdClient({ "" }), cfg, { null })
         val pipeline = MusicPipeline(
             scanner = MusicScanner(cfg, jf, store), store = store,
-            matcher = MusicMatchService(store, Mb(cfg, answers), AcoustIdClient({ "" }), cfg, { null }),
+            matcher = matcher,
             media = MusicMediaService(store, ArtworkDownloader(TmdbClient(cfg), Screengrabber()), cfg, jf, FanartTvClient { "" }),
         )
         application {
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             routing { route("/api") { musicRoutes(cfg, pipeline, CoroutineScope(Dispatchers.Default)) } }
         }
-        block(store)
+        block(store, matcher, mb)
     }
 
-    private suspend fun io.ktor.server.testing.ApplicationTestBuilder.use(id: String, rg: String, release: String) =
+    private suspend fun io.ktor.server.testing.ApplicationTestBuilder.use(id: String, rg: String, release: String): io.ktor.client.statement.HttpResponse =
         client.post("/api/music/album/$id/use") { contentType(ContentType.Application.Json); setBody("""{"release_group":"$rg","release":"$release"}""") }
 
     @Test
-    fun use_answers_502_and_writes_nothing_when_musicbrainz_did_not_answer() = app(answers = false) { store ->
+    fun use_answers_502_and_writes_nothing_when_musicbrainz_did_not_answer() = app(answers = false) { store, _, _ ->
         val before = store.album("kw")!!
         assertEquals(HttpStatusCode.BadGateway, use("kw", "rg-x", "r-x").status)
         val after = store.album("kw")!!
@@ -75,15 +83,51 @@ class MusicUseRouteTest {
     }
 
     @Test
-    fun use_answers_404_for_an_album_not_in_the_store() = app(answers = true) {
+    fun use_answers_404_for_an_album_not_in_the_store() = app(answers = true) { _, _, _ ->
         assertEquals(HttpStatusCode.NotFound, use("no-such-album", "rg-kw", "kw-rel-jp").status)
     }
 
     @Test
-    fun use_answers_200_and_matches_the_album_when_musicbrainz_answers() = app(answers = true) { store ->
+    fun use_answers_200_and_matches_the_album_when_musicbrainz_answers() = app(answers = true) { store, _, _ ->
         assertEquals(HttpStatusCode.OK, use("kw", "rg-kw", "kw-rel-jp").status)
         val a = store.album("kw")!!
         assertEquals(MusicMatch.MATCHED, a.matchState)
         assertNotEquals(null, a.releaseGroupMbid)
+    }
+
+    /** FR-276-A8 — the reply comes once the match is stored; the artist lookup follows at the server, unprompted. */
+    @Test
+    fun use_replies_before_the_artist_is_matched_and_the_artist_follows_without_another_request() {
+        val gate = CompletableDeferred<Unit>()
+        app(answers = true, gate) { store, matcher, mb ->
+            assertEquals(HttpStatusCode.OK, use("kw", "rg-kw", "kw-rel-jp").status)
+            assertEquals(MusicMatch.MATCHED, store.album("kw")!!.matchState)
+            waitFor("the artist lookup starting") { mb.artistCalls.isNotEmpty() }                // the pass has started and is held on the lookup
+            assertNotEquals(MusicMatch.MATCHED, store.artist("hl")!!.matchState)
+            gate.complete(Unit)
+            waitFor("the artist matched") { store.artist("hl")!!.matchState == MusicMatch.MATCHED }
+            assertEquals("mb-hl", store.artist("hl")!!.mbid)
+            waitFor("the queue empty") { matcher.followQueued() == 0 }
+        }
+    }
+
+    @Test
+    fun two_saves_of_the_same_album_in_a_row_leave_one_queued_pass() {
+        val gate = CompletableDeferred<Unit>()
+        app(answers = true, gate) { _, matcher, mb ->
+            assertEquals(HttpStatusCode.OK, use("kw", "rg-kw", "kw-rel-jp").status)
+            waitFor("the artist lookup starting") { mb.artistCalls.isNotEmpty() }                // the first pass is running, held
+            assertEquals(HttpStatusCode.OK, use("kw", "rg-kw", "kw-rel-jp").status)
+            assertEquals(HttpStatusCode.OK, use("kw", "rg-kw", "kw-rel-jp").status)
+            assertEquals(1, matcher.followQueued())                // the running pass plus ONE queued, not two
+            gate.complete(Unit)
+            waitFor("the queue empty") { matcher.followQueued() == 0 }
+        }
+    }
+
+    /** testApplication runs on virtual time, and the follow worker is on Dispatchers.Default, so the wait must be real. */
+    private suspend fun waitFor(what: String, cond: suspend () -> Boolean) {
+        repeat(600) { if (cond()) return; withContext(Dispatchers.Default) { delay(50) } }
+        assertEquals(true, cond(), "$what not reached in 30 s")
     }
 }
