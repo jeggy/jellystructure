@@ -219,6 +219,7 @@ fun renderLibrary(container: Element, scope: CoroutineScope, query: Map<String, 
           <button id="f-artwork" class="chip">Missing artwork</button>
           <button id="lib-clear" class="chip" style="display:none">✕ Clear filters</button>
           <a id="lib-collections" class="chip" href="#/jellyfin-collections" title="Hand-made collections, kept in Jellyfin">Jellyfin collections →</a>
+          <a id="lib-audio-versions" class="chip" href="#/audio-versions" title="Films and episodes with two audio tracks in one language that nothing tells apart">Audio to label</a>
           <span class="spacer" style="flex:1"></span>
           <select id="lib-sort" class="input input-fs83" style="width:auto;">
             <option value="">recently added ▾</option>
@@ -240,6 +241,8 @@ fun renderLibrary(container: Element, scope: CoroutineScope, query: Map<String, 
     attachLibraryListeners(scope)
     wireLibraryWorkbench(scope)
     scope.launch { refreshHeldBackNote(scope) }
+    // DEB-10766 (DEB-10754 FR-6) — the count is the server's: files whose audio needs a version.
+    scope.launch { audioToLabelCount()?.let { (document.getElementById("lib-audio-versions") as? HTMLElement)?.textContent = "Audio to label ($it)" } }
     // Bug fix: a card with no stored posterPath (see posterCardHtml) falls back to attempting the real
     // artwork route rather than assuming there's nothing to show — a genuine miss (item truly has no
     // poster on disk) needs to swap that broken `<img>` for the plain placeholder. `error` events don't

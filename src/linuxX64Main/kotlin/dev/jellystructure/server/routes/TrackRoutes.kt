@@ -6,6 +6,7 @@ import dev.jellystructure.jobs.JobEvent
 import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.log.Logger
 import dev.jellystructure.media.AudioEditionStore
+import dev.jellystructure.media.AudioEditionView
 import dev.jellystructure.media.FfmpegRunner
 import dev.jellystructure.media.FfprobeRunner
 import dev.jellystructure.media.ProbeLine
@@ -26,6 +27,7 @@ import dev.jellystructure.model.Episode
 import dev.jellystructure.model.MediaKind
 import dev.jellystructure.model.Track
 import dev.jellystructure.model.TrackKind
+import dev.jellystructure.shared.tv.AudioEditionPutRequest
 import dev.jellystructure.torrent.SeedingCheckResult
 import dev.jellystructure.torrent.SeedingGuard
 import io.ktor.http.HttpStatusCode
@@ -35,6 +37,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -235,6 +238,57 @@ fun Route.trackRoutes(
             val item = store.resolve(id)
                 ?: return@get call.respond(HttpStatusCode.NotFound)
             call.respond(ProbeLine.of(item.probeStamp, FileIntegrityService.stampOf(item.path)))
+        }
+
+        // DEB-10766 (DEB-10754 FR-5, FR-8) — GET /api/media/{id}/tracks/editions[?episode=<file name>]: the file's audio tracks with the
+        // owner's edition, the one that was on the track before the file changed, and the suggestion read from the title. Admin only.
+        get("/tracks/editions") {
+            val id = call.parameters["id"]
+                ?: return@get call.respond(HttpStatusCode.BadRequest)
+            val item = store.resolve(id)
+                ?: return@get call.respond(HttpStatusCode.NotFound)
+            val episode = call.request.queryParameters["episode"].orEmpty()
+            val file = editionFile(item, episode)
+                ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "file not found"))
+            val stored = mediaJobQueue.audioEditions?.all(item.id, episode, file.tracks).orEmpty()
+            call.respond(AudioEditionView.dtoOf(file.tracks, stored))
+        }
+
+        // DEB-10766 (DEB-10754 FR-5) — PUT /api/media/{id}/tracks/edition: label one audio track (kind, year, Other's text; all three
+        // null clears it). It rewrites no file, so it neither joins Apply nor asks the seeding guard. The answer is the file's tracks as
+        // GET /tracks/editions reads them — the cell draws from it, never from what it sent.
+        put("/tracks/edition") {
+            val id = call.parameters["id"]
+                ?: return@put call.respond(HttpStatusCode.BadRequest)
+            val item = store.resolve(id)
+                ?: return@put call.respond(HttpStatusCode.NotFound)
+            val editions = mediaJobQueue.audioEditions
+                ?: return@put call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "audio editions are not available"))
+            val req = call.receive<AudioEditionPutRequest>()
+            val episode = req.episode.orEmpty()
+            val file = editionFile(item, episode)
+                ?: return@put call.respond(HttpStatusCode.NotFound, mapOf("error" to "file not found"))
+            val latest = AudioEditionView.latestYear()
+            var tracks = file.tracks
+            var result = editions.save(item.id, episode, tracks, req.streamIndex, req.kind, req.year, req.text, latest)
+            if (result is AudioEditionStore.SaveResult.NeedsChannels) {
+                // FR-2 — a stored fingerprint always has all three fields: read the file's channel count first.
+                tracks = mediaJobQueue.trackReprobe?.reprobeOne(file.path)?.tracks ?: FfprobeRunner.probe(file.path)
+                result = editions.save(item.id, episode, tracks, req.streamIndex, req.kind, req.year, req.text, latest)
+            }
+            when (result) {
+                is AudioEditionStore.SaveResult.Invalid ->
+                    return@put call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.reason))
+                AudioEditionStore.SaveResult.NoSuchTrack ->
+                    return@put call.respond(HttpStatusCode.NotFound, mapOf("error" to "no audio track at stream ${req.streamIndex}"))
+                AudioEditionStore.SaveResult.NeedsChannels ->
+                    return@put call.respond(HttpStatusCode.Conflict, mapOf("error" to "the file's channel count could not be read"))
+                is AudioEditionStore.SaveResult.Saved ->
+                    mediaHistory.record(item.id, "audio_edition", "stream=${req.streamIndex} kind=${req.kind ?: "-"} year=${req.year ?: "-"}${if (episode.isEmpty()) "" else " episode=$episode"}")
+                AudioEditionStore.SaveResult.Cleared ->
+                    mediaHistory.record(item.id, "audio_edition", "stream=${req.streamIndex} cleared${if (episode.isEmpty()) "" else " episode=$episode"}")
+            }
+            call.respond(AudioEditionView.dtoOf(tracks, editions.all(item.id, episode, tracks), latest))
         }
 
         // Phase 128 — POST /api/media/{id}/reacquire: managed-only best-effort Sonarr/Radarr rescan
@@ -712,6 +766,15 @@ fun Route.trackRoutes(
         }
     }
 
+    // DEB-10766 (DEB-10754 FR-6) — GET /api/media/health/audio-editions[?summary=1]: every film file and episode file whose audio has an
+    // ambiguous cluster with an unlabelled or stale member. Stale first, then fully suggested, then the rest. `summary=1` answers the count only (the Library's chip).
+    get("/media/health/audio-editions") {
+        val editions = mediaJobQueue.audioEditions
+            ?: return@get call.respond(dev.jellystructure.shared.tv.AudioEditionListDto())
+        val summary = call.request.queryParameters["summary"] == "1"
+        call.respond(AudioEditionView.list(store.allItems(), { mediaId, episode, tracks -> editions.all(mediaId, episode, tracks) }, includeFiles = !summary))
+    }
+
     // Phase 200 (FR-200-6) — the guard on the sidecar-discovery decision: sweep the library comparing
     // our own per-title subtitle language set against Jellyfin's own MediaStreams (one Jellyfin round
     // trip per item with a jellyfinId — operator-triggered, not part of the automatic /health/full
@@ -1045,3 +1108,12 @@ private fun estimateRemuxSeconds(path: String): Double {
     }
     return if (sizeBytes > 0) maxOf(0.5, sizeBytes.toDouble() / 400_000_000.0) else 3.0
 }
+
+/** One file of a title: a film's own tracks and path, or the named episode's. */
+private class EditionFile(val path: String, val tracks: List<Track>)
+
+/** DEB-10766 — the file an edition is read or saved for: [episode] is "" for a film, an episode file's name for a series. */
+private fun editionFile(item: dev.jellystructure.model.MediaItem, episode: String): EditionFile? =
+    if (item.kind == MediaKind.TV_SHOW) item.episodes.firstOrNull { it.filename == episode }?.let { EditionFile(it.path, it.tracks) }
+    else if (episode.isEmpty()) EditionFile(item.path, item.tracks)
+    else null

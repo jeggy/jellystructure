@@ -108,6 +108,22 @@ while building the store:
 - **FR-10 compares the text too.** Two `other` editions with different texts and the same year are different editions, so
   their tracks are never collapsed; the free text still never enters a signature.
 
+**Amendment 2026-12-26 (DEB-10766, slice 2 of the build).** Details FR-5, FR-6 and FR-8 left open, settled while building the admin:
+
+- **Routes.** The editor reads a file's cells with `GET /api/media/{id}/tracks/editions[?episode=<file name>]`; `PUT /tracks/edition`
+  answers with the same body (`tracks[]` by `stream_index`: `edition`, `stale`, `suggestion`, `needs_version`). The PUT's body takes an
+  optional `episode` (an episode file's name; absent for a film), because a series holds one label set per file (FR-2's amendment).
+  `GET /api/media/health/audio-editions?summary=1` answers the count only, for the Library's *Audio to label (n)* chip. A refused value
+  is a 400 with `{"error": <reason>}`; a video stream or a missing track is a 404.
+- **"Ambiguous" is the picker's own test, whole.** A track needs a version when its cluster has two or more members **and** the language
+  is not the picker's *Unnamed* group (more than one version, every one plain, region-less and without any title text). Twin untitled
+  tracks therefore carry no *Needs a version* badge and are not on the list: Ravilo draws them as *Version 1 / Version 2* (FR-7), so a
+  label would not show there. The Version cell is still offered on them in the editor.
+- **Accept suggestions** saves the cells marked *Suggested*, one request each. A label that went stale is **not** accepted in bulk: it
+  keeps its own **Confirm**, because the file under it changed.
+- **FR-8, rule 3** reads the years and kinds of the cluster as the picker clusters it (`groupVersions`, after the FR-10 collapse); a member
+  that already has an edition counts with the edition's year and kind.
+
 ### FR-3 — A replaced file never puts a label on the wrong track
 
 - Every time the server reads an edition (ticket, editor, list), it checks the fingerprint against the file's current

@@ -3,11 +3,18 @@
 package dev.jellystructure.ui
 
 import dev.jellystructure.api.MediaApi
+import dev.jellystructure.api.httpClient
 import dev.jellystructure.media.ApplyResult
 import dev.jellystructure.media.TrackCommandBuilder
 import dev.jellystructure.model.Track
 import dev.jellystructure.model.TrackKind
 import dev.jellystructure.resolver.LanguageResolver
+import dev.jellystructure.shared.tv.AudioEditionTrackDto
+import dev.jellystructure.shared.tv.AudioEditionsDto
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.http.HttpStatusCode
 import kotlinx.browser.document
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -296,6 +303,10 @@ fun wireUnifiedTrackEditor(
     // DEB-2051 — languages this editor saw refused (an AVI cannot keep one), by track; the row says so (FR-2).
     val refusedHere = LinkedHashMap<String, String>()
     val isMovieEditor = epFilename == null
+    // DEB-10766 (DEB-10754 FR-5) — each audio track's edition as the server reads it, by stream index: the Version cell draws from this
+    // and nothing else. Read once the editor is up and again from every answer; it never joins Apply.
+    var editions: Map<Int, AudioEditionTrackDto> = emptyMap()
+    val episodeKey = epFilename.orEmpty()
     val segEl = freshById("$prefix-seg") ?: return
     val colMidEl = document.getElementById("$prefix-col-mid") as? HTMLElement
     val explainEl = document.getElementById("$prefix-explain") as? HTMLElement
@@ -407,6 +418,13 @@ fun wireUnifiedTrackEditor(
         return """<div class="muted tiny" style="margin:10px 0 4px;">Sidecar subtitles (read-only — files beside the video, not part of the container)</div>$rows"""
     }
 
+    // DEB-10766 (FR-5) — the Version cell, on every audio track (not only an ambiguous one, so the owner can label ahead of a second dub).
+    fun versionRowHtml(t: TrkModel): String {
+        if (currentKind != "audio") return ""
+        val v = editions[t.streamIndex] ?: return ""
+        return """<div class="trk-ver"><span class="tiny muted">Version</span>${AudioEditionCell.html(mediaId, episodeKey, v)}</div>"""
+    }
+
     fun renderList() {
         val arr = model()
         colMidEl?.textContent = if (currentKind == "audio") "language & codec" else "language, codec & forced"
@@ -471,7 +489,7 @@ fun wireUnifiedTrackEditor(
                   ${AvSyncMarks.html(filePath, t.streamIndex)}
                 </span>
                 <span class="trk-right">$forcedCell $starBtn</span>
-              </div>$cvNote
+              </div>$cvNote${versionRowHtml(t)}
             </div>"""
         }.joinToString("") + externalSubsHtml()
 
@@ -749,6 +767,21 @@ fun wireUnifiedTrackEditor(
         }
     }
 
+    // DEB-10766 (FR-5, FR-8) — the editions and the title's suggestions. A read that fails leaves the rows without a cell, as before.
+    fun loadEditions() {
+        scope.launch {
+            try {
+                val response = httpClient.get("/api/media/$mediaId/tracks/editions") { if (epFilename != null) parameter("episode", epFilename) }
+                if (response.status == HttpStatusCode.OK) {
+                    editions = response.body<AudioEditionsDto>().tracks.associateBy { it.streamIndex }
+                    renderList()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) { /* no cell — the rest of the editor works */ }
+        }
+    }
+
     fun reprobeFile(el: HTMLElement) {
         el.setAttribute("disabled", ""); el.textContent = "Re-probing…"
         scope.launch {
@@ -761,15 +794,27 @@ fun wireUnifiedTrackEditor(
                 subsOriginal.clear(); subsOriginal.addAll(subsModel.map { it.copy() })
                 diagnosis = null  // stale — re-fetched lazily only if still empty
                 renderList(); renderPending()
+                loadEditions()   // DEB-10766 — a file that changed may have made an edition stale
             }
             el.removeAttribute("disabled"); el.textContent = "Re-probe file"
             refreshProbeLine()
         }
     }
 
+    AudioEditionCell.wire(listEl, scope) { _, _, answer -> editions = answer.tracks.associateBy { it.streamIndex } }
+    // A row is draggable; a text field inside a draggable row cannot be selected in every browser, so the row stands still while a cell is in use.
+    listEl.addEventListener("focusin") { e ->
+        val row = (e.target as? HTMLElement)?.closest("[data-trk-i]") as? HTMLElement
+        if ((e.target as? HTMLElement)?.closest(".aed") != null) row?.setAttribute("draggable", "false")
+    }
+    listEl.addEventListener("focusout") { e ->
+        (e.target as? HTMLElement)?.closest("[data-trk-i]")?.setAttribute("draggable", "true")
+    }
+
     // ── Event wiring ────────────────────────────────────────────────────────────
     probeBtn?.addEventListener("click") { probeBtn.let { reprobeFile(it) } }
     refreshProbeLine()
+    loadEditions()
 
 
     // Event delegation on track list — all actions update the local model only; Apply writes to disk.

@@ -534,6 +534,25 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
 
 .kicker2 { font-family: 'Space Grotesk', sans-serif; font-size: .9rem; color: var(--acc-ink); font-weight: 600; }
 
+/* ---------- audio editions: the Version cell and the Audio versions list (DEB-10766, DEB-10754 FR-5, FR-6) ---------- */
+/* One cell, drawn the same in the Tracks editor's audio row and on #/audio-versions. A pre-filled value (a suggestion, or the label a
+   replaced file lost) is muted and italic until the owner confirms or edits it. */
+.aed { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
+.aed select.input, .aed input.input { width: auto; max-width: 100%; }
+.aed .aed-year { width: 5.5em; }
+.aed .aed-text { width: 12em; }
+.aed .aed-other { display: inline-flex; align-items: center; gap: 6px; }
+.aed.prefill select.input, .aed.prefill input.input { opacity: .7; font-style: italic; }
+.aed .aed-note, .aed .aed-err { flex-basis: 100%; }
+.aed .aed-err { color: var(--bad); }
+.aed .aed-err:empty { display: none; }
+.trk-ver { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.av-tools { gap: 10px; margin: 12px 0; flex-wrap: wrap; }
+.av-file { padding: 14px 16px; margin-bottom: 12px; }
+.av-file-head { gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.av-file-head .spacer { flex: 1; }
+.av-track-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+
 /* ---------- command palette (⌘K) ---------- */
 .cmdk-pill {
   display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 8px; cursor: pointer;
