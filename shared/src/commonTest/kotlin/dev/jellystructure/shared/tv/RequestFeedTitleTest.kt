@@ -15,14 +15,14 @@ class RequestFeedTitleTest {
         assertEquals("Populært lige nu", requestFeedTitle("Trending", "TRENDING", str))
     }
 
-    @Test fun `a renamed rail, a parameterised rail and an unknown endpoint show the name as sent`() {
+    @Test fun `a renamed rail and a parameterised rail and an unknown endpoint show the name as sent`() {
         assertEquals("Netflix", requestFeedTitle("Netflix", "TV_NETWORK", str))
         assertEquals("Top picks", requestFeedTitle("Top picks", "MOVIES_POPULAR", str))
         assertEquals("By genre · 18", requestFeedTitle("By genre · 18", "MOVIES_GENRE", str))
         assertEquals("Trending", requestFeedTitle("Trending", "FROM_A_NEWER_SERVER", str))
     }
 
-    @Test fun `no endpoint from an older server, or a language without the key, shows the name as sent`() {
+    @Test fun `no endpoint from an older server or a language without the key shows the name as sent`() {
         assertEquals("Discover (popular)", requestFeedTitle("Discover (popular)", null, str))
         assertEquals("Upcoming", requestFeedTitle("Upcoming", "MOVIES_UPCOMING", str))
     }
