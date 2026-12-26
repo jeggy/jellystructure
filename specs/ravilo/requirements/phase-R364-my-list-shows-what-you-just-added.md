@@ -175,3 +175,9 @@ Built as the dev review shapes it. Client only (`BrowseScreen.kt`, `AppBar.kt`, 
   `onNavSelect` — and R362 FR-5 on `BrowseGrid`), `ProfileStringsTest` gains `browse.mylist_empty_hint`.
 - Device only: acceptance 1 against the real server (Jellyfin favourites), acceptance 3 (an add from the phone, then
   My List on the TV), and FR-4 by eye (*My List*, *Settings*, *Movies*, *Search* in the same face and size).
+
+## Amendment 2026-12-26 (DEB-10702) — FR-R364-3, arrival focus with titles
+On a TV, a My List **with titles** opens with focus on its first title, like *Movies* and *Series* after OK; the avatar
+arrival above applies only until the list has loaded and never stays on the app bar. An empty list still puts focus on
+its *Browse films* button (DEB-9989). Seen on `lab-tv` 1.85-40: with 3 titles focus sat on *Hjem*. Test:
+`MyListFocusTest` (the first title is focused on arrival). Device check goes to the QA row.

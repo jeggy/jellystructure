@@ -105,10 +105,14 @@ class MyListFocusTest {
         rule.onAllNodes(hasText("Keeper 1"), useUnmergedTree = true).onFirst().assertExists()
     }
 
+    @Test fun `DEB-10702 — a list with titles opens with focus on the first title, not the app bar`() {
+        render(listOf(card(1), card(2), card(3)))
+        focused("Keeper 1")
+    }
+
     @Test fun `acceptance 2 — the opened title removed lands on its neighbour, not the app bar`() {
         render(listOf(card(1), card(2)))
-        press(Key.DirectionDown)                   // the avatar → the grid
-        focused("Keeper 1")
+        focused("Keeper 1")                        // DEB-10702: arrival lands on the first title
         press(Key.Enter)
         assertEquals("t1", opened?.id)
         served = listOf(card(2))                   // − My List on its page
@@ -119,7 +123,6 @@ class MyListFocusTest {
 
     /** Open "Keeper 1", then return with the refetch held until the restore has aimed (R361 FR-R361-7). */
     private fun returnWithRefetchInFlight(next: List<MediaCard>) {
-        press(Key.DirectionDown)
         focused("Keeper 1")
         press(Key.Enter)
         assertEquals("t1", opened?.id)
@@ -172,7 +175,6 @@ class MyListFocusTest {
 
     @Test fun `R362 FR-5 on My List — Down from column 4 keeps the column`() {
         render((1..12).map { card(it) })
-        press(Key.DirectionDown)
         focused("Keeper 1")
         repeat(3) { press(Key.DirectionRight) }
         focused("Keeper 4")

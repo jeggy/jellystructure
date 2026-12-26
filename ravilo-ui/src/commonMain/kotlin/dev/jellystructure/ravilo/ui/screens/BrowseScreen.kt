@@ -350,6 +350,10 @@ fun BrowseScreen(
                         PageTitle(str("nav.my_list"), modifier = Modifier.padding(horizontal = raviloHPad))
                         Spacer(Modifier.height(8.dp))
                     }
+                    // DEB-10702 (amends FR-R364-3) — a My List with titles opens with focus on its first title, not on the app bar.
+                    if (kind == BrowseKind.MY_LIST && tv && !returning && s.results.total > 0) {
+                        LaunchedEffect(Unit) { requestFocusRetrying(scope, firstCellFR) }
+                    }
                     // Count + grid
                     // Bug fix: "1 titles" read wrong — found during general mobile exploration testing.
                     // Bug fix: reads the true total (s.results.total), not items.size — the grid now
