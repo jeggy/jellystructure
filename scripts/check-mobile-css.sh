@@ -264,6 +264,11 @@ check "src/wasmJsMain/kotlin/dev/jellystructure/ui/TrackEditor.kt" "the Tracks f
 check "$WF" "dashboard attention breakdown (.attn-breakdown)" ".attn-breakdown {"
 check "$WF" "dashboard attention breakdown item (.abk)"       ".abk {"
 # Selected-filter-chip state — Library's .active-chip and Activity's .act.
+# DEB-11094 / DEB-11095 (DEB-11072 FR-2) — the home video title page's Recorded field: the source word, the one inline error line and the invalid input.
+check "$WF" "Recorded field: the source word (.field .rec-src)" ".field .rec-src {"
+check "$WF" "Recorded field: the inline error line (.field .rec-err)" ".field .rec-err {"
+check "$WF" "Recorded field: the error line on the light theme" '[data-theme="light"] .field .rec-err {'
+check "$WF" "Recorded field: the invalid input (.field .input.rec-bad)" ".field .input.rec-bad {"
 check "$WF" "selected filter chip (.active-chip / .act)" ".chip.active-chip, .chip.act"
 # Activity — worker dots + job rows + the job-queue block.
 check "$WF" "activity worker dot (.wk-dot)" ".wk-dot {"

@@ -662,10 +662,9 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
                     <label>Title <button class="diff-trigger" id="diff-edit-title">≠</button></label>
                     <input id="edit-title" class="input" value="${item.title.esc()}" style="width:100%;">
                   </div>
-                  ${if (item.kind == MediaKind.HOME_VIDEO) """<div class="field" style="width:150px;">
-                    <label>Recorded <span class="tiny muted" id="recorded-source">${recordedSourceWord(item.recordedSource)}</span></label>
-                    <input id="edit-recorded" class="input" value="${(item.recorded ?: "").esc()}" placeholder="YYYY-MM-DD" style="width:100%;">
-                    <div class="tiny" id="recorded-hint" style="color:var(--bad);"></div>
+                  ${if (item.kind == MediaKind.HOME_VIDEO) """<div class="field" style="width:240px;">
+                    <label for="edit-recorded">Recorded <span class="rec-src" id="recorded-source">${recordedSourceWord(item.recordedSource)}</span></label>
+                    <input id="edit-recorded" class="input" value="${(item.recorded ?: "").esc()}" placeholder="YYYY-MM-DD" inputmode="numeric" style="width:100%;">
                   </div>""" else """<div class="field" style="width:110px;">
                     <label>Year <button class="diff-trigger" id="diff-edit-year">≠</button></label>
                     <input id="edit-year" class="input" type="number" value="${item.year ?: ""}" placeholder="—" style="width:100%;">
@@ -1284,8 +1283,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
             RecordedDate.parse(recordedText) != null -> recordedText
             else -> null
         }
-        (document.getElementById("recorded-hint") as? HTMLElement)?.textContent =
-            if (!recordedText.isNullOrEmpty() && RecordedDate.parse(recordedText) == null) "Use YYYY, YYYY-MM or YYYY-MM-DD." else ""
+        if (recordedField != null) showRecordedError(recordedField, !recordedText.isNullOrEmpty() && RecordedDate.parse(recordedText) == null)
         val originalTitle = (document.getElementById("edit-original-title") as? HTMLInputElement)?.value?.trim()
         val overview = (document.getElementById("edit-overview") as? HTMLTextAreaElement)?.value
         val directorVal = (document.getElementById("edit-director") as? HTMLInputElement)?.value?.trim()
@@ -5733,4 +5731,23 @@ private fun recordedSourceWord(source: String?): String = when (RecordedSource.o
     RecordedSource.FILE -> "from the file"
     RecordedSource.JELLYFIN -> "from Jellyfin"
     null -> "not known"
+}
+
+/** DEB-11095 (DEB-11072 FR-2) — the Recorded field's one inline error line, as drawn: `.rec-bad` on the input and a `.rec-err` alert under it. */
+private fun showRecordedError(field: HTMLInputElement, bad: Boolean) {
+    val parent = field.parentElement ?: return
+    var err = parent.querySelector(".rec-err") as? HTMLElement
+    field.classList.toggle("rec-bad", bad)
+    if (bad) {
+        field.setAttribute("aria-invalid", "true"); field.setAttribute("aria-describedby", "recorded-err")
+        if (err == null) {
+            err = document.createElement("div") as HTMLElement
+            err.className = "rec-err"; err.id = "recorded-err"; err.setAttribute("role", "alert")
+            err.textContent = "Use YYYY, YYYY-MM or YYYY-MM-DD."
+            parent.appendChild(err)
+        }
+    } else {
+        field.removeAttribute("aria-invalid"); field.removeAttribute("aria-describedby")
+        err?.remove()
+    }
 }
