@@ -304,6 +304,12 @@ server after every change.
 5. **Storage.** A new table `artwork_style` (`id`, `name` unique, `spec` JSON, `created_at`), in the next schema
    version. Routes `GET /api/artwork/styles`, `POST /api/artwork/styles` (create, or replace by name),
    `DELETE /api/artwork/styles/{id}`. Admin session only.
+   - **Detail the build fixed (2026-12-27, DEB-10843).** `id` is an integer key. `POST` takes `{ "name", "spec" }`: a name of 1 to 60
+     characters after trimming, and `spec` a JSON object of at most 16 KB. The server stores the spec as given and reads one key in it,
+     `template` (FR-11.1), a string. Every `{…}` in it must be `{title}`, `{year}`, `{season}` or `{season_name}`; any other (`{director}`, `{}`,
+     `{Title}`) is `400` naming the token, and nothing is stored. A template with no braces, or no `template`, is fine. Saving under a name that
+     exists replaces that style's spec and keeps its `id` and `created_at`. `GET` answers `[ { id, name, spec, created_at } ]` by name, the spec
+     as the JSON object that was saved. `DELETE` is `204`, or `404` for an id that is not there. The table is `115.sqm`.
 6. **Season posters.**
    - A series' Artwork tab gains *Make season poster* on each season.
    - *Make every season poster* walks the seasons in order. Each one opens the studio on that season, with the
@@ -334,6 +340,12 @@ server after every change.
    read from the file header and cached by file size and modification time. No image is decoded to answer it.
 6. **Home videos are listed** (the home-video spec's amendment, A-4). The *attention* filter, the Triage dock and
    every automatic sweep still leave them out.
+
+   **Detail the build fixed (2026-12-27, DEB-10843).** The answer is `{ count, items }` (`?summary=1` gives the count and no items), each item
+   `{ media_id, kind, title, year, tmdb_matched, problems, seasons }`. `kind` is the `MediaKind` name (`HOME_VIDEO` among them). `problems` holds
+   `no_poster` or `poster_shape` (never both), `no_backdrop`, `no_logo` and `seasons_without_poster`, in that order, so the first is the target
+   *Make artwork* opens; `seasons` lists the season numbers with no poster. The header is read from the file's first megabyte (JPEG, PNG and WebP);
+   a poster whose size cannot be read is not called mis-shaped. Every kind is listed, music videos too, and the page's kind chips narrow them.
 
 ### FR-13 — Fix a picture you already have (suggestion 6)
 

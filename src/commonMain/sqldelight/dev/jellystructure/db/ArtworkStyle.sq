@@ -1,0 +1,25 @@
+-- DEB-10843 (DEB-10826 FR-11.5) — an artwork style, global to the studio. Keep this CREATE TABLE and 115.sqm identical.
+CREATE TABLE artwork_style (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    spec TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+all:
+SELECT id, name, spec, created_at FROM artwork_style ORDER BY name COLLATE NOCASE, id;
+
+byName:
+SELECT id, name, spec, created_at FROM artwork_style WHERE name = :name;
+
+insertStyle:
+INSERT INTO artwork_style(name, spec, created_at) VALUES (?, ?, ?);
+
+replaceSpec:
+UPDATE artwork_style SET spec = :spec WHERE name = :name;
+
+deleteById:
+DELETE FROM artwork_style WHERE id = :id;
+
+lastId:
+SELECT last_insert_rowid();

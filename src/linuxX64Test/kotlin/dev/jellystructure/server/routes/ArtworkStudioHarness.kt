@@ -8,6 +8,7 @@ import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.db.createDatabase
 import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.media.ArtworkAdminWrites
+import dev.jellystructure.media.ArtworkStyleStore
 import dev.jellystructure.media.ArtworkDownloader
 import dev.jellystructure.media.ArtworkSnapshots
 import dev.jellystructure.media.ArtworkVault
@@ -105,6 +106,7 @@ class ArtworkStudioHarness(val dir: String) {
     lateinit var vault: ArtworkVault
     lateinit var snapshots: ArtworkSnapshots
     lateinit var writes: ArtworkAdminWrites
+    lateinit var missing: dev.jellystructure.media.ArtworkMissing
     lateinit var configStore: ConfigStore
     var clock = 1_700_000_000_000L
 
@@ -156,6 +158,7 @@ class ArtworkStudioHarness(val dir: String) {
         vault = ArtworkVault("$dir/data") { clock++ }
         snapshots = ArtworkSnapshots("$dir/data/artwork-snapshots", FakeTools())
         writes = ArtworkAdminWrites(store, artwork, jellyfin, configStore, vault)
+        missing = dev.jellystructure.media.ArtworkMissing(artwork)
         runBlocking { items.forEach { store.addOrUpdate(it) } }
         application {
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; encodeDefaults = true }) }
@@ -172,6 +175,8 @@ class ArtworkStudioHarness(val dir: String) {
                     )
                     artworkSnapshotRoutes(store, snapshots)
                     artworkStudioRoutes(store, artwork, writes, snapshots, history)
+                    artworkStyleRoutes(ArtworkStyleStore(db))   // DEB-10843
+                    artworkMissingRoutes(store, missing)   // DEB-10843
                 }
             }
         }

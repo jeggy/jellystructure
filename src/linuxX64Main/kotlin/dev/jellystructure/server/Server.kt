@@ -17,7 +17,9 @@ import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.Scanner
 import dev.jellystructure.media.ScanTracker
 import dev.jellystructure.server.routes.artworkSnapshotRoutes
+import dev.jellystructure.server.routes.artworkMissingRoutes
 import dev.jellystructure.server.routes.artworkStudioRoutes
+import dev.jellystructure.server.routes.artworkStyleRoutes
 import dev.jellystructure.server.routes.invitePageRoute
 import dev.jellystructure.server.routes.samsungDirectPlayRoutes
 import dev.jellystructure.server.routes.activityRoutes
@@ -198,6 +200,7 @@ fun startServer(
     imageProxyService: RaviloArtworkService? = null,
     artworkSnapshots: dev.jellystructure.media.ArtworkSnapshots? = null,   // DEB-10841 (studio FR-2.7)
     artworkVault: dev.jellystructure.media.ArtworkVault? = null,   // DEB-10842 (studio FR-14) — recipes and *Previous*
+    artworkStyles: dev.jellystructure.media.ArtworkStyleStore? = null,   // DEB-10843 (studio FR-11.5)
     mediaJobQueue: dev.jellystructure.media.MediaJobQueue,
     sessionBridge: dev.jellystructure.tv.JellyfinSessionBridge,
     apiKeyStore: dev.jellystructure.auth.ApiKeyStore,
@@ -720,6 +723,8 @@ fun startServer(
                 mediaRoutes(mediaStore, scanner, artworkDownloader, tmdbClient, appScope, scanTracker, broadcaster, jellyfinClient, configStore, mediaHistory, scanDispatcher, seedingGuard, seedingSnapshot, raviloConfigService, logoDownloader, arrRescan, sonarrEnrich, mediaJobQueue, imdbClient, fingerprintService, mediaSegmentStore, realtimeIngest, dirtyItemStore, imageProxyService = imageProxyService, musicPipeline = musicPipeline, processingRuns = processingRuns, jsTagStore = jsTagStore, jellyfinCollections = jellyfinCollections, onAgeRatingChanged = tvEventBus::notifyHomeChangedForAll, artworkWrites = artworkWrites)
                 artworkSnapshots?.let { artworkSnapshotRoutes(mediaStore, it) }   // DEB-10841 (studio FR-2.7, FR-13.2)
                 artworkSnapshots?.let { artworkStudioRoutes(mediaStore, artworkDownloader, artworkWrites, it, mediaHistory) }   // DEB-10842 (studio FR-5, FR-14)
+                artworkStyles?.let { artworkStyleRoutes(it) }   // DEB-10843 (studio FR-11.5)
+                artworkMissingRoutes(mediaStore, dev.jellystructure.media.ArtworkMissing(artworkDownloader))   // DEB-10843 (studio FR-12.5)
                 jellyfinCollections?.let { jellyfinCollectionsRoutes(it, mediaStore, configStore, jellyfinClient) }   // DEB-4075 (DEB-4032, FR-5..FR-7)
                 processingRoutes(configStore, processingRuns, mediaJobQueue, scanTracker, mediaStore, processingActivity)   // DEB-1664 (FR-9)
                 activityRoutes(activityLog)

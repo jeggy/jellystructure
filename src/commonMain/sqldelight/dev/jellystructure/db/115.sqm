@@ -1,0 +1,9 @@
+-- DEB-10843 (DEB-10826 FR-11.5) — an artwork style: the look of one text layer in the artwork studio (font, fill, edge, size, spacing, position and a text
+-- template) under a name the admin typed. Global: any item can apply any style. `spec` is the studio's own JSON, stored as given; the server only checks the
+-- template's tokens. `name` is unique, and saving under a name that exists replaces it. This file is the migration; ArtworkStyle.sq carries the same table.
+CREATE TABLE artwork_style (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    spec TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);

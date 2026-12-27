@@ -107,6 +107,8 @@ class MusicEditionsStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS sound_delay_vote", 0)
         // …and DEB-10765's 114 creates audio_edition (its index goes with it).
         raw.execute(null, "DROP TABLE IF EXISTS audio_edition", 0)
+        // …and DEB-10843's 115 creates artwork_style.
+        raw.execute(null, "DROP TABLE IF EXISTS artwork_style", 0)
         raw.execute(null, "PRAGMA user_version = ${MIGRATION_305}", 0)
         raw.close()
 
