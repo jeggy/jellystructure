@@ -14,6 +14,12 @@ enum class MediaKind { MOVIE, SERIES, MUSIC_VIDEO }
  *  value they do not know would fail Home and Settings). Only the admin's own config route carries it. */
 enum class RowKind { CONTINUE, NEWLY_ADDED, GENRE, CUSTOM, RECOMMENDED }
 enum class ChannelStyle { LOGO, TEXT }
+/** DEB-11097 (DEB-11072 FR-3, FR-4) — how a collection's page is drawn. An app that does not know a value draws [ROWS]. */
+enum class ChannelLayout { ROWS, TIMELINE }
+/** DEB-11097 (DEB-11072 FR-3) — a Timeline collection's default Order: the newest band and video first, or the oldest. */
+enum class TimelineOrder { NEWEST, OLDEST }
+/** DEB-11097 (DEB-11072 FR-3) — a Timeline collection's default Group: bands of one year, five years, a decade, or none. People is the viewer's own choice (FR-15) and is never a default. */
+enum class TimelineGroup { YEAR, FIVE_YEARS, DECADE, NONE }
 enum class TileShape { POSTER, LANDSCAPE, SQUARE }
 enum class Skin { AURORA, MIDNIGHT, NOIR }
 /** Join mode for a condition stack (R32 workbench). */
@@ -628,6 +634,10 @@ data class MediaCard(
     /** DEB-5432 (FR-5a) — the `HH:mm` that episode aired at, set exactly where [episodeAirDate] is and only when the episode has a time.
      *  The page's own clock, no time zone. An app that predates it shows the date alone. */
     @SerialName("episode_air_time") val episodeAirTime: String? = null,
+    /** DEB-11097 (DEB-11072 FR-4) — the recorded date as `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; null when Undated. Filled on the cards in [TimelineFeed.items], elsewhere null. */
+    val recorded: String? = null,
+    /** DEB-11097 (DEB-11072 FR-4) — the title's length in seconds, null when unknown. Filled on the cards in [TimelineFeed.items], elsewhere null. */
+    @SerialName("runtime_seconds") val runtimeSeconds: Int? = null,
 )
 
 /**
@@ -778,6 +788,20 @@ data class Channel(
     @SerialName("brand_color") val brandColor: String?,
     @SerialName("padding_logo") val paddingLogo: ChannelButtonPadding? = null,
     @SerialName("padding_text") val paddingText: ChannelButtonPadding? = null,
+    /** DEB-11097 (DEB-11072 FR-4) — how this collection's page is drawn. Known before the collection is opened, because it rides the rail. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS) val layout: ChannelLayout = ChannelLayout.ROWS,
+)
+
+/**
+ * DEB-11097 (DEB-11072 FR-4) — a Timeline collection's own list: its admin defaults and **every** title in it that the viewer may see, in no
+ * promised order (the app bands and sorts them, [TimelineBands]). Sent on `GET /api/tv/channel/{id}` only, and only for a collection whose
+ * [Channel.layout] is [ChannelLayout.TIMELINE]. Additive: an app that predates it draws [HomeFeed.rows].
+ */
+@Serializable
+data class TimelineFeed(
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS) val order: TimelineOrder = TimelineOrder.NEWEST,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS) val group: TimelineGroup = TimelineGroup.FIVE_YEARS,
+    val items: List<MediaCard> = emptyList(),
 )
 
 @Serializable
@@ -840,6 +864,8 @@ data class HomeFeed(
     // [RaviloConfig]'s own defaults for every pre-202 test/mock HomeFeed construction.
     @SerialName("focus_detail") val focusDetail: String = "none",
     @SerialName("focus_detail_delay_ms") val focusDetailDelayMs: Int = 170,
+    /** DEB-11097 (DEB-11072 FR-4) — a Timeline collection's list; null for Home and for a Rows collection. An app that knows it draws this and takes only Continue Watching from [rows]. */
+    val timeline: TimelineFeed? = null,
 )
 
 // ─── Detail ───────────────────────────────────────────────────────────────────
@@ -1455,6 +1481,19 @@ data class ChannelConfig(
     @SerialName("padding_text") val paddingText: ChannelButtonPadding? = null,
     // R59 — per-channel content rows (null / inherit = use global Home rows).
     val rows: ChannelRowsConfig? = null,
+    // DEB-11097 (DEB-11072 FR-3) — rows (absent = today's page) or timeline. A Timeline collection keeps `pageHero` and `rows` in the
+    // config, unused, so switching back restores them.
+    val layout: ChannelLayout = ChannelLayout.ROWS,
+    // DEB-11097 (DEB-11072 FR-3) — a Timeline collection's defaults; read only while `layout` is TIMELINE.
+    val timeline: TimelineDefaults = TimelineDefaults(),
+)
+
+/** DEB-11097 (DEB-11072 FR-3) — what a viewer sees first on a Timeline collection's page, until they change Order or Group on their own device. */
+@Serializable
+data class TimelineDefaults(
+    val order: TimelineOrder = TimelineOrder.NEWEST,
+    val group: TimelineGroup = TimelineGroup.FIVE_YEARS,
+    @SerialName("continue_watching") val continueWatching: Boolean = true,
 )
 
 /** A server-owned channel-button logo asset (R36 §F), served at `/api/tv/channel-logos/<file>`.

@@ -974,6 +974,20 @@ fun Route.tvRoutes(
         call.respond(AdminConfigEnvelope(config, hasOverride, userId == dev.jellystructure.tv.GLOBAL_USER_ID))
     }
 
+    // DEB-11097 (DEB-11072 FR-5) — the collection editor's count of titles with no recorded date. Same ?scope=global / ?userId= as the config above.
+    get("/tv/admin/channels/{id}/undated-count") {
+        val session = runCatching { call.attributes[SessionKey] }.getOrNull()
+            ?: run { call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Not logged in")); return@get }
+        val userId = when {
+            call.request.queryParameters["scope"] == "global" -> dev.jellystructure.tv.GLOBAL_USER_ID
+            else -> call.request.queryParameters["userId"] ?: session.jellyfinUserId
+        }
+        val config = if (userId == dev.jellystructure.tv.GLOBAL_USER_ID) raviloConfigService.getGlobalConfig() else raviloConfigService.getConfig(userId)
+        val count = homeFeedService.undatedCount(config, userId, call.parameters["id"].orEmpty())
+            ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "No such collection"))
+        call.respond(mapOf("count" to count))
+    }
+
     // Phase 111 (FR D.1) — paired-devices list for the Ravilo config editor's Pair-a-TV area (name,
     // last seen, connected, and eventually Phase 110's "re-pair" chip). Same shape as /api/remote/devices
     // minus the API-key fence — cookie-gated like the rest of Settings.

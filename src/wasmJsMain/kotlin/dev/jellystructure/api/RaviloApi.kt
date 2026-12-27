@@ -268,6 +268,12 @@ object RaviloApi {
     suspend fun getSeerrNetworks(): List<PickerOption> =
         httpClient.get("/api/config/seerr/networks").body()
 
+    /** DEB-11097 (DEB-11072 FR-5) — how many titles of a saved collection have no recorded date; null when the server has no such collection (not saved yet). */
+    suspend fun getUndatedCount(channelId: String, global: Boolean, userId: String): Int? {
+        val r = httpClient.get("/api/tv/admin/channels/$channelId/undated-count") { if (global) parameter("scope", "global") else parameter("userId", userId) }
+        return if (r.status.isSuccess()) r.body<UndatedCount>().count else null
+    }
+
     suspend fun listChannelLogos(): List<ChannelLogo> =
         httpClient.get("/api/tv/admin/channel-logos").body()
 
@@ -349,3 +355,6 @@ data class AiViewerPending(val state: String = "", val since: Long = 0)
 
 @kotlinx.serialization.Serializable
 data class RecommendationEntryDto(val rank: Int, val title: String, val year: Int? = null, val kind: String = "", val reason: String = "")
+
+@Serializable
+private data class UndatedCount(val count: Int)

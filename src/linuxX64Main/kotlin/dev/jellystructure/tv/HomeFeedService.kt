@@ -12,6 +12,7 @@ import dev.jellystructure.ops.GateClass
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
 import dev.jellystructure.model.isFilmOnTheWire
+import dev.jellystructure.model.fileDurationMs
 import dev.jellystructure.model.franchisesOf
 import dev.jellystructure.model.ratingScore
 import dev.jellystructure.model.recencyKey
@@ -21,6 +22,7 @@ import dev.jellystructure.shared.tv.CHANNEL_ORDER_NEWLY
 import dev.jellystructure.shared.tv.resolvedOrder
 import dev.jellystructure.shared.tv.Channel
 import dev.jellystructure.shared.tv.ChannelConfig
+import dev.jellystructure.shared.tv.ChannelLayout
 import dev.jellystructure.shared.tv.Condition
 import dev.jellystructure.shared.tv.ConditionGroup
 import dev.jellystructure.shared.tv.FocusDetailFacts
@@ -39,6 +41,7 @@ import dev.jellystructure.shared.tv.RowOrder
 import dev.jellystructure.shared.tv.RowPool
 import dev.jellystructure.shared.tv.RowRotation
 import dev.jellystructure.shared.tv.RowSplit
+import dev.jellystructure.shared.tv.TimelineFeed
 import dev.jellystructure.shared.tv.effectiveQuery
 import dev.jellystructure.shared.tv.isLive
 import dev.jellystructure.shared.tv.CardPlayState
@@ -179,8 +182,11 @@ class HomeFeedService(
     // Phase 206 (FR-206-4) — [buildChannelContent]'s own cache, per (user, channelId), same TTL and
     // invalidation signal as [feedCache]. A viewer moving between channels pays for one build per
     // channel, not one per navigation.
-    private data class ChannelContentEntry(val heroes: List<Hero>, val rows: List<Row>, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long, val collVer: Long, val dayNumber: Long, val hadPlaystate: Boolean)
+    private data class ChannelContentEntry(val heroes: List<Hero>, val rows: List<Row>, val timeline: TimelineFeed?, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long, val collVer: Long, val dayNumber: Long, val hadPlaystate: Boolean)
     private val channelContentCache = dev.jellystructure.ops.LockedMap<Pair<String, String>, ChannelContentEntry>()
+
+    /** DEB-11097 (DEB-11072 FR-4) — what [channelContent] builds for one collection: a Timeline collection has no [heroes], its [rows] hold Continue Watching only, and [timeline] its list. */
+    private data class ChannelContent(val heroes: List<Hero>, val rows: List<Row>, val timeline: TimelineFeed?)
 
     /**
      * R187 fix — just the channel id→name list, for callers that need Ravilo channel display names
@@ -335,9 +341,12 @@ class HomeFeedService(
      */
     private fun applyPlaystate(feed: HomeFeed, ps: Map<String, CardPlayState>): HomeFeed {
         if (ps.isEmpty()) return feed
-        return feed.copy(rows = feed.rows.map { row ->
-            if (row.kind == RowKind.CONTINUE) row else row.copy(items = row.items.map { it.withPlaystate(ps) })
-        })
+        return feed.copy(
+            rows = feed.rows.map { row ->
+                if (row.kind == RowKind.CONTINUE) row else row.copy(items = row.items.map { it.withPlaystate(ps) })
+            },
+            timeline = feed.timeline?.let { t -> t.copy(items = t.items.map { it.withPlaystate(ps) }) },   // DEB-11097 (FR-6): a watched video is dimmed
+        )
     }
 
     // Phase 205 (FR-205-1) — no longer fetches a tvToken. R85 already removed the image-URL need for
@@ -415,7 +424,11 @@ class HomeFeedService(
         // Phase 206 (FR-206-2/FR-206-4) — both cached; channelContent builds this channel's heroes/rows
         // at most once per (user, channel, feedVersion, config, scope) instead of buildChannels (below,
         // via channelRail) building it again as a side effect of assembling the rail.
-        val (heroes, rows) = channelContent(device, config, channelCfg, allItems, ctx)
+        val (heroes, builtRows, timeline) = channelContent(device, config, channelCfg, allItems, ctx)
+        // DEB-11097 (FR-4) — a Timeline collection's band rows, for an app that predates Timeline. Built here and not in the cache: a band's
+        // label is in the viewer's language, and the cards are the cached [timeline]'s own, so the playstate overlay below reaches them too.
+        val lang = device.appLanguage ?: config.uiLanguage
+        val rows = if (timeline == null) builtRows else builtRows + TimelineRows.bandRows(timeline, channelCfg.name, lang) { withChannelSeed(channelCfg, it) }
         return applyPlaystate(HomeFeed(
             heroes = heroes,
             channels = channelRail(device, config, allItems, ctx),
@@ -424,7 +437,8 @@ class HomeFeedService(
             autoAdvanceSeconds = config.autoAdvanceSeconds,
             tileShape = config.tileShape,
             portraitHeroHeightPct = config.portrait?.heroHeightPct,
-        ), PlaystateCache.get(device.jellyfinUserId)).withGenreLabels(device.appLanguage ?: config.uiLanguage)  // Phase 271
+            timeline = timeline,
+        ), PlaystateCache.get(device.jellyfinUserId)).withGenreLabels(lang)  // Phase 271
     }
 
     /** Phase 206 (FR-206-4) — see [channelContentCache]'s own doc. Same shape as [channelRail]. */
@@ -434,7 +448,7 @@ class HomeFeedService(
         channelCfg: ChannelConfig,
         allItems: List<MediaItem>,
         ctx: FeedCtx,
-    ): Pair<List<Hero>, List<Row>> {
+    ): ChannelContent {
         val userId = device.jellyfinUserId
         val feedVer = mediaStore.feedVersion
         val cfgHash = config.hashCode()
@@ -444,10 +458,10 @@ class HomeFeedService(
         val contStamp = rowStamp(userId)  // Phase 229 (FR-229-3), Phase 269
         channelContentCache[cacheKey]?.takeIf {
             it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && it.dayNumber == ctx.day.number && it.hadPlaystate == (ctx.playstate != null) && (now - it.builtAt) < FEED_TTL_MS
-        }?.let { return it.heroes to it.rows }
-        val (heroes, rows) = buildChannelContent(device, config, channelCfg, allItems, ctx)
-        channelContentCache[cacheKey] = ChannelContentEntry(heroes, rows, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number, ctx.playstate != null)
-        return heroes to rows
+        }?.let { return ChannelContent(it.heroes, it.rows, it.timeline) }
+        val built = buildChannelContent(device, config, channelCfg, allItems, ctx)
+        channelContentCache[cacheKey] = ChannelContentEntry(built.heroes, built.rows, built.timeline, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number, ctx.playstate != null)
+        return built
     }
 
     // ─── Heroes ───────────────────────────────────────────────────────────────
@@ -566,6 +580,7 @@ class HomeFeedService(
                 brandColor = ch.brandColor,
                 paddingLogo = ch.paddingLogo,
                 paddingText = ch.paddingText,
+                layout = ch.layout,   // DEB-11097 (FR-4)
             ))
         }
         return result
@@ -579,15 +594,52 @@ class HomeFeedService(
         channelCfg: ChannelConfig,
         allItems: List<MediaItem>,
         ctx: FeedCtx,
-    ): Pair<List<Hero>, List<Row>> {
+    ): ChannelContent {
         val filtered = allItems.filter { it.matchesChannel(channelCfg, ctx) }
+        if (channelCfg.layout == ChannelLayout.TIMELINE) return buildTimelineContent(device, channelCfg, filtered, ctx)
         val pageHero = channelCfg.pageHero
         val heroes   = if (pageHero?.enabled == true && pageHero.items.isNotEmpty())
             buildHeroesFromList(pageHero.items, allItems)
         else
             emptyList()
         val rows = buildRows(config, device, filtered, channelFilter = channelCfg, ctx)
-        return heroes to rows
+        return ChannelContent(heroes, rows, null)
+    }
+
+    /**
+     * DEB-11097 (DEB-11072 FR-3, FR-4) — a Timeline collection: no hero, no Newly Added, no Recommended and no configured rows. Its rows hold
+     * Continue Watching (when the collection has it on and the viewer has something in it); its [TimelineFeed] holds every title the viewer
+     * may see ([filtered] is the viewer's own list, already narrowed to the collection).
+     */
+    private fun buildTimelineContent(device: DeviceData, channelCfg: ChannelConfig, filtered: List<MediaItem>, ctx: FeedCtx): ChannelContent {
+        val rows = mutableListOf<Row>()
+        if (channelCfg.timeline.continueWatching) {
+            val cont = visibleContinueList(device).filter { it.mediaItem.matchesChannel(channelCfg, ctx) }.capped()
+            if (cont.cards.isNotEmpty()) rows.add(Row("continue", "Continue Watching", RowKind.CONTINUE, cont.cards, seedTotalCount = cont.total))
+        }
+        val cards = filtered.mapNotNull { item -> item.toMediaCardOrNull()?.copy(recorded = item.timelineRecorded(), runtimeSeconds = item.runtimeSeconds()) }.distinctBy { it.id }
+        return ChannelContent(emptyList(), rows, TimelineFeed(channelCfg.timeline.order, channelCfg.timeline.group, cards))
+    }
+
+    /**
+     * DEB-11097 (DEB-11072 FR-5) — how many titles of the collection [channelId] in [config] have no recorded date: what the admin's Timeline card
+     * counts and links to the Library. The admin sees the whole library, so no viewer's grant narrows it. Null when [config] has no such collection.
+     */
+    suspend fun undatedCount(config: RaviloConfig, userId: String, channelId: String): Int? {
+        val ch = config.channels.find { it.id == channelId } ?: return null
+        val ctx = feedCtx(config, userId)
+        return mediaStore.allItems().count { it.jellyfinId != null && it.matchesChannel(ch, ctx) && it.timelineRecorded() == null }
+    }
+
+    /** DEB-11097 (FR-1, FR-4) — where a title sits on a Timeline: a home video's recorded date (null = Undated); any other kind's year, at year precision. */
+    private fun MediaItem.timelineRecorded(): String? =
+        if (kind == MediaKind.HOME_VIDEO) recorded else year?.toString()?.padStart(4, '0')
+
+    /** DEB-11097 (FR-4) — the file's own length in seconds, else the scanned runtime (minutes); null for a series, whose length is its episodes'. */
+    private fun MediaItem.runtimeSeconds(): Int? {
+        if (kind == MediaKind.TV_SHOW) return null
+        tracks.fileDurationMs()?.let { return (it / 1000L).toInt().takeIf { s -> s > 0 } }
+        return runtime?.let { it * 60 }?.takeIf { it > 0 }
     }
 
     /**
@@ -609,6 +661,8 @@ class HomeFeedService(
         libraryAll: List<MediaItem>,
         ctx: FeedCtx,
     ): Boolean {
+        // DEB-11097 (FR-4) — a Timeline collection is non-empty exactly when its `timeline` list is: a title the viewer may see, that a card can be made of.
+        if (channelCfg.layout == ChannelLayout.TIMELINE) return filtered.any { it.jellyfinId != null }
         val pageHero = channelCfg.pageHero
         if (pageHero?.enabled == true && pageHero.items.isNotEmpty() && buildHeroesFromList(pageHero.items, libraryAll).isNotEmpty()) return true
         if (filtered.isEmpty()) return false  // open question 1's "cheap outer test" — settles the common case with no row work at all

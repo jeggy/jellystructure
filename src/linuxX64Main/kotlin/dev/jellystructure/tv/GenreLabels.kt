@@ -26,6 +26,7 @@ internal fun HomeFeed.withGenreLabels(lang: String?): HomeFeed {
     return copy(
         heroes = heroes.map { h -> h.copy(item = h.item.withGenreLabels(lang)) },
         rows = rows.map { r -> r.copy(items = r.items.map { it.withGenreLabels(lang) }) },
+        timeline = timeline?.let { t -> t.copy(items = t.items.map { it.withGenreLabels(lang) }) },   // DEB-11097
     )
 }
 

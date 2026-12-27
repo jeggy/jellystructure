@@ -14,6 +14,10 @@ import dev.jellystructure.shared.tv.RaviloThemes
 import dev.jellystructure.shared.tv.STILL_WATCHING_MAX
 import dev.jellystructure.shared.tv.ChannelButtonSpec
 import dev.jellystructure.shared.tv.ChannelConfig
+import dev.jellystructure.shared.tv.ChannelLayout
+import dev.jellystructure.shared.tv.TimelineDefaults
+import dev.jellystructure.shared.tv.TimelineGroup
+import dev.jellystructure.shared.tv.TimelineOrder
 import dev.jellystructure.shared.tv.CHANNEL_ORDER_CONTINUE
 import dev.jellystructure.shared.tv.CHANNEL_ORDER_NEWLY
 import dev.jellystructure.shared.tv.ChannelRowsConfig
@@ -1142,6 +1146,8 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
     historyPushState("#/ravilo?channel=${c.id}")
     val styleChecked = { s: String -> if ((if (c.style == ChannelStyle.LOGO) "logo" else "text") == s) " checked" else "" }
     val pHero = c.pageHero
+    val timelineLayout = c.layout == ChannelLayout.TIMELINE   // DEB-11097 (DEB-11072 FR-5)
+    val tlDefaults = c.timeline
     val heroEnabled = pHero?.enabled == true
     val heroItemCount = pHero?.items?.size ?: 0
     val rowsCustom = c.rows?.mode == "custom"
@@ -1272,9 +1278,36 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
             </div>
           </div>
 
-          <!-- Right: Page hero (R52) -->
+          <!-- Right: Layout (DEB-11097), then Page hero (R52) for Rows or the Timeline defaults -->
           <div>
-            <div class="card" style="padding:18px 20px">
+            <div class="card" style="padding:18px 20px;margin-bottom:14px">
+              <b>Layout</b>
+              <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <label><input type="radio" name="ch-layout" value="rows"${if (!timelineLayout) " checked" else ""}> Rows</label>
+                <label><input type="radio" name="ch-layout" value="timeline"${if (timelineLayout) " checked" else ""}> Timeline</label>
+              </div>
+              <p id="ch-layout-hint" class="tiny muted" style="margin:8px 0 0">${layoutHint(timelineLayout)}</p>
+            </div>
+            <div id="ch-timeline-card" class="card" style="padding:18px 20px;${if (!timelineLayout) "display:none" else ""}">
+              <b>Timeline</b>
+              <p class="tiny muted" style="margin:6px 0 0">What a viewer sees first. Each viewer can change Order and Group on the page; their choice stays on their device.</p>
+              <div style="margin-top:12px"><label class="tiny muted">Order</label>
+                <div style="margin-top:6px;display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap">
+                  <label><input type="radio" name="ch-tl-order" value="NEWEST"${if (tlDefaults.order == TimelineOrder.NEWEST) " checked" else ""}> Newest first</label>
+                  <label><input type="radio" name="ch-tl-order" value="OLDEST"${if (tlDefaults.order == TimelineOrder.OLDEST) " checked" else ""}> Oldest first</label>
+                </div></div>
+              <div style="margin-top:12px"><label class="tiny muted">Group</label>
+                <div style="margin-top:6px;display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap">
+                  <label><input type="radio" name="ch-tl-group" value="YEAR"${if (tlDefaults.group == TimelineGroup.YEAR) " checked" else ""}> Year</label>
+                  <label><input type="radio" name="ch-tl-group" value="FIVE_YEARS"${if (tlDefaults.group == TimelineGroup.FIVE_YEARS) " checked" else ""}> 5 years</label>
+                  <label><input type="radio" name="ch-tl-group" value="DECADE"${if (tlDefaults.group == TimelineGroup.DECADE) " checked" else ""}> Decade</label>
+                  <label><input type="radio" name="ch-tl-group" value="NONE"${if (tlDefaults.group == TimelineGroup.NONE) " checked" else ""}> None</label>
+                </div></div>
+              <div style="margin-top:14px;display:flex;align-items:center;gap:10px"><span style="font-size:.88rem">Continue watching at the top</span>
+                <span id="ch-tl-continue" class="toggle${if (tlDefaults.continueWatching) " on" else ""}" role="switch" aria-checked="${tlDefaults.continueWatching}" aria-label="Continue watching at the top" style="margin-left:auto;cursor:pointer"></span></div>
+              <div id="ch-tl-undated" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line-2);font-size:.82rem;color:var(--ink-soft);display:none"></div>
+            </div>
+            <div id="ch-hero-card" class="card" style="padding:18px 20px;${if (timelineLayout) "display:none" else ""}">
               <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
                 <b>Page hero</b>
                 <label style="display:flex;align-items:center;gap:5px;font-size:.82rem;margin-left:auto">
@@ -1291,7 +1324,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
         </div>
 
         <!-- R59: Content rows (Same as Home / Custom) -->
-        <div class="card" style="padding:18px 20px;margin-top:14px">
+        <div id="ch-rows-card" class="card" style="padding:18px 20px;margin-top:14px;${if (timelineLayout) "display:none" else ""}">
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
             <b>Content rows</b>
             <label style="display:flex;align-items:center;gap:5px;font-size:.82rem">
@@ -1575,6 +1608,32 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
         updateColorPreview(css)
     }
 
+    // DEB-11097 (FR-5) — Layout: Timeline swaps Page hero and Content rows for the Timeline defaults. The hidden cards stay in the page, so
+    // Save keeps their settings in the config, unused, and Rows brings them back.
+    fun showLayout(timeline: Boolean) {
+        (container.querySelector("#ch-timeline-card") as? HTMLElement)?.style?.display = if (timeline) "" else "none"
+        (container.querySelector("#ch-hero-card") as? HTMLElement)?.style?.display = if (timeline) "none" else ""
+        (container.querySelector("#ch-rows-card") as? HTMLElement)?.style?.display = if (timeline) "none" else ""
+        (container.querySelector("#ch-layout-hint") as? HTMLElement)?.textContent = layoutHint(timeline)
+    }
+    container.querySelectorAll("input[name='ch-layout']").let { radios ->
+        for (i in 0 until radios.length) (radios.item(i) as? HTMLInputElement)?.addEventListener("change") { _ ->
+            showLayout((container.querySelector("input[name='ch-layout']:checked") as? HTMLInputElement)?.value == "timeline")
+        }
+    }
+    (container.querySelector("#ch-tl-continue") as? HTMLElement)?.addEventListener("click") { _ ->
+        val sw = container.querySelector("#ch-tl-continue") as? HTMLElement ?: return@addEventListener
+        sw.classList.toggle("on")
+        sw.setAttribute("aria-checked", sw.classList.contains("on").toString())
+    }
+    // FR-5 — the count of titles with no recorded date, for a collection the server already has. A collection not saved yet has none to count.
+    scope.launch {
+        val n = runCatching { RaviloApi.getUndatedCount(c.id, currentScopeIsGlobal, currentUserId) }.getOrNull() ?: return@launch
+        val line = container.querySelector("#ch-tl-undated") as? HTMLElement ?: return@launch
+        line.innerHTML = undatedLineHtml(n)
+        line.style.display = ""
+    }
+
     // Hero enable toggle
     container.querySelector("#ch-hero-enabled")?.addEventListener("change") { _ ->
         val cb = container.querySelector("#ch-hero-enabled") as? HTMLInputElement ?: return@addEventListener
@@ -1622,6 +1681,10 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
         val styleVal = (container.querySelector("input[name='ch-ed-style']:checked") as? HTMLInputElement)?.value ?: "logo"
         val heroEn = (container.querySelector("#ch-hero-enabled") as? HTMLInputElement)?.checked ?: false
         val rowsMode = (container.querySelector("input[name='ch-rows-mode']:checked") as? HTMLInputElement)?.value ?: "inherit"
+        val layoutVal = (container.querySelector("input[name='ch-layout']:checked") as? HTMLInputElement)?.value ?: "rows"
+        val tlOrder = (container.querySelector("input[name='ch-tl-order']:checked") as? HTMLInputElement)?.value ?: "NEWEST"
+        val tlGroup = (container.querySelector("input[name='ch-tl-group']:checked") as? HTMLInputElement)?.value ?: "FIVE_YEARS"
+        val tlContinue = (container.querySelector("#ch-tl-continue") as? HTMLElement)?.classList?.contains("on") ?: true
         fun padOf(t: String, r: String, b: String, l: String): ChannelButtonPadding? {
             val top = (container.querySelector("#$t") as? HTMLInputElement)?.value?.toIntOrNull() ?: 0
             val right = (container.querySelector("#$r") as? HTMLInputElement)?.value?.toIntOrNull() ?: 0
@@ -1644,6 +1707,12 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
             else cur.pageHero,
             paddingLogo = paddingLogo,
             paddingText = paddingText,
+            layout = if (layoutVal == "timeline") ChannelLayout.TIMELINE else ChannelLayout.ROWS,   // DEB-11097 (FR-3)
+            timeline = TimelineDefaults(
+                order = if (tlOrder == "OLDEST") TimelineOrder.OLDEST else TimelineOrder.NEWEST,
+                group = TimelineGroup.entries.firstOrNull { it.name == tlGroup } ?: TimelineGroup.FIVE_YEARS,
+                continueWatching = tlContinue,
+            ),
             // R143: the system block is already in cur.rows (mutated live by the system-row toggles); copy preserves it.
             rows = if (rowsMode == "custom") (cur.rows ?: ChannelRowsConfig()).copy(mode = "custom") else null,
         )
@@ -1809,7 +1878,18 @@ private fun ChannelRowsConfig.nextItemOrder(): Int = (items.maxOfOrNull { it.ord
  *  `media_kind` ("MOVIE" / "SERIES" / "MUSIC_VIDEO" / null), mapped both ways for a collection. */
 private fun includeToMediaKind(include: String): String? = when (include) { "movies" -> "MOVIE"; "series" -> "SERIES"; "musicvideos" -> "MUSIC_VIDEO"; else -> null }
 private fun mediaKindToInclude(mediaKind: String?): String = when (mediaKind) { "MOVIE" -> "movies"; "SERIES" -> "series"; "MUSIC_VIDEO" -> "musicvideos"; else -> "all" }
-private fun mediaKindLabel(mediaKind: String?): String? = when (mediaKind) { "MOVIE" -> "Movies"; "SERIES" -> "Series"; "MUSIC_VIDEO" -> "Music videos"; else -> null }
+private fun mediaKindLabel(mediaKind: String?): String? = when (mediaKind) { "MOVIE" -> "Movies"; "SERIES" -> "Series"; "MUSIC_VIDEO" -> "Music videos"; "HOME_VIDEO" -> "Home video"; else -> null }   // DEB-11097 (FR-5)
+
+/** DEB-11097 (DEB-11072 FR-5) — the one line under the Layout choice. */
+private fun layoutHint(timeline: Boolean): String =
+    if (timeline) "Every video in this collection, in bands by the year it was recorded. Viewers can change the order and the bands on the page."
+    else "A page hero and content rows, as on Home."
+
+/** DEB-11097 (DEB-11072 FR-5) — the Timeline card's count of titles with no recorded date, linking to the Library's Home videos view filtered to them. */
+private fun undatedLineHtml(n: Int): String =
+    if (n == 0) "Every title in this collection has a recorded date."
+    else "<b style=\"color:var(--ink)\">$n title${if (n == 1) "" else "s"}</b> in this collection ${if (n == 1) "has" else "have"} no recorded date. They show under Undated. " +
+        "<a href=\"#/library?kind=HOME_VIDEO&amp;filter=no_recorded\">Show them in the Library →</a>"
 
 /** Rich hero-items editor overlay: thumbnail rows + DnD reorder + search picker for adding. */
 private fun openHeroEditorOverlay(
