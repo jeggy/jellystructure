@@ -4156,7 +4156,7 @@ private fun wireArtRail() {
         val scope = artScope ?: return@addEventListener
         val item = artItem ?: return@addEventListener
         val seasons = artTargets.filter { it.kind == "season" }.map { it.season }.sorted()
-        if (seasons.isNotEmpty()) StudioWalk(item, seasons, scope) { artItem?.let { scope.launch { loadArtworkTab(it, scope) } }; Unit }.start()
+        if (seasons.isNotEmpty()) StudioWalk(item, seasons, scope) { artItem?.let { artStillBust++; scope.launch { loadArtworkTab(it, scope) } }; Unit }.start()
     }
     (document.getElementById("art-asset-sel") as? org.w3c.dom.HTMLSelectElement)?.addEventListener("change") {
         val idx = (document.getElementById("art-asset-sel") as? org.w3c.dom.HTMLSelectElement)?.value?.toIntOrNull() ?: return@addEventListener
@@ -4454,7 +4454,7 @@ private fun wireArtGallery() {
     }
     fun launchStudio(restore: StudioRecipeAnswer?) {
         val item = artItem ?: return
-        val onSaved = { artItem?.let { scope.launch { loadArtworkTab(it, scope, keep = artSel) } }; Unit }
+        val onSaved = { artItem?.let { artStillBust++; scope.launch { loadArtworkTab(it, scope, keep = artSel) } }; Unit }   // DEB-11151: the thumbnail URL is cached for a day, so a studio save changes its b=
         if (t.kind == "season") { openSeasonStudio(scope, item, t.season, null, restore, onSaved); return }
         openArtworkStudio(
             scope, item.id, item.title, t.asset, null,
@@ -4570,7 +4570,7 @@ private fun wireArtGallery() {
         val input = document.getElementById("art-upload-file") as? HTMLInputElement ?: return@addEventListener
         val file = input.files?.item(0) ?: return@addEventListener
         jsUpload(uploadUrl, t.asset, file)
-        scope.launch { delay(2200); showDetailMsg("Upload submitted.", true); t.onDisk = true; artStillBust++; renderArtRail(); wireArtRail(); selectArtTarget(artSel) }
+        scope.launch { delay(2200); showDetailMsg("Upload submitted.", true); artStillBust++; artItem?.let { loadArtworkTab(it, scope, keep = artSel) } }   // DEB-11151: Edit and Previous (n) are asked of the server again
     }
     val dz = document.getElementById("art-dropzone") as? HTMLElement
     dz?.addEventListener("click") { (document.getElementById("art-upload-btn") as? HTMLElement)?.click() }
@@ -4580,7 +4580,7 @@ private fun wireArtGallery() {
         e.preventDefault(); dz.classList.remove("over")
         val file = (e as? org.w3c.dom.DragEvent)?.dataTransfer?.files?.item(0) ?: return@addEventListener
         jsUpload(uploadUrl, t.asset, file)
-        scope.launch { delay(2200); showDetailMsg("Upload submitted.", true); t.onDisk = true; artStillBust++; renderArtRail(); wireArtRail(); selectArtTarget(artSel) }
+        scope.launch { delay(2200); showDetailMsg("Upload submitted.", true); artStillBust++; artItem?.let { loadArtworkTab(it, scope, keep = artSel) } }   // DEB-11151: Edit and Previous (n) are asked of the server again
     }
 }
 
