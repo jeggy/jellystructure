@@ -157,6 +157,7 @@ All additions are optional fields with defaults, decoded by `RaviloWireJson` as 
     - then one row per band in the admin's default Order and Group (FR-6's bands, titled with FR-6's labels). With *None*, this is one row titled with the collection's name;
     - each band row carries at most 30 videos. When it has more, it offers See all, seeded with the collection's query and the band's year range. The year facet already exists (DEB-2837), and FR-1 makes a home video's year its recorded year;
     - the Undated row carries every undated video, and it has no See all.
+    - **Row titles and ids** (settled in the build, DEB-11097). A band row is titled with the label alone, with no count, because the row shows its own tiles. Its id is `timeline-` and the band's id (`y2019`, `f2015`, `d2010`, `all`, `undated`). The titles are in the viewer's language. A band row with a See all opens in the year order, newest first when the collection's Order is *Newest first*.
   - **Where the new fields appear.** `recorded` and `runtime_seconds` are filled on the cards in `timeline`. Elsewhere they may be null.
 - **What the apps do.** An app that knows Timeline draws `timeline`, and from `rows` it takes only Continue watching. An app that does not know Timeline draws `rows` as it does today.
 - **Who sees the collection.** It is hidden from a viewer for whom `timeline` is empty, by the same rule as R228. A viewer who may not see the family videos never sees the collection on the rail.
@@ -168,6 +169,7 @@ All additions are optional fields with defaults, decoded by `RaviloWireJson` as 
   - *Page hero* and *Content rows* are hidden.
   - In their place come the Timeline defaults: **Order**, **Group**, and **Continue watching at the top**, an on/off switch.
   - Below them, one line counts the titles in this collection with **no recorded date**. It links to FR-2's Library view.
+  - **The count** (settled in the build, DEB-11097). It is read from the server, `GET /api/tv/admin/channels/{id}/undated-count`, for the saved collection in the editor's scope. A home video counts when it has no recorded date, and any other kind when it has no year, the same rule the Undated band uses. A collection the server does not have yet shows no line. At 0 the line reads *Every title in this collection has a recorded date.*
 - **What stays.** *Button* and *Content filter* are unchanged for both layouts.
   - The *Content filter* summary names the home-video kind as `Home video` (`Type is Home video`). Today its label table
     knows only films, series and music videos, so a home-video filter shows no summary.
