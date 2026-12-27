@@ -88,6 +88,7 @@ internal class StudioDraft(
     var dlgTpl = "{title}"
     var dlgErr: String? = null
     var dlgBusy = false
+    var coll: CollLogoSpec? = null      // *Make logo* on a collection (DEB-10850, FR-15): the canvas, the brand backdrop and where *Save* goes
     var pictureSaved = false            // the picture answered 200 and only the logo is left (FR-5.5)
 
     // Guides and the preview (DEB-10849, FR-9)
@@ -121,12 +122,14 @@ internal fun openArtworkStudio(
     hasLogo: Boolean = false,
     walk: StudioWalk? = null,
     restore: StudioRecipeAnswer? = null,   // *Edit* (FR-14.2): the stored recipe, put back in the draft
+    coll: CollLogoSpec? = null,            // a collection's logo (FR-15): target is "clearlogo" and [itemId] is empty
     onSaved: () -> Unit,
 ) {
     val textOnly = target == "clearlogo"
     val spec = (if (textOnly) ArtworkTarget.POSTER else ArtworkTarget.of(if (target.startsWith("season")) "poster" else target)) ?: return
     studioScope = scope
     val d = StudioDraft(itemId, title, target, spec, season, episodes, hasVideo, currentAsset, year, seasonName, hasLogo, textOnly, walk, onSaved)
+    d.coll = coll
     studioDraft = d
     // The last style used in a season walk is applied to the next season's draft (FR-11.6).
     walk?.style?.let { st ->
@@ -156,6 +159,9 @@ internal fun targetName(d: StudioDraft) = when {
     d.season == 0 -> "Specials poster"
     else -> "Season ${d.season} poster"
 }
+
+private fun headTitle(d: StudioDraft) = if (d.coll != null) "Make logo" else "Make artwork"
+private fun headWhat(d: StudioDraft) = if (d.coll != null) "${d.title.esc()} · Collection logo" else "${targetName(d).esc()} · ${d.title.esc()}"
 
 internal fun studioRender() {
     val d = studioDraft ?: return
@@ -204,7 +210,7 @@ private fun stageToolsHtml(d: StudioDraft) = when (d.step) { 1 -> cropToolsHtml(
 private fun desktopHtml(d: StudioDraft): String = """
   <div class="as-studio">
     <div class="as-head">
-      <div class="as-title"><b>Make artwork</b><span class="as-what">${targetName(d).esc()} · ${d.title.esc()}</span></div>
+      <div class="as-title"><b>${headTitle(d)}</b><span class="as-what">${headWhat(d)}</span></div>
       <div class="as-steps">${stepsHtml(d)}</div>
       <div class="as-acts">
         ${if (d.step > 0 && !d.textOnly) """<button type="button" class="btn sm ghost" data-as="back">Back</button>""" else ""}
@@ -226,7 +232,7 @@ private fun phoneHtml(d: StudioDraft): String = """
   <div class="as-ph">
     <div class="as-ph-top">
       <button type="button" class="btn ghost btn-ico" data-as="close" aria-label="Close the studio">✕</button>
-      <div class="t"><b>Make artwork</b><span>${targetName(d).esc()} · ${d.title.esc()}</span></div>
+      <div class="t"><b>${headTitle(d)}</b><span>${headWhat(d)}</span></div>
       <div class="as-ph-tools" style="padding:0;border:0;background:none;display:flex;gap:6px;align-items:center">${previewButtonHtml(d)}${if (d.step == 2) textToolsHtml(d) else ""}</div>
     </div>
     ${d.walk?.let { walkHtml(it) } ?: ""}

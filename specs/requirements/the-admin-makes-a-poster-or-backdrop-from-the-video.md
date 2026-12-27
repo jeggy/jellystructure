@@ -366,6 +366,11 @@ server after every change.
    *Make artwork* opens; `seasons` lists the season numbers with no poster. The header is read from the file's first megabyte (JPEG, PNG and WebP);
    a poster whose size cannot be read is not called mis-shaped. Every kind is listed, music videos too, and the page's kind chips narrow them.
 
+   **Build note (2026-12-27, DEB-10850).** `#/artwork-missing` is `ArtworkMissingPage.kt`, linked from the Library as *Artwork to make (n)* (the count is `?summary=1`).
+   The problem and kind chips and the *No TMDB match or home video* switch (on by default; it keeps an item with no TMDB id and every home video) only hide rows of the one
+   list the server sent, so nothing is derived. *Make artwork* reads the item and opens the studio on the first problem's target: `no_poster` and `poster_shape` open
+   the poster, `no_backdrop` the backdrop, `no_logo` the *Logo* target and `seasons_without_poster` the first listed season. A save re-reads the list.
+
 ### FR-13 — Fix a picture you already have (suggestion 6)
 
 1. **Fit fills,** for FR-3.3:
@@ -449,6 +454,18 @@ server after every change.
    - Next to the `brand_color` field: two or three colour stops and an angle, with swatches taken from the logo's
      colours.
    - It writes the same `linear-gradient(…)` string the field takes today, and typing in the field still works.
+
+   **Build note (2026-12-27, DEB-10850).**
+   - *Make logo* opens the studio with a `CollLogoSpec` (`ArtworkStudioCollection.kt`), the *Logo* target with no item. The canvas is `CollectionLogoCanvas.size`: 224 × 94 less
+     the `pad-logo-*` fields as they stand in the editor (unsaved ones included), × 3, never under 3 px a side.
+   - The backdrop is CSS under the canvas, so it cannot reach the PNG: the field's brand fill, the tile's 8 % white sheen from the top-start and the first eight letters of the name at 6 %.
+     It fills the padded canvas, not the whole tile, so the sheen and watermark sit a little differently from Ravilo's when the padding is large.
+   - *Save logo* trims the text to its bounds plus 4 % at the canvas's own scale (so the file is never larger than the padded tile × 3) and hands the PNG to the editor's
+     `RaviloApi.uploadChannelLogo`. On a refusal the studio stays open with the server's sentence; on success the logo field and the logo library are set as after an upload.
+     *Make logo* has no *Also save the text as the logo* tick and no preview strip.
+   - The fill builder is `CollectionFillBuilder.kt` over `CollectionFill` (commonMain): it opens on the field's string (a solid `#rrggbb` becomes a fill from it to 40 % of it; anything it
+     cannot read opens on the default), and every change writes `linear-gradient(<angle>deg,<colour> <pos>%,…)` back into the field and its preview. Swatches are the logo's opaque colours.
+   - Not testable in CI: the canvas and the pointer work, and the sheen against Ravilo's tile. They go to the QA ticket.
 
 ## Tests
 

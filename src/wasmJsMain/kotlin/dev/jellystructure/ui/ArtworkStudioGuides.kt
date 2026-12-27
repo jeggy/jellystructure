@@ -67,6 +67,7 @@ private fun scrim(css: String) = """<i style="position:absolute;inset:0;pointer-
 /** FR-9.4: the draft in its slots. A poster is a tile; a backdrop is the TV hero, the phone hero and the landscape tile; a logo sits over the item's backdrop as the TV hero. */
 internal fun previewSlotsHtml(d: StudioDraft, big: Boolean): String {
     val m = if (big) 1.35 else 1.0
+    if (d.coll != null) return ""   // a collection logo is previewed on the stage itself, over the tile's own fill
     if (d.textOnly) return slot("On the TV", "pv-tv", ArtworkGuides.TV_W_DP * K_TV * m, ArtworkGuides.TV_HERO_H_DP * K_TV * m, "as-pv-tv", tvScrims())
     if (d.spec == dev.jellystructure.media.ArtworkTarget.POSTER)
         return slot("A tile", "pv-tile", ArtworkGuides.POSTER_W_DP * K_TILE * m, ArtworkGuides.POSTER_H_DP * K_TILE * m, "as-pv-tile focus")
@@ -82,7 +83,7 @@ private fun tvScrims() =
         scrim("linear-gradient(180deg,rgba($BG,0) 0%,rgba($BG,.55) 45%,rgb($BG) 100%)")
 
 internal fun previewStripHtml(d: StudioDraft): String =
-    if (d.step == 0 || (!d.textOnly && d.picked == null)) "<div></div>"
+    if (d.coll != null || d.step == 0 || (!d.textOnly && d.picked == null)) "<div></div>"
     else """<div class="as-preview" aria-label="Preview"><span class="cap">Preview</span><div class="as-pv-row">${previewSlotsHtml(d, big = false)}</div></div>"""
 
 /** The phone's *Preview* sheet (FR-6.2): the same slots, opened from the top bar. */
@@ -90,7 +91,7 @@ internal fun previewSheetHtml(d: StudioDraft): String =
     if (!d.previewOpen) "" else """<div class="as-scrim" data-pv="close" style="display:block"></div><div class="as-sheet" role="dialog" aria-label="Preview" style="z-index:7;height:auto;padding-bottom:20px"><div class="as-grab"></div><div class="row" style="display:flex;align-items:center;margin-bottom:12px"><b>Preview</b><span class="spacer" style="flex:1"></span><button type="button" class="btn btn-ico ghost" data-pv="close" aria-label="Close the preview">✕</button></div><div class="as-pv-row" style="flex-wrap:wrap;justify-content:center">${previewSlotsHtml(d, big = false)}</div><div class="as-note" style="margin-top:10px">The draft, drawn where Ravilo draws it.</div></div>"""
 
 internal fun previewButtonHtml(d: StudioDraft): String =
-    if (d.step == 0 || (!d.textOnly && d.picked == null)) "" else """<button type="button" class="btn sm" data-pv="open">Preview</button>"""
+    if (d.coll != null || d.step == 0 || (!d.textOnly && d.picked == null)) "" else """<button type="button" class="btn sm" data-pv="open">Preview</button>"""
 
 internal fun wirePreview(d: StudioDraft, host: HTMLElement) {
     studioOn(host, "[data-as=guides]") { d.guides = !d.guides; studioRender() }
@@ -186,6 +187,7 @@ internal fun paintPreview(d: StudioDraft) {
 internal fun loadPreviewPictures(d: StudioDraft) {
     if (d.pvRequested) return
     d.pvRequested = true
+    if (d.coll != null) return
     if (d.hasLogo && !d.textOnly) asLoadImg("/api/tv/image/${d.itemId}/logo?w=400") { img -> if (img != null) { d.pvLogo = img; paintPreview(d) } }
     if (d.textOnly) asLoadImg("/api/tv/image/${d.itemId}/backdrop?w=960") { img -> if (img != null) { d.pvBackdrop = img; paintPreview(d) } }
 }

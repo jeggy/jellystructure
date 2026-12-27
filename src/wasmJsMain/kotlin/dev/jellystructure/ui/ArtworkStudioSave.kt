@@ -60,6 +60,7 @@ private fun saveLogo(d: StudioDraft) {
 }
 
 internal fun saveDraft(d: StudioDraft) {
+    d.coll?.let { saveCollectionLogo(d, it); return }
     if (d.saving) return
     if (d.pictureSaved) { d.saving = true; d.saveError = null; studioRender(); saveLogo(d); return }
     val out = renderWithText(d) ?: return

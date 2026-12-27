@@ -106,7 +106,7 @@ internal fun paintLayer(cv: JsAny, layer: TextLayer, lay: TextLayout, ox: Double
 
 /** The picture the layers sit on, at the output size: the crop or Fit, drawn once and kept. A *Logo* has none, only a transparent canvas. */
 internal fun textBase(d: StudioDraft): JsAny? {
-    if (d.textOnly) return d.textBase ?: asCanvas(LOGO_W, LOGO_H).also { d.textBase = it }
+    if (d.textOnly) return d.textBase ?: asCanvas(d.coll?.w ?: LOGO_W, d.coll?.h ?: LOGO_H).also { d.textBase = it }
     return d.textBase ?: renderOutput(d)?.also { d.textBase = it }
 }
 
@@ -154,7 +154,8 @@ internal fun paintTextStage(d: StudioDraft, stage: HTMLElement) {
     val r = asRect(stage.unsafeCast<JsAny>()).split(",").map { it.toDouble() }
     val k = min(max(60.0, r[2] - 36.0) / cw, max(60.0, r[3] - 36.0) / ch)
     val vw = (cw * k).roundToInt(); val vh = (ch * k).roundToInt()
-    stage.innerHTML = """<div class="as-cv${if (d.textOnly) " checker" else ""}" id="as-cv" style="width:${vw}px;height:${vh}px"><canvas id="as-canvas" width="$cw" height="$ch" style="width:100%;height:100%;display:block"></canvas>${guidesHtml(d)}<div id="as-ov" style="position:absolute;inset:0"></div></div>"""
+    val coll = d.coll
+    stage.innerHTML = """<div class="as-cv${if (d.textOnly && coll == null) " checker" else ""}" id="as-cv" style="width:${vw}px;height:${vh}px">${if (coll != null) collBackdropHtml(coll, vw) else ""}<canvas id="as-canvas" width="$cw" height="$ch" style="width:100%;height:100%;display:block;position:relative"></canvas>${guidesHtml(d)}<div id="as-ov" style="position:absolute;inset:0"></div></div>"""
     relayout(d)
     repaintCanvas(d)
     buildOverlay(d)

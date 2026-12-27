@@ -1212,6 +1212,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
                 <div style="display:flex;gap:6px;margin-top:6px;align-items:center">
                   <input id="ch-ed-logo" class="input input-fs8" style="flex:1;" value="${(c.logoUrl ?: "").htmlEsc()}" placeholder="https://… or upload below">
                   <button id="ch-logo-upload-btn" class="btn" title="Upload image file" style="flex:none;padding:0 10px;height:34px;font-size:.8rem">⬆ Upload</button>
+                  <button id="ch-logo-make-btn" class="btn" title="Make a logo from text" style="flex:none;padding:0 10px;height:34px;font-size:.8rem">✦ Make logo</button>
                   <input type="file" id="ch-logo-file" accept="image/png,image/svg+xml,image/jpeg,image/webp" style="display:none">
                 </div>
                 <div id="ch-logo-library" style="margin-top:8px"></div>
@@ -1223,7 +1224,9 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
                 <div style="display:flex;gap:8px;align-items:center">
                   <input type="color" id="ch-color-native" value="$solidHex" title="Custom colour" style="width:36px;height:36px;padding:2px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:transparent;flex:none">
                   <input id="ch-ed-color" class="input input-fs8" style="flex:1;" value="${(c.brandColor ?: "").htmlEsc()}" placeholder="#1a1a2e or linear-gradient(…)">
+                  <button type="button" id="ch-fb-toggle" class="btn sm" aria-expanded="false" style="flex:none">Fill builder ▾</button>
                 </div>
+                <div id="ch-fb-host" style="display:none"></div>
               </div>
 
               <!-- R53 padding per display mode -->
@@ -1546,6 +1549,30 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
     scope.launch {
         val logos = runCatching { RaviloApi.listChannelLogos() }.getOrDefault(emptyList())
         renderLogoLibrary(logos, c.logoUrl ?: "")
+    }
+
+    // DEB-10850 (DEB-10826 FR-15.1–15.3) — *Make logo*: the studio's Text step on the padded tile at ×3 over the brand fill; the PNG goes through the upload above.
+    container.querySelector("#ch-logo-make-btn")?.addEventListener("click") { _ ->
+        fun pad(id: String) = (container.querySelector("#$id") as? HTMLInputElement)?.value?.toIntOrNull()?.coerceIn(0, 40) ?: 0
+        val (cw, chh) = dev.jellystructure.media.CollectionLogoCanvas.size(pad("pad-logo-top"), pad("pad-logo-right"), pad("pad-logo-bottom"), pad("pad-logo-left"))
+        val name = (container.querySelector("#ch-ed-name") as? HTMLInputElement)?.value?.trim().orEmpty().ifEmpty { c.name.ifBlank { "Collection" } }
+        val brand = channelFillCss((container.querySelector("#ch-ed-color") as? HTMLInputElement)?.value?.trim()?.ifBlank { null })
+        val spec = CollLogoSpec(cw, chh, brand, name) { png, done ->
+            scope.launch {
+                runCatching { RaviloApi.uploadChannelLogo("logo.png", png) }.onSuccess { logo ->
+                    setLogoUrl(logo.url)
+                    renderLogoLibrary(runCatching { RaviloApi.listChannelLogos() }.getOrDefault(emptyList()), logo.url)
+                    done(null)
+                }.onFailure { done(it.message ?: "The upload failed.") }
+            }
+        }
+        openArtworkStudio(scope, "", name, "clearlogo", null, emptyList(), hasVideo = false, currentAsset = null, coll = spec, onSaved = {})
+    }
+    // DEB-10850 (FR-15.4) — the fill builder writes the brand-fill field's own string.
+    wireFillBuilder(container, container.querySelector("#ch-fb-toggle") as? HTMLElement, container.querySelector("#ch-fb-host") as? HTMLElement, colorInput,
+        logoUrl = { (container.querySelector("#ch-ed-logo") as? HTMLInputElement)?.value.orEmpty() }) { css ->
+        colorInput?.value = css
+        updateColorPreview(css)
     }
 
     // Hero enable toggle

@@ -220,6 +220,7 @@ fun renderLibrary(container: Element, scope: CoroutineScope, query: Map<String, 
           <button id="lib-clear" class="chip" style="display:none">✕ Clear filters</button>
           <a id="lib-collections" class="chip" href="#/jellyfin-collections" title="Hand-made collections, kept in Jellyfin">Jellyfin collections →</a>
           <a id="lib-audio-versions" class="chip" href="#/audio-versions" title="Films and episodes with two audio tracks in one language that nothing tells apart">Audio to label</a>
+          <a id="lib-artwork-missing" class="chip" href="#/artwork-missing" title="Titles whose poster, backdrop or logo is missing or the wrong shape">Artwork to make</a>
           <span class="spacer" style="flex:1"></span>
           <select id="lib-sort" class="input input-fs83" style="width:auto;">
             <option value="">recently added ▾</option>
@@ -243,6 +244,8 @@ fun renderLibrary(container: Element, scope: CoroutineScope, query: Map<String, 
     scope.launch { refreshHeldBackNote(scope) }
     // DEB-10766 (DEB-10754 FR-6) — the count is the server's: files whose audio needs a version.
     scope.launch { audioToLabelCount()?.let { (document.getElementById("lib-audio-versions") as? HTMLElement)?.textContent = "Audio to label ($it)" } }
+    // DEB-10850 (DEB-10826, FR-12) — the count is the server's: items with a missing or mis-shaped picture.
+    scope.launch { artworkToMakeCount()?.let { (document.getElementById("lib-artwork-missing") as? HTMLElement)?.textContent = "Artwork to make ($it)" } }
     // Bug fix: a card with no stored posterPath (see posterCardHtml) falls back to attempting the real
     // artwork route rather than assuming there's nothing to show — a genuine miss (item truly has no
     // poster on disk) needs to swap that broken `<img>` for the plain placeholder. `error` events don't

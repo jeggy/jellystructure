@@ -10,6 +10,7 @@ import dev.jellystructure.ui.settingsRoute
 import dev.jellystructure.ui.showTab
 import dev.jellystructure.ui.leaveAiPage
 import dev.jellystructure.ui.renderAudioVersions
+import dev.jellystructure.ui.renderArtworkMissing
 import dev.jellystructure.ui.renderJellyfinCollections
 import dev.jellystructure.ui.renderActivity
 import dev.jellystructure.ui.renderAiPage
@@ -123,12 +124,13 @@ object App {
         }
         val container = document.getElementById("page-content") ?: return
         // Phase 278 — an album or artist page belongs to the Library in the sidebar.
-        updateActiveNav(if (path.startsWith("/album/") || path.startsWith("/artist/") || path.startsWith("/audiobook/") || path.startsWith("/audiobook-author/") || path.startsWith("/jellyfin-collections") || path.startsWith("/audio-versions")) "/library" else Router.current())
+        updateActiveNav(if (path.startsWith("/album/") || path.startsWith("/artist/") || path.startsWith("/audiobook/") || path.startsWith("/audiobook-author/") || path.startsWith("/jellyfin-collections") || path.startsWith("/audio-versions") || path.startsWith("/artwork-missing")) "/library" else Router.current())
         when {
             path == "/" || path.isEmpty() || path == "/dashboard" -> renderDashboard(container, scope)
             path.startsWith("/library") -> renderLibrary(container, scope, query)
             path.startsWith("/jellyfin-collections") -> renderJellyfinCollections(container, scope, query)   // DEB-4075 (DEB-4032, FR-6)
             path == "/audio-versions" -> renderAudioVersions(container, scope)   // DEB-10766 (DEB-10754, FR-6)
+            path == "/artwork-missing" -> renderArtworkMissing(container, scope)   // DEB-10850 (DEB-10826, FR-12)
             path.startsWith("/media/") && path.contains("/bulk-reorder") -> {
                 val id = path.removePrefix("/media/").substringBefore('/')
                 if (id.isNotEmpty()) renderBulkReorderWizard(container, scope, id)
