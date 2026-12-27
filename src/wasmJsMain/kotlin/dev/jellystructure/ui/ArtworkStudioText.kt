@@ -155,7 +155,7 @@ internal fun paintTextStage(d: StudioDraft, stage: HTMLElement) {
     val k = min(max(60.0, r[2] - 36.0) / cw, max(60.0, r[3] - 36.0) / ch)
     val vw = (cw * k).roundToInt(); val vh = (ch * k).roundToInt()
     val coll = d.coll
-    stage.innerHTML = """<div class="as-cv${if (d.textOnly && coll == null) " checker" else ""}" id="as-cv" style="width:${vw}px;height:${vh}px">${if (coll != null) collBackdropHtml(coll, vw) else ""}<canvas id="as-canvas" width="$cw" height="$ch" style="width:100%;height:100%;display:block;position:relative"></canvas>${guidesHtml(d)}<div id="as-ov" style="position:absolute;inset:0"></div></div>"""
+    stage.innerHTML = """<div class="as-cv${if (d.textOnly && coll == null) " checker" else ""}" id="as-cv" style="width:${vw}px;height:${vh}px">${if (coll != null) collBackdropHtml(coll, vw) else ""}<canvas id="as-canvas" width="$cw" height="$ch" style="width:100%;height:100%;display:block;position:relative"></canvas>${guidesHtml(d)}<div id="as-ov" style="position:absolute;inset:0"></div></div><div id="as-flags" class="as-flags"></div>"""
     relayout(d)
     repaintCanvas(d)
     buildOverlay(d)
@@ -192,8 +192,9 @@ internal fun buildOverlay(d: StudioDraft) {
         val sel = i == d.sel
         val said = flagLine(d, i, cw, ch)
         val pad = 4.0
-        """<div class="as-layer left${if (sel) " sel" else ""}${if (said != null) " warn" else ""}" data-layer="$i" tabindex="${if (sel) 0 else -1}" role="button" aria-label="Text layer ${i + 1}: ${d.layers[i].text.esc()}" style="left:${pct(lay.left - pad, cw)};top:${pct(lay.top - pad, ch)};width:${pct(lay.width + 2 * pad, cw)};height:${pct(lay.height + 2 * pad, ch)};touch-action:none">${if (sel) """<span class="lh tl" data-lh="tl"></span><span class="lh br" data-lh="br"></span>""" else ""}${if (said != null) """<span class="as-flag">⚠ ${said.esc()}</span>""" else ""}</div>"""
+        """<div class="as-layer left${if (sel) " sel" else ""}${if (said != null) " warn" else ""}" data-layer="$i" tabindex="${if (sel) 0 else -1}" role="button" aria-label="Text layer ${i + 1}: ${d.layers[i].text.esc()}" style="left:${pct(lay.left - pad, cw)};top:${pct(lay.top - pad, ch)};width:${pct(lay.width + 2 * pad, cw)};height:${pct(lay.height + 2 * pad, ch)};touch-action:none">${if (sel) """<span class="lh tl" data-lh="tl"></span><span class="lh br" data-lh="br"></span>""" else ""}</div>"""
     } + "<div id=\"as-snaps\"></div>"
+    syncFlags(d, cw, ch)
     wireOverlay(d, ov, cw, ch)
 }
 
@@ -224,11 +225,37 @@ private fun moveBox(d: StudioDraft, i: Int, cw: Double, ch: Double) {
     // The warning follows the box while it is dragged (FR-9.3).
     val said = flagLine(d, i, cw, ch)
     if (said != null) el.classList.add("warn") else el.classList.remove("warn")
-    var flag = el.querySelector(".as-flag") as? HTMLElement
-    if (said == null) flag?.remove()
-    else {
-        if (flag == null) { flag = document.createElement("span") as HTMLElement; flag.className = "as-flag"; el.appendChild(flag) }
-        flag.textContent = "⚠ $said"
+    syncFlags(d, cw, ch)
+}
+
+/**
+ * The warning tags (FR-9.3, FR-10.2) live beside the picture, not in it: the picture clips its children, so a tag drawn under
+ * a layer at the right or bottom edge was cut off. Each sits below its layer, flips above it when the stage has no room
+ * below, and is held inside the stage on both axes so its words can always be read.
+ */
+private fun syncFlags(d: StudioDraft, cw: Double, ch: Double) {
+    val host = document.getElementById("as-flags") as? HTMLElement ?: return
+    val stage = host.parentElement as? HTMLElement ?: return
+    fun rect(el: HTMLElement) = asRect(el.unsafeCast<JsAny>()).split(",").map { it.toDouble() }
+    host.innerHTML = d.layers.indices.joinToString("") { i ->
+        val said = flagLine(d, i, cw, ch) ?: return@joinToString ""
+        """<span class="as-flag" data-flag="$i">⚠ ${said.esc()}</span>"""
+    }
+    val s = rect(stage)
+    val gap = 12.0; val edge = 4.0
+    for (i in d.layers.indices) {
+        val flag = host.querySelector("[data-flag=\"$i\"]") as? HTMLElement ?: continue
+        val box = document.querySelector("#as-ov [data-layer=\"$i\"]") as? HTMLElement ?: continue
+        val b = rect(box); val f = rect(flag)
+        val below = b[1] + b[3] + gap
+        val above = b[1] - gap - f[3]
+        val top = when {
+            below + f[3] <= s[1] + s[3] - edge -> below
+            above >= s[1] + edge -> above
+            else -> s[1] + s[3] - edge - f[3]
+        }
+        val left = b[0].coerceIn(s[0] + edge, max(s[0] + edge, s[0] + s[2] - edge - f[2]))
+        flag.style.left = "${left - s[0]}px"; flag.style.top = "${top - s[1]}px"
     }
 }
 
@@ -446,6 +473,7 @@ private fun hexOf(v: String): Int = v.removePrefix("#").toIntOrNull(16) ?: 0
 internal fun wireText(d: StudioDraft, host: HTMLElement) {
     if (d.step != 2) return
     val scope = studioScope ?: return
+    watchPointer()
     studioOn(host, "[data-layer-row]") { el -> d.sel = el.getAttribute("data-layer-row")?.toIntOrNull() ?: return@studioOn; studioRender() }
     studioOn(host, "[data-t=add]") { addLayer(d, ArtworkText.newLayer(d.title, y = if (d.layers.isEmpty()) 0.8 else 0.5)) }
     studioOn(host, "[data-t=del]") { deleteLayer(d) }
@@ -477,8 +505,11 @@ internal fun wireText(d: StudioDraft, host: HTMLElement) {
     wireRanges(d, host)
     wireColours(d, host)
     (host.querySelector("[data-t=text]") as? HTMLTextAreaElement)?.let { ta ->
-        ta.addEventListener("input") { beginGesture(d); liveFromPanel(d) { it.copy(text = ta.value) } }
-        ta.addEventListener("change") { finishPanelGesture(d) }
+        ta.addEventListener("input") {
+            beginGesture(d); liveFromPanel(d) { it.copy(text = ta.value) }
+            (host.querySelector("[data-layer-row=\"${d.sel}\"] .t") as? HTMLElement)?.textContent = ta.value.ifBlank { "(empty)" }
+        }
+        ta.addEventListener("change") { finishPanelGesture(d, afterPointer = true) }
     }
     wireSheet(d, host)
     wireStyles(d, host)
@@ -496,10 +527,32 @@ private fun liveFromPanel(d: StudioDraft, change: (TextLayer) -> TextLayer) {
 
 private fun moveBoxPublic(d: StudioDraft, base: JsAny) = moveBox(d, d.sel, asDimW(base).toDouble(), asDimH(base).toDouble())
 
-private fun finishPanelGesture(d: StudioDraft) {
+private fun finishPanelGesture(d: StudioDraft, afterPointer: Boolean = false) {
     val p = d.pending; d.pending = null
     if (p != null && p.layers != d.layers) d.history.record(p)
-    studioRender()
+    if (afterPointer && pointerHeld) renderWhenPointerLifts() else studioRender()
+}
+
+private var pointerHeld = false
+private var pointerWatched = false
+
+/** The text box's `change` fires on the mousedown that takes focus away; redrawing the panel then replaces the control under the pointer, so the click never lands. Wait for the pointer to lift and the click to run. */
+private fun renderWhenPointerLifts() = onceAfterPointerUp { studioRender() }
+
+private fun onceAfterPointerUp(run: () -> Unit): Unit = js("""{
+    window.addEventListener('pointerup', () => setTimeout(() => run(), 0), { capture: true, once: true });
+}""")
+
+private fun pointerState(set: (Boolean) -> Unit): Unit = js("""{
+    window.addEventListener('pointerdown', () => set(true), true);
+    window.addEventListener('pointerup', () => set(false), true);
+    window.addEventListener('pointercancel', () => set(false), true);
+}""")
+
+internal fun watchPointer() {
+    if (pointerWatched) return
+    pointerWatched = true
+    pointerState { pointerHeld = it }
 }
 
 private fun wireRanges(d: StudioDraft, host: HTMLElement) {
