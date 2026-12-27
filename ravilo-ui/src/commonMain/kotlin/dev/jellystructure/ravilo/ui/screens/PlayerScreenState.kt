@@ -153,6 +153,8 @@ internal class PlayerScreenState(
     var calmDropsIcons by mutableStateOf(false)
     /** DEB-11125 (FR-21 step 3) — the calm desktop row measured itself and became the phone's sideways row (−10 · ▶ · +30, Audio & Subs, ⋯); [rowOrder] walks that row and ⋯ holds the rest. Set by the chrome. */
     var calmSideways by mutableStateOf(false)
+    /** DEB-11125 (FR-21 step 4) — the sideways row has no room for *Audio & Subs* either: ⋯ stands alone and holds it. Set by the chrome. */
+    var calmTight by mutableStateOf(false)
 
     /** The calm chrome is what is drawn now: the play opened it, and a phone is not upright. Everything the calm player changes asks this, never [calmSurface] alone. */
     val calm: Boolean get() = calmSurface != null && !(calmSurface == CalmSurface.PHONE && upright)
@@ -1626,6 +1628,7 @@ internal class PlayerScreenState(
     /** The controls Left and Right walk: the shipped transport, or in the calm player the row of FR-2 (DEB-10068, FR-3 — ▶, Audio & Subs, Episodes, Next, Speakers). */
     private fun rowOrder(): List<PlFocus> =
         if (calm) calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available, if (calmSideways) CalmSurface.PHONE else calmSurface ?: CalmSurface.TV, previousEpisodeId != null, calmDropsIcons)
+            .let { walk -> if (calmTight) walk.filter { it != PlFocus.TRACKS } else walk }   // DEB-11125 (FR-21 step 4) — Audio & Subs is one click deeper, under ⋯
         else transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
 
     fun dpadLeft() {
@@ -1837,6 +1840,7 @@ internal class PlayerScreenState(
         calmMoreOpen = false
         wake()
         when (item) {
+            CalmMoreItem.TRACKS -> openPicker()   // DEB-11125 (FR-21 step 4) — the same picker the row's Audio & Subs opens
             CalmMoreItem.EPISODES -> { epRailOpen = true; chromeVisible = true }
             CalmMoreItem.NEXT -> advanceNext()
             CalmMoreItem.LOCK -> { locked = true; tick(); hideChrome() }

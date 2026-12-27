@@ -140,8 +140,12 @@ internal fun calmTvFit(right: List<CalmRowItem>, room: String?, budget: Float, g
  * *Episodes*, then *Audio & Subs*; each keeps its glyph in a 44 dp target); 2 has folded the volume to its speaker button ([volumeFolded]) with every word gone; 3 is the phone's sideways row
  * ([sideways]: −10 · ▶ · +30, *Audio & Subs*, ⋯), where [tracksWordless] is the phone's own rule (FR-21, amendment of 2026-12-27).
  */
-internal class CalmDesktopFit(val step: Int, val wordless: Set<CalmRowItem>, val volumeFolded: Boolean, val sideways: Boolean, val tracksWordless: Boolean = false) {
-    override fun toString() = "CalmDesktopFit(step=$step, wordless=$wordless, volumeFolded=$volumeFolded, sideways=$sideways, tracksWordless=$tracksWordless)"
+internal class CalmDesktopFit(
+    val step: Int, val wordless: Set<CalmRowItem>, val volumeFolded: Boolean, val sideways: Boolean, val tracksWordless: Boolean = false,
+    /** Step 4 — the side margin is 16 dp and *Audio & Subs* stands in ⋯ ([CalmSidewaysTightItems]). */
+    val tight: Boolean = false,
+) {
+    override fun toString() = "CalmDesktopFit(step=$step, wordless=$wordless, volumeFolded=$volumeFolded, sideways=$sideways, tracksWordless=$tracksWordless, tight=$tight)"
 }
 
 /** FR-21 — the order the desktop's worded pills drop their words in: from the right. */
@@ -150,17 +154,25 @@ internal val CalmDesktopWordOrder = listOf(CalmRowItem.NEXT, CalmRowItem.EPISODE
 /** FR-9 — the phone's sideways row, which is what step 3 of the desktop's ladder draws. */
 internal val CalmSidewaysItems = listOf(CalmRowItem.SKIP_BACK, CalmRowItem.PLAY, CalmRowItem.SKIP_FWD, CalmRowItem.TRACKS, CalmRowItem.MORE)
 
+/** DEB-11125 (FR-21 step 4) — the desktop's row at its narrowest: ⋯ alone on the right, holding *Audio & Subs* first. */
+internal val CalmSidewaysTightItems = CalmSidewaysItems.filter { it != CalmRowItem.TRACKS }
+
+/** DEB-11125 (FR-21 step 4) — the side margin of the desktop's transport band, 40 dp, and at step 4 16 dp. */
+internal const val CALM_DESKTOP_MARGIN_DP = 40f
+internal const val CALM_DESKTOP_MARGIN_TIGHT_DP = 16f
+
 /** FR-21 — half of −10 · ▶ · +30 in dp: ▶ over two, the 12 dp between, and a skip button's target (its 6 dp of ring included). The same on the phone and the desktop. */
 internal fun calmCentreHalf(play: Float, target: Float): Float = play / 2f + 12f + (target + 6f)
 
 /**
  * DEB-11125 (FR-21) — the step the desktop's row lands on. [right] is what stands right of +30 with everything the host offers (*Audio & Subs*, *Episodes*, *Next*, picture in picture, full screen);
  * [budget] is the room each side of the centre group in dp — half the row, less [calmCentreHalf] and the 16 dp clear gap. The right group ([gap] apart) and the volume ([volumeWide], or
- * [volumeNarrow] folded) must each fit it. [pillWidth] is a control's width at rest, worded or not. Each step is taken only when the one before it is not enough; with a row that cannot hold
- * even step 3's group the answer is still step 3, and the tests say so.
+ * [volumeNarrow] folded) must each fit it. [pillWidth] is a control's width at rest, worded or not. Each step is taken only when the one before it is not enough; when step 3's group does not
+ * fit ([sidewaysFits]) the answer is step 4: the margin goes from 40 to 16 dp and *Audio & Subs* moves into ⋯.
  */
 internal fun calmDesktopFit(
     right: List<CalmRowItem>, budget: Float, gap: Float, volumeWide: Float, volumeNarrow: Float, pillWidth: (CalmRowItem, Boolean) -> Float, sidewaysTracksWordless: Boolean,
+    sidewaysFits: Boolean = true,
 ): CalmDesktopFit {
     val droppable = CalmDesktopWordOrder.filter { it in right }
     fun groupFits(wordless: Set<CalmRowItem>): Boolean {
@@ -173,6 +185,7 @@ internal fun calmDesktopFit(
     }
     val all = droppable.toSet()
     if (groupFits(all) && volumeNarrow <= budget) return CalmDesktopFit(2, all, volumeFolded = true, sideways = false)
+    if (!sidewaysFits) return CalmDesktopFit(4, emptySet(), volumeFolded = true, sideways = true, tracksWordless = true, tight = true)
     return CalmDesktopFit(3, emptySet(), volumeFolded = true, sideways = true, tracksWordless = sidewaysTracksWordless)
 }
 
@@ -189,9 +202,10 @@ internal fun calmPreviousEpisode(episodes: List<PlayerEpisodeEntry>?, currentInd
  * 2026-12-21), *Lock*, *Picture in picture* (where there is one), *Full screen* (a handset-sized web tab, where [PlayerFullscreen.available]) and *Rotate* last
  * (only while the system's rotation is locked).
  */
-internal enum class CalmMoreItem { EPISODES, NEXT, LOCK, PIP, FULLSCREEN, ROTATE }
+internal enum class CalmMoreItem { TRACKS, EPISODES, NEXT, LOCK, PIP, FULLSCREEN, ROTATE }
 
-internal fun calmMoreItems(isEpisode: Boolean, hasNextEp: Boolean, hasPip: Boolean, hasFullscreen: Boolean = false, hasRotate: Boolean = false, hasLock: Boolean = true): List<CalmMoreItem> = buildList {
+internal fun calmMoreItems(isEpisode: Boolean, hasNextEp: Boolean, hasPip: Boolean, hasFullscreen: Boolean = false, hasRotate: Boolean = false, hasLock: Boolean = true, hasTracks: Boolean = false): List<CalmMoreItem> = buildList {
+    if (hasTracks) add(CalmMoreItem.TRACKS)   // DEB-11125 (FR-21 step 4) — Audio & Subs stands first in ⋯ when the row has no room for it
     if (isEpisode) add(CalmMoreItem.EPISODES)
     if (isEpisode && hasNextEp) add(CalmMoreItem.NEXT)
     if (hasLock) add(CalmMoreItem.LOCK)   // DEB-11125 — the desktop's ⋯ (FR-21 step 3) has no lock

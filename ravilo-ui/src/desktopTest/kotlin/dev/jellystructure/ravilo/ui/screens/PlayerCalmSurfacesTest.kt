@@ -23,6 +23,8 @@ import io.ktor.client.engine.okhttp.OkHttp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithText
 import kotlin.test.assertTrue
 
 /**
@@ -175,9 +177,23 @@ class PlayerCalmSurfacesTest {
                 CalmMoreMenuLayer(open = true, items = calmMoreItems(isEpisode = true, hasNextEp = true, hasPip = true), onPick = { picked += it }, onDismiss = {})
             }
         }
-        for (item in CalmMoreItem.values().filter { it != CalmMoreItem.FULLSCREEN && it != CalmMoreItem.ROTATE }) onNodeWithTag(calmMoreTag(item)).assertExists()
+        for (item in CalmMoreItem.values().filter { it != CalmMoreItem.FULLSCREEN && it != CalmMoreItem.ROTATE && it != CalmMoreItem.TRACKS }) onNodeWithTag(calmMoreTag(item)).assertExists()
         onNodeWithTag(calmMoreTag(CalmMoreItem.LOCK)).performClick()
         assertEquals(listOf(CalmMoreItem.LOCK), picked)
+    }
+
+    @Test fun `the dots menu draws Audio and Subs first when the desktop's row has no room for it (DEB-11125, FR-21 step 4), and a row picks`() = runComposeUiTest {
+        val picked = ArrayList<CalmMoreItem>()
+        setContent {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                CalmMoreMenuLayer(open = true, items = calmMoreItems(true, true, false, hasFullscreen = true, hasLock = false, hasTracks = true), onPick = { picked += it }, onDismiss = {})
+            }
+        }
+        onNodeWithText("Audio & Subs").assertExists()
+        val top = { t: CalmMoreItem -> onNodeWithTag(calmMoreTag(t)).getUnclippedBoundsInRoot().top.value }
+        assertTrue(top(CalmMoreItem.TRACKS) < top(CalmMoreItem.EPISODES), "Audio & Subs stands first")
+        onNodeWithTag(calmMoreTag(CalmMoreItem.TRACKS)).performClick()
+        assertEquals(listOf(CalmMoreItem.TRACKS), picked)
     }
 
     @Test fun `the dots menu draws Full screen and Rotate when they are offered, Rotate last, and a row picks`() = runComposeUiTest {

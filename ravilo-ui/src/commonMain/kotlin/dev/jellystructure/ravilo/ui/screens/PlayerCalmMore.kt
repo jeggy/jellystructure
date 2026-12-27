@@ -95,6 +95,7 @@ internal fun BoxScope.CalmMoreMenuLayer(open: Boolean, items: List<CalmMoreItem>
 @Composable
 private fun CalmMoreRow(item: CalmMoreItem, onClick: () -> Unit) {
     val label = when (item) {
+        CalmMoreItem.TRACKS -> str("player.audio_subs")
         CalmMoreItem.EPISODES -> str("detail.episodes")
         CalmMoreItem.NEXT -> str("player.next")
         CalmMoreItem.LOCK -> str("pl.lock")
@@ -108,6 +109,7 @@ private fun CalmMoreRow(item: CalmMoreItem, onClick: () -> Unit) {
     ) {
         Canvas(Modifier.size(20.dp)) {
             when (item) {
+                CalmMoreItem.TRACKS -> drawCaptionsGlyph(Color.White)
                 CalmMoreItem.EPISODES -> drawEpisodesGlyph(Color.White)
                 CalmMoreItem.NEXT -> drawNextGlyph(Color.White)
                 CalmMoreItem.LOCK -> drawLockGlyph(Color.White)

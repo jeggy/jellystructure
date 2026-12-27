@@ -158,8 +158,12 @@ internal fun PlayerCalmChrome(
     onDropsIcons: (Boolean) -> Unit = {},
     /** DEB-11125 (FR-21) — the desktop's row has become the phone's sideways row (step 3); the key walk and ⋯ follow it. */
     onSideways: (Boolean) -> Unit = {},
+    /** DEB-11125 (FR-21 step 4) — the row has gone to its narrowest: 16 dp margins, ⋯ alone on the right and holding *Audio & Subs*. */
+    onTight: (Boolean) -> Unit = {},
 ) {
     // The one control drawn as focused: the TV's focus, the desktop's hovered control; none on the phone, nor while a Next-up card holds the keys.
+    // DEB-11125 (FR-21 step 4) — the desktop's side margin is 16 dp instead of 40 when the row is at its narrowest; set by the row's own measuring below.
+    var tight by remember { mutableStateOf(false) }
     val shown: PlFocus? = if (focusHidden || surface == CalmSurface.PHONE) null else focus
     val m = calmMetrics(surface)
     val topScrim = remember { Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)) }
@@ -222,7 +226,7 @@ internal fun PlayerCalmChrome(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .onSizeChanged { onTransportBandHeight(it.height + bottomInsetPx) }
-                    .padding(horizontal = m.padH)
+                    .padding(horizontal = if (tight) CALM_DESKTOP_MARGIN_TIGHT_DP.dp else m.padH)   // DEB-11125 (FR-21 step 4)
                     .padding(bottom = m.padBottom),
             ) {
                 // FR-2 — what is playing, by R303's rule, then its line. Arrives last of the three (80 ms after the bar).
@@ -298,10 +302,12 @@ internal fun PlayerCalmChrome(
                     // DEB-11124 (FR-21) — the row is measured at its own width; what it decides is the one list it draws and the key walk reads.
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val fit = calmTvFitFor(surface, items, m, maxWidth)
-                        val desk = calmDesktopFitFor(surface, items, m, maxWidth)
-                        SideEffect { onDropsIcons(fit.dropsIcons); onSideways(desk.sideways) }
+                        // The row as it would be at the 40 dp margin, whichever margin is drawn now, so the decision never depends on its own answer.
+                        val rowAtMargin = maxWidth - ((if (tight) CALM_DESKTOP_MARGIN_DP - CALM_DESKTOP_MARGIN_TIGHT_DP else 0f) * 2).dp
+                        val desk = calmDesktopFitFor(surface, items, m, rowAtMargin)
+                        SideEffect { onDropsIcons(fit.dropsIcons); onSideways(desk.sideways); onTight(desk.tight); if (tight != desk.tight) tight = desk.tight }
                         CalmRowContent(
-                            m, surface, if (desk.sideways) CalmSidewaysItems else if (fit.dropsIcons) calmWithoutIcons(items) else items, previousCode, shown, isPlaying, stallActive,
+                            m, surface, if (desk.tight) CalmSidewaysTightItems else if (desk.sideways) CalmSidewaysItems else if (fit.dropsIcons) calmWithoutIcons(items) else items, previousCode, shown, isPlaying, stallActive,
                             volume, muted, onVolume, onMute, onMore, onControlClick, onControlHover, fit.speakersRoom, fit.tracksWordless || desk.tracksWordless,
                             wordless = desk.wordless, volumeFolded = desk.volumeFolded,
                         )
@@ -703,7 +709,9 @@ private fun calmDesktopFitFor(surface: CalmSurface, items: List<CalmRowItem>, m:
     }
     val right = items.dropWhile { it != CalmRowItem.TRACKS }
     val budget = rowWidth.value / 2f - calmCentreHalf(m.play.value, m.target.value) - CALM_PLAY_CLEARANCE_DP
-    return calmDesktopFit(right, budget, 10f, m.target.value + 4f + 124f, m.target.value, ::pillWidth, calmSidewaysTracksWordless(m, rowWidth, textWidth(tracks)))
+    val sidewaysWordless = calmSidewaysTracksWordless(m, rowWidth, textWidth(tracks))
+    val sidewaysGroup = (if (sidewaysWordless) m.pillHeight.value else 32f + m.glyph.value + 8f + textWidth(tracks)) + 10f + m.pillHeight.value
+    return calmDesktopFit(right, budget, 10f, m.target.value + 4f + 124f, m.target.value, ::pillWidth, sidewaysWordless, sidewaysFits = sidewaysGroup <= budget)
 }
 
 private val GLYPHED_ITEMS = setOf(CalmRowItem.PREVIOUS, CalmRowItem.TRACKS, CalmRowItem.EPISODES, CalmRowItem.NEXT, CalmRowItem.SPEAKERS)
@@ -851,7 +859,7 @@ private fun DrawScope.drawClockGlyph(c: Color) {
     drawLine(c, center, Offset(size.width * 0.72f, center.y), w, StrokeCap.Round)
 }
 
-private fun DrawScope.drawCaptionsGlyph(c: Color) {
+internal fun DrawScope.drawCaptionsGlyph(c: Color) {
     val w = 1.3.dp.toPx()
     drawRoundRect(c, Offset(w / 2, size.height * 0.2f), Size(size.width - w, size.height * 0.6f), CornerRadius(2.5.dp.toPx()), style = Stroke(w))
     val r = size.height * 0.11f
