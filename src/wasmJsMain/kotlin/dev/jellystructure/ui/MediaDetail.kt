@@ -4179,7 +4179,8 @@ internal fun isShortArtCard(aspect: String): Boolean {
 private fun renderArtGallery() {
     val gallery = document.getElementById("art-gallery") as? HTMLElement ?: return
     val t = artTargets.getOrNull(artSel) ?: return
-    val resp = artResp
+    // A home video has no TMDB candidates by design (home-video amendment A-2): its tab draws from an empty answer.
+    val resp = artResp ?: if (artItem?.kind == MediaKind.HOME_VIDEO) ArtworkCandidatesResponse() else null
     if (resp == null) { gallery.innerHTML = """<span class="muted tiny">Failed to load candidates.</span>"""; return }
     val all = resp.candidates
     val resolved = resp.resolvedLanguage
@@ -4285,16 +4286,26 @@ private fun renderArtGallery() {
              <div><div class="tiny" style="font-weight:600;margin-bottom:2px;">Current still on disk</div><span class="badge $badgeCls" style="font-size:.62rem;">${badgeTxt.esc()}</span></div>
            </div>"""
     } else ""
+    // DEB-10847 (studio FR-1, home-video amendment A-2): Make artwork is the tab's first action when there is no TMDB match or on a home video, and
+    // sits with Upload and Paste URL otherwise. A home video's tab has Make artwork, Upload and Clear only: no TMDB candidates, no Paste URL.
+    val homeVideo = artItem?.kind == MediaKind.HOME_VIDEO
+    val canMake = (t.kind == "asset" && (t.asset == "poster" || t.asset == "backdrop")) || t.kind == "season"
+    val makeFirst = homeVideo || artItem?.tmdbId == null
+    val makeBtn = if (canMake) """<button id="art-make-btn" class="btn sm primary">Make artwork</button>""" else ""
     gallery.innerHTML = """
       <div class="row center" style="margin-bottom:8px;">
         <h4 style="margin:0;">${t.label.esc()} <span class="tiny muted">· ${all.size} TMDB candidate(s)</span></h4>
         <span class="spacer"></span>
         ${if (t.kind == "episode") """<button id="art-screengrab-btn" class="btn sm ghost" title="Grab a frame from the video file as a placeholder still">&#9635; Generate frame</button>""" else ""}
+        ${if (makeFirst) makeBtn else ""}
         ${if (canUpload) """<button id="art-upload-btn" class="btn sm ghost">Upload</button>""" else ""}
-        <button id="art-url-btn" class="btn sm ghost">Paste URL</button>
+        ${if (makeFirst) "" else makeBtn}
+        ${if (homeVideo) "" else """<button id="art-url-btn" class="btn sm ghost">Paste URL</button>"""}
         ${if (t.kind == "asset" && t.onDisk) """<button id="art-clear-btn" class="btn sm bad" title="Delete the on-disk ${t.label.lowercase()} — cannot be undone">Clear</button>""" else ""}
       </div>
       $currentPreview
+      ${if (homeVideo) """<div class="art-grid">$localTile</div>""" else ""}
+      ${if (homeVideo) "" else """
       <div class="art-explain ${if (fellBack) "warn" else ""}">$explainer</div>
       <div class="art-filterbar">
         <div class="art-chips">$langChips</div>
@@ -4307,6 +4318,7 @@ private fun renderArtGallery() {
       </div>
       <div class="art-dropzone" id="art-dropzone">Drag an image here, or use Upload / Paste URL</div>
       <div class="art-grid">$cards</div>
+      """}
       $footer
     """.trimIndent()
 }
@@ -4373,6 +4385,17 @@ private fun wireArtGallery() {
                 openArtLightbox(idx, t, scope, artId)
             }
         }
+    }
+    document.getElementById("art-make-btn")?.addEventListener("click") {
+        val item = artItem ?: return@addEventListener
+        val target = if (t.kind == "season") "season:${t.season}" else t.asset
+        val episodes = if (t.kind == "season") item.episodes.filter { it.seasonNumber == t.season } else item.episodes
+        openArtworkStudio(
+            scope, item.id, item.title, target, if (t.kind == "season") t.season else null,
+            episodes.map { it.filename to (it.title?.takeIf { n -> n.isNotBlank() } ?: it.filename) }.distinctBy { it.first },
+            hasVideo = true,
+            currentAsset = if (t.kind == "asset" && t.onDisk) t.asset else null,
+        ) { artItem?.let { scope.launch { loadArtworkTab(it, scope) } } }
     }
     document.getElementById("art-url-btn")?.addEventListener("click") {
         val url = kotlinx.browser.window.prompt("Image URL (https://…)")?.trim()
