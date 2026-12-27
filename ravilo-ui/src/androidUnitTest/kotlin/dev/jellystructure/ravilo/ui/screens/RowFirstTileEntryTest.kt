@@ -117,9 +117,21 @@ class RowFirstTileEntryTest {
     // inside the tabs: a row is entered at its first tile the first time, and a visit that came back from a person's page gives a row
     // the tile it was left on, though the tab's content was gone in between.
 
+    // DEB-10870 (DEB-10830 FR-23, FR-24) — the tabs run Episodes · Details · Cast & Crew · More Like This, and the rows are grids: Down from the
+    // tab enters on the FIRST item every time (DEB-9984's *the tile the row was left on* is superseded); a return from a person's page still
+    // lands on that face (DEB-5839 FR-1, FR-6).
+    private fun tabFocused(t: TitleTab) =
+        rule.onAllNodes(isFocused() and androidx.compose.ui.test.hasTestTag(TitleTabsTags.tab(t)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
     private fun toTab(isSeries: Boolean, cast: Boolean) {
-        press(Key.DirectionDown)                                   // the open tab: Episodes on a series, More Like This on a film
-        press(Key.DirectionRight, (if (isSeries) 1 else 0) + (if (cast) 1 else 0))
+        press(Key.DirectionDown)                                   // the open tab
+        val tab = if (cast) TitleTab.CAST else TitleTab.RELATED
+        repeat(4) { if (!tabFocused(tab)) press(Key.DirectionRight) }
+    }
+
+    /** Right and Down to the [n]th related title in a grid six across: the first row by Right, the second by Down and Right. */
+    private fun toRelated(n: Int) {
+        if (n > 6) { press(Key.DirectionDown); press(Key.DirectionRight, n - 7) } else press(Key.DirectionRight, n - 1)
     }
 
     private fun render(isSeries: Boolean, film: DetailReturnTarget = DetailReturnTarget(), series: SeriesReturnTarget = SeriesReturnTarget()) =
@@ -132,8 +144,8 @@ class RowFirstTileEntryTest {
     }
 
     private fun backToTab(cast: Boolean) {
-        press(Key.DirectionUp)                                       // the row's own tab
-        press(if (cast) Key.DirectionLeft else Key.DirectionRight)  // the other one
+        press(Key.DirectionUp)                                       // the grid's own tab (a second row needs two Ups: the caller)
+        press(if (cast) Key.DirectionRight else Key.DirectionLeft)  // the other one
     }
 
     @Test fun `film — Down from the Cast tab lands on the first face, and from the Related tab on the first related title`() {
@@ -152,7 +164,7 @@ class RowFirstTileEntryTest {
         assertEquals("Title rel1", focusedTile())
     }
 
-    @Test fun `film — a row entered again gives back the tile that was left`() {
+    @Test fun `film — a grid entered again from its tab starts at its first item (FR-24 supersedes the tile that was left)`() {
         renderFilm()
         assertEquals("Person 1", enterRow(isSeries = false, cast = true))
         press(Key.DirectionRight, 3)
@@ -164,10 +176,10 @@ class RowFirstTileEntryTest {
         assertEquals("Title rel3", focusedTile())
         backToTab(cast = false)
         press(Key.DirectionDown)
-        assertEquals("Person 4", focusedTile())
+        assertEquals("Person 1", focusedTile())
         backToTab(cast = true)
         press(Key.DirectionDown)
-        assertEquals("Title rel3", focusedTile())
+        assertEquals("Title rel1", focusedTile())
     }
 
     // ── FR-4 (DEB-9984) — a page opened from this one and Back is the same visit ────────────────────
@@ -179,10 +191,13 @@ class RowFirstTileEntryTest {
         backToTab(cast = true)
         press(Key.DirectionDown)
         assertEquals("Title rel1", focusedTile())
-        press(Key.DirectionRight, title - 1)
+        toRelated(title)
         assertEquals("Title rel$title", focusedTile())
+        if (title > 6) press(Key.DirectionUp)         // the second row's Up is the first row; the tab is one more
         backToTab(cast = false)
         press(Key.DirectionDown)
+        assertEquals("Person 1", focusedTile())      // FR-24: the first face, not the one left
+        press(Key.DirectionRight, 3)
         assertEquals("Person 4", focusedTile())
         press(Key.Enter)
         assertEquals(null, focusedTile())            // the person's page is on top
@@ -195,17 +210,17 @@ class RowFirstTileEntryTest {
         walkToATitleThenOpenTheFaceAndComeBack(isSeries, title)
         backToTab(cast = true)
         press(Key.DirectionDown)
-        assertEquals("Title rel$title", focusedTile())   // the tile that was left, though its tab's row was gone and built again
+        assertEquals("Title rel1", focusedTile())        // FR-24: Down from the tab is the first item, whatever was left
         press(Key.DirectionUp)
         assertEquals(null, focusedTile())                // the tab
     }
 
-    @Test fun `series — Back from a person, and the related row gives back the title that was left`() = backFromAPersonThenTheRelatedRow(true, 3)
-    @Test fun `series — the title that was left is one the row had scrolled to, and Down still lands on it`() = backFromAPersonThenTheRelatedRow(true, 10)
-    @Test fun `film — Back from a person, and the related row gives back the title that was left`() = backFromAPersonThenTheRelatedRow(false, 3)
-    @Test fun `film — the title that was left is one the row had scrolled to, and Down still lands on it`() = backFromAPersonThenTheRelatedRow(false, 10)
+    @Test fun `series — Back from a person, and the related grid is entered at its first title`() = backFromAPersonThenTheRelatedRow(true, 3)
+    @Test fun `series — the title that was left is in the grid's second row, and Down from the tab still lands on the first`() = backFromAPersonThenTheRelatedRow(true, 10)
+    @Test fun `film — Back from a person, and the related grid is entered at its first title`() = backFromAPersonThenTheRelatedRow(false, 3)
+    @Test fun `film — the title that was left is in the grid's second row, and Down from the tab still lands on the first`() = backFromAPersonThenTheRelatedRow(false, 10)
 
-    @Test fun `film — a second page opened without the rows being touched keeps both places`() {
+    @Test fun `film — a second page opened without the grids being touched still lands on that face, and the related grid starts at its first title`() {
         renderFilm()
         walkToATitleThenOpenTheFaceAndComeBack(isSeries = false, title = 3)
         press(Key.Enter)                             // the same face again, straight away
@@ -213,7 +228,7 @@ class RowFirstTileEntryTest {
         assertEquals("Person 4", focusedTile())
         backToTab(cast = true)
         press(Key.DirectionDown)
-        assertEquals("Title rel3", focusedTile())
+        assertEquals("Title rel1", focusedTile())
     }
 
     private fun aNewVisitEntersAtTheFirstTile(isSeries: Boolean) {

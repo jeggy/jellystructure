@@ -974,6 +974,10 @@
     "text": "Shuffle",
     "note": "R343 — the Shuffle pill/chip on a series page, and the player's kicker 'Shuffle · S02E07'. Same word as music.shuffle."
   },
+  "detail.languages_more_a11y": {
+    "text": "and {n} more",
+    "note": "DEB-10870 (DEB-10830 FR-22) — the end of the flags line's spoken sentence: 'Subtitles: English, Danish and 9 more'. Spoken only; the +N on screen is a number and a plus."
+  },
   "detail.play_newest": {
     "text": "Play newest",
     "note": "DEB-2938 — the primary button on a newest-first series, followed by ' · Thu 29 Oct' (the newest episode's air date, as the card writes it)."

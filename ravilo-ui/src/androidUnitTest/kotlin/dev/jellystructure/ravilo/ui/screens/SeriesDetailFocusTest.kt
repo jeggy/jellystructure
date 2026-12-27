@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
@@ -173,18 +174,16 @@ class SeriesDetailFocusTest {
 
     // ── FR-15, path 1 — the tabs ───────────────────────────────────────────────────────────────────
 
-    @Test fun `FR-15 — primary, Down to the open tab, Right x3 opens Details, Down to the first genre, Up to Details, Up to the primary`() {
+    @Test fun `FR-15 FR-23 — primary, Down to the open tab, Right opens Details, Down to the first genre, Up to Details, Up to the primary`() {
         val d = withRails(series(2, 6, shuffle = false), genres = listOf("Drama", "Mystery"))
         render(d, watched(d, upToSeason = 0))
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
         press(Key.DirectionDown)
         tab(TitleTab.EPISODES).assertIsFocused()
-        rights(3)
+        rights(1)                                                                              // FR-23: Episodes · Details · Cast & Crew · More Like This
         tab(TitleTab.DETAILS).assertIsFocused()
         rule.onNodeWithTag(TitleTabsTags.DETAILS, useUnmergedTree = true).assertExists()   // the tab that has focus is open
         rule.onNodeWithTag(SeriesDetailTags.RAIL, useUnmergedTree = true).assertDoesNotExist()   // only the open tab's content is drawn
-        press(Key.DirectionRight)                                                              // the last tab: nothing
-        tab(TitleTab.DETAILS).assertIsFocused()
         press(Key.DirectionDown)
         focusedWithText("Drama").assertExists()
         press(Key.DirectionUp)
@@ -195,18 +194,22 @@ class SeriesDetailFocusTest {
         tab(TitleTab.DETAILS).assertIsFocused()
     }
 
-    @Test fun `FR-6 — Left from the first tab does nothing, and Left walks back opening each tab`() {
-        val d = withRails(series(2, 6, shuffle = false))
+    @Test fun `FR-6 FR-23 — Left from the first tab does nothing, Right ends on More Like This, and Left walks back opening each tab`() {
+        val d = withRails(series(2, 6, shuffle = false))   // no genres, so no Details tab: Episodes · Cast & Crew · More Like This
         render(d, watched(d, upToSeason = 0))
         press(Key.DirectionDown)
         tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionLeft)
         tab(TitleTab.EPISODES).assertIsFocused()
-        rights(2)
+        rights(1)
         tab(TitleTab.CAST).assertIsFocused()
-        rule.onNodeWithTag(SeriesDetailTags.RAIL, useUnmergedTree = true).assertDoesNotExist()
-        press(Key.DirectionLeft)
+        rights(1)
         tab(TitleTab.RELATED).assertIsFocused()
+        rule.onNodeWithTag(SeriesDetailTags.RAIL, useUnmergedTree = true).assertDoesNotExist()
+        press(Key.DirectionRight)                                                              // the last tab: nothing
+        tab(TitleTab.RELATED).assertIsFocused()
+        press(Key.DirectionLeft)
+        tab(TitleTab.CAST).assertIsFocused()
         press(Key.DirectionLeft)
         tab(TitleTab.EPISODES).assertIsFocused()
         rule.onNodeWithTag(SeriesDetailTags.RAIL, useUnmergedTree = true).assertExists()
@@ -510,11 +513,10 @@ class SeriesDetailFocusTest {
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
     }
 
-    @Test fun `FR-1 FR-2 — the hero names the seasons, shows no genre, no flags and no watched count, and the synopsis is not a stop`() {
-        val d = withRails(series(2, 6, shuffle = false), genres = listOf("Drama")).copy(
-            synopsis = "A stand-in synopsis about a lighthouse keeper.", audioLanguages = listOf("en"), subtitleLanguages = listOf("da"),
-        )
+    @Test fun `FR-1 FR-2 — the hero names the seasons, shows no genre and no watched count, and the synopsis is not a stop (the flags line is FR-22's, drawn in TitleHeroFlagsLineTest)`() {
+        val d = withRails(series(2, 6, shuffle = false), genres = listOf("Drama")).copy(synopsis = "A stand-in synopsis about a lighthouse keeper.")
         render(d, watched(d, upToSeason = 0))
+        rule.onAllNodesWithTag(TitleTabsTags.FLAGS, useUnmergedTree = true).assertCountEquals(0)   // a title with no language has no flags line (FR-22)
         rule.onNodeWithText("2 seasons").assertExists()
         rule.onAllNodesWithText("Drama", useUnmergedTree = true).assertCountEquals(0)                    // the genre is in Details
         rule.onAllNodesWithText("episodes watched", substring = true, useUnmergedTree = true).assertCountEquals(0)
@@ -847,7 +849,7 @@ class SeriesDetailFocusTest {
         val d = withRails(series(2, 6, shuffle = false))
         val target = SeriesReturnTarget()
         val back = renderLeavingForTheRails(d, target)
-        press(Key.DirectionDown); rights(2)
+        press(Key.DirectionDown); rights(1)
         tab(TitleTab.CAST).assertIsFocused()
         press(Key.DirectionDown)
         focusedWithText("Person 1").assertExists()
@@ -864,9 +866,10 @@ class SeriesDetailFocusTest {
     @Test fun `DEB-5839 FR-1 — a related title opened, Back lands on that title on More Like This`() {
         val d = withRails(series(2, 6, shuffle = false))
         val back = renderLeavingForTheRails(d, SeriesReturnTarget())
-        press(Key.DirectionDown); rights(1)
+        press(Key.DirectionDown); rights(2)
         tab(TitleTab.RELATED).assertIsFocused()
         press(Key.DirectionDown)
+        focusedWithText("Related 1").assertExists()
         press(Key.DirectionRight)
         focusedWithText("Related 2").assertExists()
         press(Key.Enter)
@@ -920,7 +923,7 @@ class SeriesDetailFocusTest {
     @Test fun `DEB-10668 FR-9 — Down from a genre chip scrolls a tall Details tab to its end and Up scrolls it back before it leaves the chip`() {
         val d = tallDetails()
         render(d, watched(d, upToSeason = 0))
-        press(Key.DirectionDown); rights(3)
+        press(Key.DirectionDown); rights(1)
         tab(TitleTab.DETAILS).assertIsFocused()
         press(Key.DirectionDown)
         focusedWithText("Genre 1").assertExists()
@@ -944,7 +947,7 @@ class SeriesDetailFocusTest {
     @Test fun `DEB-10668 FR-9 — a Details tab that fits does not scroll, and Down from a chip does nothing`() {
         val d = withRails(series(2, 6, shuffle = false), genres = listOf("Drama")).copy(synopsis = "A stand-in synopsis about a lighthouse keeper.")
         render(d, watched(d, upToSeason = 0))
-        press(Key.DirectionDown); rights(3)
+        press(Key.DirectionDown); rights(1)
         press(Key.DirectionDown)
         focusedWithText("Drama").assertExists()
         press(Key.DirectionDown)

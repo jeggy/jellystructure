@@ -1,5 +1,7 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -41,7 +43,11 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -112,7 +118,7 @@ import org.jetbrains.compose.resources.painterResource
 @Composable
 internal fun drawsTitleTabs(): Boolean = LocalLayoutFamily.current != LayoutFamily.PHONE && !dev.jellystructure.ravilo.ui.theme.LocalHandset.current
 
-/** FR-5 — the four tabs, in the order they are drawn. */
+/** FR-5 — the four tabs. Their order on the page is [titleTabs]'s (FR-23), not this enum's. */
 internal enum class TitleTab(val labelKey: String) {
     EPISODES("detail.episodes"),
     RELATED("section.related"),
@@ -126,12 +132,22 @@ internal enum class TitleTab(val labelKey: String) {
  */
 internal fun titlePageIsTenFoot(family: LayoutFamily, isWeb: Boolean): Boolean = family == LayoutFamily.TV && !isWeb
 
-/** FR-5 — a tab with nothing in it is not drawn; *Episodes* is always drawn on a series, and a film with no tab has no row. */
-internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean): List<TitleTab> = buildList {
+/**
+ * FR-5, FR-23 — a tab with nothing in it is not drawn; *Episodes* is always drawn on a series, and a film with no tab has no row. The order is
+ * *Episodes · Details · Cast & Crew · More Like This* (a film starts at *Details*). [phone] keeps FR-5's old order until the phone's own row (FR-23
+ * on the phone) is built.
+ */
+internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean, phone: Boolean = false): List<TitleTab> = buildList {
     if (series) add(TitleTab.EPISODES)
-    if (hasRelated) add(TitleTab.RELATED)
-    if (hasCast) add(TitleTab.CAST)
-    if (hasDetails) add(TitleTab.DETAILS)
+    if (phone) {
+        if (hasRelated) add(TitleTab.RELATED)
+        if (hasCast) add(TitleTab.CAST)
+        if (hasDetails) add(TitleTab.DETAILS)
+    } else {
+        if (hasDetails) add(TitleTab.DETAILS)
+        if (hasCast) add(TitleTab.CAST)
+        if (hasRelated) add(TitleTab.RELATED)
+    }
 }
 
 /** FR-4 — the minutes left: the runtime × (1 − progress), rounded up; null when there is no runtime on the wire or nothing is left. */
@@ -157,6 +173,8 @@ internal object TitleTabsTags {
     const val DETAILS = "title-details"
     const val SYNOPSIS_FULL = "title-synopsis-full"
     const val STATUS = "title-status"
+    const val GRID = "title-grid"   // FR-24 — the open More Like This or Cast & Crew grid
+    const val FLAGS = "title-flags-line"   // FR-22
     const val BELOW = "title-below"   // the page-coloured column under the hero: tabs and the open tab
     const val COMING = "title-coming-card"
     const val LANGUAGE_ENTRY = "title-language-entry"
@@ -313,8 +331,9 @@ private val TAB_ROW_SPAN = 56.dp   // the tab row and the 10 dp under it: what s
 private val FOOT_MARGIN = 24.dp
 
 /**
- * FR-5, FR-6 — a row of words on an underline. Each tab is one focus stop; the open tab has its ink and a bar under the word; the
- * one that has focus opens (a cut). Left from the first tab and Right from the last do nothing. [onDown] enters the open tab's content.
+ * FR-5, FR-6, FR-25 — a row of words on an underline. Each tab is one focus stop; the open tab has its ink and a bar under the word; the
+ * one that has focus opens, and the bar travels between the two words (arriving at 80 % of the move, a cut under reduced motion).
+ * Left from the first tab and Right from the last do nothing. [onDown] enters the open tab's content.
  */
 @Composable
 internal fun TitleTabRow(
@@ -327,44 +346,128 @@ internal fun TitleTabRow(
 ) {
     if (tabs.isEmpty()) return
     val colors = RaviloTheme.colors
+    val reduced = LocalReducedMotion.current
+    // FR-25 — one bar for the row: it rests under the open word's centre and glides to the next one. It is placed once, then animated.
+    val centers = remember { mutableStateMapOf<TitleTab, Float>() }
+    val bar = remember { Animatable(0f) }
+    var barPlaced by remember { mutableStateOf(false) }
+    val barTarget = centers[open]
+    LaunchedEffect(barTarget, reduced) {
+        if (barTarget == null) return@LaunchedEffect
+        if (!barPlaced || reduced) { bar.snapTo(barTarget); barPlaced = true }
+        else bar.animateTo(barTarget, tween(TAB_BAR_MS, easing = EaseOut))
+    }
+    val barHalf = with(LocalDensity.current) { (TAB_BAR_WIDTH / 2).toPx() }
     Column(Modifier.fillMaxWidth().padding(horizontal = raviloHPad)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            tabs.forEachIndexed { i, tab ->
-                var focused by rememberFocusVisual()
-                val isOpen = tab == open
-                val name = str(tab.labelKey)
-                Column(
-                    Modifier.testTag(TitleTabsTags.tab(tab))
-                        .semantics { selected = isOpen; contentDescription = name }
-                        .dpadFocusable(
-                            focusRequester = requesters[tab],
-                            onFocused = { focused = true; onOpen(tab) },
-                            onBlurred = { focused = false },
-                            onLeft = { tabs.getOrNull(i - 1)?.let { requesters[it]?.let { fr -> runCatching { fr.requestFocus() } } } },
-                            onRight = { tabs.getOrNull(i + 1)?.let { requesters[it]?.let { fr -> runCatching { fr.requestFocus() } } } },
-                            onUp = onUp,
-                            onDown = onDown,
-                            onSelect = { onOpen(tab) },
-                            role = Role.Tab,
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    // The focused face is white with a dark label and no ring (the house look); its word sits 14 dp inside the gutter.
-                    Box(
-                        Modifier.clip(RoundedCornerShape(12.dp)).background(if (focused) colors.text else Color.Transparent).padding(horizontal = 14.dp, vertical = 8.dp),
+        Box(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                tabs.forEachIndexed { i, tab ->
+                    var focused by rememberFocusVisual()
+                    val isOpen = tab == open
+                    val name = str(tab.labelKey)
+                    Column(
+                        Modifier.testTag(TitleTabsTags.tab(tab))
+                            .onPlaced { centers[tab] = it.positionInParent().x + it.size.width / 2f }
+                            .semantics { selected = isOpen; contentDescription = name }
+                            .dpadFocusable(
+                                focusRequester = requesters[tab],
+                                onFocused = { focused = true; onOpen(tab) },
+                                onBlurred = { focused = false },
+                                onLeft = { tabs.getOrNull(i - 1)?.let { requesters[it]?.let { fr -> runCatching { fr.requestFocus() } } } },
+                                onRight = { tabs.getOrNull(i + 1)?.let { requesters[it]?.let { fr -> runCatching { fr.requestFocus() } } } },
+                                onUp = onUp,
+                                onDown = onDown,
+                                onSelect = { onOpen(tab) },
+                                role = Role.Tab,
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            name,
-                            color = when { focused -> colors.background; isOpen -> colors.text; else -> colors.textSecondary },
-                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false,
-                        )
+                        // The focused face is white with a dark label and no ring (the house look); its word sits 14 dp inside the gutter.
+                        Box(
+                            Modifier.clip(RoundedCornerShape(12.dp)).background(if (focused) colors.text else Color.Transparent).padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                name,
+                                color = when { focused -> colors.background; isOpen -> colors.text; else -> colors.textSecondary },
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false,
+                            )
+                        }
+                        Spacer(Modifier.height(3.dp))   // the bar's place; the bar itself is the row's one traveling bar
                     }
-                    // State is never colour alone: the open tab has a bar under its word (amber in noir — it is the accent).
-                    Box(Modifier.width(if (isOpen) 44.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (isOpen) colors.accent else Color.Transparent))
                 }
             }
+            // State is never colour alone: the open tab has a bar under its word (amber in noir — it is the accent).
+            if (barPlaced) Box(
+                Modifier.align(Alignment.BottomStart).offset { IntOffset((bar.value - barHalf).toInt(), 0) }
+                    .width(TAB_BAR_WIDTH).height(3.dp).clip(RoundedCornerShape(2.dp)).background(colors.accent),
+            )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.fg.copy(alpha = 0.12f)))
+    }
+}
+
+private val TAB_BAR_WIDTH = 44.dp
+
+/**
+ * FR-25 — the open tab's content, and the move between two of them: when [open] changes, the content slides in from the side it lies on
+ * over 220 ms (`transform` and `opacity` only), the old one 24 dp toward its side and gone by 100 ms. A press during a move restarts it from
+ * where the content is drawn; a tab passed through in under 120 ms is never built ([TabMove]). Under reduced motion every change is a cut.
+ * [content] is built for each tab on screen, so what it holds (the rows' state, the focus requesters) is the caller's, hoisted above.
+ */
+@Composable
+internal fun TitleTabSlide(open: TitleTab, tabs: List<TitleTab>, content: @Composable (TitleTab) -> Unit) {
+    val reduced = LocalReducedMotion.current
+    val slide = remember { TabSlide(open) }
+    val tabsNow by rememberUpdatedState(tabs)
+    LaunchedEffect(open, reduced) { slide.follow(open, { tabsNow }, reduced) }
+    val density = LocalDensity.current.density
+    Box {
+        slide.built.forEach { tab ->
+            androidx.compose.runtime.key(tab) {
+                Box(
+                    Modifier.graphicsLayer {
+                        val layer = slide.layerOf(tab)
+                        translationX = layer.offsetDp * density
+                        alpha = layer.alpha
+                    },
+                ) { content(tab) }
+            }
+        }
+    }
+}
+
+/** The state of [TitleTabSlide]: which tabs are built, and the clock the draw phase reads. Only [built] and [clock] are snapshot state. */
+@Stable
+internal class TabSlide(first: TitleTab) {
+    var built by mutableStateOf(listOf(first))
+        private set
+    private var clock by mutableLongStateOf(0L)
+    private var move: TabMove? = null
+    private var shown: TitleTab = first
+
+    /** What [tab] is drawn as right now. Read in the draw phase, so a frame never recomposes the content. */
+    fun layerOf(tab: TitleTab): TabLayer {
+        val now = clock
+        val m = move ?: return TabLayer(tab, 0f, 1f)
+        return m.layers(now).firstOrNull { it.tab == tab } ?: TabLayer(tab, 0f, 0f)
+    }
+
+    suspend fun follow(target: TitleTab, tabs: () -> List<TitleTab>, reduced: Boolean) {
+        if (reduced) { move = null; shown = target; if (built != listOf(target)) built = listOf(target); return }
+        if (target != shown) {
+            val t = withFrameMillis { it }
+            clock = t
+            move = TabMove.restart(move, tabs(), shown, target, t)
+            shown = target
+        }
+        val m = move ?: run { if (built != listOf(target)) built = listOf(target); return }
+        while (true) {
+            val t = withFrameMillis { it }
+            clock = t
+            val now = m.built(t)
+            if (now != built) built = now
+            if (m.settled(t)) { move = null; return }
+        }
     }
 }
 

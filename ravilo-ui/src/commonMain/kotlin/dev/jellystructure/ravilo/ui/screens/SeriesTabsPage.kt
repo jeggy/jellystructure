@@ -65,6 +65,7 @@ import dev.jellystructure.ravilo.ui.components.RaviloButton
 import dev.jellystructure.ravilo.ui.components.ShuffleGlyph
 import dev.jellystructure.ravilo.ui.components.RingGlyph
 import dev.jellystructure.ravilo.ui.components.Tile
+import dev.jellystructure.ravilo.ui.components.TitleFlagsLine
 import dev.jellystructure.ravilo.ui.components.TitleLogoOrText
 import dev.jellystructure.ravilo.ui.components.TrailerOverlay
 import dev.jellystructure.ravilo.ui.components.castConnectedDeviceName
@@ -211,8 +212,6 @@ internal fun SeriesTabsLoaded(
     val seasonControlFR = remember { FocusRequester() }
     val shuffleFR = remember { FocusRequester() }
     val genreFR = remember { FocusRequester() }
-    val castRowFR = remember { FocusRequester() }
-    val relatedRowFR = remember { FocusRequester() }
     var lastButton by remember { mutableStateOf(playFR) }
     val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
@@ -222,15 +221,9 @@ internal fun SeriesTabsLoaded(
         }
     }
     val rowsLeft = remember(detail.card.id) { RowsLeft(rowsBack) }
-    val castRowState = rememberLazyListState(rowsBack?.cast?.scroll?.index ?: 0, rowsBack?.cast?.scroll?.offset ?: 0)
-    val relatedRowState = rememberLazyListState(rowsBack?.related?.scroll?.index ?: 0, rowsBack?.related?.scroll?.offset ?: 0)
+    // FR-24 — the two grids scroll inside the tab's window and open at its top; what is held for the way back is which item had focus.
     DisposableEffect(returnTarget, rowsLeft) {
-        onDispose {
-            returnTarget?.leaveRows(rowsLeft.places(
-                ListScroll(castRowState.firstVisibleItemIndex, castRowState.firstVisibleItemScrollOffset),
-                ListScroll(relatedRowState.firstVisibleItemIndex, relatedRowState.firstVisibleItemScrollOffset),
-            ))
-        }
+        onDispose { returnTarget?.leaveRows(rowsLeft.places(ListScroll(0, 0), ListScroll(0, 0))) }
     }
 
     // ── the tabs ──
@@ -251,9 +244,9 @@ internal fun SeriesTabsLoaded(
     }
     val openTab = openTabState.takeIf { it in tabs } ?: TitleTab.EPISODES
     val detailsPaging = rememberDetailsPaging(openTab)   // DEB-10668 (FR-9)
-    // DEB-9984 (DEB-9895 FR-4) — Down from a tab enters its row on the tile the row was left on, else at its first tile; a tab's row is gone
-    // while another tab is open, so the left tile is asked for by name (the row's scroll is held above, and the tile is composed there).
-    val enterRow: (FocusRequester?, FocusRequester) -> Unit = { left, row -> if (left != null) requestFocusRetrying(scope, left) else runCatching { row.requestFocus() } }
+    // FR-24 — Down from a tab enters its grid on the first item (DEB-9984's *the tile the row was left on* is superseded; Back from a title still lands on the item it left).
+    val enterGrid: (FocusRequester?) -> Unit = { first -> first?.let { requestFocusRetrying(scope, it) } }
+    val castShown = remember(detail.cast) { detail.cast.distinctPeople() }
     val focusOpenTab: () -> Unit = { runCatching { tabFRs.getValue(openTab).requestFocus() } }
 
     var seasonListOpen by remember { mutableStateOf(false) }
@@ -325,14 +318,8 @@ internal fun SeriesTabsLoaded(
                 val held = detail.seasons.getOrNull(selectedSeasonIdx)?.episodes?.any { it.id == returnFocus.cardId } == true
                 requestFocusRetrying(scope, if (held) returnCardFR else playFR)
             }
-            is SeriesReturnFocus.Cast -> {
-                detail.cast.distinctPeople().indexOfFirst { it.id == returnFocus.personId }.takeIf { it >= 0 }?.let { i -> withFrameNanos { }; runCatching { castRowState.scrollToItem(i) } }
-                requestFocusRetrying(scope, castFRs[returnFocus.personId] ?: playFR)
-            }
-            is SeriesReturnFocus.Related -> {
-                detail.related.indexOfFirst { it.id == returnFocus.cardId }.takeIf { it >= 0 }?.let { i -> withFrameNanos { }; runCatching { relatedRowState.scrollToItem(i) } }
-                requestFocusRetrying(scope, relatedFRs[returnFocus.cardId] ?: playFR)
-            }
+            is SeriesReturnFocus.Cast -> requestFocusRetrying(scope, castFRs[returnFocus.personId] ?: playFR)
+            is SeriesReturnFocus.Related -> requestFocusRetrying(scope, relatedFRs[returnFocus.cardId] ?: playFR)
             is SeriesReturnFocus.Genre -> requestFocusRetrying(scope, if (detail.genres.isNotEmpty()) genreFR else playFR)
             else -> requestFocusRetrying(scope, playFR)
         }
@@ -403,6 +390,8 @@ internal fun SeriesTabsLoaded(
             TitleLogoOrText(logoUrl = detail.logoUrl, logoInk = detail.logoInk, title = detail.card.title, logoModifier = Modifier.height(80.dp).widthIn(max = 360.dp))
             Spacer(Modifier.height(8.dp))
             TitleMeta(detail.card.year, detail.ratingBadge, detail.imdbRating, seasonCountLabel(detail.seasons.count { it.index >= 1 }), detail.card.qualityBadge)
+            // FR-22 — the flags line, directly under the meta line and above the status line; the folded band does not carry it.
+            if (flagsAny) TitleFlagsLine(detail.audioLanguages, detail.subtitleLanguages, Modifier.padding(top = 10.dp).testTag(TitleTabsTags.FLAGS))
             // FR-3 — the status line, only when it has something to say.
             if ((finished && !nf) || nf) {
                 Spacer(Modifier.height(8.dp))
@@ -477,14 +466,15 @@ internal fun SeriesTabsLoaded(
                 onDown = {
                     when (openTab) {
                         TitleTab.EPISODES -> enterEpisodes()
-                        TitleTab.RELATED -> enterRow(rowsLeft.related?.let { relatedFRs[it] }, relatedRowFR)
-                        TitleTab.CAST -> enterRow(rowsLeft.cast?.let { castFRs[it] }, castRowFR)
+                        TitleTab.RELATED -> enterGrid(detail.related.firstOrNull()?.let { relatedFRs[it.id] })
+                        TitleTab.CAST -> enterGrid(castShown.firstOrNull()?.let { castFRs[it.id] })
                         TitleTab.DETAILS -> if (detail.genres.isNotEmpty()) runCatching { genreFR.requestFocus() } else detailsPaging.down()
                     }
                 },
             )
             Spacer(Modifier.height(10.dp))
-            when (openTab) {
+            TitleTabSlide(openTab, tabs) { shown ->
+            when (shown) {
                 TitleTab.EPISODES -> Box {
                     Column {
                         if (hasSeasonControl || countLabel != null || hasShuffle) Row(
@@ -578,33 +568,16 @@ internal fun SeriesTabsLoaded(
                         )
                     }
                 }
-                TitleTab.RELATED -> TileRow(
-                    modifier = Modifier.focusRestorerFromFirstTile(relatedRowFR, leftTile = { rowsLeft.related?.let { relatedFRs[it] } }),
-                    state = relatedRowState, onUp = focusOpenTab,
-                ) {
-                    items(detail.related.size, key = { i -> detail.related[i].id }, contentType = { "tile" }) { i ->
-                        val card = detail.related[i]
-                        Tile(
-                            title = card.title, posterUrl = card.posterUrl, watched = card.watched, upcomingLabel = card.upcomingEpisode,
-                            upcomingAirUtc = card.upcomingAirUtc, qualityBadge = card.qualityBadge, focusRequester = relatedFRs[card.id],
-                            onFocused = { rowsLeft.related = card.id },
-                            onSelect = { returnTarget?.remember(SeriesReturnFocus.Related(selectedSeasonIdx, card.id, ListScroll(0, 0))); onRelatedSelect(card) },
-                        )
-                    }
-                }
-                TitleTab.CAST -> TileRow(
-                    modifier = Modifier.focusRestorerFromFirstTile(castRowFR, leftTile = { rowsLeft.cast?.let { castFRs[it] } }),
-                    state = castRowState, onUp = focusOpenTab,
-                ) {
-                    val castShown = detail.cast.distinctPeople()
-                    items(castShown.size, key = { i -> castShown[i].id }, contentType = { "tile" }) { i ->
-                        val person = castShown[i]
-                        CastCircle(
-                            person = person, focusRequester = castFRs[person.id], onFocused = { rowsLeft.cast = person.id },
-                            onSelect = onCastSelect?.let { { returnTarget?.remember(SeriesReturnFocus.Cast(selectedSeasonIdx, person.id, ListScroll(0, 0))); it(person, detail.card.title) } },
-                        )
-                    }
-                }
+                TitleTab.RELATED -> RelatedGrid(
+                    related = detail.related, requesters = relatedFRs, onUp = focusOpenTab, window = LocalTitleBodyHeight.current,
+                    onFocused = { rowsLeft.related = it.id },
+                    onSelect = { card -> returnTarget?.remember(SeriesReturnFocus.Related(selectedSeasonIdx, card.id, ListScroll(0, 0))); onRelatedSelect(card) },
+                )
+                TitleTab.CAST -> CastGrid(
+                    people = castShown, requesters = castFRs, onUp = focusOpenTab, window = LocalTitleBodyHeight.current,
+                    onFocused = { rowsLeft.cast = it.id },
+                    onSelect = onCastSelect?.let { cb -> { person -> returnTarget?.remember(SeriesReturnFocus.Cast(selectedSeasonIdx, person.id, ListScroll(0, 0))); cb(person, detail.card.title) } },
+                )
                 TitleTab.DETAILS -> DetailsTab(
                     synopsis = detail.synopsis.takeIf { synopsisCut },
                     genres = detail.genres, audio = detail.audioLanguages, subtitles = subtitleEntriesOf(detail.subtitleVariants, detail.subtitleLanguages),
@@ -612,6 +585,7 @@ internal fun SeriesTabsLoaded(
                     about = detail.about, series = true, genreFR = genreFR, paging = detailsPaging, onUp = focusOpenTab,
                     onGenre = onGenreSelect?.let { cb -> { values: List<String> -> returnTarget?.remember(SeriesReturnFocus.Genre(selectedSeasonIdx, ListScroll(0, 0))); cb(values, detail.card.title) } },
                 )
+            }
             }
             Spacer(Modifier.height(24.dp))
         },

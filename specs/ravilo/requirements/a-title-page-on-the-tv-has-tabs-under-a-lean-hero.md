@@ -786,6 +786,11 @@ click, a tap or the end of a swipe (FR-26), its content slides in from the side 
   lands 220 ms after the last press. **A tab passed through in under 120 ms is never built**: only its word lights up.
 - **Under reduced motion, every change of tab is a cut**, the bar included.
 - **Unchanged:** the hero's fold (FR-11), which tab is focused when, and every focus target.
+- **Build note (DEB-10870, 2026-12-27):** the incoming content cannot start at 55 ms *and* be unbuilt until 120 ms, so the
+  build is the later of the two: a tab is built 120 ms after the press that came to it, and then comes in over what is left of
+  the move (offset and fade from 120 px / 0 to 0 / 1 at 220 ms). The outgoing content stays built until then, so the tab's
+  height does not collapse between the two. A press that finds nothing on screen yet (between 100 and 120 ms) draws nothing
+  until its own tab is built. The 220 ms landing and the *never built* rule are exactly as written above.
 
 **FR-26 — The phone: the episodes are a list, and a sideways swipe changes tab** (decision `b59f4aeb`).
 
@@ -893,8 +898,9 @@ as a button, as it did on the line.
 
 **Tests (FR-15)** gain these paths, asserting the focused node after every key:
 
-- More Like This with 20 titles: Down from the tab → the first title → Right → the second → Down, Down → the first title
-  of the third row, wholly inside the window → Up ×3 → the tab;
+- More Like This with 20 titles: Down from the tab → the first title → Right → the second → Down, Down → the second title
+  of the third row (the same column, FR-24), wholly inside the window → Up ×3 → the tab (*amended 2026-12-27, DEB-10870: the
+  line said the first title of the third row, which Down, Down in the second column does not reach*);
 - Cast & Crew with 7 faces: Down → the first face → Right ×5 → the sixth, its right edge inside the gutter → Right → still
   the sixth → Down → the seventh → Down → still the seventh;
 - a film opens on *Details*, and Down from Play focuses the *Details* tab.

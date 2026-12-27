@@ -14,15 +14,28 @@ class TitlePageTabsRulesTest {
     @Test fun `a series always draws Episodes, in the order of the round`() {
         assertEquals(listOf(TitleTab.EPISODES), titleTabs(series = true, hasRelated = false, hasCast = false, hasDetails = false))
         assertEquals(
-            listOf(TitleTab.EPISODES, TitleTab.RELATED, TitleTab.CAST, TitleTab.DETAILS),
+            listOf(TitleTab.EPISODES, TitleTab.DETAILS, TitleTab.CAST, TitleTab.RELATED),   // FR-23
             titleTabs(series = true, hasRelated = true, hasCast = true, hasDetails = true),
+        )
+    }
+
+    @Test fun `a film's tabs are Details, Cast and Crew, More Like This, so it opens on Details (FR-23)`() {
+        val tabs = titleTabs(series = false, hasRelated = true, hasCast = true, hasDetails = true)
+        assertEquals(listOf(TitleTab.DETAILS, TitleTab.CAST, TitleTab.RELATED), tabs)
+        assertEquals(TitleTab.DETAILS, tabs.first())
+    }
+
+    @Test fun `the phone keeps FR-5's old order until its own row`() {
+        assertEquals(
+            listOf(TitleTab.EPISODES, TitleTab.RELATED, TitleTab.CAST, TitleTab.DETAILS),
+            titleTabs(series = true, hasRelated = true, hasCast = true, hasDetails = true, phone = true),
         )
     }
 
     @Test fun `a film draws only the tabs that have something, and no tab at all when none does`() {
         assertEquals(emptyList(), titleTabs(series = false, hasRelated = false, hasCast = false, hasDetails = false))
         assertEquals(listOf(TitleTab.RELATED), titleTabs(series = false, hasRelated = true, hasCast = false, hasDetails = false))
-        assertEquals(listOf(TitleTab.CAST, TitleTab.DETAILS), titleTabs(series = false, hasRelated = false, hasCast = true, hasDetails = true))
+        assertEquals(listOf(TitleTab.DETAILS, TitleTab.CAST), titleTabs(series = false, hasRelated = false, hasCast = true, hasDetails = true))
     }
 
     @Test fun `only a TV folds the hero and opens More above its row, never Ravilo Web or the desktop (FR-13)`() {

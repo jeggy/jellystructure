@@ -925,6 +925,7 @@
   "detail.all_watched": {"text": "Allir {n} partar sæddir", "note": "R343 — draft Faroese; `partar` as in R288's lexicon (the spec's draft had `partarnir`)."},
   "detail.start_over": "Byrja av nýggjum",
   "detail.shuffle": "Blanda",
+  "detail.languages_more_a11y": {"text": "og {n} afturat", "note": "DEB-10870 — draft Faroese."},
   "detail.play_newest": {
     "text": "Spæl nýggjasta",
     "note": "Draft Faroese — review before release."

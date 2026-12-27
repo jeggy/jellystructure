@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,12 @@ fun CastCircle(
     // this component is reused for a purely decorative credit list) leaves the face inert as before.
     onSelect: (() -> Unit)? = null,
     onFocused: () -> Unit = {},
+    /** DEB-10870 (DEB-10830 FR-24) — the face's size (the title page's grid draws 80 dp, the rows 72 dp). */
+    faceSize: Dp = 72.dp,
+    /** DEB-10870 (FR-24) — the tile's width: the name and the role are cut with an ellipsis inside it. Null = as wide as its content. */
+    width: Dp? = null,
+    /** DEB-10870 (FR-24) — the face sits on the title page grid's white face (the grid draws it): no ring, growth or glow of its own, and dark ink while focused. */
+    onFace: Boolean = false,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -54,13 +61,13 @@ fun CastCircle(
     // R89: snappy content-focus spring, matching Tile/ChannelCard.
     val focusSpec = remember { RaviloMotion.focusSpring<Float>() }
     val dpSpec    = remember { RaviloMotion.focusSpring<Dp>() }
-    val scale      by animateFloatAsState(if (isFocused) RaviloMotion.CAST_FOCUS_SCALE else 1f, focusSpec, label = "castScale")
-    val shadowElev by animateDpAsState(if (isFocused) 20.dp else 0.dp, dpSpec, label = "castShadow")
-    val ringWidth  by animateDpAsState(if (isFocused) 3.dp else 0.dp, dpSpec, label = "castBorder")
+    val scale      by animateFloatAsState(if (isFocused && !onFace) RaviloMotion.CAST_FOCUS_SCALE else 1f, focusSpec, label = "castScale")
+    val shadowElev by animateDpAsState(if (isFocused && !onFace) 20.dp else 0.dp, dpSpec, label = "castShadow")
+    val ringWidth  by animateDpAsState(if (isFocused && !onFace) 3.dp else 0.dp, dpSpec, label = "castBorder")
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.dpadFocusable(
+        modifier = (if (width != null) Modifier.width(width) else Modifier).dpadFocusable(
             focusRequester = focusRequester,
             onFocused = { isFocused = true; onFocused() },
             onBlurred = { isFocused = false },
@@ -72,7 +79,7 @@ fun CastCircle(
         // (was Modifier.scale/.shadow/.border, which re-read animated state at composition every frame).
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(faceSize)
                 .graphicsLayer {
                     scaleX = scale; scaleY = scale
                     shadowElevation = shadowElev.toPx()
@@ -122,7 +129,7 @@ fun CastCircle(
         Spacer(Modifier.height(8.dp))
         Text(
             text = person.name,
-            color = if (isFocused) colors.text else colors.textSecondary,
+            color = if (isFocused && onFace) colors.background else if (isFocused) colors.text else colors.textSecondary,
             fontSize = 13.sp,
             fontFamily = sora,
             maxLines = 1,
@@ -133,7 +140,7 @@ fun CastCircle(
         if (role != null) {
             Text(
                 text = role,
-                color = colors.textDim,
+                color = if (isFocused && onFace) colors.background.copy(alpha = 0.7f) else colors.textDim,
                 fontSize = 11.sp,
                 fontFamily = sora,
                 maxLines = 1,

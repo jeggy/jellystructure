@@ -105,6 +105,10 @@ private fun tileSize(variant: TileVariant): Pair<Dp, Dp> {
     }.let { (bw, bh) -> bw * tileScale to bh * tileScale }
 }
 
+/** DEB-10870 (FR-24) — the poster tile's size in this layout (the computer's own, else the TV's scaled), for a grid that lays tiles out itself. */
+@Composable
+internal fun posterTileSize(): androidx.compose.ui.unit.DpSize = tileSize(TileVariant.POSTER).let { (w, h) -> androidx.compose.ui.unit.DpSize(w, h) }
+
 /** A tile's own resting width, before [dev.jellystructure.ravilo.ui.LocalTileScale] and before
  *  R240's open-growth. Exposed so J can size its panel to the space a grown tile of this variant
  *  actually leaves — see [focusDetailPanelWidthFor]. */
@@ -172,6 +176,13 @@ fun Tile(
     scrollLongTitle: Boolean = false,
     /** DEB-2204 (FR-3) — applied to the tile's outer column; the test seam that counts this tile's recompositions. */
     modifier: Modifier = Modifier,
+    /** DEB-10870 (DEB-10830 FR-24) — a poster of this size instead of the variant's; null keeps the variant's. */
+    posterSize: androidx.compose.ui.unit.DpSize? = null,
+    /** DEB-10870 (FR-24) — the tile sits on the title page grid's white face (the grid draws it, and grows it from the gutter side):
+     *  no ring, no growth and no glow of its own, and a focused title takes the page's dark ink. */
+    onFace: Boolean = false,
+    /** DEB-10870 (FR-24) — the title's size where it is not the layout's own (the grid's 13 sp, 26 stage px). */
+    titleSp: androidx.compose.ui.unit.TextUnit? = null,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -184,12 +195,12 @@ fun Tile(
     val dpSpec    = remember { RaviloMotion.focusSpring<Dp>() }
     // R337 — a computer's tile does not grow when focused: the ring alone says where the keyboard is.
     val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
-    val scale         by animateFloatAsState(if (focused && !desk) RaviloMotion.TILE_FOCUS_SCALE else 1f, focusSpec, label = "tileScale")
-    val ringWidth     by animateDpAsState(if (focused) 3.dp else 0.dp, dpSpec, label = "tileBorder")
-    val glowElevation by animateDpAsState(if (focused) 24.dp else 0.dp, dpSpec, label = "tileShadow")
+    val scale         by animateFloatAsState(if (focused && !desk && !onFace) RaviloMotion.TILE_FOCUS_SCALE else 1f, focusSpec, label = "tileScale")
+    val ringWidth     by animateDpAsState(if (focused && !onFace) 3.dp else 0.dp, dpSpec, label = "tileBorder")
+    val glowElevation by animateDpAsState(if (focused && !onFace) 24.dp else 0.dp, dpSpec, label = "tileShadow")
     val tileShape = remember(colors.tileRadius) { RoundedCornerShape(colors.tileRadius) }
 
-    val (baseW, baseH) = tileSize(variant)
+    val (baseW, baseH) = posterSize?.let { it.width to it.height } ?: tileSize(variant)
 
     // R240 (FR-R240-7) — unlike the focus scale below, this DOES change real layout width: J's whole
     // point is the row band growing, so the lazy row's measured bounds must actually move. Only ever
@@ -338,8 +349,8 @@ fun Tile(
             if (scrollLongTitle) {
                 ScrollOnceTitle(
                     text = title,
-                    color = if (focused || desk) colors.text else colors.textSecondary,
-                    fontSize = if (desk) 13.sp else 18.sp,
+                    color = if (focused && onFace) colors.background else if (focused || desk) colors.text else colors.textSecondary,
+                    fontSize = titleSp ?: if (desk) 13.sp else 18.sp,
                     fontWeight = if (focused || desk) FontWeight.SemiBold else FontWeight.Medium,
                     fontFamily = sora,
                     width = w,
@@ -347,8 +358,8 @@ fun Tile(
                 )
             } else Text(
                 text = title,
-                color = if (focused || desk) colors.text else colors.textSecondary,
-                fontSize = if (desk) 13.sp else 18.sp,
+                color = if (focused && onFace) colors.background else if (focused || desk) colors.text else colors.textSecondary,
+                fontSize = titleSp ?: if (desk) 13.sp else 18.sp,
                 fontWeight = if (focused || desk) FontWeight.SemiBold else FontWeight.Medium,
                 fontFamily = sora,
                 maxLines = 1,

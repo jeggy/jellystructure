@@ -162,12 +162,22 @@ class TitlePageUpToTheButtonsTest {
     private val play = hasTestTag("movie-play")
     private fun aTab(t: TitleTab) = hasTestTag(TitleTabsTags.tab(t))
     private val onAChip = hasTestTag(SeriesDetailTags.toggle("s1e1"))
+    private fun anyTab() = aTab(TitleTab.EPISODES) or aTab(TitleTab.DETAILS) or aTab(TitleTab.CAST) or aTab(TitleTab.RELATED)
+
+    /** Right along the tab row until [t] has the highlight (the row is Episodes · Details · Cast & Crew · More Like This, FR-23). */
+    private fun rightToTab(t: TitleTab) {
+        repeat(4) {
+            if (all(isFocused() and aTab(t)).isNotEmpty()) return
+            step(Key.DirectionRight, "Right to $t", anyTab())
+        }
+        if (all(isFocused() and aTab(t)).isEmpty()) fail("the arrows never reached the $t tab; the highlight is at ${all(isFocused())}")
+    }
 
     @Test fun `a film with an About section - Up from the first cast face, through its tab, puts the page back as it opened`() {
         renderFilm(facts)
         backAsItOpened(play, heroLeavesTheScreen = true, upsToTheButtons = 2) {
-            step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
-            step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
+            step(Key.DirectionDown, "Down to the first tab", anyTab())
+            rightToTab(TitleTab.CAST)
             step(Key.DirectionDown, "Down to the cast row", onAFace)
         }
     }
@@ -175,8 +185,8 @@ class TitlePageUpToTheButtonsTest {
     @Test fun `a film with an About section - Up from the third cast face too, onto its tab and the button above it`() {
         renderFilm(facts)
         backAsItOpened(play, heroLeavesTheScreen = true, upsToTheButtons = 2) {
-            step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
-            step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
+            step(Key.DirectionDown, "Down to the first tab", anyTab())
+            rightToTab(TitleTab.CAST)
             step(Key.DirectionDown, "Down to the cast row", onAFace)
             press(Key.DirectionRight, 2)
         }
@@ -185,16 +195,17 @@ class TitlePageUpToTheButtonsTest {
     @Test fun `a film with an About section - Up from the related row, through its tab`() {
         renderFilm(facts)
         backAsItOpened(play, heroLeavesTheScreen = true, upsToTheButtons = 2) {
-            step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
-            step(Key.DirectionDown, "Down to the related row", onARelatedTitle)
+            step(Key.DirectionDown, "Down to the first tab", anyTab())
+            rightToTab(TitleTab.RELATED)
+            step(Key.DirectionDown, "Down to the related grid", onARelatedTitle)
         }
     }
 
     @Test fun `a film without one - Up from the cast row puts the page back as it opened`() {
         renderFilm(null)
         backAsItOpened(play, heroLeavesTheScreen = true, upsToTheButtons = 2) {
-            step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
-            step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
+            step(Key.DirectionDown, "Down to the first tab", anyTab())
+            rightToTab(TitleTab.CAST)
             step(Key.DirectionDown, "Down to the cast row", onAFace)
         }
     }
@@ -203,9 +214,8 @@ class TitlePageUpToTheButtonsTest {
         renderSeries(episodes = 0)
         backAsItOpened(hasTestTag(SeriesDetailTags.NO_EPISODES), heroLeavesTheScreen = true, upsToTheButtons = 2) {
             step(Key.DirectionDown, "Down to the Episodes tab", aTab(TitleTab.EPISODES))
-            step(Key.DirectionRight, "Right to More Like This", aTab(TitleTab.RELATED))
-            step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
-            step(Key.DirectionDown, "Down to the cast row", onAFace)
+            rightToTab(TitleTab.CAST)
+            step(Key.DirectionDown, "Down to the cast grid", onAFace)
         }
     }
 
@@ -231,8 +241,8 @@ class TitlePageUpToTheButtonsTest {
         renderFilm(facts)
         val opened = all(play).single()
         // The ticket's walk: the cast face, the related poster, back to the face; then from the buttons, the second button and back.
-        step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
-        step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
+        step(Key.DirectionDown, "Down to the first tab", anyTab())
+        rightToTab(TitleTab.CAST)
         step(Key.DirectionDown, "Down to the cast row", onAFace)
         press(Key.DirectionUp, 2)
         assertEquals(opened, all(play).single(), "the first walk did not come back")

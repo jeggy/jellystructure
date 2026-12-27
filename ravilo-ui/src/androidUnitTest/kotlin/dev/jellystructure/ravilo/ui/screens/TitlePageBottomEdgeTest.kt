@@ -183,19 +183,28 @@ class TitlePageBottomEdgeTest {
         castThenRelated(tabsFromEpisodes = true)
     }
 
+    private fun anyTab() = aTab(TitleTab.EPISODES) or aTab(TitleTab.DETAILS) or aTab(TitleTab.CAST) or aTab(TitleTab.RELATED)
+
+    /** Right along the tab row until [t] has the highlight (the row is Episodes · Details · Cast & Crew · More Like This, FR-23). */
+    private fun rightToTab(t: TitleTab) {
+        repeat(4) {
+            if (all(isFocused() and aTab(t)).isNotEmpty()) return
+            step(Key.DirectionRight, "Right to $t", anyTab())
+        }
+        if (all(isFocused() and aTab(t)).isEmpty()) fail("the arrows never reached the $t tab; the highlight is at ${all(isFocused())}")
+    }
+
     private fun castThenRelated(tabsFromEpisodes: Boolean = false) {
-        if (!tabsFromEpisodes) step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
-        // A series' tabs run Episodes · More Like This · Cast & Crew; a film's More Like This · Cast & Crew.
-        val toRelated = if (tabsFromEpisodes) 1 else 0
-        repeat(toRelated) { step(Key.DirectionRight, "Right to More Like This", aTab(TitleTab.RELATED)) }
-        val (tile, captions) = moveTo("a related title", inside("Related "), line("Related "))
-        assertOnTheScreen("the focused related title", listOf(tile))
-        assertOnTheScreen("the related title's caption", captions)
-        step(Key.DirectionUp, "Up to the tab", aTab(TitleTab.RELATED))
-        step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
-        val (face, roles) = moveTo("a cast face", inside("Person "), line("Role "))
-        assertOnTheScreen("the focused cast face", listOf(face))
-        assertOnTheScreen("the cast member's role", roles)
+        if (!tabsFromEpisodes) step(Key.DirectionDown, "Down to the first tab", anyTab())
+        // FR-24 — Cast & Crew and More Like This are grids that run downwards, in a window that ends at the screen's foot.
+        rightToTab(TitleTab.CAST)
+        // The focused tile is its face, name and role in one box: the box is on the screen, so the role under the face is.
+        val (face, _) = moveTo("a cast face", inside("Person "), line("Role "))
+        assertOnTheScreen("the focused cast face with its name and role", listOf(face))
+        step(Key.DirectionUp, "Up to the tab", aTab(TitleTab.CAST))
+        step(Key.DirectionRight, "Right to More Like This", aTab(TitleTab.RELATED))
+        val (tile, _) = moveTo("a related title", inside("Related "), line("Related "))
+        assertOnTheScreen("the focused related title with its caption", listOf(tile))
     }
 
     @Test fun `a one-season series - the chips, the roles and the captions stay on the screen`() = episodesThenTheRows(seasons = 1)

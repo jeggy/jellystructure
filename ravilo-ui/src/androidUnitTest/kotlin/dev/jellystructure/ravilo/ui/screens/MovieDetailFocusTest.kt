@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
  * records the control and the page's scroll in the store's [DetailReturnTarget]; the page rebuilt on Back puts focus back on
  * it, once. A later arrival, or a control the page no longer holds, focuses Play. A TV-sized configuration.
  *
- * DEB-9839 (DEB-10103, FR-15) — the page is a lean hero with *More Like This · Cast & Crew · Details* under it, one tab's content at
+ * DEB-9839 (DEB-10103, FR-15) — the page is a lean hero with *Details · Cast & Crew · More Like This* under it (FR-23), one tab's content at
  * a time: the film's paths are the last block of this file. A return to a cast face or a related title opens its tab first.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -169,14 +169,82 @@ class MovieDetailFocusTest {
 
     private val bare = MovieDetail(card = card("bare"), synopsis = null, runtime = 100, cast = emptyList(), related = emptyList())
 
-    @Test fun `FR-15 — a film, Down focuses More Like This, the first tab, and Up returns to Play`() {
+    @Test fun `FR-15 FR-23 — a film opens on Details, Down from Play focuses it, and Up returns to Play`() {
         renderFilm(detail)
         playFocused()
         tab(TitleTab.EPISODES).assertDoesNotExist()   // a film has no Episodes tab
         press(Key.DirectionDown)
-        tab(TitleTab.RELATED).assertIsFocused()
+        tab(TitleTab.DETAILS).assertIsFocused()
+        rule.onNodeWithTag(TitleTabsTags.DETAILS, useUnmergedTree = true).assertExists()   // the first drawn tab is open
         press(Key.DirectionUp)
         playFocused()
+    }
+
+    @Test fun `FR-23 — Right along a film's tabs is Details, Cast and Crew, More Like This, and the last stays`() {
+        renderFilm(detail)
+        press(Key.DirectionDown)
+        tab(TitleTab.DETAILS).assertIsFocused()
+        press(Key.DirectionRight); tab(TitleTab.CAST).assertIsFocused()
+        press(Key.DirectionRight); tab(TitleTab.RELATED).assertIsFocused()
+        press(Key.DirectionRight); tab(TitleTab.RELATED).assertIsFocused()
+    }
+
+    private fun focusedTile(text: String) = focusedInsideText(text)
+    private fun rights(n: Int) = repeat(n) { press(Key.DirectionRight) }
+
+    @Test fun `FR-24 — More Like This is a grid, six across - Down from the tab is the first title, Down twice is the third row, Up three times returns to the tab`() {
+        val d = detail.copy(related = (1..20).map { card("rel$it") })
+        renderFilm(d)
+        press(Key.DirectionDown); rights(2)
+        tab(TitleTab.RELATED).assertIsFocused()
+        press(Key.DirectionDown)
+        focusedTile("Title rel1")
+        press(Key.DirectionRight)
+        focusedTile("Title rel2")
+        press(Key.DirectionDown); press(Key.DirectionDown)
+        focusedTile("Title rel14")                    // the same column, the third row: 2 + 12
+        press(Key.DirectionLeft)
+        focusedTile("Title rel13")
+        press(Key.DirectionLeft)
+        focusedTile("Title rel13")                    // Left from the first of a row stays put: nothing wraps
+        press(Key.DirectionUp); press(Key.DirectionUp); press(Key.DirectionUp)
+        tab(TitleTab.RELATED).assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
+        focusedTile("Title rel19")                    // the last row has two titles: the first column of it is 19
+        press(Key.DirectionDown)
+        focusedTile("Title rel19")                    // Down from the last row does nothing
+    }
+
+    @Test fun `FR-24 — a third-row title comes wholly into the window, inside the gutter`() {
+        val d = detail.copy(related = (1..20).map { card("rel$it") })
+        renderFilm(d)
+        press(Key.DirectionDown); rights(2)
+        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
+        val screen = rule.onRoot().fetchSemanticsNode().size
+        val tile = rule.onNode(isFocused() and (hasText("Title rel13") or hasAnyAncestor(hasText("Title rel13")) or hasAnyDescendant(hasText("Title rel13"))), useUnmergedTree = true).fetchSemanticsNode()
+        val box = tile.boundsInRoot
+        assertTrue(box.top >= 0f && box.bottom <= screen.height, "wholly on screen: $box in $screen")
+        assertTrue(box.left >= 48f * 1.0f - 1f && box.right <= screen.width - 48f + 1f, "inside the gutter: $box")
+    }
+
+    @Test fun `FR-24 — Cast and Crew with seven faces - Right to the sixth stays, Down is the seventh, Down again stays`() {
+        val d = detail.copy(cast = (1..7).map { Person(id = "p$it", name = "Person $it", role = null, imageUrl = null) })
+        renderFilm(d)
+        press(Key.DirectionDown); rights(1)
+        tab(TitleTab.CAST).assertIsFocused()
+        press(Key.DirectionDown)
+        focusedTile("Person 1")
+        rights(5)
+        focusedTile("Person 6")
+        press(Key.DirectionRight)
+        focusedTile("Person 6")
+        press(Key.DirectionDown)
+        focusedTile("Person 7")
+        press(Key.DirectionDown)
+        focusedTile("Person 7")
+        press(Key.DirectionUp); press(Key.DirectionUp)
+        tab(TitleTab.CAST).assertIsFocused()
     }
 
     @Test fun `FR-15 — Down from My List is the open tab, and Up returns to My List, the button focus last left`() {
@@ -184,7 +252,7 @@ class MovieDetailFocusTest {
         press(Key.DirectionRight)
         rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()
         press(Key.DirectionDown)
-        tab(TitleTab.RELATED).assertIsFocused()
+        tab(TitleTab.DETAILS).assertIsFocused()
         press(Key.DirectionUp)
         rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()
     }
@@ -257,8 +325,7 @@ class MovieDetailFocusTest {
 
     @Test fun `DEB-10668 FR-9 — a film's tall Details tab is paged by Down from a genre chip and by Up, as a series' is`() {
         renderFilm(detail.copy(genres = (1..60).map { "Genre $it" }))
-        press(Key.DirectionDown)
-        press(Key.DirectionRight); press(Key.DirectionRight)
+        press(Key.DirectionDown)                      // a film opens on Details (FR-23)
         tab(TitleTab.DETAILS).assertIsFocused()
         press(Key.DirectionDown)
         val y = { rule.onNodeWithText("Genre 1", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }

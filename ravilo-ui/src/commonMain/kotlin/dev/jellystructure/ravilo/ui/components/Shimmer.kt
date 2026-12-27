@@ -254,6 +254,11 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
                         else ReservedBlock(80.dp, brush) { Text("2001", fontSize = 15.sp, maxLines = 1, softWrap = false) }
                         ReservedBlock(96.dp, brush, RoundedCornerShape(7.dp)) { CertBadge(RatingBadge(region = "US", code = "PG", tier = 1)) }
                     }
+                    // DEB-10870 (DEB-10830 FR-22) — the tabs page's flags line: 10 dp under the meta line, 18 dp tall (a title with languages, as the genre row is).
+                    if (tabsHero) {
+                        Spacer(Modifier.height(10.dp))
+                        ReservedBlock(160.dp, brush) { Box(Modifier.height(18.dp)) }
+                    }
                     Spacer(Modifier.height(10.dp))
                     ReservedBlock(Dp.Unspecified, brush, RoundedCornerShape(6.dp)) { Column { Text("0", fontSize = 15.sp, maxLines = 1); Text("0", fontSize = 15.sp, maxLines = 1) } }   // the hero's two lines of synopsis
                 } else if (card != null && page != null) {

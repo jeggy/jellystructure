@@ -925,6 +925,7 @@
   "detail.all_watched": {"text": "Alle {n} afsnit set", "note": "R343 — draft Danish."},
   "detail.start_over": "Start forfra",
   "detail.shuffle": "Bland",
+  "detail.languages_more_a11y": {"text": "og {n} mere", "note": "DEB-10870 — draft Danish."},
   "detail.play_newest": {
     "text": "Afspil nyeste",
     "note": "Draft Danish — review before release."
