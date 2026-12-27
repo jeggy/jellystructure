@@ -315,3 +315,23 @@ unchanged.
 **Test:** `HomeVideoPipelineTest` keeps its *no artwork write* assertion for the scan and the pipeline, and gains one
 case: an upload with `type=poster` writes `<base>-poster.jpg` and its `.manual` marker, and a following scan leaves
 both in place.
+
+## Amendment — 2026-12-27: a home video has a recorded date (DEB-11072)
+
+> Owner, DEB-11072, 2026-12-27: a collection of family videos laid out by period, newest to oldest, in bands of
+> 5 or 10 years. Grouping by period needs a date, and on prod only 7 of 13 home videos carry a year.
+
+FR-4 said a home video's metadata is "what Jellyfin has, and nothing else". One field is added, and FR-4 otherwise
+holds unchanged.
+
+**A-5 — The recorded date.** A home video gains a recorded date. The full rule is in
+[`a-collection-can-use-the-timeline-layout.md`](../ravilo/requirements/a-collection-can-use-the-timeline-layout.md),
+FR-1 and FR-2. In short:
+- **Sources, in order:** the owner's value from the admin, then the date in the file's own container tags (read
+  from the `ffprobe -show_format` output that FR-4's probe already produces), then Jellyfin's `ProductionYear`.
+- **The year follows it.** A home video's year becomes the recorded date's year.
+- **This is not invented metadata.** It is read from the file, which FR-4 already probes read-only, or typed by the
+  owner. Nothing is fetched.
+- **Nothing is written.** The date is never written to Jellyfin or to an NFO. FR-6's tags-only write and A-1's
+  artwork rule are unchanged.
+- **The title page.** The home video's title page (FR-7) shows the date as **Recorded** in place of *Year*.
