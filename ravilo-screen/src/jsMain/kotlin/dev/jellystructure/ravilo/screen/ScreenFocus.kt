@@ -75,10 +75,28 @@ internal class ScreenFocus(
             // DEB-9859 (FR-11): Settings rests by its own rule, so About, which holds no target, is shown under the last one.
             body.scrollTop = restFrom
             ScreenSettings.rest(element, body)
+        } else if (body != null && element.classList.contains("detail-grid-item")) {
+            // DEB-10873 (DEB-10830, FR-24): a title's grid rests by its own rule, the focused row wholly in the window, 24 px clear of the foot going down.
+            restGridItem(element, body)
         } else {
+            // DEB-10873 (FR-24): a tab is where a grid's page comes back to, so the page goes back to its top (the tab row sits under the folded hero).
+            if (body != null && element.getAttribute("data-row") == "tabs" && body.scrollTop > 0) body.scrollTop = 0.0
             element.scrollIntoView(false)
         }
         onFocus(element)
+    }
+
+    /**
+     * DEB-10873 (DEB-10830, FR-24) — the page's scroll for a focused grid item: none while it is wholly inside the window (from the tab row, or the page's
+     * top once that has scrolled away, to the page's foot), going down just far enough to leave 24 px clear of the foot, going up just far enough to bring its
+     * top to the window's. The first row rests the page at its top, with the tab row above it.
+     */
+    private fun restGridItem(element: HTMLElement, body: HTMLElement) {
+        if (element.getAttribute("data-grid-row") == "0") { body.scrollTop = 0.0; return }
+        val view = body.getBoundingClientRect()
+        val box = element.getBoundingClientRect()
+        val tabsBottom = (body.querySelector(".detail-tabs") as? HTMLElement)?.getBoundingClientRect()?.bottom ?: view.top
+        body.scrollTop += gridScrollDelta(box.top, box.bottom, maxOf(view.top, tabsBottom), view.bottom)
     }
 
     /**

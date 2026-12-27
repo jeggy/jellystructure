@@ -405,7 +405,7 @@
     .home-heading-count { margin-left: 16px; font-size: 26px; font-weight: 500; color: #6B7290; }
     .detail-backdrop:after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(0deg, #0a0c13 4%, rgba(10,12,19,.55) 60%, rgba(10,12,19,.85)); }
     .detail-head { position: relative; z-index: 1; padding-top: 7vh; text-shadow: 0 2px 8px #000; }
-    .detail-hero-in > .detail-overview, .detail-hero-in > .detail-meta, .detail-hero-in > .detail-status { max-width: 70%; }
+    .detail-hero-in > .detail-overview, .detail-hero-in > .detail-meta, .detail-hero-in > .detail-status, .detail-hero-in > .detail-flags { max-width: 70%; }
     .detail-logo { display: block; max-width: 520px; max-height: 160px; object-fit: contain; object-position: left bottom; }
     #shell-body .detail-title { font-size: 68px; line-height: 76px; margin: 0; }
     #shell-body .detail-title.hidden { display: none; }
@@ -459,7 +459,6 @@
     .detail-ep-overview { font-size: 26px; line-height: 36px; max-height: 72px; color: #AEB4CB; padding: 8px 4px 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .detail-ep-ribbon { position: absolute; left: 0; bottom: 0; padding: 8px 20px; border-radius: 0 16px 0 0; background: #7b6ef0; font-size: 22px; font-weight: 700; }
     /* DEB-6551: the rail starts 35 px up under this line (margin -35 px) and a focused tile grows 1.1 about its middle, about 30 px up; the 32 px below the text keep the zoom off it. */
-    .detail-ep-count { font-size: 28px; color: #AEB4CB; padding: 8px 5px 32px; }
     .detail-ep-toggles { margin-top: -25px; }
     .detail-ep-toggle { box-sizing: border-box; flex: 0 0 640px; min-width: 0; padding: 12px 20px; border-radius: 20px; background: rgba(255,255,255,.12); font-size: 28px; font-weight: 650; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .detail-ep-toggle.on { color: #3fb6f5; }
@@ -624,23 +623,24 @@
     .detail-btn-progress i { display: block; height: 100%; background: #fff; }
     .detail-more-wrap { position: relative; display: flex; }
     /* FR-5 — the tabs: words on an underline, one focus stop each. A tab's word sits 26 px inside the gutter, so its focused face begins at the gutter. */
-    .detail-tabs { display: flex; margin: 4px 0 0 -26px; }
+    .detail-tabs { position: relative; display: flex; margin: 4px 0 0 -26px; }
     .detail-tab { position: relative; padding: 14px 26px 22px; margin-right: 8px; border-radius: 22px; font-size: 28px; font-weight: 600; color: #AEB4CB; white-space: nowrap; }
     .detail-tab.open { color: #F3F4FB; }
-    .detail-tab-bar { position: absolute; left: 26px; right: 26px; bottom: 8px; height: 6px; border-radius: 3px; background: #7b6ef0; }
+    /* DEB-10873 (DEB-10830, FR-25) — the row's one bar: 88 px, 6 px tall, under the open word's centre, moved by transform alone. It arrives at 80 % of the 220 ms
+       move (176 ms) on an ease-out, and is a cut where the viewer asks for less motion. */
+    .detail-tab-bar { position: absolute; left: 0; bottom: 8px; width: 88px; height: 6px; border-radius: 3px; background: #7b6ef0; transition: transform .176s cubic-bezier(.33,1,.68,1); }
+    @media (prefers-reduced-motion: reduce) { .detail-tab-bar { transition: none; } }   /* after the rule it undoes: equal specificity, so the later wins */
     .detail-tab.focused { background: #fff; color: #0a0c13; }
-    .detail-tabbody { margin-top: 24px; padding-bottom: 60px; }
+    /* DEB-10861 (FR-27) — the first tab of a series of two or more seasons names the shown season and says it opens a list: a ▾ drawn at the word's size. */
+    .detail-tab.season::after { content: ""; display: inline-block; width: 0; height: 0; margin-left: 14px; vertical-align: middle; border-style: solid; border-width: 9px 7px 0 7px; border-color: currentColor transparent transparent transparent; opacity: .7; }
+    /* The open tab's content is clipped to the screen's width so a layer sliding in from 120 px never widens the page, and keeps 40 px round it for a grown
+       tile and its glow (the same room a rail keeps). FR-25: a layer moves by transform and fades by opacity, in script, 220 ms from the press. */
+    .detail-tabbody { position: relative; overflow: hidden; margin: -16px -96px -40px; padding: 40px 96px 100px; }
+    .detail-layer.over { position: absolute; top: 40px; left: 96px; right: 96px; }
     .detail-tabbody .detail-episodes, .detail-tabbody .detail-cast, .detail-tabbody .detail-related { margin-top: 0; }
     .detail-tabbody .detail-related { padding-bottom: 0; }
-    /* FR-7, FR-8 — the season line, the season control (one filled pill, its ▾ drawn: Sora has no U+25BE, DEB-7508) and its opaque list. */
-    .detail-season-line { display: flex; align-items: center; padding: 5px 0 32px; }
-    .detail-season-line .detail-ep-count { padding: 0 0 0 28px; }
-    .detail-season-wrap { position: relative; flex: none; }
-    .detail-season-pill { padding: 12px 28px; border-radius: 26px; background: rgba(255,255,255,.14); font-size: 28px; font-weight: 650; color: #F3F4FB; white-space: nowrap; }
-    .detail-season-pill::after { content: ""; display: inline-block; width: 0; height: 0; margin-left: 14px; vertical-align: middle; border-style: solid; border-width: 9px 7px 0 7px; border-color: currentColor transparent transparent transparent; opacity: .7; }
-    .detail-season-pill.focused { background: #fff; color: #0a0c13; }
     .detail-popup { position: absolute; z-index: 8; box-sizing: border-box; padding: 10px; border-radius: 20px; background: #1b1d24; box-shadow: 0 18px 60px rgba(0,0,0,.6); }
-    .detail-season-list { top: 100%; left: 0; margin-top: 10px; min-width: 560px; max-height: 520px; overflow-y: auto; }
+    .detail-season-list { top: 100%; left: 26px; margin-top: 10px; min-width: 560px; max-height: 520px; overflow-y: auto; }   /* under the first tab, its left edge on the gutter (the row starts 26 px outside it) */
     .detail-more-panel { right: 0; bottom: 100%; margin-bottom: 14px; min-width: 420px; }
     .detail-pop-row { display: flex; align-items: center; padding: 16px 24px; border-radius: 14px; font-size: 28px; font-weight: 600; color: #F3F4FB; white-space: nowrap; }
     .pop-check { flex: none; width: 44px; color: #2dd49a; }
@@ -667,3 +667,32 @@
     .details-lang-sdh { margin-left: 12px; padding: 0 12px; border-radius: 8px; background: rgba(255,255,255,.14); font-size: 26px; font-weight: 700; color: #F3F4FB; }
     .details-count { font-size: 26px; color: #AEB4CB; }
     .details-col .about-row { width: 100%; padding: 0 0 20px; }
+
+    /* DEB-10873 (DEB-10830, FR-22) — the flags line of the hero, under the meta line: 40 x 30 flags at radius 4, 10 px apart, 34 px between the groups; a 36 px
+       glyph with 12 px after it; +N at 26 px semibold in the page's ink; the line 36 px tall, 20 px under the meta line. Margins, never flex gap (FR-14). */
+    .detail-flags { display: flex; align-items: center; height: 36px; margin-top: 20px; }
+    .hero-flag-group { display: flex; align-items: center; }
+    .hero-flag-group + .hero-flag-subs { margin-left: 34px; }
+    .hero-flag { display: block; box-sizing: border-box; width: 40px; height: 30px; border: 1px solid rgba(0,0,0,.35); border-radius: 4px; object-fit: cover; }
+    .hero-flag + .hero-flag { margin-left: 10px; }
+    .hero-flag-glyph { display: block; flex: none; width: 36px; height: 36px; margin-right: 12px; }
+    .hero-flag-glyph svg { display: block; }
+    .hero-flag-more { margin-left: 12px; font-size: 26px; font-weight: 600; color: #F3F4FB; white-space: nowrap; }
+    .hero-flag-glyph + .hero-flag-more { margin-left: 0; }
+
+    /* DEB-10873 (DEB-10830, FR-24) — More Like This and Cast & Crew are grids that run downwards: six across, each tile 278 px wide with 12 px between, so a row is
+       1728 px, the page's column. Each row is its own box and its items are inline-blocks with margins: no CSS grid, no flex gap (FR-14). The focused item grows from
+       its edge nearest the gutter, so nothing focused leaves it. A poster is 258 x 387 with its title at 26 px; a face is 160 px with the name at 26 px and the role at 22. */
+    .detail-grid-row { white-space: nowrap; font-size: 0; line-height: 0; margin-bottom: 36px; }
+    .detail-grid-row .detail-grid-item { display: inline-block; vertical-align: top; box-sizing: border-box; flex: none; width: 278px; margin: 0 12px 0 0; padding: 0 10px; white-space: normal; font-size: 26px; line-height: normal; }
+    .detail-grid-row .detail-grid-item.grid-last { margin-right: 0; }
+    .detail-grid-item.grid-first { transform-origin: 0 50%; }
+    .detail-grid-item.grid-last { transform-origin: 100% 50%; }
+    .detail-grid-item .tile-art { height: 387px; }
+    .detail-grid-item .tile-letters { line-height: 387px; }
+    .detail-grid-item .tile-title { padding: 12px 0 0; font-size: 26px; line-height: 34px; }
+    .detail-grid-item .face-photo { width: 160px; height: 160px; }
+    .detail-grid-item .face-initials { line-height: 160px; }
+    .detail-grid-item .face-name { padding: 16px 0 0; }
+    .detail-grid-item .face-role { padding: 2px 0 0; }
+    .detail-grid-item.detail-face::after { left: 59px; width: 160px; height: 160px; }

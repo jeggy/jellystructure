@@ -710,7 +710,8 @@ internal class ScreenShell(
     private fun openTitle(mediaId: String, kind: MediaKind, title: String) {
         val page = ScreenDetail(api, serverUrl, mediaId, kind, title, onChange = ::detailChanged, onPlay = ::playFromPage, onPerson = ::openPerson,
             tiles = home, onTitle = { card -> if (visible && !player) openTitle(card.id, card.kind, card.title) },
-            onFocusId = { id -> entries.lastOrNull()?.takeIf { it.detail != null }?.focusId = id })
+            onFocusId = { id -> entries.lastOrNull()?.takeIf { it.detail != null }?.focusId = id },
+            onBuilt = { entries.lastOrNull()?.takeIf { it.detail != null }?.let { home.updateImages(it.focusId) } })   // DEB-10873 (FR-25) — a tab built in place asks for its art
         push(ScreenRouteEntry("detail", "shell-page-target", title = title, mediaId = mediaId, mediaKind = kind, detail = page))
         render()
     }

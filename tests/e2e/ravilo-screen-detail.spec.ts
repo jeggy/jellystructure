@@ -146,9 +146,9 @@ const openPage = async (page: Page) => {
   await expect(page.locator("#detail-play")).toHaveClass(/focused/);
 };
 const label = (page: Page, id: string) => page.locator(`#${id}`);
-/** DEB-9839 (FR-6) — `n` presses of Down: from the buttons the first is the OPEN tab, the next the tab's content (a series of two seasons: its season control). */
+/** DEB-9839 (FR-6) — `n` presses of Down: from the buttons the first is the OPEN tab, the next the tab's content (DEB-10861, FR-27: a series of two seasons has its season control AS the first tab, so the next is the first card). */
 const down = async (page: Page, n: number) => { for (let i = 0; i < n; i++) await page.keyboard.press("ArrowDown"); };
-/** FR-8 — the season control opens its list on the shown season; Up or Down walks it, OK chooses and focus returns to the control. */
+/** FR-8, FR-27 — OK on the season tab opens its list on the shown season; Up or Down walks it, OK chooses and focus returns to the tab. */
 const chooseSeason = async (page: Page, steps: number) => {
   await page.keyboard.press("Enter");
   for (let i = 0; i < Math.abs(steps); i++) await page.keyboard.press(steps > 0 ? "ArrowDown" : "ArrowUp");
@@ -307,18 +307,19 @@ test.describe("DEB-4660 — a title's page on the Samsung TV (FR-7)", () => {
     expect(seen.starts[0]).toMatchObject({ item_id: "s1e1", start_over: true });
   });
 
-  test("the season control opens a list: a season is chosen from it, and an episode tile plays that episode with the one after it (DEB-9839 FR-7, FR-8)", async ({ page }) => {
+  test("the first tab names the shown season and OK on it opens a list: a season is chosen from it, and an episode tile plays that episode with the one after it (DEB-10861 FR-27, DEB-9839 FR-8)", async ({ page }) => {
     const seen = await boot(page, { series: seriesDetail(), playstate: { sr1: state({ continue_episode_id: "s1e2" }) } });
     await openPage(page);
-    await expect(label(page, "detail-season-control")).toHaveText("Season 1");
-    await expect(page.locator(".detail-tab")).toHaveText(["Episodes"]);
-    await expect(page.locator(".detail-tab.open")).toHaveText("Episodes");
+    await expect(label(page, "detail-tab-episodes")).toHaveText("Season 1");
+    await expect(page.locator(".detail-tab")).toHaveText(["Season 1"]);
+    await expect(page.locator(".detail-tab.open")).toHaveText("Season 1");
+    await expect(label(page, "detail-tab-episodes")).toHaveAttribute("aria-label", "Season 1, episodes, opens a list of seasons");
+    await expect(label(page, "detail-tab-episodes")).toHaveClass(/season/);
+    await expect(page.locator(".detail-season-line, .detail-season-pill, .detail-ep-count")).toHaveCount(0);   // FR-28: no season line, no pill
     await expect(page.locator(".detail-ep .tile-title")).toHaveText(["Opening Reel", "Second Reel", "Third Reel"]);
 
-    await page.keyboard.press("ArrowDown");                                   // Play -> the open tab
+    await page.keyboard.press("ArrowDown");                                   // Play -> the open tab, which is the season control
     await expect(label(page, "detail-tab-episodes")).toHaveClass(/focused/);
-    await page.keyboard.press("ArrowDown");                                   // -> the season control
-    await expect(label(page, "detail-season-control")).toHaveClass(/focused/);
     await page.keyboard.press("Enter");
     await expect(label(page, "detail-season-row-1")).toHaveClass(/focused/);  // the list opens on the shown season
     await expect(page.locator(".pop-name")).toHaveText(["Season 1", "Season 2"]);
@@ -329,15 +330,15 @@ test.describe("DEB-4660 — a title's page on the Samsung TV (FR-7)", () => {
     await expect(label(page, "detail-season-row-2")).toHaveClass(/focused/);
     await page.keyboard.press("Enter");
     await expect(page.locator(".detail-pop-row")).toHaveCount(0);
-    await expect(label(page, "detail-season-control")).toHaveText("Season 2");
+    await expect(label(page, "detail-tab-episodes")).toHaveText("Season 2");
     await expect(page.locator(".detail-ep .tile-title")).toHaveText(["Return Reel"]);
-    await expect(label(page, "detail-season-control")).toHaveClass(/focused/);   // the choice returns focus to the control
+    await expect(label(page, "detail-tab-episodes")).toHaveClass(/focused/);   // the choice returns focus to the tab
 
     await page.keyboard.press("Enter");                                       // Back closes the list, no change
     await page.keyboard.press("Escape");
     await expect(page.locator(".detail-pop-row")).toHaveCount(0);
-    await expect(label(page, "detail-season-control")).toHaveText("Season 2");
-    await expect(label(page, "detail-season-control")).toHaveClass(/focused/);
+    await expect(label(page, "detail-tab-episodes")).toHaveText("Season 2");
+    await expect(label(page, "detail-tab-episodes")).toHaveClass(/focused/);
     await chooseSeason(page, -1);
     await expect(page.locator(".detail-ep")).toHaveCount(3);
     await page.keyboard.press("ArrowDown");                                   // Down enters the row on the UP NEXT card
@@ -387,13 +388,13 @@ test.describe("DEB-5047 FR-31 — a title's page reads its state again", () => {
     expect(seen.reads[1]).toEqual(["sr1", "s1e1", "s1e2", "s1e3", "s2e1"]);       // the series and every episode
   });
 
-  test("a home_changed push while the page is open redraws it without moving focus or the season pill", async ({ page }) => {
+  test("a home_changed push while the page is open redraws it without moving focus or the season tab", async ({ page }) => {
     const seen = await boot(page, { series: seriesDetail(), playstate: {} });
     await openPage(page);
-    await down(page, 2);                                                            // Play -> the Episodes tab -> the season control
+    await down(page, 1);                                                            // Play -> the Episodes tab, which is the season control
     await chooseSeason(page, 1);                                                    // Season 2
-    await expect(label(page, "detail-season-control")).toHaveText("Season 2");
-    await expect(label(page, "detail-season-control")).toHaveClass(/focused/);
+    await expect(label(page, "detail-tab-episodes")).toHaveText("Season 2");
+    await expect(label(page, "detail-tab-episodes")).toHaveClass(/focused/);
     const before = seen.reads.length;
     // FR-31 — a re-read draws over the page as it stands: no skeleton is ever added from here on.
     await page.evaluate(() => {
@@ -408,8 +409,8 @@ test.describe("DEB-5047 FR-31 — a title's page reads its state again", () => {
     seen.push({ type: "home_changed", rev: 7 });
     await expect(label(page, "detail-play")).toHaveText("Resume · S02E01");
     expect(seen.reads.length).toBe(before + 1);
-    await expect(label(page, "detail-season-control")).toHaveClass(/focused/);      // focus did not move
-    await expect(label(page, "detail-season-control")).toHaveText("Season 2");      // the page did not jump to the new primary's season
+    await expect(label(page, "detail-tab-episodes")).toHaveClass(/focused/);        // focus did not move
+    await expect(label(page, "detail-tab-episodes")).toHaveText("Season 2");        // the page did not jump to the new primary's season
     await expect(page.locator(".detail-ep .tile-title")).toHaveText(["Return Reel"]);
 
     // `playstate_changed` asks for a read too.
@@ -489,12 +490,12 @@ test.describe("DEB-5047 FR-31 — a title's page reads its state again", () => {
     expect(await page.evaluate(() => { const w = window as any; return w.__mutations + w.__observer.takeRecords().length; })).toBe(0);
   });
 
-  test("a redraw that does happen keeps the backdrop, the logo, the scroll, the rail, focus and the season pill", async ({ page }) => {
+  test("a redraw that does happen keeps the backdrop, the logo, the scroll, the rail, focus and the season tab", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 540 });
     const seen = await boot(page, { series: seriesDetail({ logo_url: "/api/tv/image/sr1-logo" }), playstate: { sr1: state({ continue_episode_id: "s1e1" }) }, images: true });
     await openPage(page);
     await expect(page.locator(".detail-title")).toHaveClass(/hidden/);
-    await down(page, 3);                                                            // Play -> the Episodes tab -> the season control -> the episode rail
+    await down(page, 2);                                                            // Play -> the Episodes tab (the season control) -> the episode rail
     await expect(page.locator("#detail-ep-0")).toHaveClass(/focused/);
     await page.keyboard.press("ArrowRight");
     await expect(page.locator("#detail-ep-1")).toHaveClass(/focused/);
@@ -529,7 +530,7 @@ test.describe("DEB-5047 FR-31 — a title's page reads its state again", () => {
     expect(await scroll()).toBe(scrolled);
     expect(await rail()).toEqual(railBefore);
     await expect(page.locator("#detail-ep-1")).toHaveClass(/focused/);
-    await expect(label(page, "detail-season-control")).toHaveText("Season 1");
+    await expect(label(page, "detail-tab-episodes")).toHaveText("Season 1");
   });
 
   // DEB-5755 (FR-31 amended) — `.rail-track` transitions its transform, so a redrawn track handed the kept one slid in from 0.
@@ -538,7 +539,7 @@ test.describe("DEB-5047 FR-31 — a title's page reads its state again", () => {
     const eps = Array.from({ length: 12 }, (_, i) => episode(`s1e${i + 1}`, i + 1, `Reel ${i + 1}`));
     const seen = await boot(page, { series: seriesDetail({ seasons: [{ index: 1, name: "Season 1", episodes: eps }, { index: 2, name: "Season 2", episodes: [episode("s2e1", 1, "Return Reel")] }] }), playstate: { sr1: state({ continue_episode_id: "s1e1" }) } });
     await openPage(page);
-    await down(page, 3);
+    await down(page, 2);
     for (let i = 1; i <= 9; i++) await page.keyboard.press("ArrowRight");
     await expect(page.locator("#detail-ep-9")).toHaveClass(/focused/);
     const track = () => page.evaluate(() => { const t = document.querySelector(".detail-episodes .rail-track") as HTMLElement; return { tf: t.style.transform, computed: getComputedStyle(t).transform }; });
@@ -615,13 +616,12 @@ test.describe("DEB-9839 FR-11 — the hero folds to a band", () => {
     await page.setViewportSize({ width: 1920, height: 1080 });                      // the set's own stage: a card (360 px of picture and its lines) fits under the bar here
     await boot(page, { series: seriesDetail(), playstate: { sr1: state({ continue_episode_id: "s1e1" }) } });
     await openPage(page);
-    await down(page, 3);
+    await down(page, 2);
     await expect(page.locator("#detail-ep-0")).toHaveClass(/focused/);
     await expect.poll(async () => {
       const box = (await page.locator("#detail-ep-0").boundingBox())!;
       return box.y >= 120 - 1 && box.y < page.viewportSize()!.height;                  // under the 120 px bar, and its top is on screen
     }).toBe(true);
-    await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
     await expect(label(page, "detail-play")).toHaveClass(/focused/);
@@ -636,15 +636,15 @@ test.describe("DEB-9839 FR-9 — a title's Details tab lists its audio and subti
   const group = (page: Page, title: string) => page.locator(".details-group").filter({ has: page.locator(".details-title", { hasText: new RegExp(`^${title}$`, "i") }) });
   const flags = (page: Page, title: string) => group(page, title).locator("img.lang-flag");
   const loaded = (img: ReturnType<Page["locator"]>) => img.evaluateAll((els) => els.map((e) => (e as HTMLImageElement).naturalWidth));
-  /** A film's tabs are Cast & Crew and Details: Down to the open tab, Right to Details. */
-  const toDetails = async (page: Page) => { await down(page, 1); await page.keyboard.press("ArrowRight"); await expect(label(page, "detail-tab-details")).toHaveClass(/focused/); };
+  /** A film's tabs are Details and Cast & Crew (DEB-10830 FR-23), and it opens on Details: Down to the open tab. */
+  const toDetails = async (page: Page) => { await down(page, 1); await expect(label(page, "detail-tab-details")).toHaveClass(/focused/); };
 
   test("every language is listed, each with its name, and each one that has a flag has it (decoded, from the widget)", async ({ page }) => {
     await boot(page, { movie: { ...movieDetail,
       audio_languages: ["en", "dan", "fo"],
       subtitle_languages: ["en", "da", "fr", "de", "es", "it", "tam"] } });
     await openPage(page);
-    await expect(page.locator(".detail-tab")).toHaveText(["Cast & Crew", "Details"]);
+    await expect(page.locator(".detail-tab")).toHaveText(["Details", "Cast & Crew"]);
     await toDetails(page);
     await expect(group(page, "Audio").locator(".details-lang-name")).toHaveText(["English", "Danish", "Faroese"]);
     await expect(group(page, "Subtitles").locator(".details-lang")).toHaveCount(7);                // every language, never a +N
@@ -665,10 +665,10 @@ test.describe("DEB-9839 FR-9 — a title's Details tab lists its audio and subti
     await expect(page.locator(".details-lang img.lang-flag")).toHaveCount(0);
   });
 
-  test("a series has the tab too: Episodes first, then Details", async ({ page }) => {
+  test("a series has the tab too: Episodes first (a two-season series names its season), then Details", async ({ page }) => {
     await boot(page, { series: seriesDetail({ audio_languages: ["en"], subtitle_languages: ["da"] }) });
     await openPage(page);
-    await expect(page.locator(".detail-tab")).toHaveText(["Episodes", "Details"]);
+    await expect(page.locator(".detail-tab")).toHaveText(["Season 1", "Details"]);
     await down(page, 1);
     await page.keyboard.press("ArrowRight");
     await expect(page.locator(".detail-tab.open")).toHaveText("Details");
@@ -681,7 +681,7 @@ test.describe("DEB-9839 FR-9 — a title's Details tab lists its audio and subti
     await boot(page, { series: seriesDetail() });
     await openPage(page);
     await expect(page.locator("#detail-tab-details")).toHaveCount(0);
-    await expect(page.locator(".detail-tab")).toHaveText(["Episodes"]);
+    await expect(page.locator(".detail-tab")).toHaveText(["Season 1"]);
   });
 });
 
@@ -800,9 +800,9 @@ test.describe("DEB-5394 FR-35 — a title's page starts the encode Play would us
     await expect.poll(() => seen.prewarms.map((p) => p.item_id)).toEqual(["s1e1"]);
 
     // Season 2 is a different list on the page, not a different Play: the primary button still plays S01E01.
-    await down(page, 2);
+    await down(page, 1);
     await chooseSeason(page, 1);
-    await expect(label(page, "detail-season-control")).toHaveText("Season 2");
+    await expect(label(page, "detail-tab-episodes")).toHaveText("Season 2");
     await expect(page.locator("#detail-ep-0 .detail-ep-code")).toContainText("S02");
     await settle(page);
     expect(seen.cancels).toEqual([]);
@@ -889,7 +889,7 @@ test.describe("DEB-5631 FR-7 — a title's page shows its cast", () => {
     await photos(page);
     await boot(page, { series: seriesDetail({ cast: people }) });
     await openPage(page);
-    await expect(page.locator(".detail-tab")).toHaveText(["Episodes", "Cast & Crew"]);
+    await expect(page.locator(".detail-tab")).toHaveText(["Season 1", "Cast & Crew"]);
     await expect(page.locator(".detail-cast")).toHaveCount(0);                  // only the open tab's content is drawn
     await down(page, 1);
     await page.keyboard.press("ArrowRight");                                    // the tab that has focus opens
@@ -903,7 +903,7 @@ test.describe("DEB-5631 FR-7 — a title's page shows its cast", () => {
     await page.keyboard.press("ArrowUp");
     await expect(page.locator("#detail-tab-cast")).toHaveClass(/focused/);
     await page.keyboard.press("ArrowLeft");
-    await expect(page.locator(".detail-tab.open")).toHaveText("Episodes");
+    await expect(page.locator(".detail-tab.open")).toHaveText("Season 1");
   });
 
   // DEB-5852 (FR-3): a face, a range toggle and an episode card wear the same inside ring, drawn once and shown by opacity alone.
@@ -926,7 +926,7 @@ test.describe("DEB-5631 FR-7 — a title's page shows its cast", () => {
     expect((await layer(".detail-face:not(.focused)")).opacity).toBe("0");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowLeft");                                     // back to Episodes
-    await down(page, 3);                                                        // the season control, the first card, its toggle
+    await down(page, 2);                                                        // the first card, its toggle
     await expect(page.locator(".detail-ep-toggle.focused")).toHaveCount(1);
     await page.waitForTimeout(350);
     expect((await layer(".detail-ep-toggle.focused")).opacity).toBe("1");
@@ -991,16 +991,20 @@ test.describe("DEB-5649 FR-51 — a title's page ends in More like this", () => 
   const otherMovie = { ...movieDetail, card: card("m2", "Moon Two"), related: [], cast: [] };
   const otherSeries = seriesDetail({ card: card("sr9", "Related Series", "SERIES") });
 
-  test("a film with three related cards and a cast: More Like This is the first tab and the open one, Cast & Crew follows", async ({ page }) => {
+  test("a film with three related cards and a cast: Cast & Crew is the first tab and the open one, More Like This follows (DEB-10830 FR-23)", async ({ page }) => {
     await boot(page, { movie: { ...movieDetail, cast: people, related } });
     await openPage(page);
-    await expect(page.locator(".detail-tab")).toHaveText(["More Like This", "Cast & Crew"]);
+    await expect(page.locator(".detail-tab")).toHaveText(["Cast & Crew", "More Like This"]);
+    await expect(page.locator(".detail-tab.open")).toHaveText("Cast & Crew");
+    await expect(page.locator(".detail-related")).toHaveCount(0);                      // only the open tab's content is drawn
+    await down(page, 1);
+    await page.keyboard.press("ArrowRight");
     await expect(page.locator(".detail-tab.open")).toHaveText("More Like This");
     await expect(page.locator(".detail-related .home-heading")).toHaveCount(0);       // the tab names it
     await expect(page.locator(".detail-related .home-tile")).toHaveCount(3);
     await expect(page.locator(".detail-related .tile-title")).toHaveText(["Moon Two", "Moon Three", "Related Series"]);
     await expect(page.locator(".detail-related .home-tile").first()).toHaveClass(/tile-poster/);
-    await expect(page.locator(".detail-cast")).toHaveCount(0);                         // only the open tab's content is drawn
+    await expect(page.locator(".detail-cast")).toHaveCount(0);
   });
 
   test("with no cast there is no Cast & Crew tab: More Like This is the one tab", async ({ page }) => {
@@ -1014,7 +1018,7 @@ test.describe("DEB-5649 FR-51 — a title's page ends in More like this", () => 
   test("a series: More Like This is the tab after Episodes; Right opens it, Down reaches the first tile and Up comes back to the tab", async ({ page }) => {
     await boot(page, { series: seriesDetail({ related }) });
     await openPage(page);
-    await expect(page.locator(".detail-tab")).toHaveText(["Episodes", "More Like This"]);
+    await expect(page.locator(".detail-tab")).toHaveText(["Season 1", "More Like This"]);
     await expect(page.locator(".detail-related")).toHaveCount(0);
     await down(page, 1);
     await page.keyboard.press("ArrowRight");
@@ -1149,19 +1153,23 @@ test.describe("DEB-5651 FR-53 — episode tiles", () => {
     await expect(page.locator(".detail-ep-ribbon")).toHaveCount(0);
   });
 
-  test("the season line counts the overlay for the chosen season, and reads all-watched when every one is", async ({ page }) => {
+  test("there is no season line: each season's count is on its row in the season list, and the series' count is in Details (DEB-10861 FR-28)", async ({ page }) => {
     await boot(page, { series: rich(), playstate: { sr1: state(), s1e1: state({ played: true }), s1e2: state(), s2e1: state({ played: true }) } });
     await openPage(page);
-    await expect(page.locator(".detail-ep-count")).toHaveText("1 of 3 watched");   // DEB-9839 FR-7: `detail.season_watched`, always the count
-    await down(page, 2);
-    await chooseSeason(page, 1);
-    await expect(page.locator(".detail-ep-count")).toHaveText("1 of 1 watched");
+    await expect(page.locator(".detail-ep-count")).toHaveCount(0);
+    await down(page, 1);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".pop-count")).toHaveText(["1 of 3 watched", "1 of 1 watched"]);   // `detail.season_watched`, always the count
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".detail-ep-count")).toHaveCount(0);
+    await expect(label(page, "detail-tab-episodes")).toHaveText("Season 2");
   });
 
   test("Down from a tile reaches its toggle, Right moves along the toggles, Up returns to the tile under it", async ({ page }) => {
     const seen = await boot(page, { series: rich(), playstate: { sr1: state(), s1e1: state({ played: true }) } });
     await openPage(page);
-    await down(page, 3);                                                              // the Episodes tab, the season control, the first card
+    await down(page, 2);                                                              // the Episodes tab (the season control), the first card
     await expect(tile(page, 0)).toHaveClass(/focused/);
     await page.keyboard.press("ArrowDown");
     await expect(page.locator("#detail-ep-toggle-0")).toHaveClass(/focused/);
@@ -1184,8 +1192,7 @@ test.describe("DEB-5651 FR-53 — episode tiles", () => {
       played: async (body) => { await held; return { status: 200, body: { [body.item_id]: state({ played: body.played }) } }; },
     });
     await openPage(page);
-    await expect(page.locator(".detail-ep-count")).toHaveText("0 of 3 watched");
-    await down(page, 4);
+    await down(page, 3);                                                              // the tab, the first card, its toggle
     await expect(page.locator("#detail-ep-toggle-0")).toHaveClass(/focused/);
     await page.keyboard.press("Enter");
     await expect.poll(() => seen.played.length).toBe(1);
@@ -1195,7 +1202,6 @@ test.describe("DEB-5651 FR-53 — episode tiles", () => {
     release();
     await expect(page.locator("#detail-ep-toggle-0")).toHaveText("✓ Watched");
     await expect(tile(page, 0).locator(".detail-ep-check")).toHaveCount(1);
-    await expect(page.locator(".detail-ep-count")).toHaveText("1 of 3 watched");
     // Focus stays on the toggle through the redraw; a second OK writes played: false.
     await expect(page.locator("#detail-ep-toggle-0")).toHaveClass(/focused/);
     await page.keyboard.press("Enter");
@@ -1206,11 +1212,10 @@ test.describe("DEB-5651 FR-53 — episode tiles", () => {
   test("a refused call changes nothing", async ({ page }) => {
     const seen = await boot(page, { series: rich(), playstate: { sr1: state(), s1e1: state(), s1e2: state(), s1e3: state() }, played: async () => ({ status: 500 }) });
     await openPage(page);
-    await down(page, 4);
+    await down(page, 3);
     await page.keyboard.press("Enter");
     await expect.poll(() => seen.played.length).toBe(1);
     await expect(page.locator("#detail-ep-toggle-0")).toHaveText("Mark Watched");
-    await expect(page.locator(".detail-ep-count")).toHaveText("0 of 3 watched");
     await expect(tile(page, 0).locator(".detail-ep-check")).toHaveCount(0);
   });
 });
@@ -1229,7 +1234,7 @@ test.describe("DEB-6551 FR-53 — the toggle row and the tile row are one", () =
   const left = (page: Page, id: string) => page.locator(`#${id}`).evaluate((e) => e.getBoundingClientRect().left);
   const toToggle = async (page: Page) => {
     await openPage(page);
-    await down(page, 3);
+    await down(page, 2);
     await expect(page.locator("#detail-ep-0")).toHaveClass(/focused/);
     await page.keyboard.press("ArrowDown");
     await expect(page.locator("#detail-ep-toggle-0")).toHaveClass(/focused/);
@@ -1256,7 +1261,7 @@ test.describe("DEB-6551 FR-53 — the toggle row and the tile row are one", () =
   test("an episode card past the end rests with the row's 96 px gutter on its right, its toggle under it, and the season's last card too (DEB-9862, FR-41)", async ({ page }) => {
     await boot(page, { series: wide(), playstate: { sr1: state() } });
     await openPage(page);
-    await down(page, 3);
+    await down(page, 2);
     await expect(page.locator("#detail-ep-0")).toHaveClass(/focused/);
     /** Where the element is drawn, and where it rests with a focused card's grow undone. */
     const right = (id: string) => page.locator(`#${id}`).evaluate((e) => {
@@ -1293,14 +1298,14 @@ test.describe("DEB-6551 FR-53 — the toggle row and the tile row are one", () =
     await expect(page.locator("#detail-ep-toggle-19")).toHaveClass(/focused/);
   });
 
-  test("the focused tile's zoom stops under the season line: the line's text is not covered", async ({ page }) => {
+  test("the focused tile's zoom stops under the tab row: the open word's text is not covered", async ({ page }) => {
     await boot(page, { series: wide(), playstate: { sr1: state() } });
     await openPage(page);
-    await down(page, 3);
+    await down(page, 2);
     await expect(page.locator("#detail-ep-0")).toHaveClass(/focused/);
     await settled(page);   // the 1.1 zoom is a 200 ms transition: judge the tile where it ends
-    // The text's own bottom (a Range over it), not the line's padded box.
-    const line = await page.locator(".detail-ep-count").evaluate((e) => {
+    // The text's own bottom (a Range over it), not the word's padded box.
+    const line = await page.locator(".detail-tab.open").evaluate((e) => {
       const range = document.createRange();
       range.selectNodeContents(e);
       return range.getBoundingClientRect().bottom;
@@ -1366,18 +1371,21 @@ test.describe("DEB-5699 FR-56 / DEB-9839 — a title's meta line, status line an
     await expect(meta(page)).not.toContainText("min");
   });
 
-  test("a series with one season reads 1 season, and has no season control", async ({ page }) => {
+  test("a series with one season reads 1 season, and its first tab keeps Episodes (no season control)", async ({ page }) => {
     await boot(page, { series: seriesDetail({ seasons: [{ index: 1, name: "Season 1", episodes: [episode("s1e1", 1, "Opening Reel")] }] }) });
     await openPage(page);
     await expect(meta(page)).toContainText("1 season");
     await expect(meta(page)).not.toContainText("1 seasons");
-    await expect(page.locator("#detail-season-control")).toHaveCount(0);
+    await expect(page.locator(".detail-tab")).toHaveText(["Episodes"]);
+    await expect(page.locator(".detail-tab.season")).toHaveCount(0);
+    await expect(page.locator("#detail-tab-episodes")).not.toHaveAttribute("aria-haspopup", /./);
   });
 
-  test("the hero has no genre line, no flags and no focusable synopsis: the genres are in Details as chips, each its own", async ({ page }) => {
+  test("the hero has no genre line, no flags line without a language, and no focusable synopsis: the genres are in Details as chips, each its own", async ({ page }) => {
     await boot(page, { movie: film({ genres: ["Drama", "Comedy", "Crime", "Western", "Road"], cast: [] }) });
     await openPage(page);
     await expect(page.locator(".detail-genres")).toHaveCount(0);
+    await expect(page.locator(".detail-flags")).toHaveCount(0);                      // FR-22: with no language in either group the line takes no space
     await expect(page.locator(".detail-hero .details-chip")).toHaveCount(0);
     await expect(page.locator(".detail-tab")).toHaveText(["Details"]);
     await expect(page.locator(".details-chip")).toHaveText(["Drama", "Comedy", "Crime", "Western", "Road"]);
@@ -1391,8 +1399,8 @@ test.describe("DEB-5699 FR-56 / DEB-9839 — a title's meta line, status line an
     await expect(page.locator(".detail-more")).toHaveCount(0);
     const hero = page.locator(".detail-hero .detail-overview");
     expect((await hero.boundingBox())!.height).toBeLessThanOrEqual(81);          // two lines of 40 px
-    await expect(page.locator(".detail-tab")).toHaveText(["Cast & Crew", "Details"]);   // the hero cut it, so Details exists
-    await toDetails(page, 1);
+    await expect(page.locator(".detail-tab")).toHaveText(["Details", "Cast & Crew"]);   // the hero cut it, so Details exists
+    await toDetails(page, 0);
     await expect(page.locator(".details-synopsis")).toHaveText(long);
   });
 
@@ -1406,7 +1414,7 @@ test.describe("DEB-5699 FR-56 / DEB-9839 — a title's meta line, status line an
   test("an about with a director and a country draws those two rows in aboutRows' order, in Details, as text", async ({ page }) => {
     await boot(page, { movie: film({ about: { country: "DK", director: "A. Director" } }) });
     await openPage(page);
-    await toDetails(page, 1);
+    await toDetails(page, 0);
     await expect(page.locator(".details-title", { hasText: /^about$/i })).toHaveCount(1);
     await expect(page.locator(".about-label")).toHaveText(["Director", "Country"]);
     await expect(page.locator(".about-value")).toHaveText(["A. Director", "Denmark"]);
@@ -1433,7 +1441,7 @@ test.describe("DEB-5699 FR-56 / DEB-9839 — a title's meta line, status line an
     await openPage(page);
     await expect(page.locator(".detail-status")).toHaveCount(0);                      // an unfinished series has no status line
     await expect(page.locator(".detail-coming")).toHaveCount(0);                      // season 1 is shown: the card ends season 2's row
-    await down(page, 2);
+    await down(page, 1);
     await chooseSeason(page, 1);
     await expect(page.locator(".detail-coming-when")).toHaveText(/^Coming (Tue 1 Dec|Dec 1, 2026)$/);
     await expect(page.locator(".detail-coming-name")).toHaveText("S02E04 · Fourth Reel");
@@ -1476,8 +1484,8 @@ test.describe("DEB-5699 FR-56 / DEB-9839 — a title's meta line, status line an
   test("the season list counts each season, and ticks the shown one", async ({ page }) => {
     await boot(page, { series: seriesDetail(), playstate: { sr1: state(), s1e1: state({ played: true }), s1e2: state({ played: true }), s1e3: state({ played: true }), s2e1: state() } });
     await openPage(page);
-    await expect(label(page, "detail-season-control")).toHaveText("Season 2");          // the first unwatched episode's season
-    await down(page, 2);
+    await expect(label(page, "detail-tab-episodes")).toHaveText("Season 2");            // the first unwatched episode's season
+    await down(page, 1);
     await page.keyboard.press("Enter");
     await expect(page.locator(".pop-name")).toHaveText(["Season 1", "Season 2"]);
     await expect(page.locator(".pop-count")).toHaveText(["3 of 3 watched", "0 of 1 watched"]);
@@ -1489,7 +1497,7 @@ test.describe("DEB-5699 FR-56 / DEB-9839 — a title's meta line, status line an
     await boot(page, { series: seriesDetail(), playstate: {} });
     await openPage(page);
     await expect(page.locator(".detail-ep-count")).toHaveCount(0);
-    await down(page, 2);
+    await down(page, 1);
     await page.keyboard.press("Enter");
     await expect(page.locator(".pop-count")).toHaveCount(0);
   });
@@ -1656,8 +1664,8 @@ test.describe("DEB-5698 FR-64 — a long session stays light", () => {
 test.describe("DEB-9863 FR-68 — what the server words is in the language on screen", () => {
   const genres = (names: string[]) => ({ ...movieDetail, genres: names });
   const movieIn = { en: genres(["Animation", "Horror", "Comedy"]), da: genres(["Animation", "Gyser", "Komedie"]) };
-  /** The genres are in Details (DEB-9839 FR-9): the film's tabs are Cast & Crew and Details; Down to the open tab, Right to Details. */
-  const showGenres = async (page: Page) => { await down(page, 1); await page.keyboard.press("ArrowRight"); await expect(page.locator("#detail-tab-details")).toHaveClass(/open/); };
+  /** The genres are in Details (DEB-9839 FR-9): the film's tabs are Details and Cast & Crew and it opens on Details (DEB-10830 FR-23); Down to the open tab. */
+  const showGenres = async (page: Page) => { await down(page, 1); await expect(page.locator("#detail-tab-details")).toHaveClass(/open/); };
   /** From the title's page: Up past the buttons to the bar, along it to the face, the profile menu's Settings row. */
   const openSettings = async (page: Page) => {
     for (let i = 0; i < 3 && !(await page.locator(".shell-nav .shell-target.focused").count()); i++) await page.keyboard.press("ArrowUp");
@@ -1732,5 +1740,291 @@ test.describe("DEB-9863 FR-68 — what the server words is in the language on sc
     await expect(page.locator(".details-chip")).toHaveText(["Animation", "Horror", "Comedy"]);
     await expect(page.locator(".detail-title")).toHaveText("Paper Moon");
     await expect(page.locator("#shell-body .load-failure")).toHaveCount(0);
+  });
+});
+
+// DEB-10873 (DEB-10830 FR-22 to FR-25; DEB-10861 FR-27) — the Samsung title page after the owner lived with it: the flags in the hero, the new tab order,
+// grids that run downwards, tabs that slide, the season control as the first tab. Chromium 47 is the floor: no CSS grid, no flex gap (FR-14).
+test.describe("DEB-10873 — flags, grids, a tab that slides and the season tab (DEB-10830 FR-22 to FR-25, DEB-10861 FR-27)", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const related = (n: number) => Array.from({ length: n }, (_, i) => card(`r${i + 1}`, `Related ${i + 1}`));
+  const faces = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `c${i + 1}`, name: `Person ${i + 1}`, role: `Role ${i + 1}`, image_url: null }));
+  const focused = (page: Page, id: string) => expect(page.locator(`#${id}`)).toHaveClass(/focused/);
+  const press = async (page: Page, ...keys: string[]) => { for (const key of keys) await page.keyboard.press(key); };
+
+  test("FR-22: two audio and three subtitle languages are two flags, the glyph and three flags, directly under the meta line and above the status line", async ({ page }) => {
+    await boot(page, { movie: { ...movieDetail, audio_languages: ["en", "da"], subtitle_languages: ["en", "da", "sv"] } });
+    await openPage(page);
+    await expect(page.locator(".detail-hero-in > .detail-meta + .detail-flags")).toHaveCount(1);
+    await expect(page.locator(".detail-flags .hero-flag")).toHaveCount(5);
+    await expect(page.locator(".detail-flags .hero-flag-glyph")).toHaveCount(1);
+    await expect(page.locator(".detail-flags .hero-flag-more")).toHaveCount(0);
+    expect(await page.locator(".detail-flags .hero-flag").evaluateAll((els) => els.map((e) => e.getAttribute("src")))).toEqual(
+      ["flags/gb.png", "flags/dk.png", "flags/gb.png", "flags/dk.png", "flags/se.png"]);
+    const first = (await page.locator(".detail-flags .hero-flag").first().boundingBox())!;
+    expect([Math.round(first.width), Math.round(first.height)]).toEqual([40, 30]);
+    const gap = await page.locator(".detail-flags .hero-flag").nth(1).evaluate((e) => e.getBoundingClientRect().left - e.previousElementSibling!.getBoundingClientRect().right);
+    expect(Math.round(gap)).toBe(10);
+    // One sentence for a screen reader, not a focus stop.
+    await expect(page.locator(".detail-flags")).toHaveAttribute("aria-label", "Audio: English, Danish. Subtitles: English, Danish, Swedish.");
+    await expect(page.locator(".detail-flags .shell-target")).toHaveCount(0);
+    expect(await page.locator(".detail-flags").evaluate((e) => e.getBoundingClientRect().height)).toBe(36);
+  });
+
+  test("FR-22: three audio and fourteen subtitle languages are three flags, the glyph, five flags and +9", async ({ page }) => {
+    const subs = ["en", "da", "sv", "no", "fi", "de", "fr", "es", "it", "nl", "pt", "pl", "cs", "hu"];
+    await boot(page, { movie: { ...movieDetail, audio_languages: ["en", "da", "sv"], subtitle_languages: subs } });
+    await openPage(page);
+    await expect(page.locator(".detail-flags .hero-flag")).toHaveCount(8);
+    await expect(page.locator(".detail-flags .hero-flag-more")).toHaveText("+9");
+    await expect(page.locator(".detail-flags .hero-flag-glyph")).toHaveCount(1);
+    await expect(page.locator(".detail-flags")).toHaveAttribute("aria-label", /Subtitles: English, Danish, Swedish, Norwegian, Finnish and 9 more\.$/);
+  });
+
+  test("FR-22: one audio track and no subtitles is one flag and no glyph; the folded band has no flags", async ({ page }) => {
+    await boot(page, { movie: { ...movieDetail, audio_languages: ["en"], subtitle_languages: [] } });
+    await openPage(page);
+    await expect(page.locator(".detail-flags .hero-flag")).toHaveCount(1);
+    await expect(page.locator(".detail-flags .hero-flag-glyph, .detail-flags .hero-flag-more")).toHaveCount(0);
+    await down(page, 1);
+    await expect(page.locator(".detail.folded")).toHaveCount(1);
+    await expect(page.locator(".detail-band .detail-flags")).toHaveCount(0);
+  });
+
+  test("FR-22: a language with no flag is passed over for the next one and counted in the +N", async ({ page }) => {
+    await boot(page, { movie: { ...movieDetail, audio_languages: ["tam", "en"], subtitle_languages: [] } });
+    await openPage(page);
+    await expect(page.locator(".detail-flags .hero-flag")).toHaveCount(1);
+    await expect(page.locator(".detail-flags .hero-flag-more")).toHaveText("+1");
+  });
+
+  test("FR-23: a series' tabs read Episodes, Details, Cast & Crew, More Like This; a film opens on Details", async ({ page }) => {
+    await boot(page, { series: seriesDetail({ seasons: [{ index: 1, name: "Season 1", episodes: [episode("s1e1", 1, "Opening Reel")] }], genres: ["Drama"], cast: faces(2), related: related(2) }) });
+    await openPage(page);
+    await expect(page.locator(".detail-tab")).toHaveText(["Episodes", "Details", "Cast & Crew", "More Like This"]);
+    await expect(page.locator(".detail-tab.open")).toHaveText("Episodes");
+  });
+
+  test("FR-24: More Like This is a grid six across of 278 px tiles built of inline-blocks; Down, Down, Down reaches the third row inside the window, and Up x3 returns to the tab", async ({ page }) => {
+    await boot(page, { movie: { ...movieDetail, cast: [], related: related(20) }, images: true });
+    await openPage(page);
+    await expect(page.locator(".detail-related .detail-grid-row")).toHaveCount(4);
+    await expect(page.locator(".detail-related .detail-grid-row").first().locator(".detail-grid-item")).toHaveCount(6);
+    const style = await page.locator(".detail-related").evaluate((e) => {
+      const row = e.querySelector(".detail-grid-row") as HTMLElement;
+      const item = row.querySelector(".detail-grid-item") as HTMLElement;
+      const art = row.querySelector(".tile-art") as HTMLElement;
+      const title = row.querySelector(".tile-title") as HTMLElement;
+      const all = [e, row, item, ...Array.from(e.querySelectorAll("*"))].map((n) => getComputedStyle(n as Element).display);
+      return { row: getComputedStyle(row).display, item: getComputedStyle(item).display, itemWidth: item.getBoundingClientRect().width,
+        art: [art.getBoundingClientRect().width, art.getBoundingClientRect().height], title: getComputedStyle(title).fontSize,
+        grid: all.some((d) => d.includes("grid")), gap: Array.from(e.querySelectorAll("*")).some((n) => getComputedStyle(n as Element).columnGap !== "normal" && getComputedStyle(n as Element).columnGap !== "0px") };
+    });
+    expect(style).toMatchObject({ row: "block", item: "inline-block", itemWidth: 278, art: [258, 387], title: "26px", grid: false });
+    const lefts = await page.locator(".detail-related .detail-grid-row").first().locator(".detail-grid-item").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+    expect(lefts).toEqual([96, 386, 676, 966, 1256, 1546]);   // 278 + 12 across the 1728 px column
+
+    await press(page, "ArrowDown");
+    await focused(page, "detail-tab-related");
+    await press(page, "ArrowDown");
+    await focused(page, "detail-related-0");
+    await press(page, "ArrowRight");
+    await focused(page, "detail-related-1");
+    await press(page, "ArrowDown", "ArrowDown");
+    await focused(page, "detail-related-13");                                    // the second title of the third row: the same column
+    await page.waitForTimeout(450);
+    const box = (await page.locator("#detail-related-13").boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(120);                                   // under the bar
+    expect(box.y + box.height).toBeLessThanOrEqual(1080);                        // wholly on screen
+    expect(box.x).toBeGreaterThanOrEqual(96 - 1);
+    await press(page, "ArrowUp", "ArrowUp", "ArrowUp");
+    await focused(page, "detail-tab-related");
+    await press(page, "ArrowDown", "ArrowUp");
+    await focused(page, "detail-tab-related");
+  });
+
+  test("FR-24: a short last row takes Down to its last item, Down from the last row does nothing, and Left and Right never wrap", async ({ page }) => {
+    await boot(page, { movie: { ...movieDetail, cast: [], related: related(8) } });
+    await openPage(page);
+    await press(page, "ArrowDown", "ArrowDown");
+    await press(page, "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight");
+    await focused(page, "detail-related-5");
+    await press(page, "ArrowRight");
+    await focused(page, "detail-related-5");                                     // the last of a row: Right stays put
+    await press(page, "ArrowDown");
+    await focused(page, "detail-related-7");                                     // the row below is shorter: its last item
+    await press(page, "ArrowDown");
+    await focused(page, "detail-related-7");
+    await press(page, "ArrowRight");
+    await focused(page, "detail-related-7");                                     // not the row above
+    await press(page, "ArrowLeft", "ArrowLeft", "ArrowLeft");
+    await focused(page, "detail-related-6");                                     // Left from the first of a row stays put
+    await press(page, "ArrowUp");
+    await focused(page, "detail-related-0");
+    await press(page, "ArrowLeft");
+    await focused(page, "detail-related-0");
+  });
+
+  test("FR-24: Cast & Crew is the same grid, six across with 160 px faces; the sixth sits inside the gutter and the seventh is under the first", async ({ page }) => {
+    await boot(page, { movie: { ...movieDetail, cast: faces(7), related: [] } });
+    await openPage(page);
+    await press(page, "ArrowDown", "ArrowDown");
+    await focused(page, "detail-cast-0");
+    await press(page, "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight");
+    await focused(page, "detail-cast-5");
+    await page.waitForTimeout(350);
+    const sixth = (await page.locator("#detail-cast-5").boundingBox())!;
+    expect(sixth.x + sixth.width).toBeLessThanOrEqual(1920 - 96 + 0.5);          // grown from its right edge: nothing leaves the gutter
+    await press(page, "ArrowRight");
+    await focused(page, "detail-cast-5");
+    await press(page, "ArrowDown");
+    await focused(page, "detail-cast-6");
+    await press(page, "ArrowDown");
+    await focused(page, "detail-cast-6");
+    expect(await page.locator("#detail-cast-0 .face-photo").evaluate((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height])).toEqual([160, 160]);
+    await expect(page.locator("#detail-cast-0 .face-name")).toHaveCSS("font-size", "26px");
+    await expect(page.locator("#detail-cast-0 .face-role")).toHaveCSS("font-size", "22px");
+  });
+
+  test("FR-24: coming back from a related title opens the same tab with that item focused", async ({ page }) => {
+    await boot(page, { movie: { ...movieDetail, cast: [], related: related(8) }, pages: { "/api/tv/movie/r8": { ...movieDetail, card: card("r8", "Related 8"), related: [], cast: [] } } });
+    await openPage(page);
+    await press(page, "ArrowDown", "ArrowDown", "ArrowDown", "ArrowRight");
+    await focused(page, "detail-related-7");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".detail-title")).toHaveText("Related 8");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".detail-title")).toHaveText("Paper Moon");
+    await focused(page, "detail-related-7");
+    await expect(page.locator(".detail-tab.open")).toHaveText("More Like This");
+  });
+
+  /** Samples every frame for `ms` after the next key: what layers the body holds, and their inline transform and opacity. */
+  const record = (page: Page, ms: number) => page.evaluate((span) => {
+    const w = window as any;
+    w.__frames = [];
+    const t0 = performance.now();
+    const step = () => {
+      w.__frames.push({ t: performance.now() - t0, layers: Array.from(document.querySelectorAll(".detail-layer")).map((l) => {
+        const e = l as HTMLElement;
+        return { tab: e.dataset.tab, tf: e.style.transform, op: e.style.opacity, over: e.classList.contains("over") };
+      }) });
+      if (performance.now() - t0 < span) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, ms);
+  const frames = (page: Page): Promise<{ t: number; layers: { tab: string; tf: string; op: string; over: boolean }[] }[]> => page.evaluate(() => (window as any).__frames);
+  const x = (tf: string) => Number(/translate3d\((-?[\d.]+)px/.exec(tf)?.[1] ?? 0);
+  const series4 = () => seriesDetail({ seasons: [{ index: 1, name: "Season 1", episodes: [episode("s1e1", 1, "Opening Reel")] }], genres: ["Drama"], cast: faces(2), related: related(2) });
+
+  test("FR-25: Right slides the new content in from the right over 220 ms, the old one leaves to the left and is gone by 100 ms, and only transform and opacity move", async ({ page }) => {
+    await boot(page, { series: series4() });
+    await openPage(page);
+    await down(page, 1);
+    await focused(page, "detail-tab-episodes");
+    await record(page, 500);
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(".detail-tab.open")).toHaveText("Details");        // the word and the bar change at once
+    await page.waitForTimeout(550);
+    const seen = await frames(page);
+    const incoming = seen.flatMap((f) => f.layers.filter((l) => l.tab === "details" && l.tf.startsWith("translate3d")));
+    expect(incoming.length).toBeGreaterThan(0);
+    expect(x(incoming[0].tf)).toBeGreaterThan(0);                                // it comes in from the right
+    expect(x(incoming[0].tf)).toBeLessThanOrEqual(120);
+    const outgoing = seen.flatMap((f) => f.layers.filter((l) => l.tab === "episodes" && l.tf.startsWith("translate3d")));
+    if (outgoing.length) expect(x(outgoing[outgoing.length - 1].tf)).toBeLessThan(0);   // and the old one goes left, toward the side it lies on
+    for (const f of seen) {
+      expect(f.layers.length).toBeLessThanOrEqual(2);                            // one move on screen at a time
+      expect(f.layers.reduce((sum, l) => sum + (l.op === "" ? 1 : Number(l.op)), 0)).toBeLessThanOrEqual(1.001);   // never both at full strength
+    }
+    const last = seen[seen.length - 1];
+    expect(last.layers).toEqual([{ tab: "details", tf: "", op: "", over: false }]);   // landed: one plain layer
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector(".detail-layer")!).transitionProperty)).toBe("all");   // nothing but the script moves it
+    const props = await page.locator(".detail-tab-bar").evaluate((e) => [getComputedStyle(e).transitionProperty, getComputedStyle(e).transitionDuration]);
+    expect(props).toEqual(["transform", "0.176s"]);
+  });
+
+  test("FR-25: Left brings the content in from the left; the bar rests under the open word's centre", async ({ page }) => {
+    await boot(page, { series: series4() });
+    await openPage(page);
+    await down(page, 1);
+    await press(page, "ArrowRight");
+    await expect(page.locator(".detail-tab.open")).toHaveText("Details");
+    await page.waitForTimeout(450);
+    await record(page, 500);
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForTimeout(550);
+    const incoming = (await frames(page)).flatMap((f) => f.layers.filter((l) => l.tab === "episodes" && l.tf.startsWith("translate3d")));
+    expect(incoming.length).toBeGreaterThan(0);
+    expect(x(incoming[0].tf)).toBeLessThan(0);
+    const [bar, word] = await page.evaluate(() => [".detail-tab-bar", ".detail-tab.open"].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return r.left + r.width / 2; }));
+    expect(Math.abs(bar - word)).toBeLessThanOrEqual(1);
+  });
+
+  test("FR-25: holding Right from Episodes lands on More Like This, with a tab passed through in under 120 ms never built and one move on screen", async ({ page }) => {
+    await boot(page, { series: series4() });
+    await openPage(page);
+    await down(page, 1);
+    await record(page, 700);
+    await press(page, "ArrowRight", "ArrowRight", "ArrowRight");
+    await expect(page.locator(".detail-tab.open")).toHaveText("More Like This");
+    await expect(label(page, "detail-tab-related")).toHaveClass(/focused/);
+    await page.waitForTimeout(750);
+    const seen = await frames(page);
+    const tabs = new Set(seen.flatMap((f) => f.layers.map((l) => l.tab)));
+    expect(tabs.has("related")).toBe(true);
+    expect(tabs.has("details")).toBe(false);                                     // passed through: only its word lit up
+    expect(tabs.has("cast")).toBe(false);
+    for (const f of seen) expect(f.layers.length).toBeLessThanOrEqual(2);
+    expect(seen[seen.length - 1].layers).toEqual([{ tab: "related", tf: "", op: "", over: false }]);
+    await expect(page.locator(".detail-related .detail-grid-item")).toHaveCount(2);
+  });
+
+  test("FR-25: Down at once after Right enters the tab that has just opened", async ({ page }) => {
+    await boot(page, { series: series4() });
+    await openPage(page);
+    await down(page, 1);
+    await press(page, "ArrowRight", "ArrowRight", "ArrowDown");
+    await focused(page, "detail-cast-0");
+    await expect(page.locator(".detail-layer")).toHaveCount(1);
+  });
+
+  test("FR-25: under reduced motion a change of tab is a cut, the bar included", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await boot(page, { series: series4() });
+    await openPage(page);
+    await down(page, 1);
+    await record(page, 500);
+    await press(page, "ArrowRight");
+    await expect(page.locator(".detail-tab.open")).toHaveText("Details");
+    await page.waitForTimeout(550);
+    for (const f of await frames(page)) {
+      expect(f.layers.length).toBeLessThanOrEqual(1);
+      for (const l of f.layers) { expect(l.tf).toBe(""); expect(l.op).toBe(""); }
+    }
+    expect(await page.locator(".detail-tab-bar").evaluate((e) => getComputedStyle(e).transitionDuration)).toBe("0s");
+  });
+
+  test("FR-27: OK on the season tab opens the list under it, on the gutter; the series' count is in each season's row", async ({ page }) => {
+    await boot(page, { series: seriesDetail(), playstate: { sr1: state() } });
+    await openPage(page);
+    await down(page, 1);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".detail-season-list")).toHaveCount(1);
+    const [tab, list] = await page.evaluate(() => ["#detail-tab-episodes", ".detail-season-list"].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom }; }));
+    expect(list.top).toBeGreaterThanOrEqual(tab.bottom - 1);                     // under the tab
+    expect(list.left).toBe(96);                                                  // its left edge on the gutter
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".detail-season-list")).toHaveCount(0);
+    await focused(page, "detail-tab-episodes");
+  });
+
+  test("FR-27: the UP NEXT card is two presses from Play and Up, Up returns to Play", async ({ page }) => {
+    await boot(page, { series: seriesDetail(), playstate: { sr1: state({ continue_episode_id: "s1e2" }) } });
+    await openPage(page);
+    await down(page, 2);
+    await focused(page, "detail-ep-1");
+    await press(page, "ArrowUp", "ArrowUp");
+    await focused(page, "detail-play");
   });
 });

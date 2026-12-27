@@ -23,6 +23,7 @@ import dev.jellystructure.shared.tv.flagCountryFor
 import dev.jellystructure.shared.tv.languageName
 import dev.jellystructure.shared.tv.episodeCode
 import kotlinx.browser.document
+import kotlinx.browser.window
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlin.js.Date
@@ -94,6 +95,8 @@ internal class ScreenDetail(
     private val onTitle: (MediaCard) -> Unit = {},
     /** DEB-10104 (DEB-9839, FR-6) — the page moved focus itself (a tab opened, a list closed): the route's focus id, set before the redraw it asks for. */
     private val onFocusId: (String) -> Unit = {},
+    /** DEB-10873 (FR-25) — a tab's content was built in place, after the page drew (a move between tabs): its tiles ask for their art as a focus move would. */
+    private val onBuilt: () -> Unit = {},
 ) {
     private var movie: MovieDetail? = null
     private var series: SeriesDetail? = null
@@ -106,6 +109,10 @@ internal class ScreenDetail(
     private var readAgain = false
     /** DEB-10104 (DEB-9839, FR-5) — the open tab, the viewer's own, kept across redraws and across a page that covers this one; null = the first drawn. */
     private var tab: DetailTab? = null
+
+    /** DEB-10873 (FR-25) — the move between tabs that is on screen, or null when the open tab has landed; one at a time, restarted by each press. */
+    private var move: TabMove? = null
+    private var ticking = false
 
     /** FR-8, FR-4 — the one list that is open over the page: [POPUP_SEASONS] or [POPUP_MORE]. */
     private var popup: String? = null
@@ -219,6 +226,7 @@ internal class ScreenDetail(
      * when it shows; held data is not a load, so no skeleton and no fade (FR-20).
      */
     fun cover() {
+        move = null
         drawn = null
         backdrop = null
         logo = null
@@ -345,10 +353,10 @@ internal class ScreenDetail(
                 }
             }
             "tabs" -> when (key) {
-                // The tab that has focus opens, as a cut; the ends do nothing.
+                // The tab that has focus opens and its content slides in (FR-25), in place: the row stays, so the bar can travel; the ends do nothing.
                 "ArrowLeft", "ArrowRight" -> {
                     val next = open?.let { neighbourTab(tabs, it, if (key == "ArrowLeft") -1 else 1) }
-                    if (next != null) { tab = next; onFocusId("$TAB_PREFIX${next.id}"); onChange(this) }
+                    if (next != null) { showTab(tabs, open, next); onFocusId("$TAB_PREFIX${next.id}") }
                     return true
                 }
                 // Up returns to the button last left, the primary the first time.
@@ -359,25 +367,28 @@ internal class ScreenDetail(
                 }
                 // A tab with nothing under it (Details, FR-14's build note: its genres are text) has no focus stop to go down to; the key is
                 // consumed there, since left to the spatial move it finds no target below and falls back to the page's first one, the primary.
-                "ArrowDown" -> { contentEntry(open)?.let { onFocusId(it) }; return true }
+                "ArrowDown" -> { settleMove(); contentEntry(open)?.let { onFocusId(it) }; return true }
             }
-            "season-control" -> when (key) {
-                // Down enters the row on the UP NEXT card when the shown season has one, else its first card.
-                "ArrowDown" -> { rowEntry()?.let { onFocusId(it); return true } }
-                "ArrowUp" -> { open?.let { onFocusId("$TAB_PREFIX${it.id}"); return true } }
-            }
-            "episodes" -> if (key == "ArrowUp") {
-                onFocusId(if (document.getElementById(SEASON_CONTROL_ID) != null) SEASON_CONTROL_ID else "$TAB_PREFIX${DetailTab.EPISODES.id}")
+            // DEB-10861 (FR-27) — the season control is the first tab now, so Up from a card is the Episodes tab, always.
+            "episodes" -> if (key == "ArrowUp") { onFocusId("$TAB_PREFIX${DetailTab.EPISODES.id}"); return true }
+            // DEB-10830 (FR-24) — a grid six across: the page walks it by index, since the spatial move would let Right from a short last row find the row above.
+            "related", "cast" -> {
+                val k = gridKeyOf(key) ?: return false
+                val at = focusId.substringAfterLast('-').toIntOrNull() ?: return false
+                when (val step = gridStep(at, if (row == "related") related().size else cast().size, GRID_COLUMNS, k)) {
+                    is GridStep.To -> onFocusId("detail-$row-${step.index}")
+                    GridStep.LeaveUp -> open?.let { onFocusId("$TAB_PREFIX${it.id}") }
+                    GridStep.Stay -> {}
+                }
                 return true
             }
-            "related", "cast" -> if (key == "ArrowUp") { open?.let { onFocusId("$TAB_PREFIX${it.id}"); return true } }
         }
         return false
     }
 
-    /** FR-7 — where Down from the Episodes tab goes: the season control, else the row. FR-10 — the other tabs' rows at their first tile. */
+    /** FR-27 — where Down from the Episodes tab goes: the row, on its UP NEXT card. FR-24 — a grid's tab enters it at its first item. */
     private fun contentEntry(open: DetailTab?): String? = when (open) {
-        DetailTab.EPISODES -> if (document.getElementById(SEASON_CONTROL_ID) != null) SEASON_CONTROL_ID else rowEntry()
+        DetailTab.EPISODES -> rowEntry()
         DetailTab.RELATED -> "detail-related-0"
         DetailTab.CAST -> "detail-cast-0"
         else -> null
@@ -507,8 +518,6 @@ internal class ScreenDetail(
         val scroll = mount.scrollTop
         val oldTrack = previous?.querySelector(".detail-episodes .rail-track") as? HTMLElement
         val oldRail = oldTrack?.parentElement as? HTMLElement
-        val oldCast = previous?.querySelector(".detail-cast .rail-track") as? HTMLElement
-        val oldRelated = previous?.querySelector(".detail-related .rail-track") as? HTMLElement
         val oldToggles = previous?.querySelector(".detail-ep-toggles .rail-track") as? HTMLElement
         val keepRail = previous != null && drawnSeason == season
         val keptBackdrop = if (previous != null) backdrop else null
@@ -555,6 +564,7 @@ internal class ScreenDetail(
         if (logoImage != null && logoLoaded) title.classList.add("hidden")
         inner.appendChild(title)
         inner.appendChild(metaLine(card, m, s))
+        flagsLine(m, s)?.let { inner.appendChild(it) }   // DEB-10873 (DEB-10830, FR-22) — directly under the meta line, above the status line
         statusLine(s)?.let { inner.appendChild(it) }
         // FR-1 — the synopsis: two lines, cut with an ellipsis, not a focus stop and with no *more*; what it cut is in *Details* (FR-9).
         val synopsis = (m?.synopsis ?: s?.synopsis)?.takeIf { it.isNotBlank() }?.let { label("p", "detail-overview", it) }
@@ -569,12 +579,7 @@ internal class ScreenDetail(
         if (open != null) {
             under.appendChild(tabRow(tabs, open))
             val body = node("div", "detail-tabbody")
-            when (open) {
-                DetailTab.EPISODES -> s?.let { body.appendChild(episodes(it)) }
-                DetailTab.RELATED -> relatedRow()?.let { body.appendChild(it) }
-                DetailTab.CAST -> castRow()?.let { body.appendChild(it) }
-                DetailTab.DETAILS -> body.appendChild(detailsTab(s != null, s?.let { finished(it) } == true))
-            }
+            fillBody(body, open)
             under.appendChild(body)
         }
         page.appendChild(under)
@@ -583,6 +588,10 @@ internal class ScreenDetail(
         logo = logoImage
         drawn = page
         drawnSeason = season
+        placeBar(page, animate = false)
+        // The bar's place is the open word's centre, and the faces are set after the first draw: it is put again once they are in.
+        runCatching { document.asDynamic().fonts.ready.then({ drawn?.takeIf { it === page }?.let { placeBar(it, animate = false) } }) }
+        if (move != null) schedule()
         // FR-9 — the hero cut its synopsis, so *Details* has it whole. Known only once the page is laid out; a change draws once more.
         synopsis?.let { text ->
             val cut = text.scrollHeight > text.clientHeight + 1
@@ -592,11 +601,6 @@ internal class ScreenDetail(
             mount.scrollTop = scroll
             val track = page.querySelector(".detail-episodes .rail-track") as? HTMLElement
             if (keepRail && track != null && oldTrack != null) carryRail(oldTrack, track, oldRail?.scrollLeft ?: 0.0)
-            // The cast row has no season: it stays where it was across every redraw.
-            val castTrack = page.querySelector(".detail-cast .rail-track") as? HTMLElement
-            if (castTrack != null && oldCast != null) carryRail(oldCast, castTrack, (oldCast.parentElement as? HTMLElement)?.scrollLeft ?: 0.0)
-            val relatedTrack = page.querySelector(".detail-related .rail-track") as? HTMLElement
-            if (relatedTrack != null && oldRelated != null) carryRail(oldRelated, relatedTrack, 0.0)
             val toggleTrack = page.querySelector(".detail-ep-toggles .rail-track") as? HTMLElement
             if (keepRail && toggleTrack != null && oldToggles != null) carryRail(oldToggles, toggleTrack, 0.0)
         }
@@ -683,6 +687,51 @@ internal class ScreenDetail(
     }
 
     /**
+     * DEB-10873 (DEB-10830, FR-22) — the flags line, directly under the meta line: the audio flags with no word before them, then a speech-box glyph and the
+     * subtitle flags, each group with its +N (R239's counting, [heroFlags]). A group with no language is not drawn, nor its glyph; with neither the line takes no
+     * space. It is not a focus stop and reads as one sentence. It is never clipped: at most five flags and a +N a group is about 650 px of the 1210 px the
+     * hero's text may take, so it needs no fitting here (Android TV shrinks it by measuring).
+     */
+    private fun flagsLine(m: MovieDetail?, s: SeriesDetail?): HTMLElement? {
+        val line = heroFlags(m?.audioLanguages ?: s?.audioLanguages.orEmpty(), m?.subtitleLanguages ?: s?.subtitleLanguages.orEmpty()) { languageName(it) ?: it.uppercase() } ?: return null
+        val box = node("div", "detail-flags")
+        val more = { n: Int -> t("detail.languages_more_a11y", ScreenLanguage.lang, mapOf("n" to n.toString())) }
+        box.setAttribute("role", "img")
+        box.setAttribute("aria-label", listOfNotNull(
+            line.audio?.let { flagGroupSentence(t("player.tab_audio", ScreenLanguage.lang), it, more) },
+            line.subtitles?.let { flagGroupSentence(t("player.tab_subtitles", ScreenLanguage.lang), it, more) },
+        ).joinToString(" "))
+        line.audio?.let { box.appendChild(flagGroup(it, "hero-flag-group")) }
+        line.subtitles?.let { group ->
+            val subs = flagGroup(group, "hero-flag-group hero-flag-subs")
+            subs.insertBefore(speechBox(), subs.firstChild)
+            box.appendChild(subs)
+        }
+        return box
+    }
+
+    private fun flagGroup(group: HeroFlagGroup, className: String): HTMLElement {
+        val box = node("span", className)
+        group.countries.forEach { country ->
+            val flag = node("img", "hero-flag")
+            flag.setAttribute("src", "flags/$country.png")
+            flag.setAttribute("alt", "")
+            box.appendChild(flag)
+        }
+        if (group.extra > 0) box.appendChild(label("span", "hero-flag-more", "+${group.extra}"))
+        return box
+    }
+
+    /** FR-22 — the speech box that stands for the subtitles: an outlined box with a tail and two lines of text (Android TV's `SpeechBoxGlyph`, at 36 px). */
+    private fun speechBox(): HTMLElement {
+        val glyph = node("span", "hero-flag-glyph")
+        glyph.innerHTML = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"36\" height=\"36\" viewBox=\"0 0 36 36\" fill=\"none\" stroke=\"#F3F4FB\" " +
+            "stroke-width=\"2.88\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2.88\" y=\"5.04\" width=\"30.24\" height=\"20.16\" rx=\"4.32\"/>" +
+            "<path d=\"M10.08 25.2 L10.08 31.68 L18 25.2\"/><path d=\"M8.64 12.24 L27.36 12.24 M8.64 18 L20.88 18\"/></svg>"
+        return glyph
+    }
+
+    /**
      * FR-3 — under the meta line, only when it has something to say: a finished series reads *✓ All 14 episodes watched* and, when an air
      * date is known, *Next episode · S03E01 · {title} · {date}*. Anything else has no line; the next episode that has not aired is a card
      * at the end of its season's row (FR-7).
@@ -703,22 +752,174 @@ internal class ScreenDetail(
     private fun airDateOrRaw(iso: String): String = airDateText(iso, Date().getUTCFullYear()) { key, vars -> t(key, ScreenLanguage.lang, vars) } ?: iso
 
     /**
-     * FR-5 — the tabs as words on an underline, one focus stop each; the open one is marked by its ink and a bar under the word. The ids
-     * are `detail-tab-<id>`; OK on a tab does nothing (it opened when it took focus).
+     * FR-5 — the tabs as words on an underline, one focus stop each; the open one is marked by its ink and the row's one bar. The ids are
+     * `detail-tab-<id>`; OK on a tab does nothing (it opened when it took focus), but on the first tab of a series of two or more seasons, which reads
+     * *Season 2 ▾* and names the shown season, it opens the season list under it (DEB-10861, FR-27). FR-25: the bar is one element that travels
+     * between the words ([placeBar]), so the row is built once and a move between tabs changes it in place.
      */
     private fun tabRow(tabs: List<DetailTab>, open: DetailTab): HTMLElement {
         val row = node("div", "detail-tabs")
+        val seasonCount = playableSeasons().size
         for (each in tabs) {
-            val word = label("div", if (each == open) "shell-target detail-tab open" else "shell-target detail-tab", t(each.labelKey, ScreenLanguage.lang))
+            val first = each == DetailTab.EPISODES && series != null
+            val seasonTab = first && seasonTabDrawn(seasonCount)
+            val text = if (first) episodesTabWord(seasonCount, season) { key, vars -> t(key, ScreenLanguage.lang, vars) } else t(each.labelKey, ScreenLanguage.lang)
+            val word = label("div", "shell-target detail-tab" + (if (each == open) " open" else "") + (if (seasonTab) " season" else ""), text)
             word.id = "$TAB_PREFIX${each.id}"
             word.setAttribute("data-row", "tabs")
-            word.setAttribute("data-action", "tab")
+            word.setAttribute("data-tab", each.id)
+            word.setAttribute("data-action", if (seasonTab) "season-open" else "tab")
             word.setAttribute("tabindex", "-1")
             word.setAttribute("aria-selected", (each == open).toString())
-            if (each == open) word.appendChild(node("i", "detail-tab-bar"))
+            if (seasonTab) {
+                word.setAttribute("aria-haspopup", "listbox")
+                word.setAttribute("aria-label", t("detail.season_tab_a11y", ScreenLanguage.lang, mapOf("n" to season.toString())))
+            }
             row.appendChild(word)
         }
+        row.appendChild(node("i", "detail-tab-bar"))
+        if (popup == POPUP_SEASONS) seasonList()?.let { row.appendChild(it) }
         return row
+    }
+
+    /** The seasons that hold an episode that plays, in order: what the first tab names and the season list lists. */
+    private fun playableSeasons(): List<dev.jellystructure.shared.tv.Season> =
+        series?.seasons.orEmpty().filter { it.episodes.any { e -> e.playable() } }.sortedBy { it.index }
+
+    /** FR-25 — the bar rests under the open word's centre; [animate] false puts it there at once (a draw), true lets it glide (a move). */
+    private fun placeBar(page: HTMLElement, animate: Boolean) {
+        val bar = page.querySelector(".detail-tab-bar") as? HTMLElement ?: return
+        val word = page.querySelector(".detail-tab.open") as? HTMLElement ?: return
+        val x = word.offsetLeft + word.offsetWidth / 2 - TAB_BAR_WIDTH_PX / 2
+        if (!animate) bar.style.transition = "none"
+        bar.style.transform = "translate3d(${x}px, 0, 0)"
+        if (!animate) {
+            bar.offsetWidth   // a style flush: the bar is at its place before the transition is given back
+            bar.style.removeProperty("transition")
+        }
+    }
+
+    // ── FR-25 — the tabs move ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun nowMs(): Long = Date.now().toLong()
+
+    /** FR-25 — under reduced motion every change of tab is a cut. */
+    private fun reducedMotion(): Boolean = runCatching { window.matchMedia("(prefers-reduced-motion: reduce)").matches }.getOrDefault(false)
+
+    /** One tab's content, or null when it has none to draw. */
+    private fun tabContent(which: DetailTab): HTMLElement? = when (which) {
+        DetailTab.EPISODES -> series?.let(::episodes)
+        DetailTab.RELATED -> relatedRow()
+        DetailTab.CAST -> castRow()
+        DetailTab.DETAILS -> detailsTab(series != null, series?.let { finished(it) } == true)
+    }
+
+    private fun layer(which: DetailTab): HTMLElement {
+        val box = node("div", "detail-layer")
+        box.setAttribute("data-tab", which.id)
+        tabContent(which)?.let { box.appendChild(it) }
+        return box
+    }
+
+    /** The open tab's content under the row: one layer, or the layers of the move that is still on screen. */
+    private fun fillBody(body: HTMLElement, open: DetailTab) {
+        val now = nowMs()
+        val m = move?.takeIf { !it.settled(now) && it.target == open }
+        if (m == null) {
+            move = null
+            body.appendChild(layer(open))
+            return
+        }
+        syncLayers(body, m, now)
+    }
+
+    /**
+     * FR-25 — a press on Left or Right: the tab that has focus opens. The words and the bar change at once, and the content moves from where it
+     * is drawn, so only one move is ever on screen ([TabMove.restart]); a tab passed through in under 120 ms is never built, only its word lights up.
+     */
+    private fun showTab(tabs: List<DetailTab>, from: DetailTab, next: DetailTab) {
+        tab = next
+        val page = drawn ?: return
+        val words = page.querySelectorAll(".detail-tab")
+        for (index in 0 until words.length) {
+            val word = words.item(index) as? HTMLElement ?: continue
+            val isOpen = word.getAttribute("data-tab") == next.id
+            word.classList.toggle("open", isOpen)
+            word.setAttribute("aria-selected", isOpen.toString())
+        }
+        val body = page.querySelector(".detail-tabbody") as? HTMLElement ?: return
+        if (reducedMotion()) {
+            move = null
+            placeBar(page, animate = false)
+            body.textContent = ""
+            body.appendChild(layer(next))
+            onBuilt()
+            return
+        }
+        placeBar(page, animate = true)
+        val now = nowMs()
+        val m = TabMove.restart(move, tabs, from, next, now)
+        move = m
+        syncLayers(body, m, now)
+        schedule()
+    }
+
+    /** FR-25 — a key that goes into the open tab's content cuts the move short: the tab is built at once, so the content has what it goes to. */
+    private fun settleMove() {
+        if (move == null) return
+        move = null
+        val open = openTab() ?: return
+        val body = drawn?.querySelector(".detail-tabbody") as? HTMLElement ?: return
+        body.textContent = ""
+        body.appendChild(layer(open))
+        onBuilt()
+    }
+
+    /**
+     * FR-25 — what the body holds at [now]: a layer for each tab the move has built, the target's in the flow (the outgoing one over it, once the
+     * target is built), each at its drawn offset and fade. `transform` and `opacity` only. A landed move leaves one plain layer.
+     */
+    private fun syncLayers(body: HTMLElement, m: TabMove, now: Long) {
+        val built = m.built(now)
+        val layers = m.layers(now)
+        var added = false
+        val have = HashMap<String, HTMLElement>()
+        val kids = body.children
+        for (index in kids.length - 1 downTo 0) {
+            val kid = kids.item(index) as? HTMLElement ?: continue
+            val id = kid.getAttribute("data-tab")
+            if (id == null || built.none { it.id == id }) body.removeChild(kid) else have[id] = kid
+        }
+        for (each in built) if (!have.containsKey(each.id)) { val made = layer(each); body.appendChild(made); have[each.id] = made; added = true }
+        val inFlow = if (m.target in built) m.target else built.firstOrNull()
+        for (each in built) {
+            val box = have[each.id] ?: continue
+            box.classList.toggle("over", each != inFlow)   // the layer that is not in the flow lies over it, at the same place
+            if (m.settled(now)) {
+                box.style.removeProperty("transform"); box.style.removeProperty("opacity")
+                continue
+            }
+            val drawnNow = layers.firstOrNull { it.tab == each }
+            box.style.transform = if (drawnNow == null) "none" else "translate3d(${drawnNow.offsetPx}px, 0, 0)"
+            box.style.opacity = (drawnNow?.alpha ?: 0.0).toString()   // built but not yet drawn (between the old one's fade and the new one's start): it holds the height
+        }
+        if (added) onBuilt()
+    }
+
+    private fun schedule() {
+        if (ticking) return
+        ticking = true
+        window.requestAnimationFrame { tick() }
+    }
+
+    private fun tick() {
+        ticking = false
+        val m = move ?: return
+        val body = drawn?.querySelector(".detail-tabbody") as? HTMLElement
+        if (body == null) { move = null; return }
+        val now = nowMs()
+        syncLayers(body, m, now)
+        if (m.settled(now)) move = null else schedule()
     }
 
     /**
@@ -873,16 +1074,12 @@ internal class ScreenDetail(
     }
 
     /**
-     * FR-7, FR-8 — the Episodes tab: the season line (the season control, then *{w} of {n} watched*), the row of cards with the *Coming* card
-     * at its end, and the toggle under each card. There is no Shuffle on this app. The control is drawn only with two or more seasons.
+     * FR-7 — the Episodes tab: the row of cards with the *Coming* card at its end, and the toggle under each card. DEB-10873 (DEB-10861, FR-27, FR-28)
+     * — there is no season line: the season control is the first tab, and the shown season's *{w} of {n} watched* is on its row in the season list.
      */
     private fun episodes(s: SeriesDetail): HTMLElement {
         val section = node("div", "detail-episodes")
-        val seasons = s.seasons.filter { it.episodes.any { e -> e.playable() } }.sortedBy { it.index }
-        val line = node("div", "detail-season-line")
-        if (seasons.size > 1) line.appendChild(seasonControl(seasons))
-        seasonLine(s)?.let { line.appendChild(it) }
-        if (line.childElementCount > 0) section.appendChild(line)
+        val seasons = playableSeasons()
         val rail = node("div", "detail-rail")
         val lane = node("div", "rail-track")
         rail.appendChild(lane)
@@ -964,47 +1161,25 @@ internal class ScreenDetail(
     }
 
     /**
-     * FR-8 — the season control is one filled pill, *Season 2 ▾*, and OK opens an opaque list under it: a row per season in today's order,
-     * each with its *{w} of {n} watched*, the shown season marked with a ✓. The list is a column of rows that is always in the DOM when it
-     * is open (no lazy list); a long one scrolls inside itself.
+     * FR-8, FR-27 — the season list OK on the first tab opens, under it: an opaque list, a row per season in today's order, each with its
+     * *{w} of {n} watched*, the shown season marked with a ✓. The list is a column of rows that is always in the DOM when it is open (no lazy
+     * list); a long one scrolls inside itself.
      */
-    private fun seasonControl(seasons: List<dev.jellystructure.shared.tv.Season>): HTMLElement {
-        val wrap = node("div", "detail-season-wrap")
-        val pill = label("div", "shell-target detail-season-pill", t("detail.season_n", ScreenLanguage.lang, mapOf("n" to season.toString())))
-        pill.id = SEASON_CONTROL_ID
-        pill.setAttribute("data-row", "season-control")
-        pill.setAttribute("data-action", "season-open")
-        pill.setAttribute("tabindex", "-1")
-        pill.setAttribute("aria-haspopup", "listbox")
-        wrap.appendChild(pill)
-        if (popup == POPUP_SEASONS) {
-            val list = node("div", "detail-popup detail-season-list")
-            for (sn in seasons) {
-                val playable = sn.episodes.filter { it.playable() }.distinctBy { it.id }
-                val count = if (overlay.isNotEmpty() && sn.index >= 1) t("detail.season_watched", ScreenLanguage.lang,
-                    mapOf("w" to playable.count { overlay[it.id]?.played == true }.toString(), "n" to playable.size.toString())) else null
-                val row = popupRow("$SEASON_ROW_PREFIX${sn.index}", "season", "")
-                row.setAttribute("data-season", sn.index.toString())
-                row.appendChild(label("span", "pop-check", if (sn.index == season) "✓" else ""))
-                row.appendChild(label("span", "pop-name", t("detail.season_n", ScreenLanguage.lang, mapOf("n" to sn.index.toString()))))
-                count?.let { row.appendChild(label("span", "pop-count", it)) }
-                list.appendChild(row)
-            }
-            wrap.appendChild(list)
+    private fun seasonList(): HTMLElement? {
+        val seasons = playableSeasons().takeIf { seasonTabDrawn(it.size) } ?: return null
+        val list = node("div", "detail-popup detail-season-list")
+        for (sn in seasons) {
+            val playable = sn.episodes.filter { it.playable() }.distinctBy { it.id }
+            val count = if (overlay.isNotEmpty() && sn.index >= 1) t("detail.season_watched", ScreenLanguage.lang,
+                mapOf("w" to playable.count { overlay[it.id]?.played == true }.toString(), "n" to playable.size.toString())) else null
+            val row = popupRow("$SEASON_ROW_PREFIX${sn.index}", "season", "")
+            row.setAttribute("data-season", sn.index.toString())
+            row.appendChild(label("span", "pop-check", if (sn.index == season) "✓" else ""))
+            row.appendChild(label("span", "pop-name", t("detail.season_n", ScreenLanguage.lang, mapOf("n" to sn.index.toString()))))
+            count?.let { row.appendChild(label("span", "pop-count", it)) }
+            list.appendChild(row)
         }
-        return wrap
-    }
-
-    /**
-     * FR-7 — the season's count, `{w} of {n} watched`, read from the page's overlay (R346: season 1 or later with a file). No line for the
-     * specials, an empty season or a page whose playstate has not arrived (it would say 0 of N on a guess).
-     */
-    private fun seasonLine(s: SeriesDetail): HTMLElement? {
-        if (season < 1 || overlay.isEmpty() || s.newestFirst) return null
-        val counted = s.seasons.firstOrNull { it.index == season }?.episodes.orEmpty().filter { it.playable() }.distinctBy { it.id }
-        if (counted.isEmpty()) return null
-        val watched = counted.count { overlay[it.id]?.played == true }
-        return label("div", "detail-ep-count", t("detail.season_watched", ScreenLanguage.lang, mapOf("w" to watched.toString(), "n" to counted.size.toString())))
+        return list
     }
 
     private fun cast(): List<Person> = movie?.cast ?: series?.cast.orEmpty()
@@ -1017,10 +1192,7 @@ internal class ScreenDetail(
     private fun castRow(): HTMLElement? {
         val people = cast()
         if (people.isEmpty()) return null
-        val section = node("div", "detail-cast")
-        val rail = node("div", "detail-rail")
-        val track = node("div", "rail-track")
-        rail.appendChild(track)
+        val section = node("div", "detail-cast detail-grid")
         people.forEachIndexed { index, person ->
             val face = node("div", "shell-target detail-face")
             face.id = "detail-cast-$index"
@@ -1036,10 +1208,29 @@ internal class ScreenDetail(
             face.appendChild(photo)
             face.appendChild(label("div", "face-name", person.name))
             person.role?.takeIf { it.isNotBlank() }?.let { face.appendChild(label("div", "face-role", it)) }
-            track.appendChild(face)
+            gridRow(section, index).appendChild(markGridItem(face, index))
         }
-        section.appendChild(rail)
         return section
+    }
+
+    /**
+     * DEB-10873 (DEB-10830, FR-24) — a grid's row for item [index]: six to a row, each row its own box so a row never wraps by itself. The items are
+     * inline-blocks with margins: no CSS grid and no flex `gap` (FR-14).
+     */
+    private fun gridRow(section: HTMLElement, index: Int): HTMLElement {
+        val row = index / GRID_COLUMNS
+        val last = section.lastElementChild as? HTMLElement
+        if (last != null && last.getAttribute("data-grid-row") == row.toString()) return last
+        return node("div", "detail-grid-row").also { it.setAttribute("data-grid-row", row.toString()); section.appendChild(it) }
+    }
+
+    /** FR-24 — the item grows from its edge nearest the gutter: the first of a row from its left edge, the last from its right. */
+    private fun markGridItem(item: HTMLElement, index: Int): HTMLElement {
+        item.classList.add("detail-grid-item")
+        item.setAttribute("data-grid-row", (index / GRID_COLUMNS).toString())
+        if (index % GRID_COLUMNS == 0) item.classList.add("grid-first")
+        if (index % GRID_COLUMNS == GRID_COLUMNS - 1) item.classList.add("grid-last")
+        return item
     }
 
     private fun related(): List<MediaCard> = movie?.related ?: series?.related.orEmpty()
@@ -1053,17 +1244,13 @@ internal class ScreenDetail(
         val cards = related()
         val maker = tiles
         if (cards.isEmpty() || maker == null) return null
-        val section = node("div", "detail-related")
-        val rail = node("div", "detail-rail")
-        val track = node("div", "rail-track")
-        rail.appendChild(track)
+        val section = node("div", "detail-related detail-grid")
         cards.forEachIndexed { index, card ->
             val tile = maker.tile(card, "detail-related-$index", "related", TileShape.POSTER)
             tile.setAttribute("data-action", "related")
             tile.setAttribute("data-related", index.toString())
-            track.appendChild(tile)
+            gridRow(section, index).appendChild(markGridItem(tile, index))
         }
-        section.appendChild(rail)
         return section
     }
 
@@ -1120,8 +1307,11 @@ internal class ScreenDetail(
 
     private companion object {
         const val MORE_ID = "detail-more"
-        const val SEASON_CONTROL_ID = "detail-season-control"
         const val TAB_PREFIX = "detail-tab-"
+        /** FR-27 — the season control is the first tab, so closing the season list puts focus there. */
+        const val SEASON_CONTROL_ID = TAB_PREFIX + "episodes"
+        /** FR-25 — the travelling bar is 44 dp wide (88 stage px), centred under the open word. */
+        const val TAB_BAR_WIDTH_PX = 88
         const val MORE_ROW_PREFIX = "detail-more-row-"
         const val SEASON_ROW_PREFIX = "detail-season-row-"
         const val POPUP_MORE = "more"
