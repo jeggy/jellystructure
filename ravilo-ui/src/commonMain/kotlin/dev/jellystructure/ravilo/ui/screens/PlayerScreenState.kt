@@ -225,6 +225,8 @@ internal class PlayerScreenState(
     var chromeVisible by mutableStateOf(false)
     // R251 (FR-R251-4) — the bottom transport band's measured height, reported by PlayerChrome.
     var transportBandPx by mutableIntStateOf(0)
+    /** DEB-11169 (FR-23) — the height of Skip Intro or the card in the calm slot, 0 when neither is up; the captions clear it while it stands low. */
+    var calmSlotHeightPx by mutableIntStateOf(0)
     var chromeRevision by mutableLongStateOf(0L)
     // R157 (FR-R157-3.2) — bumping restarts the cursor auto-hide timer, independently of chrome.
     var pointerActivityRevision by mutableLongStateOf(0L)
@@ -361,6 +363,12 @@ internal class PlayerScreenState(
 
     /** R290 — the one derived start phase (dev review item 7: one val from a pure helper). */
     val startPhaseNow: StartPhase get() = startPhase(latched = bk.latchedForItemId == itemId, startScreenDue = bk.startScreenDue)
+
+    /** DEB-11169 (DEB-11168 FR-23) — the controls are drawn: the one test the chrome's own `AnimatedVisibility` makes, and what moves the calm slot. */
+    val calmControlsUp: Boolean get() = playerChromeShown(
+        startPhaseNow, raised = chromeVisible || stallActive, cold = coldActive, lockedHandset = handset && locked,
+        errorCard = sessionState is PlayerSessionState.Error,
+    )
 
     val stallActive: Boolean get() = displayedBufferMoment == PlBufferMoment.STALL
     val coldActive: Boolean get() = displayedBufferMoment == PlBufferMoment.COLD

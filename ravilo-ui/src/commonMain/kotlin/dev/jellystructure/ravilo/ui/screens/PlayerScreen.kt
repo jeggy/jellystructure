@@ -184,8 +184,12 @@ internal const val PLAYER_CHROME_HIDE_MS = 3_600L
 private val SUBTITLE_FLOOR_INSET = 28.dp
 
 /** R251 (FR-R251-4) / DEB-3506 — the caption's bottom inset: the 28 dp floor, plus the transport band's measured height while the chrome is up. */
-internal fun subtitleInsetFor(chromeUp: Boolean, transportBand: Dp): Dp =
-    if (chromeUp) SUBTITLE_FLOOR_INSET + transportBand else SUBTITLE_FLOOR_INSET
+internal fun subtitleInsetFor(chromeUp: Boolean, transportBand: Dp, lowSlotFoot: Dp = 0.dp, lowSlotHeight: Dp = 0.dp): Dp = when {
+    chromeUp -> SUBTITLE_FLOOR_INSET + transportBand
+    // DEB-11169 (DEB-11168 FR-23) — the slot stands low with Skip Intro or the card in it: the captions clear its top edge by 8 dp, never below the floor.
+    lowSlotHeight > 0.dp -> maxOf(SUBTITLE_FLOOR_INSET, lowSlotFoot + lowSlotHeight + 8.dp)
+    else -> SUBTITLE_FLOOR_INSET
+}
 internal const val CURSOR_HIDE_MS = 2_000L // R157 FR-R157-3.2
 internal const val EPRAIL_HIDE_MS = 30_000L // R208: auto-close the episode rail after inactivity
 // R182 — replaces the old hardcoded COUNTDOWN_SECS = 8: the "Skip button countdown" viewer setting
@@ -738,8 +742,12 @@ private fun BoxScope.PlayerVideoLayer(s: PlayerScreenState) = with(s) {
     val chromeUpForSubs = (chromeVisible || displayedBufferMoment == PlBufferMoment.STALL) &&
         displayedBufferMoment != PlBufferMoment.COLD && !(handset && locked)
     val transportBandDp = with(LocalDensity.current) { transportBandPx.toDp() }
+    // DEB-11169 (FR-23) — while the calm slot stands low, the captions clear it; on the phone its foot is also inside the system bars.
+    val lowSlotFoot = if (calm) calmSlotFoot(calmSurface ?: CalmSurface.TV, controlsUp = false) +
+        (if (calmSurface == CalmSurface.PHONE) with(LocalDensity.current) { WindowInsets.safeDrawing.getBottom(this).toDp() } else 0.dp) else 0.dp
+    val lowSlotHeight = if (calm) with(LocalDensity.current) { calmSlotHeightPx.toDp() } else 0.dp
     val subtitleInset by animateDpAsState(
-        targetValue = subtitleInsetFor(chromeUpForSubs, transportBandDp),
+        targetValue = subtitleInsetFor(chromeUpForSubs, transportBandDp, lowSlotFoot, lowSlotHeight),
         animationSpec = tween(if (chromeUpForSubs) RaviloMotion.CHROME_FADE_IN_MS else RaviloMotion.CHROME_FADE_OUT_MS),
         label = "subtitleInset",
     )
@@ -954,6 +962,7 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
         visible = skipIntroPillVisible, countdown = bk.skipIntroCountdownSecs, totalSecs = bk.skipSecs,
         focused = focus == PlFocus.SKIP_INTRO, showRing = skipIntroShowsRing(bk.skipIntroMode),
         surface = calmSurface ?: CalmSurface.TV, onTap = { skipIntro() },   // DEB-10072 — a touch and a click press it; the TV's OK is the key
+        controlsUp = calmControlsUp, onHeight = { calmSlotHeightPx = it },   // DEB-11169 (FR-23)
     ) else AnimatedVisibility(
         visible = skipIntroPillVisible,
         enter = fadeIn(tween(200)),
@@ -1255,6 +1264,7 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
     if (calm) CalmNextUpSlot(
         visible = nextUpVisible, face = cardFace, nuFocus = nuFocus, shuffled = LocalShuffledNextUp.current,
         surface = calmSurface ?: CalmSurface.TV, onPrimaryTap = { creditsPrimary() }, onStayTap = { creditsSecondary() },
+        controlsUp = calmControlsUp, onHeight = { calmSlotHeightPx = it },   // DEB-11169 (FR-23)
     )
     else NextUpCardSlot(
         visible = nextUpVisible,

@@ -167,6 +167,71 @@ class PlayerCalmSlotTest {
         assertTrue(CALM_SLOT_BOTTOM > CALM_PLAY_SIZE + CALM_TIMES_HEIGHT + CALM_BAR_BAND, "above the bar, not on the row")
     }
 
+    // ─── DEB-11169 (DEB-11168 FR-23): the slot follows the controls ──────────────────────
+
+    @Test fun `the card and Skip Intro stand on each surface's foot with the controls hidden and one gap above the bar with them up`() {
+        for (surface in CalmSurface.entries) for (up in listOf(false, true)) for (card in listOf(false, true)) {
+            runSkikoComposeUiTest(size = Size(1280f, 720f), density = Density(1f)) {
+                setContent {
+                    CompositionLocalProvider(LocalReducedMotion provides true) {
+                        Box(Modifier.fillMaxSize()) {
+                            if (card) CalmNextUpSlot(visible = true, face = face(CreditsCardMode.NEXT_EPISODE, emptyList()), nuFocus = NuFocus.PLAY, shuffled = false, surface = surface, controlsUp = up)
+                            else CalmSkipIntroSlot(visible = true, countdown = 4, totalSecs = 6, focused = false, showRing = false, surface = surface, controlsUp = up)
+                        }
+                    }
+                }
+                waitForIdle()
+                val bottom = onNodeWithTag(if (card) NEXT_UP_CARD_TAG else CALM_SKIP_INTRO_TAG).getUnclippedBoundsInRoot().bottom
+                val expected = if (up) calmSlotBottom(surface) else calmMetrics(surface).padBottom
+                assertEquals(720.dp - expected, bottom, "$surface controlsUp=$up card=$card")
+            }
+        }
+        assertEquals(27.dp, calmMetrics(CalmSurface.TV).padBottom); assertEquals(8.dp, calmMetrics(CalmSurface.PHONE).padBottom)
+        assertEquals(26.dp, calmMetrics(CalmSurface.DESKTOP).padBottom)
+    }
+
+    @Test fun `the journey is 300 ms up and 200 ms down on the journey curve, and a cut under reduced motion`() = runSkikoComposeUiTest(size = Size(1920f, 1080f), density = Density(1f)) {
+        assertEquals(300, RaviloMotion.CHROME_FADE_IN_MS); assertEquals(200, RaviloMotion.CHROME_FADE_OUT_MS)
+        var up by mutableStateOf(false)
+        var reduced by mutableStateOf(false)
+        setContent {
+            CompositionLocalProvider(LocalReducedMotion provides reduced) {
+                Box(Modifier.fillMaxSize()) { CalmSkipIntroSlot(visible = true, countdown = 4, totalSecs = 6, focused = false, showRing = false, controlsUp = up) }
+            }
+        }
+        waitForIdle()
+        fun bottom() = onNodeWithTag(CALM_SKIP_INTRO_TAG).getUnclippedBoundsInRoot().bottom
+        assertEquals(1080.dp - calmMetrics(CalmSurface.TV).padBottom, bottom())
+        mainClock.autoAdvance = false
+        up = true
+        mainClock.advanceTimeByFrame(); mainClock.advanceTimeBy(100)
+        assertTrue(bottom() < 1080.dp - calmMetrics(CalmSurface.TV).padBottom && bottom() > 1080.dp - CALM_SLOT_BOTTOM, "in flight after 100 ms: ${bottom()}")
+        mainClock.advanceTimeBy(400)
+        assertEquals(1080.dp - CALM_SLOT_BOTTOM, bottom())
+        reduced = true
+        mainClock.advanceTimeByFrame()
+        up = false
+        mainClock.advanceTimeByFrame(); mainClock.advanceTimeByFrame()
+        assertEquals(1080.dp - calmMetrics(CalmSurface.TV).padBottom, bottom(), "a cut under reduced motion")
+    }
+
+    @Test fun `the slot reports its height while it holds something and 0 when it leaves`() = runSkikoComposeUiTest(size = Size(1920f, 1080f), density = Density(1f)) {
+        var shown by mutableStateOf(true)
+        var height = -1
+        setContent {
+            CompositionLocalProvider(LocalReducedMotion provides true) {
+                Box(Modifier.fillMaxSize()) {
+                    if (shown) CalmSkipIntroSlot(visible = true, countdown = 4, totalSecs = 6, focused = false, showRing = false, onHeight = { height = it })
+                }
+            }
+        }
+        waitForIdle()
+        assertTrue(height > 0, "measured: $height")
+        shown = false
+        waitForIdle()
+        assertEquals(0, height)
+    }
+
     // ─── FR-7: Skip Intro's ring only where it skips by itself ───────────────────────────
 
     @Test fun `Skip Intro draws its ring only when the viewer's setting skips by itself`() = runSkikoComposeUiTest(size = Size(960f, 540f), density = Density(1f)) {

@@ -5,6 +5,8 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -36,13 +38,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -88,8 +93,8 @@ private val CALM_SLOT_GAP = 21.dp
 
 /**
  * FR-7 — how far above the screen's bottom the slot stands: the bar's line (the middle of its band, above the times and the row) and one gap over it.
- * A constant, not what the chrome measures, because the slot stands there **whether the chrome is up or not**: the card must not jump when a key
- * brings the controls up, and must not cover the row they come up in.
+ * A constant, not what the chrome measures: the slot stands here while the controls are up so that it does not cover the row (FR-23 lowers it to
+ * [calmSlotFoot] while they are hidden).
  */
 internal val CALM_SLOT_BOTTOM: Dp = RaviloDimens.tvSafeV + CALM_PLAY_SIZE + CALM_ROW_GAP + CALM_TIMES_HEIGHT + CALM_BAR_BAND / 2 + CALM_SLOT_GAP
 
@@ -99,12 +104,38 @@ internal fun calmSlotBottom(surface: CalmSurface): Dp {
     return m.padBottom + m.play + CALM_ROW_GAP + CALM_TIMES_HEIGHT + CALM_BAR_BAND / 2 + CALM_SLOT_GAP
 }
 
-/** DEB-10072 — the slot's place: bottom right, one gap above the bar; on the phone inside the notch and the gesture bar. */
+/**
+ * DEB-11169 (DEB-11168 FR-23) — where the slot's foot stands: one gap above the bar while the controls are up ([calmSlotBottom]), on the chrome's own
+ * foot while they are hidden — the line the row's bottom edge stands on, each surface's `padBottom`.
+ */
+internal fun calmSlotFoot(surface: CalmSurface, controlsUp: Boolean): Dp =
+    if (controlsUp) calmSlotBottom(surface) else calmMetrics(surface).padBottom
+
+/**
+ * DEB-10072, DEB-11169 (FR-23) — the slot's place: bottom right; on the phone inside the notch and the gesture bar. Its foot follows the controls: up
+ * over 300 ms when they come up and back over 200 ms when they leave, on the journey curve with no fade; a cut under reduced motion. Only the controls
+ * move it — not the dim, a panel or the rail.
+ */
 @Composable
-private fun BoxScope.calmSlotModifier(surface: CalmSurface): Modifier =
-    Modifier.align(Alignment.BottomEnd)
+private fun BoxScope.calmSlotModifier(surface: CalmSurface, controlsUp: Boolean): Modifier {
+    val reduced = LocalReducedMotion.current
+    val foot by animateDpAsState(
+        calmSlotFoot(surface, controlsUp),
+        if (reduced) snap() else tween(if (controlsUp) RaviloMotion.CHROME_FADE_IN_MS else RaviloMotion.CHROME_FADE_OUT_MS, easing = RaviloMotion.EASE_JOURNEY),
+        label = "calmSlotFoot",
+    )
+    return Modifier.align(Alignment.BottomEnd)
         .then(if (surface == CalmSurface.PHONE) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
-        .padding(end = calmMetrics(surface).padH + CALM_SLOT_EDGE, bottom = calmSlotBottom(surface))
+        .padding(end = calmMetrics(surface).padH + CALM_SLOT_EDGE, bottom = foot)
+}
+
+/** FR-23 — reports the slot's measured height while it holds Skip Intro or the card (the captions clear it when it is low), and 0 when it holds neither. */
+@Composable
+private fun CalmSlotMeasured(onHeight: ((Int) -> Unit)?, content: @Composable () -> Unit) {
+    val report by rememberUpdatedState(onHeight)
+    Box(Modifier.onSizeChanged { report?.invoke(it.height) }) { content() }
+    DisposableEffect(Unit) { onDispose { report?.invoke(0) } }
+}
 
 internal const val CALM_SKIP_INTRO_TAG = "calm-skip-intro"
 internal const val CALM_NEXT_UP_PICTURE_TAG = "calm-next-up-picture"
@@ -168,7 +199,7 @@ internal fun calmCardNextLine(label: String?, title: String?): String? =
 @Composable
 internal fun BoxScope.CalmSkipIntroSlot(
     visible: Boolean, countdown: Int, totalSecs: Int, focused: Boolean, showRing: Boolean,
-    surface: CalmSurface = CalmSurface.TV, onTap: (() -> Unit)? = null,
+    surface: CalmSurface = CalmSurface.TV, onTap: (() -> Unit)? = null, controlsUp: Boolean = true, onHeight: ((Int) -> Unit)? = null,
 ) {
     val reduced = LocalReducedMotion.current
     val risePx = with(LocalDensity.current) { RaviloMotion.CALM_RISE_DP.dp.roundToPx() }
@@ -177,9 +208,9 @@ internal fun BoxScope.CalmSkipIntroSlot(
         enter = if (reduced) EnterTransition.None else fadeIn(tween(RaviloMotion.CALM_SKIP_IN_MS, easing = RaviloMotion.EASE)) +
             slideInVertically(tween(RaviloMotion.CALM_SKIP_IN_MS, easing = RaviloMotion.EASE)) { risePx },
         exit = if (reduced) ExitTransition.None else fadeOut(tween(RaviloMotion.CALM_SKIP_OUT_MS, easing = RaviloMotion.EASE)),
-        modifier = calmSlotModifier(surface),
+        modifier = calmSlotModifier(surface, controlsUp),
     ) {
-        CalmSkipIntro(countdown, totalSecs, focused, showRing, surface, onTap)
+        CalmSlotMeasured(onHeight) { CalmSkipIntro(countdown, totalSecs, focused, showRing, surface, onTap) }
     }
 }
 
@@ -221,14 +252,15 @@ internal fun CalmSkipIntro(countdown: Int, totalSecs: Int, focused: Boolean, sho
 // ─── The Next-up card ─────────────────────────────────────────────────────────
 
 /**
- * FR-7, FR-8 — the card in the slot: fades in rising [RaviloMotion.CALM_NEXT_UP_RISE_DP] over 340 ms and then **never moves** (the chrome comes and
- * goes under it); leaves by fading out over 200 ms. A cut under reduced motion. Like the shipped slot it keeps the face it was shown with while it
+ * FR-7, FR-8 — the card in the slot: fades in rising [RaviloMotion.CALM_NEXT_UP_RISE_DP] over 340 ms and then travels with the controls (FR-23: low
+ * while they are hidden, one gap above the bar while they show); leaves by fading out over 200 ms. A cut under reduced motion. Like the shipped slot it keeps the face it was shown with while it
  * leaves, because the player's own inputs have moved on by then (DEB-10046).
  */
 @Composable
 internal fun BoxScope.CalmNextUpSlot(
     visible: Boolean, face: NextUpFace, nuFocus: NuFocus, shuffled: Boolean,
     surface: CalmSurface = CalmSurface.TV, onPrimaryTap: (() -> Unit)? = null, onStayTap: (() -> Unit)? = null,
+    controlsUp: Boolean = true, onHeight: ((Int) -> Unit)? = null,
 ) {
     val reduced = LocalReducedMotion.current
     val risePx = with(LocalDensity.current) { RaviloMotion.CALM_NEXT_UP_RISE_DP.dp.roundToPx() }
@@ -241,9 +273,9 @@ internal fun BoxScope.CalmNextUpSlot(
         enter = if (reduced) EnterTransition.None else fadeIn(tween(RaviloMotion.CALM_NEXT_UP_IN_MS, easing = RaviloMotion.EASE)) +
             slideInVertically(tween(RaviloMotion.CALM_NEXT_UP_IN_MS, easing = RaviloMotion.EASE)) { risePx },
         exit = if (reduced) ExitTransition.None else fadeOut(tween(RaviloMotion.CALM_NEXT_UP_OUT_MS, easing = RaviloMotion.EASE)),
-        modifier = calmSlotModifier(surface),
+        modifier = calmSlotModifier(surface, controlsUp),
     ) {
-        CalmNextUpCard(shown, nuFocus, shuffled, surface, onPrimaryTap, onStayTap)
+        CalmSlotMeasured(onHeight) { CalmNextUpCard(shown, nuFocus, shuffled, surface, onPrimaryTap, onStayTap) }
     }
 }
 

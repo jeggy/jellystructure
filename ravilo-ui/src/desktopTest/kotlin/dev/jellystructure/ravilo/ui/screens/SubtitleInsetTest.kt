@@ -20,4 +20,21 @@ class SubtitleInsetTest {
     fun `a band not yet measured leaves the floor`() {
         assertEquals(28.dp, subtitleInsetFor(chromeUp = true, transportBand = 0.dp))
     }
+
+    // DEB-11169 (DEB-11168 FR-23) — the captions clear a low Skip Intro / Next-up slot.
+    @Test
+    fun `a low slot lifts the caption to its foot plus its height plus 8 dp`() {
+        assertEquals(27.dp + 150.dp + 8.dp, subtitleInsetFor(chromeUp = false, transportBand = 96.dp, lowSlotFoot = 27.dp, lowSlotHeight = 150.dp))
+    }
+
+    @Test
+    fun `a low slot never takes the caption below the 28 dp floor`() {
+        assertEquals(28.dp, subtitleInsetFor(chromeUp = false, transportBand = 0.dp, lowSlotFoot = 8.dp, lowSlotHeight = 10.dp))
+    }
+
+    @Test
+    fun `no slot leaves the floor, and the controls up leave R251's value whatever the slot`() {
+        assertEquals(28.dp, subtitleInsetFor(chromeUp = false, transportBand = 96.dp, lowSlotFoot = 27.dp, lowSlotHeight = 0.dp))
+        assertEquals(28.dp + 96.dp, subtitleInsetFor(chromeUp = true, transportBand = 96.dp, lowSlotFoot = 27.dp, lowSlotHeight = 150.dp))
+    }
 }
