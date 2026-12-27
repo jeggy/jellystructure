@@ -117,12 +117,16 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then \
 # raised for this one invocation, on both architectures, and gradle.properties' -Xmx4g still serves every other task. The two
 # links never overlap (the locked gradle-shared mount serialises them), so one large heap is live at a time. The task is
 # root-qualified so the link does not also build :web-static-server, which this image never copies.
+# DEB-11115 — the amd64 link ran out of -Xmx6g in ci / e2e twice (Publish 52126898249 on ad3eb7bde, 52131758919 on 5298f92e2),
+# after 62aa310ef linked clean; the binary grew past 6g somewhere in 62aa310ef..ad3eb7bde. Raised to -Xmx8g on both architectures,
+# the ceiling the owner's seat approved (Tróndur, 2026-12-27): the 16 GB runner also holds Kotlin/Native's native LLVM memory
+# outside the heap, so do not go higher here - split the link or take a larger runner instead.
 RUN --mount=type=cache,id=gradle-shared,sharing=locked,target=/root/.gradle \
     --mount=type=cache,id=konan-shared,sharing=locked,target=/root/.konan \
     --mount=type=cache,id=npm-shared,sharing=locked,target=/root/.npm \
     case "$TARGETARCH" in \
-        amd64) K=X64; D=linuxX64; J="-Xmx6g -XX:+UseParallelGC" ;; \
-        arm64) K=Arm64; D=linuxArm64; J="-Xmx6g -XX:+UseParallelGC" ;; \
+        amd64) K=X64; D=linuxX64; J="-Xmx8g -XX:+UseParallelGC" ;; \
+        arm64) K=Arm64; D=linuxArm64; J="-Xmx8g -XX:+UseParallelGC" ;; \
         *) echo "unsupported TARGETARCH '$TARGETARCH'" >&2; exit 1 ;; \
     esac && \
     ./gradlew :linkReleaseExecutableLinux$K -Dorg.gradle.jvmargs="$J" --no-daemon && \
