@@ -118,6 +118,8 @@ blocked list `[paidtag]`.
 **FR-5 — An artist can carry jellystructure tags.**
 - `music_js_tag` accepts `subject_kind = artist`. The key is the artist's Jellyfin id, for an artist that has a folder
   (`MusicArtist.path` not null). A credit-only artist has no folder in Jellyfin's tree, so it takes no tag.
+  *Since 2026-12-27* an `mb-` artist (no Jellyfin row at all) takes a tag keyed `mb-{mbid}`, sent as the same tag on
+  every album and song credited to them (`one-person-is-one-artist.md` FR-10, DEB-11030).
 - **The writers stay a closed list.** The admin's add and remove, a tag's deletion and *Remove from the ‹n› outside its
   scope* reach artists. *Apply to all songs in album*, the carry, and `LIDARR` add only to the kinds they already add to.
 - **The carry.** An artist whose id changes (a renamed folder) carries its tags to the artist with the same folder

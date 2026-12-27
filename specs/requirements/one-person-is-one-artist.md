@@ -149,3 +149,99 @@ its `snapshot` is the library with credits read through MusicBrainz, and it is w
 - *The first artist of a retired id* (FR-4) is the artist most of its albums and songs now lead with, the album/song order of the library on a tie.
 - *An `mb-` artist* has no picture, backdrop or biography until a Jellyfin row of that name exists (it is folderless, phase 277 FR-277-1/1a); the image routes
   answer 404 for it. Tagging one in the admin answers 404 too — the tag routes read stored rows.
+
+## Amendment (2026-12-27) — a MusicBrainz-only artist gets a picture, a biography and a tag (DEB-11030)
+
+**What is missing.** Piece A's build note: an `mb-` artist (FR-1 rung 2, a person MusicBrainz names who has no Jellyfin
+row of their own name; nearly all of them guests, the rest the second name on a duo album) has no stored row. So it
+has no picture, backdrop or biography, its image routes answer 404 and its page shows the letter avatar, and the admin's
+tag routes answer 404 for it. Two shipped rules are why, and this amendment changes both **for `mb-` artists only**:
+phase 277 FR-277-1a (*an artist with no folder has no artwork, "nowhere to put a picture"*) and *music tags reach
+Jellyfin* FR-5 (*a credit-only artist takes no tag*). Every other artist, a folderless Jellyfin row included, is
+unchanged.
+
+**FR-8 — An `mb-` artist is stored, and has a place for its pictures.**
+
+1. **Its row.** At the end of each `scan_music` and at the start of each `fetch_music_artwork`, the backend stores a `music_artist` row for
+   every `mb-` artist the view names that has none: id `mb-{mbid}`, MusicBrainz's name, its `mbid`, match state
+   *matched*, `path` null. The table is unchanged (no migration): the row is an ordinary row whose id starts `mb-`.
+2. **The scan leaves it alone.** The scan never marks an `mb-` row missing because Jellyfin does not report it, and
+   FR-1 rung 1 never takes one (it picks among **Jellyfin** rows only). When the view makes `mb-{mbid}`, it reads that
+   row's stored fields (picture states, biography, `updatedAt`). A row the view no longer makes (its credits are gone,
+   or a Jellyfin row of that name now takes the MusicBrainz id) is not an artist anywhere and is marked missing as any
+   gone artist is.
+3. **Its pictures live in jellystructure's data folder**, beside the database: `{data}/music-artists/mb-{mbid}/`, with
+   the file names phase 277 uses in an artist folder (`folder.jpg`, `backdrop.jpg`, `logo.png`). Jellyfin does not know
+   the artist, so nothing is lost by Jellyfin never reading them. The folder goes when the row is deleted.
+
+**FR-9 — `fetch_music_artwork` and the biography reach an `mb-` artist.** The run step treats an `mb-` artist as a
+matched artist whose folder is FR-8.3's:
+
+1. **Picture:** the FR-277-1b chain, by MusicBrainz id (fanart.tv `artistthumb` → Wikimedia Commons → Discogs), with
+   locks, the `missing`/`all` scopes, `KnownFailures` and the existing pacing as for any artist.
+2. **Backdrop and logo** (fanart.tv only) only for an `mb-` artist in the Artists list (FR-5: an album of their own or a
+   song credited first). A guest gets a picture and a biography, not a backdrop, which keeps the first pass and the data
+   folder small.
+3. **Biography:** FR-277-6 as for any matched artist, stored on the row. No `artist.nfo` is written (no folder); a
+   Commons licence line is kept on the row and shown on the Artwork tab as for any artist.
+4. **No Jellyfin refresh** is sent for an `mb-` artist.
+5. **Not counted as work:** an `mb-` artist with no picture is not in `music.artist_images_missing` and is not a *no
+   picture* triage item. Several hundred guests without a picture are not a to-do list.
+6. **The admin's Artwork tab** for an `mb-` artist shows *in use*, *Upload* and *Use* as for a folder artist, writing
+   to FR-8.3's folder. Its no-folder line is not shown.
+7. **Every reader follows:** the TV image route (`/api/tv/image/music/{artist|background}/{id}`), the admin's
+   `/api/music/image/artist/{id}/{kind}`, and every `imageUrl`/`pictureUrl` built from the row's states. No wire field
+   changes: an `mb-` artist's picture URL goes from null to a URL, as for any artist that gains one.
+
+**FR-10 — An `mb-` artist can carry a tag, and it covers everything credited to them.**
+
+1. `music_js_tag` accepts `subject_kind = artist` keyed `mb-{mbid}`. The admin's tag row, the Tag facet, a tag's
+   deletion and *Remove from the ‹n› outside its scope* reach it as any artist (music tags FR-5's closed list of writers
+   is unchanged).
+2. **What it covers.** Every album whose credit names the artist (all its songs) and every song whose credit names
+   them, at any position: the duo album, and each song they are a guest on. This is the folderless reading of FR-5's
+   *"an artist's covers everything in their folder"*.
+3. **How it reaches Jellyfin.** Jellyfin has no item for the artist, so the tag is sent as **the same tag on each album
+   and song of 2**, through music tags FR-2 (`album.nfo`, else the item update; a song by the item update). The record
+   stays one row on the artist: those album and song tags are derived, never stored, so removing the artist's tag
+   removes them unless the album or song carries the tag itself, and a credit change moves them. Music tags FR-3 (when
+   it is sent) and FR-4 (the hourly check) compare Jellyfin against each item's **effective** tags: its own, plus those
+   carried here and by FR-6.
+4. **Ravilo decides the same way.** For music tags FR-6, a song's tags are its own, its album's, its folder artist's,
+   and those of every `mb-` artist its credit or its album's credit names. This is FR-6's derivation in the view
+   (`snapshot.jsTags`), extended to `mb-` artists.
+5. **When the artist stops being `mb-`** (a Jellyfin row of that name takes the MusicBrainz id), its tags carry by
+   MusicBrainz id, as music tags FR-5's carry already says.
+6. **The admin's help line** under an `mb-` artist's tag row reads: *"This artist has no folder in Jellyfin, so a tag
+   here is put on every album and song credited to them."* Admin only, English only. The album and song pages' tag rows
+   show their own tags as today.
+
+**Not in this amendment:** a folderless **Jellyfin** row (phase 277 FR-277-1a). It keeps Jellyfin's own picture and
+takes no tag; giving it either is the separate decision FR-277-1a's amendment already names.
+
+**Tests** (`linuxX64Test`, `dev.jellystructure.music`):
+
+1. FR-8: after a scan, each `mb-` artist of the view has a stored row; a second scan leaves it present and keeps the
+   same id; a Jellyfin row of the same name without a MusicBrainz id still wins rung 1 over the stored `mb-` row; a
+   row whose credits are gone is marked missing.
+2. FR-9: `fetchArtwork` with a fanart.tv key downloads a thumb for an `mb-` artist into
+   `{data}/music-artists/mb-{mbid}/folder.jpg` and sets its image state; a guest gets no backdrop download; a listed
+   `mb-` artist does; `artist_images_missing` leaves an `mb-` artist out; the TV image route answers the file.
+3. FR-10: a tag on an `mb-` artist shows on the effective tags of the duo album, its songs and a guest song, and on
+   none other; removing it removes them; an album that carries the tag itself keeps it; `musicVisible` lets an
+   allowed-list device play exactly those songs; the tag-check pass sends the album and song updates and nothing for
+   the artist.
+
+**Acceptance** (QA after a deploy and the first `scan_music` and `fetch_music_artwork` past it; `prod-backend` plus a
+browser and one Ravilo client, no specific device). Never name an artist in the report.
+
+1. The duo album's second singer (acceptance 2 above) shows a picture in Ravilo where it showed a letter, and a
+   biography where MusicBrainz links one.
+2. A guest found through search shows a picture when one of the three sources has one; their page has no backdrop.
+3. Report how many `mb-` artists got a picture, the size of `{data}/music-artists/`, and that
+   `music.artist_images_missing` did not rise.
+4. In the admin, tagging an `mb-` artist answers 200, and the tag appears on the duo album and the guest song in
+   Jellyfin. Removing it takes it off both.
+
+**Build.** Two pieces, in this order: **C** FR-8 and FR-9 (stored row, data folder, artwork and biography), then **D**
+FR-10 (tags), which needs C's stored row. Neither changes the wire, the schema or the match (`MusicMatchService`).

@@ -228,6 +228,10 @@ the artist's `path` is **null**: it is treated exactly as FR-277-1 already treat
 API (`POST /Items/{id}/Images/{type}`). That is new code, and it would replace Jellyfin's own picture on the 18
 artists that show one today, which viewers see. It is a separate decision.
 
+*Since 2026-12-27* an `mb-` artist (a person MusicBrainz names with no Jellyfin row, `one-person-is-one-artist.md`
+FR-1) is not folderless in this sense: it has a folder in jellystructure's data folder and gets a picture and a
+biography (that file's FR-8, FR-9, DEB-11030). A folderless Jellyfin row is unchanged.
+
 **Tests** (`linuxX64Test`, `dev.jellystructure.music`):
 
 1. Ingest, library `jellyfin_path = "/media/music/"`: an artist at `/config/metadata/artists/X` gets a null path;
