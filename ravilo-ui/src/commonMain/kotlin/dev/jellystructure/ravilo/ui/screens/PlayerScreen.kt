@@ -3447,7 +3447,7 @@ internal fun resolveTrackChoice(
     subtitleTracks: List<PlayerSubtitleTrack>,
 ): TrackSelectionResult = dev.jellystructure.shared.tv.resolveTrackChoice(
     seriesChoice, globalChoice,
-    audioTracks.map { dev.jellystructure.shared.tv.TrackInput(it.index, it.language, it.label, isDefault = it.isDefault) },
+    audioTracks.map { dev.jellystructure.shared.tv.TrackInput(it.index, it.language, it.label, isDefault = it.isDefault, edition = it.edition) },   // DEB-11039 (FR-9) — resolved with the edition it was signed with
     subtitleTracks.map { dev.jellystructure.shared.tv.TrackInput(it.index, it.language, it.label, forced = it.forced, isDefault = it.isDefault) },
 )
 

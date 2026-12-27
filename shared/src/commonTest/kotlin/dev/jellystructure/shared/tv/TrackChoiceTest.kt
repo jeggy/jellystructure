@@ -97,4 +97,17 @@ class TrackChoiceTest {
         val backOn = rememberPick(off, newSubtitleLanguage = "da", newSubtitleVariant = "plain||0", newSubtitlesOff = false)
         assertEquals(RememberedChoice(audioLanguage = "da", audioVariant = "plain||0", subtitleLanguage = "da", subtitleVariant = "plain||0"), backOn)
     }
+    // DEB-11039 (FR-9) — a pick signed with its edition is resolved with it, so it follows the label and not the position.
+    @Test
+    fun aRememberedEditionFollowsItsLabelWhenTheLabelsSwapPlaces() {
+        fun dub(index: Int, edition: AudioEdition) = TrackInput(index, "da", "Dansk take ${index + 1}", edition = edition)
+        val original = AudioEdition("original", 1962)
+        val new = AudioEdition("new", 1998)
+        val picked = variantSignatureAt(listOf(dub(0, original), dub(1, new)), 1)
+        assertEquals("plain||1|new|1998", picked)
+        val choice = RememberedChoice(audioLanguage = "da", audioVariant = picked)
+        assertEquals(1, rememberedAudioIndex(choice, listOf(dub(0, original), dub(1, new))))
+        assertEquals(0, rememberedAudioIndex(choice, listOf(dub(0, new), dub(1, original))))
+        assertEquals(0, resolveTrackChoice(choice, null, listOf(dub(0, new), dub(1, original)), emptyList()).audioIndex)
+    }
 }

@@ -692,7 +692,7 @@ private class Screen(private val serverUrl: String) {
     }
 
     /** The ticket's own lists as the shared rule reads them: positions in [StreamTicket.audio] and in [receiverSubtitles]. */
-    private fun audioInputs(t: StreamTicket) = t.audio.mapIndexed { i, a -> TrackInput(i, a.language, a.label, isDefault = a.isDefault) }
+    private fun audioInputs(t: StreamTicket) = t.audio.mapIndexed { i, a -> TrackInput(i, a.language, a.label, isDefault = a.isDefault, edition = a.edition) }   // DEB-11039 (FR-9)
     private fun subtitleInputs(t: StreamTicket) = receiverSubtitles(t).mapIndexed { i, s -> TrackInput(i, s.language, s.label, s.forced, s.isDefault) }
 
     /** What a start ends up with once the profile's remembered choice is applied: the ticket to play and the text subtitle to draw (-1 = none). */

@@ -101,4 +101,19 @@ class PickerEditionRowTest {
         assertEquals(tracks, withTicketEditions(tracks, emptyList()))
         assertNull(withTicketEditions(tracks, ticket + AudioTrack(index = 3, language = "da", label = "Dansk")).first().edition)
     }
+    // DEB-11039 (FR-9) — the pick follows the label: swapping the two labels moves the remembered pick with the 1998 dub, not with its position.
+    @Test
+    fun `a remembered 1998 dub follows its label when the owner swaps the two labels`() {
+        fun tracks(first: AudioEdition, second: AudioEdition) = listOf(
+            PlayerAudioTrack(0, "Dansk take 1", "da", edition = first), PlayerAudioTrack(1, "Dansk take 2", "da", edition = second),
+        )
+        val original = AudioEdition("original", 1962)
+        val new = AudioEdition("new", 1998)
+        val before = tracks(original, new)
+        val picked = danish(original, new).versions[1].signature()
+        assertEquals("plain||1|new|1998", picked)
+        val choice = RememberedChoice(audioLanguage = "da", audioVariant = picked)
+        assertEquals(1, resolveTrackChoice(choice, null, before, emptyList()).audioIndex)
+        assertEquals(0, resolveTrackChoice(choice, null, tracks(new, original), emptyList()).audioIndex, "the labels swapped places: the pick goes with the 1998 label")
+    }
 }
