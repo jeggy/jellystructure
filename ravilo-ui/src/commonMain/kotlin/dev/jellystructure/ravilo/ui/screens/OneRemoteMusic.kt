@@ -315,10 +315,7 @@ private fun TitleBlock(remote: OneRemote, face: MusicFace) {
             t != null -> {
                 if (t.versions.isNotEmpty()) VersionChips(t.versions, fold = Int.MAX_VALUE, large = true)
                 if (t.extra) BonusChip(large = true)
-                t.artists.firstOrNull()?.let { a ->
-                    Text(t.artists.joinToString(", ") { it.name }, color = colors.accentSecondary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(if (extras != null) Modifier.tap { extras.onOpenArtist(a.id) } else Modifier).testTag("remote-artist"))
-                }
+                if (t.artists.isNotEmpty()) RemoteArtistLine(t.artists, extras?.onOpenArtist, Modifier.weight(1f, fill = false))
                 t.album?.let { al -> t.albumId?.let { id ->
                     Text("·", color = colors.textDim, fontSize = 14.5.sp, fontFamily = Sora)
                     Text(al, color = colors.textSecondary, fontSize = 14.5.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -696,6 +693,26 @@ private fun BookChapters(book: dev.jellystructure.ravilo.ui.music.BookPlayback, 
                     Text(fmtLen(c.lengthMs), color = colors.textDim, fontSize = 12.5.sp, fontFamily = Sora)
                 }
             }
+        }
+    }
+}
+
+/** DEB-10996 (FR-7) — the player's artist line: one artist is one tap target (`remote-artist`); two or more are one each
+ *  (`remote-artist-<index>`), joined by `, `, and the line still ellipsizes at its end. Null [onOpenArtist]: nothing taps. */
+@Composable
+internal fun RemoteArtistLine(artists: List<dev.jellystructure.shared.tv.MusicArtistRef>, onOpenArtist: ((String) -> Unit)?, modifier: Modifier = Modifier) {
+    val colors = RaviloTheme.colors
+    @Composable fun name(text: String, mod: Modifier) =
+        Text(text, color = colors.accentSecondary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = mod)
+    if (artists.size == 1) {
+        val a = artists[0]
+        name(a.name, modifier.then(if (onOpenArtist != null) Modifier.tap { onOpenArtist(a.id) } else Modifier).testTag("remote-artist"))
+        return
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        artists.forEachIndexed { i, a ->
+            if (i > 0) Text(", ", color = colors.accentSecondary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1)
+            name(a.name, Modifier.weight(1f, fill = false).then(if (onOpenArtist != null) Modifier.tap { onOpenArtist(a.id) } else Modifier).testTag("remote-artist-$i"))
         }
     }
 }

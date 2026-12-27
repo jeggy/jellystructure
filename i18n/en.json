@@ -1176,6 +1176,7 @@
   "music.add_playlist": "Add to playlist…",
   "music.go_album": "Go to album",
   "music.go_artist": "Go to artist",
+  "music.go_artist_named": "Go to {artist}",
   "music.lyrics": "Lyrics",
   "music.repeat_off": "Repeat off",
   "music.repeat_all": "Repeat",

@@ -1121,6 +1121,7 @@
   "music.add_playlist": "Føj til playliste…",
   "music.go_album": "Gå til album",
   "music.go_artist": "Gå til kunstner",
+  "music.go_artist_named": "Gå til {artist}",
   "music.lyrics": "Sangtekst",
   "music.repeat_off": "Gentag fra",
   "music.repeat_all": "Gentag",

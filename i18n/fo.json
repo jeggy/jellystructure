@@ -1121,6 +1121,7 @@
   "music.add_playlist": "Legg í spælilista…",
   "music.go_album": "Far til fløgu",
   "music.go_artist": "Far til tónleikara",
+  "music.go_artist_named": "Far til {artist}",
   "music.lyrics": "Tekstur",
   "music.repeat_off": "Endurtak av",
   "music.repeat_all": "Endurtak",

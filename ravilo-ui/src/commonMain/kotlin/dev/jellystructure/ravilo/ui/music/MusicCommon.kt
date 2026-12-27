@@ -445,7 +445,9 @@ fun TrackActionsSheet(
             // DEB-2254 (FR-9) — right after *Add to playlist…*, in a playlist of the viewer's own.
             request?.remove?.let { remove -> SheetRow(str("music.pl_remove"), MusicIcon.MINUS_RING) { onDismiss(); remove() } }
             t.albumId?.let { id -> SheetRow(str("music.go_album"), MusicIcon.BROWSE) { onDismiss(); onGoAlbum(id) } }
-            t.artists.firstOrNull()?.let { a -> SheetRow(str("music.go_artist"), MusicIcon.LISTEN) { onDismiss(); onGoArtist(a.id) } }
+            // DEB-10996 (FR-7) — one artist keeps *Go to artist*; two or more get a row each, in credit order.
+            if (t.artists.size == 1) SheetRow(str("music.go_artist"), MusicIcon.LISTEN) { onDismiss(); onGoArtist(t.artists[0].id) }
+            else t.artists.forEach { a -> SheetRow(str("music.go_artist_named", mapOf("artist" to a.name)), MusicIcon.LISTEN) { onDismiss(); onGoArtist(a.id) } }
             val favs by MusicFavorites.overrides.collectAsState()
             val fav = favs[t.id] ?: t.favorite
             SheetRow(str("nav.my_list"), if (fav) MusicIcon.HEART_FILLED else MusicIcon.HEART) { onFavorite(t, !fav); onDismiss() }
