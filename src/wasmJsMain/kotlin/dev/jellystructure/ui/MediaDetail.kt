@@ -1270,21 +1270,11 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     // + Jellyfin refresh happen only via the explicit "Save → NFO" / "Save & sync" action.
     val metaMsg = document.getElementById("save-metadata-msg") as? HTMLElement
     var metaSaveJob: kotlinx.coroutines.Job? = null
+    var recordedSaved: String? = item.recorded   // what the server last answered, so only a change is sent
 
     fun saveMetaNow() {
         val title = (document.getElementById("edit-title") as? HTMLInputElement)?.value?.trim()
         val year = (document.getElementById("edit-year") as? HTMLInputElement)?.value?.toIntOrNull()
-        val originalTitle = (document.getElementById("edit-original-title") as? HTMLInputElement)?.value?.trim()
-        val overview = (document.getElementById("edit-overview") as? HTMLTextAreaElement)?.value
-        val directorVal = (document.getElementById("edit-director") as? HTMLInputElement)?.value?.trim()
-        val studioVal = (document.getElementById("edit-studio") as? HTMLInputElement)?.value?.trim()
-        val tagsVal = currentTagSet().toList()
-        val genresVal = currentGenreList()
-    var recordedSaved: String? = item.recorded   // what the server last answered, so only a change is sent
-        scope.launch {
-            metaMsg?.textContent = "Saving…"
-            val updated = MediaApi.editMetadata(
-                id = item.id, title = title, overview = overview, year = year,
         // DEB-11095 (FR-2): a home video's Recorded. Sent only when it changed and is valid; a blank one clears the owner's value.
         val recordedField = document.getElementById("edit-recorded") as? HTMLInputElement
         val recordedText = recordedField?.value?.trim()
@@ -1296,11 +1286,29 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         }
         (document.getElementById("recorded-hint") as? HTMLElement)?.textContent =
             if (!recordedText.isNullOrEmpty() && RecordedDate.parse(recordedText) == null) "Use YYYY, YYYY-MM or YYYY-MM-DD." else ""
+        val originalTitle = (document.getElementById("edit-original-title") as? HTMLInputElement)?.value?.trim()
+        val overview = (document.getElementById("edit-overview") as? HTMLTextAreaElement)?.value
+        val directorVal = (document.getElementById("edit-director") as? HTMLInputElement)?.value?.trim()
+        val studioVal = (document.getElementById("edit-studio") as? HTMLInputElement)?.value?.trim()
+        val tagsVal = currentTagSet().toList()
+        val genresVal = currentGenreList()
+        scope.launch {
+            metaMsg?.textContent = "Saving…"
+            val updated = MediaApi.editMetadata(
+                id = item.id, title = title, overview = overview, year = year,
                 originalTitle = originalTitle, tags = tagsVal, genres = genresVal,
                 director = if (item.kind != MediaKind.TV_SHOW) directorVal else null,
                 studio = studioVal,
                 network = if (item.kind == MediaKind.TV_SHOW) directorVal else null,
+                recorded = recordedOut,
             )
+            if (updated != null && recordedField != null) {
+                recordedSaved = updated.recorded
+                document.getElementById("recorded-source")?.textContent = recordedSourceWord(updated.recordedSource)
+                // A date the owner did not set is not theirs to clear: the field shows what is stored.
+                val stored = updated.recorded
+                if (recordedField.value.isBlank() && stored != null) recordedField.value = stored
+            }
             val refusal = if (updated == null) MediaApi.lastEditMetadataRefusal else null
             metaMsg?.textContent = if (updated != null) "Saved ✓" else refusal ?: "Save failed"
             if (refusal != null) {
@@ -1310,15 +1318,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
                 for (i in 0 until chips.length) {
                     val rm = chips.item(i) as? HTMLElement ?: continue
                     val t = rm.getAttribute("data-tag") ?: continue
-                recorded = recordedOut,
                     val jt = jsTagMap[t]
-            if (updated != null && recordedField != null) {
-                recordedSaved = updated.recorded
-                document.getElementById("recorded-source")?.textContent = recordedSourceWord(updated.recordedSource)
-                // A date the owner did not set is not theirs to clear: the field shows what is stored.
-                val stored = updated.recorded
-                if (recordedField.value.isBlank() && stored != null) recordedField.value = stored
-            }
                     if (t !in stored && jt != null && !TagScope.applies(jt.scopes, itemGroup)) rm.parentElement?.remove()
                 }
             }
