@@ -164,8 +164,8 @@ class ArtworkSnapshots(
         return kept
     }
 
-    /** The item's current poster or backdrop, or an upload, as [bytes] into a token (FR-2.5). Only a JPEG, PNG or WebP by its signature (FR-192-1) is taken; [source] is `poster`, `backdrop` or `upload`. */
-    suspend fun ingest(item: MediaItem, bytes: ByteArray, source: String): SnapshotDto {
+    /** The item's current poster or backdrop, or an upload, as [bytes] into a token (FR-2.5); [at] and [episode] are kept for a recipe's source picture coming back (DEB-10842, FR-14.2). Only a JPEG, PNG or WebP by its signature (FR-192-1) is taken; [source] is `poster`, `backdrop` or `upload`. */
+    suspend fun ingest(item: MediaItem, bytes: ByteArray, source: String, at: Int? = null, episode: String? = null): SnapshotDto {
         sweep()
         if (bytes.size > MAX_UPLOAD) throw SnapshotRefused(413, "That picture is larger than ${MAX_UPLOAD / 1_000_000} MB.")
         val kind = sniffImageSignature(bytes)
@@ -179,7 +179,7 @@ class ArtworkSnapshots(
             removeFile(raw)
             if (!ok) { removeFile(jpg); throw SnapshotRefused(400, "That picture could not be read.") }
         }
-        return register(item.id, token, null, null, source) ?: throw SnapshotRefused(400, "That picture could not be read.")
+        return register(item.id, token, at, episode, source) ?: throw SnapshotRefused(400, "That picture could not be read.")
     }
 
     /** The token's JPEG for [itemId], or null once it expired, was discarded, or belongs to another item. */
@@ -187,6 +187,12 @@ class ArtworkSnapshots(
         sweep()
         if (meta(itemId, token) == null) return null
         return readFile(fileOf(token))
+    }
+
+    /** DEB-10842 (studio FR-5.4, FR-14.1) — what [token] is (its moment, episode, source and any enlargement), or null once it is gone or is another item's. */
+    suspend fun describe(itemId: String, token: String): SnapshotDto? {
+        sweep()
+        return meta(itemId, token)?.dto
     }
 
     /**

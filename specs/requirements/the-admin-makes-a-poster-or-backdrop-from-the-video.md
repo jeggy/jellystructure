@@ -380,6 +380,27 @@ server after every change.
      write and lock path, and the current file goes into history first, so a restore can itself be undone.
 4. **Storage stays bounded:** at most five files per target. An item that leaves the library loses its recipes and
    history with the rest of its records. None of it is ever under the media folder.
+5. **Detail the build fixed (2026-12-26, DEB-10842).** Admin session only, under `/api/media/{id}/artwork`, none of it on the Ravilo wire:
+   - `POST /studio` (multipart `target`, `file`, `recipe`) answers what `/upload` answers, the item's `ArtworkStatus`, for a season poster too.
+     The file must be a JPEG, or a PNG for `clearlogo`, by its signature (`400`), and at most 30 MB (`413`). `recipe` is optional, a JSON object of
+     at most 256 KB; the server stores it as given and reads one key, `source.token`, the token whose picture it copies to `source.jpg` before the
+     save drops the session's tokens. With no recipe the old recipe goes (the file is no longer what it made). The write itself is
+     `ArtworkAdminWrites.write`, which `POST …/artwork/upload`, the studio and a restore all call, and `/{asset}/clear` calls `clear`, so the
+     marker, `lockedArtwork`, the Phase 316 refusal and the Jellyfin refresh are one piece of code.
+   - `GET /recipes` lists the targets with a recipe. `GET /recipe/{target}` answers `{ target, recipe, source, savedAt }`, `source` a new
+     snapshot token made from the kept picture (`404` when there is no recipe). A target in a path is `season:2` or `season-2`.
+   - `GET /history` answers every target's previous files, `GET /history/{target}` one target's, newest first, each
+     `{ id, at, ext, size, manual, hasRecipe }`. `GET /history/{target}/{id}` serves the picture. `POST /history/{target}/{id}/restore` answers as
+     `/studio` does, and `404` for an entry that is gone.
+   - A file is kept only once the write that replaces it has succeeded: a failed download keeps nothing. The entry beside it holds `.meta.json`
+     (manual flag and recipe) and `.source.jpg`. A restore reads the entry, writes it **locked**, puts the file it replaced into history, and then
+     drops the entry it restored, so it is current and not also listed. Restoring the oldest of five therefore loses nothing.
+   - **Every other admin write also drops the target's recipe**: an upload, *Paste URL*, a TMDB candidate, a season poster candidate. The old
+     file keeps its own recipe in history. *Edit* on an upload would otherwise reopen what something else made.
+   - `artwork_made` records `target=<t> source=<snapshot at m:ss of <episode> | current poster | current backdrop | upload | none>`, with
+     `(Enlarged ×n from W × H)` after it for an enlarged one (FR-13.2).
+   - Removing a missing item (`DELETE /api/media/{id}`) purges its recipes and history.
+   - A season poster has no *Clear* route today, so a season's history grows by the studio save, upload, *Paste URL* and a candidate only.
 
 ### FR-15 — Collection logos (suggestion 8)
 

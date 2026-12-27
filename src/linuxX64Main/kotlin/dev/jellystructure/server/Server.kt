@@ -17,6 +17,7 @@ import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.Scanner
 import dev.jellystructure.media.ScanTracker
 import dev.jellystructure.server.routes.artworkSnapshotRoutes
+import dev.jellystructure.server.routes.artworkStudioRoutes
 import dev.jellystructure.server.routes.invitePageRoute
 import dev.jellystructure.server.routes.samsungDirectPlayRoutes
 import dev.jellystructure.server.routes.activityRoutes
@@ -196,6 +197,7 @@ fun startServer(
     tvEventBus: TvEventBus,
     imageProxyService: RaviloArtworkService? = null,
     artworkSnapshots: dev.jellystructure.media.ArtworkSnapshots? = null,   // DEB-10841 (studio FR-2.7)
+    artworkVault: dev.jellystructure.media.ArtworkVault? = null,   // DEB-10842 (studio FR-14) — recipes and *Previous*
     mediaJobQueue: dev.jellystructure.media.MediaJobQueue,
     sessionBridge: dev.jellystructure.tv.JellyfinSessionBridge,
     apiKeyStore: dev.jellystructure.auth.ApiKeyStore,
@@ -713,8 +715,11 @@ fun startServer(
                     ssoProviders = { singleSignOnService?.providers().orEmpty() })   // DEB-6523 (FR-1)
                 setupRoutes(configStore, jellyfinClient)
                 jellyfinRoutes(configStore, jellyfinClient, mediaStore)
-                mediaRoutes(mediaStore, scanner, artworkDownloader, tmdbClient, appScope, scanTracker, broadcaster, jellyfinClient, configStore, mediaHistory, scanDispatcher, seedingGuard, seedingSnapshot, raviloConfigService, logoDownloader, arrRescan, sonarrEnrich, mediaJobQueue, imdbClient, fingerprintService, mediaSegmentStore, realtimeIngest, dirtyItemStore, imageProxyService = imageProxyService, musicPipeline = musicPipeline, processingRuns = processingRuns, jsTagStore = jsTagStore, jellyfinCollections = jellyfinCollections, onAgeRatingChanged = tvEventBus::notifyHomeChangedForAll)
+                // DEB-10842 (studio FR-5.1) — the one write the upload route, the studio's save and a restore share.
+                val artworkWrites = dev.jellystructure.media.ArtworkAdminWrites(mediaStore, artworkDownloader, jellyfinClient, configStore, artworkVault)
+                mediaRoutes(mediaStore, scanner, artworkDownloader, tmdbClient, appScope, scanTracker, broadcaster, jellyfinClient, configStore, mediaHistory, scanDispatcher, seedingGuard, seedingSnapshot, raviloConfigService, logoDownloader, arrRescan, sonarrEnrich, mediaJobQueue, imdbClient, fingerprintService, mediaSegmentStore, realtimeIngest, dirtyItemStore, imageProxyService = imageProxyService, musicPipeline = musicPipeline, processingRuns = processingRuns, jsTagStore = jsTagStore, jellyfinCollections = jellyfinCollections, onAgeRatingChanged = tvEventBus::notifyHomeChangedForAll, artworkWrites = artworkWrites)
                 artworkSnapshots?.let { artworkSnapshotRoutes(mediaStore, it) }   // DEB-10841 (studio FR-2.7, FR-13.2)
+                artworkSnapshots?.let { artworkStudioRoutes(mediaStore, artworkDownloader, artworkWrites, it, mediaHistory) }   // DEB-10842 (studio FR-5, FR-14)
                 jellyfinCollections?.let { jellyfinCollectionsRoutes(it, mediaStore, configStore, jellyfinClient) }   // DEB-4075 (DEB-4032, FR-5..FR-7)
                 processingRoutes(configStore, processingRuns, mediaJobQueue, scanTracker, mediaStore, processingActivity)   // DEB-1664 (FR-9)
                 activityRoutes(activityLog)

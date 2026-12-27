@@ -16,7 +16,10 @@ import dev.jellystructure.jobs.JobEvent
 import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.log.Logger
 import dev.jellystructure.log.WorkerId
+import dev.jellystructure.media.ArtworkAdminWrites
 import dev.jellystructure.media.ArtworkAsset
+import dev.jellystructure.media.ArtworkTargets
+import dev.jellystructure.media.ArtworkWrite
 import dev.jellystructure.media.ArtworkDownloader
 import dev.jellystructure.media.assetFilePath
 import dev.jellystructure.media.refuseRootFolderImage
@@ -227,7 +230,10 @@ fun Route.mediaRoutes(
     jellyfinCollections: dev.jellystructure.media.JellyfinCollections? = null,
     // DEB-6462 (FR-3) — told after an age is set or cleared, so every connected device re-pulls Home.
     onAgeRatingChanged: () -> Unit = {},
+    // DEB-10842 (studio FR-5.1, FR-14) — the one write every admin artwork change goes through, and what it keeps for *Previous* and *Edit*.
+    artworkWrites: ArtworkAdminWrites? = null,
 ) {
+    val artworkWriter = artworkWrites ?: ArtworkAdminWrites(store, artwork, jellyfinClient, configStore, null)
     // Phase 175 — shared collaborator bundle for every runPipeline() call these routes make.
     val pipelineDeps = PipelineDeps(
         store = store, scanner = scanner, broadcaster = broadcaster, configStore = configStore,
@@ -467,6 +473,7 @@ fun Route.mediaRoutes(
                 val item = store.resolve(id) ?: return@delete call.respond(HttpStatusCode.NotFound)
                 when (store.deleteItem(id)) {
                     true -> {
+                        artworkWriter.vault?.purge(item.id)   // DEB-10842 (FR-14.4) — its recipes and history go with the rest of its records
                         Logger.info("Removed '${item.title}' (${item.id}) — no longer in Jellyfin", "system")
                         call.respond(HttpStatusCode.NoContent)
                     }
@@ -746,13 +753,8 @@ fun Route.mediaRoutes(
                         part.release()
                     }
 
-                    val filename = when (type) {
-                        "poster" -> "poster.jpg"
-                        "fanart", "backdrop" -> "fanart.jpg"
-                        "logo", "clearlogo" -> "clearlogo.png"
-                        else -> ""
-                    }
-                    if (filename.isEmpty()) {
+                    val target = ArtworkTargets.parse(type)?.takeIf { ArtworkTargets.asset(it) != null }
+                    if (target == null) {
                         call.respond(HttpStatusCode.BadRequest, mapOf("error" to "type must be poster, backdrop, or clearlogo"))
                         return@post
                     }
@@ -762,54 +764,12 @@ fun Route.mediaRoutes(
                         return@post
                     }
 
-                    // Phase 168 follow-up fix: a music video shares its folder with siblings, so it
-                    // needs the same per-basename convention as everything else in ArtworkDownloader —
-                    // see assetFilePath's doc comment.
-                    val destPath = assetFilePath(item, filename)
-                    // Phase 316 (FR-316-2) — never a folder-named image in a library root.
-                    refuseRootFolderImage(destPath)?.let { reason ->
-                        call.respond(HttpStatusCode.Conflict, mapOf("error" to "This film's file sits in the library's root folder, so a $type there would show on every film. ($reason)"))
-                        return@post
+                    // DEB-10842 (studio FR-5.1) — the write the studio's save and a restore share: the file, its `.manual` marker, `lockedArtwork`,
+                    // the Phase 316 root refusal, what it replaces kept for *Previous*, and the Jellyfin refresh.
+                    when (val result = artworkWriter.write(item, target, bytes, label = type)) {
+                        is ArtworkWrite.Refused -> call.respond(HttpStatusCode.fromValue(result.status), mapOf("error" to result.message))
+                        is ArtworkWrite.Written -> call.respond(artwork.check(result.item))
                     }
-                    val tmpPath = "$destPath.tmp"
-                    // Phase 129 (FR-OPS1 §C) — use{} so a mid-write throw still closes the sink.
-                    SystemFileSystem.sink(Path(tmpPath)).buffered().use { sink ->
-                        sink.write(bytes, 0, bytes.size)
-                        sink.flush()
-                    }
-                    @OptIn(ExperimentalForeignApi::class)
-                    platform.posix.rename(tmpPath, destPath)
-                    Logger.info("Artwork uploaded: $destPath (${bytes.size} bytes)")
-
-                    // Phase 133: mark poster/backdrop as manually chosen (survives the next TMDB sync)
-                    // and point the admin at the file we just wrote — an upload has no TMDB file_path,
-                    // so posterPath/backdropPath would otherwise stay stale and the upload would be
-                    // invisible in the admin (Ravilo already renders on-disk artwork and would show it).
-                    val asset = when (type) {
-                        "poster" -> ArtworkAsset.POSTER
-                        "fanart", "backdrop" -> ArtworkAsset.BACKDROP
-                        "logo", "clearlogo" -> ArtworkAsset.CLEARLOGO
-                        else -> null
-                    }
-                    // Phase 151: lock the FILE too, for every uploaded asset (clearlogo included — it has
-                    // no MediaItem field to lock, so the on-disk marker is its only protection).
-                    if (asset != null) artwork.markAssetManual(item, asset)
-                    val updated = when (asset) {
-                        ArtworkAsset.POSTER -> item.copy(posterPath = "/tv/image/${item.id}/poster", lockedArtwork = (item.lockedArtwork + asset).distinct())
-                        ArtworkAsset.BACKDROP -> item.copy(backdropPath = "/tv/image/${item.id}/backdrop", lockedArtwork = (item.lockedArtwork + asset).distinct())
-                        ArtworkAsset.CLEARLOGO -> item.copy(lockedArtwork = (item.lockedArtwork + asset).distinct())
-                        else -> item
-                    }
-                    // respectArtworkLock = false: this IS the explicit operator action that sets the lock,
-                    // so it must be allowed to change the locked value (Phase 151).
-                    if (updated !== item) store.updateOne(updated, respectArtworkLock = false)
-
-                    val cfg = configStore.current
-                    if (!item.jellyfinId.isNullOrBlank() && cfg.apiKeys.jellyfinUrl.isNotBlank()) {
-                        jellyfinClient.refreshItem(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, item.jellyfinId)
-                    }
-
-                    call.respond(artwork.check(updated))
                 }
 
                 // POST /api/media/{id}/artwork/{asset}/clear — Phase 174 (FR-174-4): remove an on-disk
@@ -825,27 +785,14 @@ fun Route.mediaRoutes(
                         return@post
                     }
                     val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
-                    val removed = artwork.clearAsset(item, assetName)
-                    // Phase 151 interaction: releasing the lock is not optional. `preserveLockedArtwork`
-                    // restores the STORED posterPath/backdropPath for every locked asset on each
-                    // scan-derived write — leave the lock in place and the now-null path is pinned null
-                    // forever, so fetch_artwork can re-download the file but nothing can ever point at
-                    // it again (and the UI keeps badging a lock on an image that no longer exists).
-                    val unlocked = item.lockedArtwork.filterNot { it == assetName }
-                    val updated = when (assetName) {
-                        ArtworkAsset.POSTER -> item.copy(posterPath = null, lockedArtwork = unlocked)
-                        ArtworkAsset.BACKDROP -> item.copy(backdropPath = null, lockedArtwork = unlocked)
-                        else -> item.copy(lockedArtwork = unlocked)  // clearlogo has no MediaItem field
+                    // DEB-10842 (home-video spec A-2) — a home video's picture is removed only when it carries a `.manual` marker; the old file goes to *Previous*.
+                    when (val result = artworkWriter.clear(item, assetName)) {
+                        is ArtworkWrite.Refused -> call.respond(HttpStatusCode.fromValue(result.status), mapOf("error" to result.message))
+                        is ArtworkWrite.Written -> {
+                            mediaHistory.record(id, "artwork_clear", "asset=$assetName${if (result.changed) "" else " (nothing on disk)"}")
+                            call.respond(artwork.check(result.item))
+                        }
                     }
-                    store.updateOne(updated, respectArtworkLock = false)
-                    mediaHistory.record(id, "artwork_clear", "asset=$assetName${if (removed) "" else " (nothing on disk)"}")
-                    // Same reason /upload refreshes: Jellyfin otherwise keeps serving its cached copy of
-                    // an image that is no longer on disk.
-                    val cfg = configStore.current
-                    if (!item.jellyfinId.isNullOrBlank() && cfg.apiKeys.jellyfinUrl.isNotBlank()) {
-                        jellyfinClient.refreshItem(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, item.jellyfinId)
-                    }
-                    call.respond(artwork.check(updated))
                 }
 
                 // GET /api/media/{id}/artwork/candidates?asset=poster|backdrop|clearlogo
@@ -896,7 +843,8 @@ fun Route.mediaRoutes(
                     if (req.source.isBlank() || artwork.assetPath(item, req.asset) == null) {
                         return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "invalid asset or source"))
                     }
-                    val ok = artwork.saveAsset(item, req.asset, req.source)
+                    // DEB-10842 (FR-14.3) — a TMDB candidate or a pasted URL replaces the file too, so the old one goes to *Previous*.
+                    val ok = artworkWriter.replacing(item, req.asset) { artwork.saveAsset(item, req.asset, req.source) }
                     if (!ok) return@post call.respond(HttpStatusCode.BadGateway, mapOf("error" to "download failed"))
                     // Persist which TMDB image is now on disk. The gallery marks a candidate "on disk"
                     // by comparing its TMDB file_path against item.posterPath/backdropPath, so without
@@ -964,7 +912,7 @@ fun Route.mediaRoutes(
                 val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
                 val req = call.receive<SaveCandidateRequest>()
                 if (req.source.isBlank()) return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "source required"))
-                val ok = artwork.saveSeasonPoster(item, season, req.source)
+                val ok = artworkWriter.replacing(item, "season:$season") { artwork.saveSeasonPoster(item, season, req.source) }
                 if (!ok) return@post call.respond(HttpStatusCode.BadGateway, mapOf("error" to "download failed"))
                 mediaHistory.record(id, "season_poster_save", "season=$season")
                 val cfg = configStore.current

@@ -621,6 +621,22 @@ class ArtworkDownloader(private val tmdbClient: TmdbClient, private val screengr
         return "${mediaDir(item)}/$name"
     }
 
+    /**
+     * DEB-10842 (studio FR-5, FR-14) — the file an admin write for [target] (`poster`, `backdrop`, `clearlogo` or `season:<n>`) puts or
+     * replaces, or null when this item has no such target (a season of anything but a series).
+     */
+    fun targetPath(item: MediaItem, target: String): String? =
+        ArtworkTargets.asset(target)?.let { assetPath(item, it) }
+            ?: ArtworkTargets.season(target)?.takeIf { item.kind == MediaKind.TV_SHOW }?.let { seasonPosterPath(item, it) }
+
+    /** DEB-10842 — [bytes] to [dest] through a `.tmp` and a rename, so a reader never sees half a picture. The one place an admin write puts a file. */
+    fun writeFileAtomically(dest: String, bytes: ByteArray) {
+        val tmp = "$dest.tmp"
+        FileIo.writeBytes(Path(tmp), bytes)   // use{} inside: a mid-write throw still closes the sink (Phase 129)
+        @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+        platform.posix.rename(tmp, dest)
+    }
+
     fun checkSeasonPoster(item: MediaItem, season: Int): Boolean =
         SystemFileSystem.exists(Path(seasonPosterPath(item, season)))
 

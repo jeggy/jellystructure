@@ -299,6 +299,12 @@ filter. *Clear* removes only a file the admin made or
 uploaded (a `.manual` marker beside it). Every other line of FR-7 is unchanged: still no TMDB, matching or
 age-rating section, and no *attention* or *missing* sweep counts a home video without a poster.
 
+**Detail the build fixed (2026-12-26, DEB-10842).** The upload, the studio's save, a restore and *Clear* are one piece of code
+(`ArtworkAdminWrites`), so what holds for a film's file holds for a home video's. *Clear* on a file with no `.manual` marker answers `409` and
+removes nothing; with no file at all it is a no-op. The refresh after a write is `refreshItem` with `ValidationOnly` and no `ReplaceAllMetadata`
+(`HomeVideoPipelineTest` holds the request). Whether Jellyfin's light refresh picks up a new local file for a `Video` was not proven against a
+live Jellyfin in the build; it is the one check left to QA, and the image-only fallback above is not built until QA shows it is needed.
+
 **A-3 — FR-8 holds.** The studio uses no AI, and no frame, title or file name of a home video leaves the server.
 
 **A-4 — The *Artwork to make* page lists home videos** (studio spec FR-12, owner's suggestion 5, decision
