@@ -1184,5 +1184,10 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
 .as-pick { overflow: auto; }
 .as-ph .as-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .as-ph-ctl { overflow: auto; }
+/* The Crop step's picture gets a share of the screen (FR-6.2: the picture above its controls), not the height of whatever
+   is left; the tool row wraps so Crop / Fit and Erase are all in view. */
+.as-ph-crop { grid-template-rows: minmax(0, 50%) minmax(0, 1fr); }
+.as-ph-ctl .as-tools { flex-wrap: wrap; }
+.as-ph-ctl .as-tools .grow { display: none; }
 .as-scroll { overflow: auto; }
 .as-sec .chip.on { border-color: var(--hi); color: var(--acc-ink); background: var(--hi-soft); }

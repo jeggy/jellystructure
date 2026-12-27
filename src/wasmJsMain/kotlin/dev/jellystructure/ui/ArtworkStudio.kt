@@ -243,7 +243,7 @@ private fun phoneHtml(d: StudioDraft): String = """
     ${if (d.step == 0) """<div class="as-pick as-ph-main">${pickHtml(d)}</div>""" else if (d.step == 2) """<div class="as-ph-main" style="grid-template-rows:minmax(0,1fr)">
       <div class="as-ph-stage" id="as-stage" style="height:${if (d.sheetUp) 26 else 56}%"></div>
       ${sheetHtml(d)}${d.saveError?.let { """<div class="as-alert bad" role="alert" style="position:absolute;left:12px;right:12px;bottom:8px;z-index:4"><span class="gl">⚠</span><div>${it.esc()}</div><span></span></div>""" } ?: ""}
-    </div>""" else """<div class="as-ph-main">
+    </div>""" else """<div class="as-ph-main as-ph-crop">
       <div class="as-ph-stage" id="as-stage"></div>
       <div class="as-ph-ctl"><div class="as-tools" style="padding:0 0 10px;border:0">${cropToolsHtml(d)}</div>${panelHtml(d)}${d.saveError?.let { """<div class="as-alert bad" role="alert"><span class="gl">⚠</span><div>${it.esc()}</div><span></span></div>""" } ?: ""}</div>
     </div>"""}
