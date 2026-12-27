@@ -24,7 +24,7 @@ class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
     /** A retired Jellyfin artist id → the id of the first person it now names (FR-4). */
     val retired: Map<String, String>
 
-    /** The ids FR-1 made up (`mb-{mbid}`): no Jellyfin row behind them. */
+    /** The ids FR-1 made up (`mb-{mbid}`): no Jellyfin row behind them. FR-8 stores a row for each. */
     val synthetic: Set<String>
 
     /** [raw] with credits read through MusicBrainz, the synthetic artists added, the retired rows dropped and the retired rows' tags carried. */
@@ -36,7 +36,8 @@ class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
     init {
         val liveAlbums = raw.albums.values.filter { it.missingSince == null }.sortedBy { it.id }
         val liveTracks = raw.tracks.values.filter { it.missingSince == null }.sortedBy { it.id }
-        val rows = raw.artists.values.filter { it.missingSince == null }
+        // FR-8.2 — rung 1 picks among Jellyfin's rows only; a stored `mb-` row is never taken over a Jellyfin row.
+        val rows = raw.artists.values.filter { it.missingSince == null && !it.id.startsWith(SYNTHETIC) }
 
         // ── FR-1: the MusicBrainz artists the library names, and the artist each one is ──
         val mbNames = LinkedHashMap<String, String>()
@@ -63,9 +64,11 @@ class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
         val artists = HashMap<String, MusicArtist>(raw.artists)
         for ((mbid, id) in chosen) {
             val row = raw.artists[id]
+            // FR-8.2 — a stored `mb-` row keeps its picture states, biography and `updatedAt`; one the last sync marked missing is made again.
             artists[id] = if (row == null) MusicArtist(
                 id = id, libraryId = mbLibrary[mbid], name = mbNames.getValue(mbid), mbid = mbid, matchState = MusicMatch.MATCHED, imageState = MusicArt.NONE,
-            ) else if (row.mbid == null) row.copy(mbid = mbid, matchState = MusicMatch.MATCHED) else row
+            ) else if (id.startsWith(SYNTHETIC)) row.copy(missingSince = null)
+            else if (row.mbid == null) row.copy(mbid = mbid, matchState = MusicMatch.MATCHED) else row
         }
         fun credit(list: List<MusicMbCredit>): List<MusicCredit> =
             list.mapNotNull { chosen[it.mbid] }.distinct().map { id -> MusicCredit(id, artists.getValue(id).name) }
@@ -115,7 +118,9 @@ class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
             jsTags[item] = jsTags[item].orEmpty().let { held -> if (held.any { it.tag == add.tag }) held else held + add }
         }
 
-        snapshot = raw.copy(artists = artists - gone, albums = albums, tracks = tracks, jsTags = jsTags)
+        // A stored `mb-` row the view no longer makes is not an artist anywhere (FR-8.2); the next sync marks it missing.
+        val unmade = artists.keys.filter { it.startsWith(SYNTHETIC) && it !in synthetic }
+        snapshot = raw.copy(artists = artists - gone - unmade, albums = albums, tracks = tracks, jsTags = jsTags)
     }
 
     companion object {

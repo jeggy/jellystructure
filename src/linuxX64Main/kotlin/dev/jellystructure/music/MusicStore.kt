@@ -184,6 +184,28 @@ class MusicStore(private val db: JellystructureDb) {
         val prev = snapshot(); cache.value = prev.copy(artists = prev.artists + (artist.id to artist)); versionAtomic.incrementAndGet()
     }
 
+    /**
+     * DEB-11030 (`one-person-is-one-artist` FR-8.1/8.2) — the stored rows of the `mb-` artists, brought in line with the view: a row for each
+     * `mb-{mbid}` the view makes that has none (or has one marked missing), and a row the view no longer makes marked missing. Never touches a
+     * Jellyfin row. Returns how many rows were written.
+     */
+    suspend fun syncMusicBrainzArtists(now: Long): Int = writeLock.withLock {
+        val snap = snapshot()
+        val made = snap.identity
+        val stored = snap.artists.filterKeys { it.startsWith(MusicArtistIdentity.SYNTHETIC) }
+        val write = ArrayList<MusicArtist>()
+        for (id in made.synthetic) {
+            val row = stored[id]
+            if (row == null) write += made.snapshot.artists.getValue(id).copy(createdAt = now, updatedAt = now)
+            else if (row.missingSince != null) write += row.copy(missingSince = null, updatedAt = now)
+        }
+        for (row in stored.values) if (row.id !in made.synthetic && row.missingSince == null) write += row.copy(missingSince = now)
+        if (write.isEmpty()) return@withLock 0
+        db.transaction { write.forEach { writeArtist(it) } }
+        val prev = snapshot(); cache.value = prev.copy(artists = prev.artists + write.associateBy { it.id }); versionAtomic.incrementAndGet()
+        write.size
+    }
+
     suspend fun putTracks(tracks: List<MusicTrack>) = writeLock.withLock {
         if (tracks.isEmpty()) return@withLock
         db.transaction { tracks.forEach { writeTrack(it) } }
@@ -438,7 +460,8 @@ class MusicStore(private val db: JellystructureDb) {
     fun health(): MusicHealth {
         val s = snapshot()
         val albums = s.albums.values.filter { it.missingSince == null }
-        val artists = s.artists.values.filter { it.missingSince == null }
+        // DEB-11030 (FR-8) — the stored `mb-` rows are not Jellyfin's artists: the count, and the scan's sentence, stay what Jellyfin reports.
+        val artists = s.artists.values.filter { it.missingSince == null && !it.id.startsWith(MusicArtistIdentity.SYNTHETIC) }
         val tracks = s.tracks.values.filter { it.missingSince == null }
         return MusicHealth(
             artists = artists.size, albums = albums.size, tracks = tracks.size,

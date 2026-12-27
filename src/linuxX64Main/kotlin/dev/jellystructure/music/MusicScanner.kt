@@ -77,6 +77,11 @@ class MusicScanner(
             lastScanAt = nowEpochSec()
             Logger.info("scan_music: ${lib.name} — ${jf.albums.size} albums, ${jf.tracks.size} tracks, ${rows.artists.size} artists", "music")
         }
+        // DEB-11030 (FR-8.1) — each `mb-` artist the view now names has a stored row, one the view no longer makes is marked missing.
+        if (failed.size < libs.size) runCatching { store.syncMusicBrainzArtists(nowEpochSec()) }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException && !kotlinx.coroutines.currentCoroutineContext().isActive) throw it
+            Logger.warn("scan_music: storing the MusicBrainz-only artists failed — ${it.message}", "music")
+        }
         onScanned?.let { send -> runCatching { send(made) }.onFailure { if (it is kotlinx.coroutines.CancellationException && !kotlinx.coroutines.currentCoroutineContext().isActive) throw it; Logger.warn("scan_music: the tag send failed — ${it.message}", "music") } }
         val h = store.health()
         val missing = store.snapshot().let { s ->

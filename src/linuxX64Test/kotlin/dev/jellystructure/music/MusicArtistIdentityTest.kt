@@ -182,4 +182,64 @@ class MusicArtistIdentityTest {
         assertEquals(setOf("private"), resolved.tagsOfTrack(resolved.tracks["t-pair1"]!!).toSet())
         assertTrue(resolved.tagsOfTrack(resolved.tracks["t-duo1"]!!).isEmpty())
     }
+
+    // ── DEB-11030, FR-8: an `mb-` artist is stored ──
+
+    private val stored get() = store.snapshot().artists.filterKeys { it.startsWith("mb-") }
+
+    @Test
+    fun a_sync_stores_a_row_for_each_mb_artist_and_a_second_sync_changes_nothing() = runBlocking {
+        assertEquals(3, store.syncMusicBrainzArtists(100))
+        assertEquals(setOf("mb-m-cy", "mb-m-di", "mb-m-gus"), stored.keys)
+        val gus = stored.getValue("mb-m-gus")
+        assertEquals("Gus Reed", gus.name); assertEquals("m-gus", gus.mbid); assertEquals(MusicMatch.MATCHED, gus.matchState)
+        assertNull(gus.path); assertNull(gus.missingSince)
+        // the view reads the stored row, so the id is the same and nothing is added
+        assertEquals(setOf("mb-m-cy", "mb-m-di", "mb-m-gus"), identity.synthetic)
+        assertEquals(0, store.syncMusicBrainzArtists(200))
+        assertEquals(gus, stored.getValue("mb-m-gus"))
+    }
+
+    @Test
+    fun a_stored_mb_row_survives_a_scan_unmarked_and_keeps_what_it_holds() = runBlocking {
+        store.syncMusicBrainzArtists(100)
+        store.putArtist(stored.getValue("mb-m-gus").copy(imageState = dev.jellystructure.model.MusicArt.FILE, biographies = mapOf("en" to "A made-up lead."), updatedAt = 150))
+        // a scan that reports no artist at all must not mark the stored rows missing (FR-8.2)
+        val lib = dev.jellystructure.config.LibraryMapping(jellyfinId = "l", name = "Music", collectionType = "music")
+        val rows = MusicIngest.build(lib, dev.jellystructure.auth.JellyfinMusicLibrary(emptyList(), emptyList(), emptyList()),
+            stored, emptyMap(), emptyMap(), now = 300, exists = { false })
+        assertTrue(rows.artists.none { it.id.startsWith("mb-") })
+        store.replaceLibrary(rows)
+        assertEquals(0, store.syncMusicBrainzArtists(300))
+        val gus = identity.snapshot.artists.getValue("mb-m-gus")
+        assertEquals(dev.jellystructure.model.MusicArt.FILE, gus.imageState)
+        assertEquals("A made-up lead.", gus.biographies["en"])
+        assertEquals(150L, gus.updatedAt)
+    }
+
+    @Test
+    fun a_jellyfin_row_of_the_same_name_still_wins_rung_1_over_a_stored_mb_row() = runBlocking {
+        store.syncMusicBrainzArtists(100)
+        assertTrue("mb-m-gus" in identity.synthetic)
+        // Jellyfin now has a row of that name with no MusicBrainz id: it takes the id, the stored row is not an artist and is marked missing
+        store.putArtist(row("gus", "Gus Reed"))
+        assertEquals("gus", identity.chosenId["m-gus"])
+        assertFalse("mb-m-gus" in identity.snapshot.artists)
+        assertEquals(listOf("ava", "gus"), identity.snapshot.tracks["t-solo2"]!!.artists.map { it.artistId })
+        assertEquals(1, store.syncMusicBrainzArtists(400))
+        assertEquals(400L, stored.getValue("mb-m-gus").missingSince)
+        // and made again, unmarked, when the Jellyfin row goes
+        store.putArtist(row("gus", "Gus Reed").copy(missingSince = 450))
+        assertEquals(1, store.syncMusicBrainzArtists(500))
+        assertNull(stored.getValue("mb-m-gus").missingSince)
+        assertTrue("mb-m-gus" in identity.snapshot.artists)
+    }
+
+    @Test
+    fun the_health_count_and_the_missing_picture_count_leave_the_mb_rows_out() = runBlocking {
+        val before = store.health()
+        store.syncMusicBrainzArtists(100)
+        assertEquals(before.artists, store.health().artists)
+        assertEquals(before.artistImagesMissing, store.health().artistImagesMissing)
+    }
 }

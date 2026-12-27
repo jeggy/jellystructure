@@ -169,7 +169,8 @@ object MusicIngest {
             prev.filter { (id, row) -> id !in seen && libOf(row) == libId }.values.map(flag)
         val goneTracks = gone(previousTracks, tracks.mapTo(HashSet()) { it.id }, { it.libraryId }) { it.copy(missingSince = it.missingSince ?: now) }
         val goneAlbums = gone(previousAlbums, albums.mapTo(HashSet()) { it.id }, { it.libraryId }) { it.copy(missingSince = it.missingSince ?: now) }
-        val goneArtists = gone(previousArtists, artistIds, { it.libraryId }) { it.copy(missingSince = it.missingSince ?: now) }
+        // DEB-11030 (FR-8.2) — a stored `mb-` row is not Jellyfin's to report; the sync after the scan decides whether it is still made.
+        val goneArtists = gone(previousArtists.filterKeys { !it.startsWith(MusicArtistIdentity.SYNTHETIC) }, artistIds, { it.libraryId }) { it.copy(missingSince = it.missingSince ?: now) }
 
         return MusicLibraryRows(libId, artists + goneArtists, albums + goneAlbums, tracks + goneTracks)
     }

@@ -207,7 +207,8 @@ private fun arOverview(p: MusicArtistPageDto): String {
 
 private suspend fun arArtwork(p: MusicArtistPageDto): String {
     val r = p.artist
-    if (r.path == null) return """<div class="tiny muted">This artist has no folder of their own in the library, so there is nowhere to put a picture.</div>"""
+    // FR-8.3 of one-person-is-one-artist — an `mb-` artist has no library folder and keeps its pictures in jellystructure's data folder.
+    if (r.path == null && !r.id.startsWith("mb-")) return """<div class="tiny muted">This artist has no folder of their own in the library, so there is nowhere to put a picture.</div>"""
     val art = MusicApi.artistArtwork(r.id)
     fun inUse(kind: String, file: String?, label: String, wide: Boolean): String {
         val url = "/api/music/image/artist/${r.id}/$kind?v=${r.updatedAt}"

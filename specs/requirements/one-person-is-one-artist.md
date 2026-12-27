@@ -150,6 +150,22 @@ its `snapshot` is the library with credits read through MusicBrainz, and it is w
 - *An `mb-` artist* has no picture, backdrop or biography until a Jellyfin row of that name exists (it is folderless, phase 277 FR-277-1/1a); the image routes
   answer 404 for it. Tagging one in the admin answers 404 too — the tag routes read stored rows.
 
+### Build note — piece C (DEB-11044, 2026-12-27)
+
+FR-8 and FR-9 are `MusicStore.syncMusicBrainzArtists` (stored rows, run at the end of `scan_music` and at the start of `fetch_music_artwork`),
+`MusicArtistIdentity` (rung 1 reads Jellyfin rows only; a stored `mb-` row the view makes keeps its fields, one it does not make is left out) and
+`MusicMediaService.artistFolder` (`{data}/music-artists/mb-{mbid}/`, created when the first picture is written).
+
+- *The scan* skips `mb-` ids when it marks gone artists missing; the sync after it does that for them. `music.artists` in `/api/health` and the scan's
+  sentence still count Jellyfin's rows only, so the counts do not move. `path` stays null, which is why `artist_images_missing` and the *no picture*
+  triage leave an `mb-` artist out without a new rule.
+- *The links.* An `mb-` row is made from a credit, so no artist match has read MusicBrainz's page of the person. `fetch_music_artwork` reads it once
+  (`urls`, type, aliases) when the row has no links and no biography run yet, and again on the `all` scope; a MusicBrainz that does not answer leaves the
+  biography to the next run. Commons, Discogs and Wikipedia read those links as for any matched artist.
+- *Backdrop and logo* only for an artist with an album of their own or a song they are credited first on, read through the identity snapshot.
+- *A selection* (the Library's *Fetch covers*) takes the `mb-` artists of the chosen albums' MusicBrainz credit as well.
+- *The admin's Artwork tab* shows its no-folder line only for an artist with neither a folder nor an `mb-` id.
+
 ## Amendment (2026-12-27) — a MusicBrainz-only artist gets a picture, a biography and a tag (DEB-11030)
 
 **What is missing.** Piece A's build note: an `mb-` artist (FR-1 rung 2, a person MusicBrainz names who has no Jellyfin

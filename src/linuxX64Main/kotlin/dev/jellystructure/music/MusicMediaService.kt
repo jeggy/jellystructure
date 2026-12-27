@@ -43,6 +43,8 @@ class MusicMediaService(
     // DEB-7916 (FR-277-1c) — Discogs, the last source; it reaches an album through MusicBrainz's own release link.
     val discogs: DiscogsClient = DiscogsClient { "" },
     private val mb: MusicBrainzClient? = null,
+    // DEB-11030 (`one-person-is-one-artist` FR-8.3) — jellystructure's data folder; an `mb-` artist's pictures live in `{dataDir}/music-artists/mb-{mbid}/`.
+    private val dataDir: String? = null,
 ) {
     /** Seams for the covers' tests: the download, and whether the Archive lists no front image for an album. */
     internal var fetchCover: suspend (url: String, dest: String) -> ArtworkFetch = { url, dest -> artwork.downloadResult(url, dest) }
@@ -66,15 +68,20 @@ class MusicMediaService(
     // ── paths ──
 
     fun coverPath(a: MusicAlbum): String? = a.path?.let { "${dir(it)}/cover.jpg" }
-    fun artistImagePath(a: MusicArtist, kind: String): String? = a.path?.let { p ->
-        when (kind) { "thumb" -> "${dir(p)}/folder.jpg"; "background" -> "${dir(p)}/backdrop.jpg"; "logo" -> "${dir(p)}/logo.png"; else -> null }
+    /** The folder an artist's pictures are in: its own in the library, or (FR-8.3) the data folder's for an `mb-` artist; null for a credit-only Jellyfin row. */
+    fun artistFolder(a: MusicArtist): String? = a.path?.let { dir(it) }
+        ?: if (a.id.startsWith(MusicArtistIdentity.SYNTHETIC)) dataDir?.let { "${dir(it)}/music-artists/${a.id}" } else null
+    fun artistImagePath(a: MusicArtist, kind: String): String? = artistFolder(a)?.let { p ->
+        when (kind) { "thumb" -> "$p/folder.jpg"; "background" -> "$p/backdrop.jpg"; "logo" -> "$p/logo.png"; else -> null }
     }
     /** The file a viewer or the admin is shown: whatever cover the folder has, not only the one written here. */
     fun existingCover(a: MusicAlbum): String? = a.path?.let { p -> COVER_FILES.map { "${dir(p)}/$it" }.firstOrNull { exists(it) } }
-    fun existingArtistImage(a: MusicArtist, kind: String): String? = a.path?.let { p ->
+    fun existingArtistImage(a: MusicArtist, kind: String): String? = artistFolder(a)?.let { p ->
         val names = when (kind) { "thumb" -> THUMB_FILES; "background" -> BACKDROP_FILES; "logo" -> LOGO_FILES; else -> emptyList() }
-        names.map { "${dir(p)}/$it" }.firstOrNull { exists(it) }
+        names.map { "$p/$it" }.firstOrNull { exists(it) }
     }
+    /** A data-folder artist's folder is made when its first picture is written. */
+    private fun ensureFolderOf(dest: String) { runCatching { SystemFileSystem.createDirectories(Path(dest.substringBeforeLast('/'))) } }
     fun isLocked(path: String?): Boolean = path != null && artwork.isManual(path)
 
     private fun lyricsSidecar(t: MusicTrack): Pair<String, String>? {
@@ -110,8 +117,21 @@ class MusicMediaService(
     suspend fun fetchArtworkFor(albumIds: Set<String>): MusicStepSummary = fetchArtwork(scopeAll = true, albumIds = albumIds)
 
     suspend fun fetchArtwork(scopeAll: Boolean, albumIds: Set<String>? = null, scheduled: Boolean = false): MusicStepSummary {
+        // DEB-11030 (FR-8.1) — the `mb-` artists' rows are stored before the run looks at the artists.
+        store.syncMusicBrainzArtists(nowEpochSec())
         val snap = store.snapshot()
-        val artistIds = albumIds?.let { ids -> ids.mapNotNull { snap.albums[it] }.flatMap { a -> a.albumArtists.map { it.artistId } }.toSet() }
+        // A selection's artists are read through MusicBrainz's credit too (FR-1/FR-2), so an `mb-` artist of a chosen album is fetched with it.
+        val artistIds = albumIds?.let { ids ->
+            (ids.mapNotNull { snap.albums[it] } + ids.mapNotNull { snap.identity.snapshot.albums[it] }).flatMap { a -> a.albumArtists.map { it.artistId } }.toSet()
+        }
+        // FR-9.2 — an `mb-` artist is in the Artists list (FR-5) with an album of their own or a song they are credited first on.
+        val listed: Set<String> by lazy {
+            val v = snap.identity.snapshot
+            HashSet<String>().apply {
+                v.albums.values.filter { it.missingSince == null }.forEach { a -> a.albumArtists.forEach { add(it.artistId) } }
+                v.tracks.values.filter { it.missingSince == null }.forEach { t -> t.artists.firstOrNull()?.let { add(it.artistId) } }
+            }
+        }
         var covers = 0; var noCover = 0; var pictures = 0; var bios = 0
         val changedAlbums = mutableListOf<MusicAlbum>()
         val notOnCaa = knownFailures?.pass(KnownFailures.COVER_ART, "covers the Cover Art Archive does not have")
@@ -157,23 +177,31 @@ class MusicMediaService(
         notOnCaa?.log()   // FR-4 — one line for the pass, counts only
         notOnDiscogs?.log()
         val changedArtists = mutableListOf<MusicArtist>()
-        for (ar in snap.artists.values.filter { it.missingSince == null && it.matchState == MusicMatch.MATCHED && it.mbid != null && (artistIds == null || it.id in artistIds) }) {
+        for (stored in snap.artists.values.filter { it.missingSince == null && it.matchState == MusicMatch.MATCHED && it.mbid != null && (artistIds == null || it.id in artistIds) }) {
+            val mbOnly = stored.id.startsWith(MusicArtistIdentity.SYNTHETIC)
+            // FR-9 — an `mb-` row is made by the scan from a credit, so MusicBrainz's own page of the person is read once for its links.
+            var mbFailed = false
+            val ar = if (mbOnly && stored.urls.isEmpty() && (stored.bioFetchedAt == null || scopeAll) && mb != null && configStore.current.musicbrainz.enabled)
+                mb.artist(stored.mbid!!)?.let { stored.withMusicBrainz(it) } ?: stored.also { mbFailed = true } else stored
             var updated = ar
-            if (ar.path != null) {
+            if (artistFolder(ar) != null) {
                 val fa = if (fanart.available) fanart.artist(ar.mbid!!) else null
+                // FR-9.2 — fanart.tv's backdrop and logo only for an `mb-` artist who is in the Artists list; a guest gets a picture and a biography.
+                val wide = !mbOnly || ar.id in listed
                 // FR-277-1c.5 — a picture that came from Discogs counts as missing to the sources before it.
                 val discogsFile = ar.imageState == MusicArt.FILE && ar.imageSource == "discogs"
                 val thumbState = if (discogsFile) MusicArt.NONE else ar.imageState
                 suspend fun put(kind: String, url: String?, state: String): Boolean {
                     val dest = artistImagePath(ar, kind) ?: return false
                     if (url == null || isLocked(dest) || (!scopeAll && state == MusicArt.FILE)) return false
+                    ensureFolderOf(dest)
                     return fetchCover(url, dest) == ArtworkFetch.OK
                 }
                 var gotThumb = false
                 if (fa != null) {
                     if (put("thumb", fa.thumbs.firstOrNull()?.url, thumbState)) { gotThumb = true; updated = updated.copy(imageState = MusicArt.FILE, imageSource = "fanart.tv", imageCredit = null, updatedAt = nowEpochSec()); pictures++ }
-                    if (put("background", fa.backgrounds.firstOrNull()?.url, ar.backdropState)) updated = updated.copy(backdropState = MusicArt.FILE, updatedAt = nowEpochSec())
-                    if (put("logo", fa.logos.firstOrNull()?.url, ar.logoState)) updated = updated.copy(logoState = MusicArt.FILE, updatedAt = nowEpochSec())
+                    if (wide && put("background", fa.backgrounds.firstOrNull()?.url, ar.backdropState)) updated = updated.copy(backdropState = MusicArt.FILE, updatedAt = nowEpochSec())
+                    if (wide && put("logo", fa.logos.firstOrNull()?.url, ar.logoState)) updated = updated.copy(logoState = MusicArt.FILE, updatedAt = nowEpochSec())
                 }
                 // FR-277-1b — fanart.tv's thumb, then Commons (with a fanart.tv key too), then Discogs.
                 val thumbDest = artistImagePath(ar, "thumb")
@@ -191,12 +219,12 @@ class MusicMediaService(
                     }
                 }
             }
-            if (ar.biographyEdited == null && (ar.bioFetchedAt == null || scopeAll)) {
+            if (ar.biographyEdited == null && (ar.bioFetchedAt == null || scopeAll) && !mbFailed) {
                 val (leads, source) = WikipediaBio.leads(ar.urls, BIO_LANGUAGES)
                 updated = updated.copy(biographies = leads.ifEmpty { ar.biographies }, biographySource = source ?: ar.biographySource, bioFetchedAt = nowEpochSec())
                 if (leads.isNotEmpty()) bios++
             }
-            if (updated != ar) { store.putArtist(updated); if (updated.imageState != ar.imageState || updated.backdropState != ar.backdropState || updated.logoState != ar.logoState) changedArtists += updated }
+            if (updated != stored) { store.putArtist(updated); if (updated.imageState != ar.imageState || updated.backdropState != ar.backdropState || updated.logoState != ar.logoState) changedArtists += updated }
         }
         refreshInJellyfin(changedAlbums, changedArtists)
         return MusicStepSummary(listOf(
@@ -207,6 +235,14 @@ class MusicMediaService(
             if (fromDiscogs > 0) "$fromDiscogs from Discogs" else "",
         ))
     }
+
+    /** What MusicBrainz knows of the person, as the artist match stores it (`MusicMatchService.withMb`) — for an `mb-` row that no match has read. */
+    private fun MusicArtist.withMusicBrainz(a: MbArtist) = copy(
+        mbid = a.id, matchState = MusicMatch.MATCHED, type = a.type, country = a.country,
+        lifeSpan = MusicScoring.lifeSpan(a.lifeSpan), disambiguation = a.disambiguation?.takeIf { it.isNotBlank() },
+        mbSortName = a.sortName, aliases = a.aliases.map { it.name }.filter { it.isNotBlank() }.distinct().take(12),
+        mbGenres = MusicScoring.votes(a.genres), urls = MusicScoring.urls(a.relations),
+    )
 
     // ── Discogs (DEB-7916, FR-277-1c) ──
 
@@ -627,6 +663,7 @@ class MusicMediaService(
     suspend fun useArtistImage(artistId: String, kind: String, url: String, source: String, credit: String?): Boolean {
         val ar = store.artist(artistId) ?: return false
         val dest = artistImagePath(ar, kind) ?: return false
+        ensureFolderOf(dest)
         if (fetchCover(url, dest) != ArtworkFetch.OK) return false
         artwork.markManual(dest)
         store.putArtist(withArt(ar, kind, MusicArt.FILE, pickedSource(source), credit))
@@ -667,6 +704,7 @@ class MusicMediaService(
 
     private suspend fun writeImage(dest: String, bytes: ByteArray): Boolean {
         if (bytes.isEmpty() || sniffImageSignature(bytes) == null) return false
+        ensureFolderOf(dest)
         val ok = runCatching { val tmp = "$dest.tmp"; FileIo.writeBytes(Path(tmp), bytes); platform.posix.rename(tmp, dest) == 0 }.getOrDefault(false)
         if (ok) artwork.markManual(dest)
         return ok
