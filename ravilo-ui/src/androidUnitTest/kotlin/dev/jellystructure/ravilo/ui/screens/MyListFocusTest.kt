@@ -190,7 +190,8 @@ class MyListFocusTest {
         served = emptyList()
         val api = fakeTvApiClient { path ->
             when (path) {
-                "/api/tv/browse" -> RaviloWireJson.encodeToString(SearchResults.serializer(), SearchResults(query = "", items = served, total = 0))
+                // The answer comes in on a real-time dispatcher the test clock does not see; a slow one (a loaded CI runner) is pinned here.
+                "/api/tv/browse" -> { Thread.sleep(400); RaviloWireJson.encodeToString(SearchResults.serializer(), SearchResults(query = "", items = served, total = 0)) }
                 "/api/tv/facets" -> RaviloWireJson.encodeToString(BrowseFacets.serializer(), BrowseFacets())
                 else -> null
             }
@@ -216,6 +217,9 @@ class MyListFocusTest {
         press(Key.DirectionDown)
         press(Key.Enter)
         rule.waitForIdle()
+        // The empty state is what takes focus: wait for the answer to arrive (real time) before the clock settles the arrival.
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Browse films"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         focused("Browse films")
@@ -240,7 +244,7 @@ class MyListFocusTest {
         }
         // Frame by frame until the button has focus, then the page's hand-off settling takes it away (the bar's first tab, as on the lab TV).
         var frames = 0
-        while (frames++ < 60 && rule.onAllNodes(isFocused() and (hasText("Browse films") or hasAnyDescendant(hasText("Browse films"))), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+        while (frames++ < 500 && rule.onAllNodes(isFocused() and (hasText("Browse films") or hasAnyDescendant(hasText("Browse films"))), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
             rule.mainClock.advanceTimeByFrame(); org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(10)
         }
         focused("Browse films")
