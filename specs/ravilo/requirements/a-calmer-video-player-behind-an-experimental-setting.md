@@ -638,3 +638,95 @@ before v1.87 is tagged, and the flip waits for the Mac's round ▶ (DEB-11053) t
 1. **DEB-11096, the parity piece (v1.88):** FR-20. It is behind FR-1's setting, so it changes nothing a viewer sees until the flip.
 2. **DEB-11091, the flip and the fallback (v1.88):** FR-17 and FR-18.
 3. **DEB-11092, the removal (v1.89):** FR-19. It lands only after v1.88 is tagged.
+
+## Amendment 2026-12-27: nothing on the row ever covers ▶ (DEB-11122)
+
+> Owner, on DEB-11122: *"In the new media player, we need to make sure that the buttons never overlap with the play
+> button. Example being when casting audio to an external speaker, then some new buttons are added and I can't really
+> see the play button anymore. This has been verified on Stue TV on 1.86."*
+
+**What happens today.** The row centres ▶ in one box and anchors the right group to the right gutter in another, and
+nothing limits how wide that group grows. So when it is wider than the space between the gutter and ▶, it is drawn over ▶.
+On the TV, the *Speakers* button appears when a film's sound moves to a speaker, and it carries the room's name
+(*Speakers · Stue*, `a-films-sound-plays-on-a-cast-speaker-in-sync.md` FR-1). In v1.86 the right group is
+*Audio & Subs · Episodes · Next · Speakers · {room}*, and in Danish or Faroese that is well past ▶. FR-14 moved
+*Episodes* to the left in v1.87. Its *right group reaches ▶* rule (`calmRightGroupReachesPlay`) counts every worded
+pill as 124 dp, which is roughly the English *Audio & Subs*. It never counts the room's name, and the only thing it
+can drop is picture in picture and full screen. By that estimate, *Lyd & undertekster · Næste · Højttalere · Stue* still
+reaches ▶ on a 960 dp stage, and so does an English row whose speaker has a long name. The desktop has the same
+defect at narrow widths. From FR-10's amendment of 2026-12-23, the Mac and Linux draw the desktop row at any window
+width down to the 360 dp minimum. Its right group, *Audio & Subs · Episodes · Next* plus the full-screen icon, and the
+volume on its left both reach −10 · ▶ · +30 well before that.
+
+FR-17 makes this player the default for every viewer in v1.88, so this lands **before FR-17 ships**, as FR-20's list
+does.
+
+### FR-21 — The row keeps a clear gap round ▶, on every surface
+
+- **The rule:** no control on the row is drawn over ▶/❚❚, or over −10 and +30 where the row has them. No control
+  comes closer than **16 dp** to that centre group either. The gap is measured with the nearer control at its
+  **focused** size (FR-4's grow, `CALM_FOCUS_SCALE`), because a focused pill grows toward ▶.
+- **▶ never moves** (FR-2, FR-14). It is the groups beside it that give way, in the order below. Each step is taken only
+  when the one before it is not enough.
+- **Fitting is measured, not estimated.** The decision reads the laid-out width of each control's actual text, in the
+  viewer's language, on the actual row width. `calmRightGroupReachesPlay`'s 124 dp / 52 dp guess goes. The key walk
+  (FR-3, FR-14) and the drawing still come from the same list, so they cannot disagree.
+- **The TV, right group** (*Audio & Subs · Next · Speakers*, then picture in picture and full screen):
+  1. Picture in picture and full screen go (FR-14's rule, unchanged except that it is now measured).
+  2. **Speakers drops its word.** The button draws its glyph and the room alone (🔈 *Stue*, 🔈 *Stue + 1*). The
+     speaker glyph already says what it is.
+  3. **The room's name is shortened** with *…* at its end, down to one character and *…*. *+ n* stays whole.
+  - *Audio & Subs*, *Next*, *Previous* and *Episodes* are never shortened. With Speakers at step 3, they fit on the
+    960 dp stage in en, da and fo, and a test holds that (below). If a later word breaks it, the test fails. The
+    row does not.
+- **The TV, left group** (*Previous · Episodes*): it fits in all three tables with the same gap. It has no ladder,
+  and the same test holds it.
+- **The desktop and Ravilo Web** (FR-10's row; the volume on the left, −10 · ▶ · +30, then *Audio & Subs ·
+  Episodes · Next*, picture in picture and full screen):
+  1. **The worded pills drop their words**, from the right: *Next*, then *Episodes*, then *Audio & Subs*. Each keeps
+     its glyph in a 44 dp target, the way picture in picture and full screen are drawn already.
+  2. **The volume folds to its speaker button.** A click still mutes, and the slider is not drawn.
+  3. **The row becomes the phone's sideways row** (FR-9): −10 · ▶ · +30, *Audio & Subs*, then ⋯ with what does not
+     fit, in FR-9's order. The volume is not drawn; the keyboard's volume keys still work.
+  Each step comes back, in reverse order, when the window grows.
+- **The phone held sideways** (FR-9) already keeps its right group to *Audio & Subs · ⋯*. The rule holds for it, and
+  the test proves it at a 640 dp row. It has no ladder.
+- **Unchanged by the ladder:**
+  - Every control's screen-reader name stays whole: *Speakers · Stue*, *Next*, and so on, whatever is drawn.
+  - The key order (FR-14) and the first focus (▶) do not change. Step 1 on the TV drops picture in picture and full
+    screen from the walk, as FR-14's build note says.
+  - The speaker's panel, its words and its focus (FR-20) do not change.
+
+### FR-22 — The panel still names the room in full
+
+The room's name can now be shortened on the row (FR-21 step 3). The film-sound panel that Speakers opens already
+names it: its header reads *Speakers* with *On {room}* beside it (`sound.on_speaker`), and each room has its own row.
+A viewer who sees *🔈 Stofu h…* on the row reads the full name one OK away. This is the shipped panel, kept on
+purpose. Nothing is built for it.
+
+### Acceptance
+
+1. **The owner's case, TV:** a film or an episode plays on Android TV in Danish and in Faroese, with the sound moved
+   to a speaker named *Stue*, and then to one with a long name (24 characters or more). In every state, with any
+   control focused, ▶ is whole, and no pill stands within 16 dp of it. Speakers draws *Højttalere · Stue* when that
+   fits, 🔈 *Stue* when it does not, and 🔈 *{long nam…}* when even that does not fit.
+2. **Desktop:** an episode in a Mac or Linux window, at 1280, 960, 720, 600 and 360 dp wide. ▶, −10 and +30 are
+   clear at each width, and the steps come and go in FR-21's order as the window is resized.
+3. **Unit tests** (`:ravilo-ui:desktopTest`, the row composed at the surface's width, measured from the laid-out
+   nodes):
+   - TV, 960 dp, en, da and fo: an episode with Previous, Next and Speakers on a 4-character room and on a
+     32-character room. Each pill's bounds, at the focused size, stay 16 dp clear of ▶. The step the row lands on is
+     asserted (en with *Stue*: step 0; the 32-character room: step 3).
+   - TV: the left group in en, da and fo is clear of ▶.
+   - Desktop at each width in acceptance 2, en and da: clear of the centre group, and the step asserted.
+   - Phone sideways at 640 dp: clear.
+   - The screen-reader name of Speakers is *Speakers · {room}* at every step.
+   - The key walk equals the drawn items at every step.
+4. **On-device proof** goes to the QA queue, TV first. That means the Stue TV's case, or the lab TV's with any Cast
+   speaker. The Mac's case comes second.
+
+### Build
+
+Two pieces, each `blocked` by the one before, both before FR-17 ships:
+1. **The TV:** FR-21's measuring, the TV's right-group ladder and the TV and phone tests.
+2. **The desktop and web:** FR-21's desktop ladder and its tests.

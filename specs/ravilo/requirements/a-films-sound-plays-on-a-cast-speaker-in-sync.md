@@ -1417,6 +1417,14 @@ and FR-7 hold as written.
   clock stands (FR-2 there). In the new player it stands under the clock, right-aligned to it (FR-20 there). When it
   shows and hides does not change.
 
+## Amendment 2026-12-27 (DEB-11122): the Speakers button gives way before it covers ▶
+
+FR-1's *Its label keeps its name and adds the place* holds whenever the new player's TV row has room for it. On a row
+where *Speakers · {place}* would come within 16 dp of ▶, the button draws its glyph and the place alone. If that still
+does not fit, the place is shortened with *…* (`a-calmer-video-player-behind-an-experimental-setting.md`, FR-21 there).
+Its screen-reader name stays *Speakers · {place}*, and the panel still names the room in full (FR-22 there). The
+button still appears and disappears with the speaker, so it still shows where the sound is.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
