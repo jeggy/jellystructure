@@ -1060,6 +1060,7 @@ private fun PlayerCalmChromeHost(s: PlayerScreenState) = with(s) {
         onControlHover = { hovered -> focus = hovered },
         onSeekStart = { ms -> beginScrubAt(ms) }, onSeekDrag = { ms -> scrubPos = ms }, onSeekEnd = { commitScrub() },
         onTransportBandHeight = { transportBandPx = it },
+        onDropsIcons = { calmDropsIcons = it },   // DEB-11124 (FR-21) — the key walk drops what the row dropped
     )
 }
 

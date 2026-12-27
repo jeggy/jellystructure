@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxScope
@@ -31,9 +32,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,8 +72,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -149,6 +154,8 @@ internal fun PlayerCalmChrome(
     onSeekEnd: () -> Unit,
     /** The band's measured height in px, so the subtitles rise above it (R251 FR-R251-4); the caller lifts them. */
     onTransportBandHeight: (Int) -> Unit = {},
+    /** DEB-11124 (FR-21) — the TV's row has dropped picture in picture and full screen to keep clear of ▶; the key walk drops them with it. */
+    onDropsIcons: (Boolean) -> Unit = {},
 ) {
     // The one control drawn as focused: the TV's focus, the desktop's hovered control; none on the phone, nor while a Next-up card holds the keys.
     val shown: PlFocus? = if (focusHidden || surface == CalmSurface.PHONE) null else focus
@@ -286,9 +293,15 @@ internal fun PlayerCalmChrome(
 
                 // The row, 40 ms after the bar.
                 Box(Modifier.fillMaxWidth().height(m.play).calmArrival(RaviloMotion.CALM_ROW_DELAY_MS)) {
-                    CalmRowContent(
-                        m, surface, items, previousCode, shown, isPlaying, stallActive, volume, muted, onVolume, onMute, onMore, onControlClick, onControlHover,
-                    )
+                    // DEB-11124 (FR-21) — the row is measured at its own width; what it decides is the one list it draws and the key walk reads.
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val fit = calmTvFitFor(surface, items, m, maxWidth)
+                        SideEffect { onDropsIcons(fit.dropsIcons) }
+                        CalmRowContent(
+                            m, surface, if (fit.dropsIcons) calmWithoutIcons(items) else items, previousCode, shown, isPlaying, stallActive, volume, muted, onVolume, onMute, onMore,
+                            onControlClick, onControlHover, fit.speakersRoom, fit.tracksWordless,
+                        )
+                    }
                 }
             }
         }
@@ -339,6 +352,8 @@ internal val CalmLifted = Color.White.copy(alpha = 0.22f)
 
 internal const val CALM_CLOCK_TAG = "player-clock"
 internal const val PLAYER_PREVIOUS_TAG = "player-previous"
+/** DEB-11124 — every other pill on the row, so a test finds it in any language. */
+internal fun calmPillTag(which: PlFocus) = "player-calm-pill-${which.name}"
 internal const val PLAYER_SKIP_BACK_TAG = "player-skip-back"
 internal const val PLAYER_SKIP_FWD_TAG = "player-skip-fwd"
 internal const val CALM_MORE_TAG = "player-calm-more"
@@ -589,7 +604,7 @@ private fun CalmFace(
 private fun BoxScope.CalmRowContent(
     m: CalmMetrics, surface: CalmSurface, items: List<CalmRowItem>, previousCode: String?, shown: PlFocus?, isPlaying: Boolean, stallActive: Boolean,
     volume: Float, muted: Boolean, onVolume: (Float) -> Unit, onMute: () -> Unit, onMore: () -> Unit,
-    onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit,
+    onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit, speakersRoom: String? = null, tracksWordless: Boolean = false,
 ) {
     val pointer = surface != CalmSurface.TV
     if (CalmRowItem.VOLUME in items) CalmVolume(m, volume, muted, onVolume, onMute, Modifier.align(Alignment.CenterStart))
@@ -608,7 +623,7 @@ private fun BoxScope.CalmRowContent(
     val right = if (left.isEmpty()) items else items.subList(playAt + 1, items.size)
     if (left.isNotEmpty()) {
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-            for (item in left) item.focus?.let { f -> CalmPill(m, f, shown == f, pointer, iconOnly = false, onClick, onHover, previousCode) }
+            for (item in left) item.focus?.let { f -> CalmPill(m, f, shown == f, pointer, iconOnly = false, onClick, onHover, previousCode, speakersRoom) }
         }
     }
     Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -617,11 +632,48 @@ private fun BoxScope.CalmRowContent(
             when {
                 item == CalmRowItem.MORE -> CalmMoreButton(m, onMore)
                 f == null || item == CalmRowItem.PLAY || item == CalmRowItem.SKIP_BACK || item == CalmRowItem.SKIP_FWD -> Unit
-                else -> CalmPill(m, f, shown == f, pointer, iconOnly = surface == CalmSurface.DESKTOP && (f == PlFocus.PIP || f == PlFocus.FULLSCREEN), onClick, onHover, previousCode)
+                else -> CalmPill(m, f, shown == f, pointer, iconOnly = surface == CalmSurface.DESKTOP && (f == PlFocus.PIP || f == PlFocus.FULLSCREEN), onClick, onHover, previousCode, speakersRoom, wordless = f == PlFocus.TRACKS && tracksWordless)
             }
         }
     }
 }
+
+/** DEB-11124 (FR-21) — the TV's right group measured: each control's padding, glyph and laid-out text in the viewer's language, against the row's own width. Other surfaces have no ladder here. */
+@Composable
+private fun calmTvFitFor(surface: CalmSurface, items: List<CalmRowItem>, m: CalmMetrics, rowWidth: Dp): CalmTvFit {
+    if (surface == CalmSurface.DESKTOP) return CalmTvFit(0, false, null)
+    val measurer = rememberTextMeasurer(16)
+    val density = LocalDensity.current
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = m.pillText, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk))
+    val place = TvSpeakers.filmPlace
+    val tracks = str("player.audio_subs")
+    val next = str("player.next")
+    val speakers = str("tv.speakers")
+    val pip = str("player.pip")
+    val fullscreen = str(if (PlayerFullscreen.active) "desk.exit_fullscreen" else "desk.fullscreen")
+    fun textWidth(text: String): Float = with(density) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width.toDp().value }
+    if (surface == CalmSurface.PHONE) {
+        // The phone's right group is *Audio & Subs* · ⋯, 10 dp apart; the centre group is −10 · ▶ · +30 with 12 dp between. No focus, so no growth.
+        val word = 32f + m.glyph.value + 8f + textWidth(tracks)
+        val centreHalf = m.play.value / 2f + 12f + (m.target.value + 6f)
+        return CalmTvFit(0, false, null, tracksWordless = word + 10f + m.pillHeight.value > rowWidth.value / 2f - centreHalf - CALM_PLAY_CLEARANCE_DP)
+    }
+    fun pillWidth(item: CalmRowItem, room: String?): Float {
+        val text = when (item) {
+            CalmRowItem.TRACKS -> tracks
+            CalmRowItem.NEXT -> next
+            CalmRowItem.SPEAKERS -> room ?: place?.let { speakersButtonLabel(speakers, it) } ?: speakers
+            CalmRowItem.PIP -> pip
+            else -> fullscreen
+        }
+        // CalmPill's own: 12 dp either side, the glyph, and 5 dp after it where the pill is glyphed.
+        return 24f + m.glyph.value + (if (item in GLYPHED_ITEMS) 5f else 0f) + textWidth(text)
+    }
+    val gap = 8f
+    return calmTvFit(calmTvRight(items), place?.name, rowWidth.value / 2f - m.play.value / 2f - CALM_PLAY_CLEARANCE_DP, gap, RaviloMotion.CALM_FOCUS_SCALE, ::pillWidth)
+}
+
+private val GLYPHED_ITEMS = setOf(CalmRowItem.PREVIOUS, CalmRowItem.TRACKS, CalmRowItem.EPISODES, CalmRowItem.NEXT, CalmRowItem.SPEAKERS)
 
 /** FR-2 — ▶ / ❚❚, centred; the old glyph fades as the new one grows from 80 % (FR-8: the centre flash is gone). A stall shows the spinner of the shipped button. */
 @Composable
@@ -665,9 +717,9 @@ private fun CalmSkipButton(m: CalmMetrics, back: Boolean, focused: Boolean, onCl
     }
 }
 
-/** FR-2 — a control with a word and its glyph: Audio & Subs, Episodes, Next, Speakers; picture in picture and full screen, where the host has them. */
+/** FR-2 — a control with a word and its glyph ([wordless]: the glyph alone in a square target, the phone's *Audio & Subs* when the word would reach +30, DEB-11124): Audio & Subs, Episodes, Next, Speakers; picture in picture and full screen, where the host has them. */
 @Composable
-private fun CalmPill(m: CalmMetrics, which: PlFocus, focused: Boolean, pointer: Boolean, iconOnly: Boolean, onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit, previousCode: String? = null) {
+private fun CalmPill(m: CalmMetrics, which: PlFocus, focused: Boolean, pointer: Boolean, iconOnly: Boolean, onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit, previousCode: String? = null, speakersRoom: String? = null, wordless: Boolean = false) {
     val label = when (which) {
         PlFocus.PREVIOUS_EP -> str("player.previous")
         PlFocus.TRACKS -> str("player.audio_subs")
@@ -679,13 +731,13 @@ private fun CalmPill(m: CalmMetrics, which: PlFocus, focused: Boolean, pointer: 
     }
     CalmFace(
         focused, if (iconOnly) Color.Transparent else CalmRestPill, RaviloMotion.CALM_FOCUS_SCALE, RoundedCornerShape(if (iconOnly) 10.dp else 8.dp),
-        (if (iconOnly) Modifier.size(m.target) else Modifier.height(m.pillHeight))
-            .then(if (which == PlFocus.EPISODES) Modifier.testTag(PLAYER_EPISODES_TAG) else if (which == PlFocus.PREVIOUS_EP) Modifier.testTag(PLAYER_PREVIOUS_TAG) else Modifier)
+        (if (iconOnly) Modifier.size(m.target) else if (wordless) Modifier.size(m.pillHeight) else Modifier.height(m.pillHeight))
+            .then(if (which == PlFocus.EPISODES) Modifier.testTag(PLAYER_EPISODES_TAG) else if (which == PlFocus.PREVIOUS_EP) Modifier.testTag(PLAYER_PREVIOUS_TAG) else Modifier.testTag(calmPillTag(which)))
             .semantics { contentDescription = if (which == PlFocus.PREVIOUS_EP && previousCode != null) "$label · $previousCode" else label },
         { onClick(which) }, { onHover(which) }, pointer = pointer,
     ) { ink ->
-        Row(Modifier.padding(horizontal = if (iconOnly) 0.dp else if (pointer) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(if (iconOnly) 20.dp else m.glyph)) {
+        Row(Modifier.padding(horizontal = if (iconOnly || wordless) 0.dp else if (pointer) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(if (iconOnly || wordless) 20.dp else m.glyph)) {
                 when (which) {
                     PlFocus.PREVIOUS_EP -> drawPreviousGlyph(ink)
                     PlFocus.TRACKS -> drawCaptionsGlyph(ink)
@@ -697,9 +749,10 @@ private fun CalmPill(m: CalmMetrics, which: PlFocus, focused: Boolean, pointer: 
                     else -> Unit
                 }
             }
-            if (!iconOnly) {
+            if (!iconOnly && !wordless) {
                 if (which in GLYPHED) Spacer(Modifier.width(if (pointer) 8.dp else 5.dp))
-                Text(label, color = ink, fontSize = m.pillText, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1)
+                // DEB-11124 (FR-21 steps 2–3) — Speakers may draw the room alone; its spoken name above stays *Speakers · {room}*.
+                Text(if (which == PlFocus.SPEAKERS && speakersRoom != null) speakersRoom else label, color = ink, fontSize = m.pillText, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1)
             }
         }
     }

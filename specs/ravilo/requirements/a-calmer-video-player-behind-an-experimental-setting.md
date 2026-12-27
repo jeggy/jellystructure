@@ -691,6 +691,12 @@ does.
   Each step comes back, in reverse order, when the window grows.
 - **The phone held sideways** (FR-9) already keeps its right group to *Audio & Subs · ⋯*. The rule holds for it, and
   the test proves it at a 640 dp row. It has no ladder.
+  - **Amendment 2026-12-27 (DEB-11124), measured:** that premise was wrong. At a 640 dp row *Audio & Subs* starts 22 dp
+    *inside* +30's right edge in English (392 dp against 414 dp), and the right group needs a row of about 716 dp to keep
+    the gap. So the phone has one step: when the measured group (*Audio & Subs* with its word, 10 dp, ⋯) would come within
+    16 dp of +30, *Audio & Subs* draws its glyph alone in a 48 dp square, in the pill's own fill. Its screen-reader name stays
+    *Audio & Subs*. It comes back when the row is wide enough. The desktop's ladder (DEB-11125) ends on this row, so this
+    is also what its step 3 lands on.
 - **Unchanged by the ladder:**
   - Every control's screen-reader name stays whole: *Speakers · Stue*, *Next*, and so on, whatever is drawn.
   - The key order (FR-14) and the first focus (▶) do not change. Step 1 on the TV drops picture in picture and full

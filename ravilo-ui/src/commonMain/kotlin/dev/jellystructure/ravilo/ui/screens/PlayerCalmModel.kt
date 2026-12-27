@@ -54,7 +54,7 @@ internal enum class CalmRowItem { VOLUME, SKIP_BACK, PLAY, SKIP_FWD, TRACKS, PRE
  */
 internal fun calmRowItems(
     surface: CalmSurface, isEpisode: Boolean, hasNextEp: Boolean, hasSpeakers: Boolean = false, hasPip: Boolean = false, hasFullscreen: Boolean = false,
-    hasPrevious: Boolean = false,
+    hasPrevious: Boolean = false, dropIcons: Boolean = false,
 ): List<CalmRowItem> = buildList {
     when (surface) {
         CalmSurface.TV -> {
@@ -70,18 +70,69 @@ internal fun calmRowItems(
     if (surface != CalmSurface.TV && isEpisode) add(CalmRowItem.EPISODES)
     if (isEpisode && hasNextEp) add(CalmRowItem.NEXT)
     if (surface == CalmSurface.TV && hasSpeakers) add(CalmRowItem.SPEAKERS)
-    // FR-14 — Speakers never moves ▶: when the right group would reach it, picture in picture and full screen are dropped (the shipped TV has neither).
-    val dropsIcons = surface == CalmSurface.TV && calmRightGroupReachesPlay(1 + (if (isEpisode && hasNextEp) 1 else 0) + (if (hasSpeakers) 1 else 0), (if (hasPip) 1 else 0) + (if (hasFullscreen) 1 else 0))
-    if (hasPip && !dropsIcons) add(CalmRowItem.PIP)
-    if (hasFullscreen && !dropsIcons) add(CalmRowItem.FULLSCREEN)
+    // FR-14, DEB-11124 (FR-21 step 1) — Speakers never moves ▶: when the measured right group would come within 16 dp of it, picture in picture and full screen go
+    // ([dropIcons], decided by [calmTvFit] from the laid-out text; the shipped TV has neither).
+    if (hasPip && !dropIcons) add(CalmRowItem.PIP)
+    if (hasFullscreen && !dropIcons) add(CalmRowItem.FULLSCREEN)
+}
+
+/** DEB-11124 (FR-21 step 1) — [items] as the row draws them when picture in picture and full screen have gone. The one place both the drawing and the key walk read. */
+internal fun calmWithoutIcons(items: List<CalmRowItem>): List<CalmRowItem> = items.filter { it != CalmRowItem.PIP && it != CalmRowItem.FULLSCREEN }
+
+/** DEB-11124 (FR-21) — what stands right of ▶ on the TV: the controls after it, never ▶ itself. */
+internal fun calmTvRight(items: List<CalmRowItem>): List<CalmRowItem> {
+    val playAt = items.indexOf(CalmRowItem.PLAY)
+    return if (playAt < 0) emptyList() else items.subList(playAt + 1, items.size)
+}
+
+/** DEB-11124 (FR-21) — the clear gap, in dp, between ▶ and the nearest control on the row. */
+internal const val CALM_PLAY_CLEARANCE_DP = 16f
+
+/**
+ * DEB-11124 (FR-21) — how the TV's right group gives way. [step] 0 is the whole group; 1 drops picture in picture and full screen ([dropsIcons]); 2 draws Speakers as its
+ * glyph and the room alone; 3 shortens the room with *…*. [speakersRoom] is the text Speakers draws at steps 2 and 3, null when it draws the word and the room (FR-1).
+ */
+/** [tracksWordless] is the phone's: *Audio & Subs* draws its glyph alone when the word would bring it within 16 dp of +30 (FR-21, amendment of 2026-12-27 on the phone). */
+internal class CalmTvFit(val step: Int, val dropsIcons: Boolean, val speakersRoom: String?, val tracksWordless: Boolean = false) {
+    override fun toString() = "CalmTvFit(step=$step, dropsIcons=$dropsIcons, speakersRoom=$speakersRoom, tracksWordless=$tracksWordless)"
+}
+
+private val CalmRoomCount = Regex(" \\+ \\d+$")
+
+/** FR-21 step 3 — [room] cut to [keep] characters with *…* at the end; a trailing *+ n* (the rest of a group) stays whole. A room that is no longer than [keep] is returned as it is. */
+internal fun calmShortenRoom(room: String, keep: Int): String {
+    val count = CalmRoomCount.find(room)
+    val base = if (count != null) room.substring(0, count.range.first) else room
+    if (base.length <= keep) return room
+    var head = base.take(keep.coerceAtLeast(1))
+    if (head.last().isHighSurrogate()) head = head.dropLast(1).ifEmpty { base.take(2) }
+    return head.trimEnd().ifEmpty { head } + "…" + (count?.value ?: "")
 }
 
 /**
- * FR-14 — the TV's stage is 960 dp wide, ▶ at its middle. The right group (a worded pill is about 124 dp with its gap, an icon about 52) reaches ▶ when it is wider
- * than the half-stage less the gutter, ▶'s own half and the clear gap the left group keeps (48 + 22 + 16 dp).
+ * DEB-11124 (FR-21) — the step the TV's right group lands on, measured. [right] is what stands after ▶ with everything the host offers; [pillWidth] is a control's width in
+ * dp at rest (its padding, glyph and laid-out text), given the text Speakers draws (null: the word and the room). The group, its [gap]s and the leftmost control's
+ * growth to [grow] must stay inside [budget] dp — the half-row less ▶'s half and the 16 dp clear gap — so a focused pill never comes closer.
+ * With no [room] (a music group, where Speakers is only a word) steps 2 and 3 have nothing to shorten and the group stops at step 1.
  */
-internal fun calmRightGroupReachesPlay(wordedPills: Int, iconPills: Int): Boolean =
-    iconPills > 0 && wordedPills * 124 + iconPills * 52 > 960 / 2 - 48 - 22 - 16
+internal fun calmTvFit(right: List<CalmRowItem>, room: String?, budget: Float, gap: Float, grow: Float, pillWidth: (CalmRowItem, String?) -> Float): CalmTvFit {
+    fun fits(items: List<CalmRowItem>, drawn: String?): Boolean {
+        val pills = items.filter { it.focus != null && it != CalmRowItem.PLAY }
+        if (pills.isEmpty()) return true
+        val widths = pills.map { pillWidth(it, drawn) }
+        return widths.sum() + gap * (pills.size - 1) + (grow - 1f) / 2f * widths.first() <= budget
+    }
+    if (fits(right, null)) return CalmTvFit(0, false, null)
+    val kept = calmWithoutIcons(right)
+    if (fits(kept, null)) return CalmTvFit(1, true, null)
+    if (room == null || CalmRowItem.SPEAKERS !in kept) return CalmTvFit(1, true, null)
+    if (fits(kept, room)) return CalmTvFit(2, true, room)
+    for (keep in room.length - 1 downTo 1) {
+        val cut = calmShortenRoom(room, keep)
+        if (fits(kept, cut)) return CalmTvFit(3, true, cut)
+    }
+    return CalmTvFit(3, true, calmShortenRoom(room, 1))
+}
 
 /**
  * DEB-10879 (FR-15) — the entry *Previous* plays: the one just before the playing episode in the episode rail's own list, in its order and across seasons.
@@ -107,8 +158,8 @@ internal fun calmMoreItems(isEpisode: Boolean, hasNextEp: Boolean, hasPip: Boole
  */
 internal fun calmRowOrder(
     isEpisode: Boolean, hasNextEp: Boolean, hasSpeakers: Boolean, hasPip: Boolean = false, hasFullscreen: Boolean = false, surface: CalmSurface = CalmSurface.TV,
-    hasPrevious: Boolean = false,
-): List<PlFocus> = calmRowItems(surface, isEpisode, hasNextEp, hasSpeakers, hasPip, hasFullscreen, hasPrevious).mapNotNull { it.focus }
+    hasPrevious: Boolean = false, dropIcons: Boolean = false,
+): List<PlFocus> = calmRowItems(surface, isEpisode, hasNextEp, hasSpeakers, hasPip, hasFullscreen, hasPrevious, dropIcons).mapNotNull { it.focus }
 
 internal val CalmRowItem.focus: PlFocus? get() = when (this) {
     CalmRowItem.SKIP_BACK -> PlFocus.SKIP_BACK

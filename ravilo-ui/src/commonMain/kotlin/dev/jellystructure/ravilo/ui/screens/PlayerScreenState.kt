@@ -149,6 +149,8 @@ internal class PlayerScreenState(
 
     /** DEB-10072 (FR-9) — the phone's ⋯ menu is open: it holds the chrome up like a sheet does, and Back closes it. */
     var calmMoreOpen by mutableStateOf(false)
+    /** DEB-11124 (FR-21) — the calm TV row measured itself and dropped picture in picture and full screen to keep clear of ▶; [rowOrder] drops them too. Set by the chrome. */
+    var calmDropsIcons by mutableStateOf(false)
 
     /** The calm chrome is what is drawn now: the play opened it, and a phone is not upright. Everything the calm player changes asks this, never [calmSurface] alone. */
     val calm: Boolean get() = calmSurface != null && !(calmSurface == CalmSurface.PHONE && upright)
@@ -1613,7 +1615,7 @@ internal class PlayerScreenState(
 
     /** The controls Left and Right walk: the shipped transport, or in the calm player the row of FR-2 (DEB-10068, FR-3 — ▶, Audio & Subs, Episodes, Next, Speakers). */
     private fun rowOrder(): List<PlFocus> =
-        if (calm) calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available, calmSurface ?: CalmSurface.TV, previousEpisodeId != null)
+        if (calm) calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available, calmSurface ?: CalmSurface.TV, previousEpisodeId != null, calmDropsIcons)
         else transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
 
     fun dpadLeft() {

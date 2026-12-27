@@ -90,8 +90,8 @@ class PlayerCalmSurfacesModelTest {
 
     @Test
     fun `the TV's row has neither minus 10 nor plus 30 nor a volume, and keeps Speakers`() {
-        // DEB-10879 (FR-14) — Episodes stands left of play; with that many on the right the two icons are dropped (the shipped TV offers neither)
-        val r = row(CalmSurface.TV, episode = true, next = true, speakers = true, pip = true, full = true)
+        // DEB-10879 (FR-14), DEB-11124 (FR-21 step 1) — Episodes stands left of play; when the measured row has no room for them the two icons are dropped (the shipped TV offers neither)
+        val r = calmRowItems(CalmSurface.TV, isEpisode = true, hasNextEp = true, hasSpeakers = true, hasPip = true, hasFullscreen = true, dropIcons = true)
         assertEquals(listOf(CalmRowItem.EPISODES, CalmRowItem.PLAY, CalmRowItem.TRACKS, CalmRowItem.NEXT, CalmRowItem.SPEAKERS), r)
         assertEquals(
             listOf(CalmRowItem.PLAY, CalmRowItem.TRACKS, CalmRowItem.SPEAKERS, CalmRowItem.PIP, CalmRowItem.FULLSCREEN),

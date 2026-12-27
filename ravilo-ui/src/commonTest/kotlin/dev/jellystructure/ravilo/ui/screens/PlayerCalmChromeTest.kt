@@ -174,18 +174,76 @@ class PlayerCalmChromeTest {
     }
 
     @Test
-    fun `Speakers never moves play - a crowded right group drops picture in picture and full screen`() {
-        // today's TV (neither offered): nothing dropped
+    fun `Speakers never moves play - the measured fit drops picture in picture and full screen from both the drawing and the key walk`() {
+        // today's TV (neither offered): nothing to drop
         assertEquals(PlFocus.SPEAKERS, calmRowOrder(true, true, true, hasPrevious = true).last())
-        // so many right-hand controls that the group would reach play: the two icons go, Speakers stays
-        val crowded = calmRowOrder(true, true, true, hasPip = true, hasFullscreen = true, hasPrevious = true)
+        // the row measured itself and dropped the two icons: Speakers stays last, in the drawn list and in the walk
+        val crowded = calmRowOrder(true, true, true, hasPip = true, hasFullscreen = true, hasPrevious = true, dropIcons = true)
         assertFalse(PlFocus.PIP in crowded)
         assertFalse(PlFocus.FULLSCREEN in crowded)
         assertEquals(PlFocus.SPEAKERS, crowded.last())
-        // a film with them all still has room
+        val full = calmRowItems(CalmSurface.TV, true, true, true, hasPip = true, hasFullscreen = true, hasPrevious = true)
+        assertEquals(calmWithoutIcons(full), calmRowItems(CalmSurface.TV, true, true, true, hasPip = true, hasFullscreen = true, hasPrevious = true, dropIcons = true))
+        // a film with them all keeps them while the row has room
         assertEquals(listOf(PlFocus.PLAY, PlFocus.TRACKS, PlFocus.SPEAKERS, PlFocus.PIP, PlFocus.FULLSCREEN), calmRowOrder(false, false, true, hasPip = true, hasFullscreen = true))
-        assertTrue(calmRightGroupReachesPlay(wordedPills = 3, iconPills = 2))
-        assertFalse(calmRightGroupReachesPlay(wordedPills = 3, iconPills = 0))
+    }
+
+    // ── DEB-11124 (DEB-11122, FR-21): the TV's right group is fitted by measure ───────
+
+    /** A pill is its 24 dp of padding, a 15 dp glyph and 6 dp a character: wide enough to be a fair stand-in for laid-out text. */
+    private fun width(item: CalmRowItem, room: String?): Float = when (item) {
+        CalmRowItem.TRACKS -> 24f + 15f + 5f + 6f * 13
+        CalmRowItem.NEXT -> 24f + 15f + 5f + 6f * 4
+        CalmRowItem.SPEAKERS -> 24f + 15f + 5f + 6f * (room ?: "Speakers · Stue").length
+        else -> 24f + 15f + 6f * 4
+    }
+
+    private val right = listOf(CalmRowItem.TRACKS, CalmRowItem.NEXT, CalmRowItem.SPEAKERS, CalmRowItem.PIP, CalmRowItem.FULLSCREEN)
+
+    private fun fit(items: List<CalmRowItem>, room: String?, budget: Float) = calmTvFit(items, room, budget, gap = 8f, grow = 1.05f, pillWidth = ::width)
+
+    @Test
+    fun `a roomy row keeps everything, then gives way in FR-21's order`() {
+        assertEquals(0, fit(right, "Stue", 1000f).step)
+        val noIcons = fit(right, "Stue", 360f)
+        assertEquals(1, noIcons.step)
+        assertTrue(noIcons.dropsIcons)
+        assertEquals(null, noIcons.speakersRoom)
+        val wordless = fit(calmWithoutIcons(right), "Stue", 300f)
+        assertEquals(2, wordless.step)
+        assertEquals("Stue", wordless.speakersRoom)
+        val longRoom = "Stofu á nyggju hæddini við vatnið"
+        val cut = fit(calmWithoutIcons(right), longRoom, 300f)
+        assertEquals(3, cut.step)
+        assertTrue(cut.speakersRoom!!.endsWith("…") && cut.speakersRoom!!.length < longRoom.length, cut.speakersRoom)
+    }
+
+    @Test
+    fun `step 3 shortens one character at a time and never goes below one character and an ellipsis`() {
+        assertEquals("Stof…", calmShortenRoom("Stofan", 4))
+        assertEquals("S…", calmShortenRoom("Stofan", 1))
+        assertEquals("Stue", calmShortenRoom("Stue", 4))
+        // a room named for a group keeps its count whole
+        assertEquals("Stof… + 1", calmShortenRoom("Stofan + 1", 4))
+        assertEquals("S… + 12", calmShortenRoom("Stofan + 12", 1))
+        val nothingFits = fit(calmWithoutIcons(right), "Stofan + 1", 10f)
+        assertEquals(3, nothingFits.step)
+        assertEquals("S… + 1", nothingFits.speakersRoom)
+    }
+
+    @Test
+    fun `a Speakers button with no room (a music group) has nothing to shorten and stops at step 1`() {
+        val f = fit(right, null, 100f)
+        assertEquals(1, f.step)
+        assertEquals(null, f.speakersRoom)
+    }
+
+    @Test
+    fun `the focused leftmost pill's growth is inside the budget`() {
+        val items = listOf(CalmRowItem.TRACKS, CalmRowItem.NEXT)
+        val rest = width(CalmRowItem.TRACKS, null) + 8f + width(CalmRowItem.NEXT, null)
+        assertEquals(0, fit(items, null, rest + 0.025f * width(CalmRowItem.TRACKS, null) + 0.01f).step)
+        assertEquals(1, fit(items, null, rest + 0.01f).step)
     }
 
     // ── DEB-10879 (FR-15): Previous ───────────────────────────────────────────────────
