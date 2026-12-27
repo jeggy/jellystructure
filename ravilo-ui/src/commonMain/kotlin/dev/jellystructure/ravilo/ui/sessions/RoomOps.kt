@@ -74,6 +74,20 @@ fun unreachableRoomReport(c: SessionCommandRequest, itemId: String?, sessionId: 
     return SessionMembersReport(itemId ?: "", emptyList(), null, nameOf(room), sessionId)
 }
 
+/** DEB-11017 — how long *Couldn't add {room}* stays on the remote's state line, counted from the server's `room_failed_at`. */
+const val ROOM_FAILED_SHOWN_MS = 5_000L
+
+/**
+ * DEB-11017 — the room whose add failed, while its line is still shown; null otherwise. Drawn on the server's clock ([serverNowMs] at
+ * [receivedAtMs], as a row's position is), so a phone whose own clock is off neither shows it for minutes nor never.
+ */
+fun roomFailedShown(v: dev.jellystructure.shared.tv.SessionView, serverNowMs: Long, receivedAtMs: Long, nowMs: Long): String? {
+    val room = v.roomFailed ?: return null
+    val at = v.roomFailedAt ?: return null
+    val serverNow = if (serverNowMs > 0) serverNowMs + (nowMs - receivedAtMs) else nowMs
+    return room.takeIf { serverNow - at < ROOM_FAILED_SHOWN_MS }
+}
+
 /** R371 — how long a room that left the group waits before it is added again (see [applyRoomOp]). */
 const val ROOM_REJOIN_COOLDOWN_MS = 10_000L
 

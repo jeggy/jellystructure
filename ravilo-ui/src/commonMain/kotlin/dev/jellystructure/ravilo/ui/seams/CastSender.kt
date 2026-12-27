@@ -6,6 +6,7 @@ import dev.jellystructure.shared.tv.CastTrack
 import dev.jellystructure.shared.tv.CastTrackItem
 import dev.jellystructure.shared.tv.TvApiClient
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * R245 — the phone's side of a cast, as the platform Cast SDK exposes it. The receiver is its own
@@ -234,6 +235,19 @@ data class CastRunning(val byId: Map<String, String> = emptyMap(), val byName: M
     companion object {
         fun nameKey(name: String): String = name.trim().lowercase()
     }
+}
+
+/**
+ * DEB-11017 — a room op whose place is missing from the phone's routes asks for an ACTIVE scan while it waits: Play services' passive
+ * discovery (`REQUEST_DISCOVERY`) lists a speaker only when it has announced itself lately. Read by the Android route list; a count, so
+ * two waits at once release it only when both are done.
+ */
+object RouteScanBoost {
+    private val _holders = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** How many waits hold the scan; the scan is on while it is above 0. */
+    val holders: StateFlow<Int> = _holders
+    fun acquire() { _holders.update { it + 1 } }
+    fun release() { _holders.update { (it - 1).coerceAtLeast(0) } }
 }
 
 /**

@@ -20,6 +20,7 @@ import dev.jellystructure.ravilo.ui.sessions.CommandFeedback
 import dev.jellystructure.ravilo.ui.sessions.SessionRemote
 import dev.jellystructure.ravilo.ui.sessions.commandFeedback
 import dev.jellystructure.ravilo.ui.sessions.remoteSessionView
+import dev.jellystructure.ravilo.ui.sessions.roomFailedShown
 import dev.jellystructure.ravilo.ui.sessions.endedLinesOf
 import dev.jellystructure.ravilo.ui.sessions.sessionStateLineText
 import dev.jellystructure.shared.tv.MusicTrackItem
@@ -95,8 +96,11 @@ fun rememberOneRemote(
         val unreachable = link != CastLinkState.CONNECTED
         // The session's detail rides along with the link (DEB-2611): a song's rooms and shuffle come from it.
         val linkDetail = view?.let { lv -> detail?.takeIf { it.session.id == lv.id } }
+        // DEB-11017 — an add this app (or the app the room op went to) could not make is said here too, for 5 s.
+        val failedRoom = view?.let { roomFailedShown(it, list.serverNowMs, list.receivedAtMs, now) }
         return linkRemote(
             LinkActions(cast), castStatus ?: CastRemoteStatus(), unreachable, deviceName.orEmpty(), view, linkDetail, extras,
+            line = failedRoom?.let { str("group.add_failed", mapOf("room" to it)) },
             // DEB-2185 (FR-10, FR-11, FR-12) — the one slider on every platform's remote, read off the link where it has a
             // volume of its own and off the session otherwise (a song's rooms come from its session, DEB-2611).
             linkVolume = if (!unreachable) { m -> LinkVolumeRow(cast, deviceName.orEmpty(), linkDetail, m) } else null,
@@ -109,9 +113,11 @@ fun rememberOneRemote(
     val viewOnly = viewOnlyOf(v)
     val ops: Set<String> = if (ended || !v.controllable) emptySet() else d?.ops.orEmpty().toSet()
     val cantReach = feedback == CommandFeedback.CANT_REACH && !ended
+    val failedRoom = roomFailedShown(v, list.serverNowMs, list.receivedAtMs, now)
     val line = when {
         v.movingTo != null -> str("session.moving", mapOf("place" to v.movingTo.orEmpty()))
         v.moveFailed != null -> str("session.move_failed", mapOf("place" to v.moveFailed.orEmpty()))
+        failedRoom != null -> str("group.add_failed", mapOf("room" to failedRoom))
         cantReach -> str("session.cant_reach", mapOf("place" to v.target.name))
         else -> sessionStateLineText(v)
     }
@@ -121,7 +127,7 @@ fun rememberOneRemote(
         kind = remoteKindOf(v.kind),
         unreachable = (v.reconnecting || v.offline || cantReach) && !ended,
         retryable = (v.reconnecting || cantReach) && !ended,
-        line = line, lineAlert = v.moveFailed != null || v.offline || v.reconnecting || cantReach,
+        line = line, lineAlert = v.moveFailed != null || failedRoom != null || v.offline || v.reconnecting || cantReach,
         subLine = if (ended) endedLinesOf(v).subKey?.let { str(it, mapOf("place" to v.target.name)) } else null,
         viewOnlyOwner = if (viewOnly) v.owner.name else null,
         confirmStop = !v.mine, ownerName = v.owner.name, here = v.here, view = v, ops = ops, feedback = feedback,
@@ -148,6 +154,8 @@ internal fun linkRemote(
     detail: SessionDetail?, extras: RemoteExtras, linkVolume: (@Composable (androidx.compose.ui.Modifier) -> Unit)?,
     /** DEB-2660 (FR-11) — a station's rooms and *Add a speaker…*, read off the link: it has no session to draw them from. */
     radioRooms: (@Composable () -> Unit)? = null,
+    /** DEB-11017 — *Couldn't add {room}*, while it is shown; null = the state line is the status's own. */
+    line: String? = null,
 ): OneRemote {
     val kind = remoteKindOf(view?.kind, episodeLike = status.hasNext || status.kicker != null, radio = status.radio)
     val music = kind == "music" || kind == "audiobook"
@@ -158,6 +166,7 @@ internal fun linkRemote(
     val model = RemoteModel(
         sessionId = view?.id, placeName = placeName, placeIcon = view?.target?.icon, status = s, kind = kind,
         unreachable = unreachable, retryable = unreachable, view = view, leavesOnStop = true,
+        line = line, lineAlert = line != null,
         shuffle = detail?.shuffle ?: false, repeat = detail?.repeat ?: "off",
     )
     val rooms = music && detail != null && extras.volume != null

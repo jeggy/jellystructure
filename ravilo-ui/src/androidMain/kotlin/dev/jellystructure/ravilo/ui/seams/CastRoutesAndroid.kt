@@ -42,9 +42,12 @@ actual fun rememberCastRoutes(appId: String?, discovering: Boolean): List<CastRo
         onDispose { if (active) CastRunningApps.release() }
     }
     val runningApps by CastRunningApps.byDevice.collectAsState()
+    // DEB-11017 — a room op waiting for a speaker's route asks for an active scan until it is found or the wait ends.
+    val scanBoost by RouteScanBoost.holders.collectAsState()
+    val activeScan = scanBoost > 0
     val refreshNow = remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(runningApps) { refreshNow.value?.invoke() }
-    DisposableEffect(appId, discovering) {
+    DisposableEffect(appId, discovering, activeScan) {
         if (appId == null) {
             routes = emptyList()
             return@DisposableEffect onDispose { }
@@ -81,7 +84,8 @@ actual fun rememberCastRoutes(appId: String?, discovering: Boolean): List<CastRo
             override fun onRouteSelected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) = refresh()
             override fun onRouteUnselected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) = refresh()
         }
-        router.addCallback(selector, callback, if (discovering) MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY else 0)
+        router.addCallback(selector, callback,
+            (if (discovering || activeScan) MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY else 0) or (if (activeScan) MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN else 0))
         refresh()
         refreshNow.value = ::refresh
         onDispose { refreshNow.value = null; router.removeCallback(callback) }

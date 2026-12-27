@@ -468,3 +468,22 @@ change only, so the second row never heard them. `add_room` sent through that ro
 
 Tests: `PlaybackSessionsTest` (*the phone's room report reaches the row its receiver makes later and the one made before it*). Not provable
 in CI: that the Pixel 9 Pro's remote now lists Gæsteværelse under *Add a speaker…* — the device check (DEB-8809 step 1, DEB-8120, DEB-2613).
+
+## Amendment 2026-12-27 — *Couldn't add {room}* is drawn again, and a room op asks for an active scan (DEB-11017)
+
+Found by QA on the Pixel 9 (DEB-2613, build `1.86-17`): *Add a speaker…* listed the speaker, accepted the tap and nothing happened and nothing was
+said. Two defects stood behind the one silence:
+
+1. **The line was never drawn.** The server held the failure (`room_failed`, `room_failed_at` on the session row — the backend's log read
+   *couldn't add {room}* for each of the four attempts), but the screen that drew it (the Pixel 9 Pro fix of 2026-10-05) retired with DEB-2223's one
+   remote, and the remote that replaced it reads neither field. Amended: **the remote's state line reads *Couldn't add {room}* (`group.add_failed`,
+   in the warning colour) for 5 s from `room_failed_at`**, on the server's clock as every other session time is drawn, from the server's driver and
+   from this app's own link alike. It never outranks *Moving to…* or *Couldn't move to…*. No wire change: both fields already ride on the row.
+2. **The phone's routes held the two TVs and no speaker** (`activeScan=false` in Play services' discovery request: Ravilo asks for
+   `CALLBACK_FLAG_REQUEST_DISCOVERY`, which only listens, and a speaker that has not announced itself lately is not in the list). Amended: **a room
+   op whose place is not in the phone's routes asks Play services for an active scan (`CALLBACK_FLAG_PERFORM_ACTIVE_SCAN`) while it waits**, and the
+   wait for the route is 6 s instead of 3 s while it scans. The scan is released when the wait ends, found or not; a place still missing after it is
+   `CANNOT` and says *Couldn't add {room}* (1).
+
+Tests: `RoomFailedLineTest` (the 5 s window on the server's clock). Not provable in CI: that the Pixel 9's Play services now lists the speaker after
+the scan — the device check (DEB-2613; DEB-8809's step, three times in a row after a force-stop and relaunch).

@@ -24,6 +24,7 @@ import dev.jellystructure.ravilo.ui.music.rememberLivePosition
 import dev.jellystructure.ravilo.ui.seams.CastRemoteStatus
 import dev.jellystructure.ravilo.ui.sessions.PlaybackSessions
 import dev.jellystructure.ravilo.ui.sessions.SessionRemote
+import dev.jellystructure.ravilo.ui.sessions.roomFailedShown
 import dev.jellystructure.shared.tv.SessionView
 import kotlinx.coroutines.delay
 
@@ -64,7 +65,11 @@ fun rememberLocalMusicRemote(cast: CastController?, extras: RemoteExtras, attach
     val status = localMusicStatus(st, live)
     val (now, up) = upNextOf(st)
     val face = MusicFace(track = track, context = st.context, now = now, upNext = up, book = book, local = true)
+    // DEB-11017 — an add that failed is said on the state line for 5 s, as every remote does.
+    val clock = dev.jellystructure.ravilo.ui.components.rememberSessionClock()
+    val failedRoom = if (casting) row?.let { roomFailedShown(it, list.serverNowMs, list.receivedAtMs, clock) } else null
     val model = RemoteModel(
+        line = failedRoom?.let { str("group.add_failed", mapOf("room" to it)) }, lineAlert = failedRoom != null,
         sessionId = row?.id, placeName = place, placeIcon = row?.target?.icon ?: if (casting) "speaker" else if (isDesktopPlatform) "computer" else "phone",
         status = status, kind = if (book != null) "audiobook" else "music",
         here = !casting, view = row, leavesOnStop = false,

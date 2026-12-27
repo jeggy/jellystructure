@@ -487,9 +487,16 @@ class CastController(
      * DEB-8808 — a room op's place may be missing from the list for a moment (Play services republishes its Cast routes after a LOAD and while it
      * connects): wait a little for it, as a move does, before saying this app cannot reach it. Null = still not listed.
      */
-    suspend fun awaitRoute(castDeviceId: String, placeName: String?): dev.jellystructure.ravilo.ui.seams.CastRoute? =
-        kotlinx.coroutines.withTimeoutOrNull(MOVE_ROUTE_WAIT_MS) { routes.first { l -> dev.jellystructure.ravilo.ui.seams.routeForKey(l, castDeviceId, placeName) != null } }
-            ?.let { dev.jellystructure.ravilo.ui.seams.routeForKey(it, castDeviceId, placeName) }
+    suspend fun awaitRoute(castDeviceId: String, placeName: String?): dev.jellystructure.ravilo.ui.seams.CastRoute? {
+        dev.jellystructure.ravilo.ui.seams.routeForKey(routes.value, castDeviceId, placeName)?.let { return it }
+        // DEB-11017 — Play services' passive discovery had listed the TVs and no speaker: ask it to scan while this waits, and wait longer for it.
+        dev.jellystructure.ravilo.ui.seams.sessionLog("R371: $castDeviceId is not in this phone's routes; scanning for it")
+        dev.jellystructure.ravilo.ui.seams.RouteScanBoost.acquire()
+        try {
+            return kotlinx.coroutines.withTimeoutOrNull(ROOM_ROUTE_SCAN_WAIT_MS) { routes.first { l -> dev.jellystructure.ravilo.ui.seams.routeForKey(l, castDeviceId, placeName) != null } }
+                ?.let { dev.jellystructure.ravilo.ui.seams.routeForKey(it, castDeviceId, placeName) }
+        } finally { dev.jellystructure.ravilo.ui.seams.RouteScanBoost.release() }
+    }
 
     fun roomOpReady(): (() -> Unit)? = pendingRoomOp.also { pendingRoomOp = null }
 
@@ -841,3 +848,5 @@ fun castConnectedDeviceName(): String? {
 
 /** DEB-7939 — how long a move waits for the Cast route it was told to LOAD on to be listed (Play services republishes its list while it connects). */
 private const val MOVE_ROUTE_WAIT_MS = 3_000L
+/** DEB-11017 — a room op's wait for a route while it scans actively. */
+private const val ROOM_ROUTE_SCAN_WAIT_MS = 6_000L
