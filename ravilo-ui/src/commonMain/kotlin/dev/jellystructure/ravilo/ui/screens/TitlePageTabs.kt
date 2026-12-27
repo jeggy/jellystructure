@@ -160,7 +160,7 @@ internal fun minutesLeft(runtimeMinutes: Int, progress: Float): Int? {
 /** The test tags `SeriesDetailFocusTest` and `MovieDetailFocusTest` walk the tabs page by. */
 internal object TitleTabsTags {
     fun tab(tab: TitleTab) = "title-tab-${tab.name.lowercase()}"
-    const val SEASON_CONTROL = "title-season-control"
+    const val SEASON_CONTROL = "title-season-control"   // the phone's season control (FR-19); on the TV and the computer the control is the first tab (FR-27)
     const val SEASON_LIST = "title-season-list"
     fun seasonRow(listIndex: Int) = "title-season-row-$listIndex"
     const val SHUFFLE = "title-shuffle"
@@ -170,6 +170,7 @@ internal object TitleTabsTags {
     const val MORE_PANEL = "title-more-panel"
     const val MORE_MARK = "title-more-mark"
     const val MORE_CONTINUE = "title-more-continue"
+    const val MORE_TRAILER = "title-more-trailer"   // DEB-10861 (FR-28) — Trailer as the first row of More when the row would hold six
     const val DETAILS = "title-details"
     const val SYNOPSIS_FULL = "title-synopsis-full"
     const val STATUS = "title-status"
@@ -334,6 +335,7 @@ private val FOOT_MARGIN = 24.dp
  * FR-5, FR-6, FR-25 — a row of words on an underline. Each tab is one focus stop; the open tab has its ink and a bar under the word; the
  * one that has focus opens, and the bar travels between the two words (arriving at 80 % of the move, a cut under reduced motion).
  * Left from the first tab and Right from the last do nothing. [onDown] enters the open tab's content.
+ * DEB-10861 (FR-27) — with a [seasonTab] the *Episodes* tab reads *Season 2 ▾* and OK on it opens the season list.
  */
 @Composable
 internal fun TitleTabRow(
@@ -343,6 +345,7 @@ internal fun TitleTabRow(
     requesters: Map<TitleTab, FocusRequester>,
     onUp: () -> Unit,
     onDown: () -> Unit,
+    seasonTab: SeasonTab? = null,
 ) {
     if (tabs.isEmpty()) return
     val colors = RaviloTheme.colors
@@ -364,11 +367,13 @@ internal fun TitleTabRow(
                 tabs.forEachIndexed { i, tab ->
                     var focused by rememberFocusVisual()
                     val isOpen = tab == open
-                    val name = str(tab.labelKey)
+                    val season = seasonTab.takeIf { tab == TitleTab.EPISODES }
+                    val name = season?.word ?: str(tab.labelKey)
+                    val spoken = season?.let { str("detail.season_tab_a11y", mapOf("n" to it.number.toString())) } ?: name
                     Column(
                         Modifier.testTag(TitleTabsTags.tab(tab))
                             .onPlaced { centers[tab] = it.positionInParent().x + it.size.width / 2f }
-                            .semantics { selected = isOpen; contentDescription = name }
+                            .semantics { selected = isOpen; contentDescription = spoken }
                             .dpadFocusable(
                                 focusRequester = requesters[tab],
                                 onFocused = { focused = true; onOpen(tab) },
@@ -377,7 +382,7 @@ internal fun TitleTabRow(
                                 onRight = { tabs.getOrNull(i + 1)?.let { requesters[it]?.let { fr -> runCatching { fr.requestFocus() } } } },
                                 onUp = onUp,
                                 onDown = onDown,
-                                onSelect = { onOpen(tab) },
+                                onSelect = { if (season != null) season.onOpenList() else onOpen(tab) },
                                 role = Role.Tab,
                             ),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -386,11 +391,15 @@ internal fun TitleTabRow(
                         Box(
                             Modifier.clip(RoundedCornerShape(12.dp)).background(if (focused) colors.text else Color.Transparent).padding(horizontal = 14.dp, vertical = 8.dp),
                         ) {
-                            Text(
-                                name,
-                                color = when { focused -> colors.background; isOpen -> colors.text; else -> colors.textSecondary },
-                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false,
-                            )
+                            val ink = when { focused -> colors.background; isOpen -> colors.text; else -> colors.textSecondary }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(name, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
+                                // FR-27 — the one tab that also opens a list says so: a ▾ at the word's size.
+                                if (season != null) {
+                                    Spacer(Modifier.width(6.dp))
+                                    ChevronGlyph(GlyphDirection.DOWN, ink, 14.dp)
+                                }
+                            }
                         }
                         Spacer(Modifier.height(3.dp))   // the bar's place; the bar itself is the row's one traveling bar
                     }
@@ -407,6 +416,9 @@ internal fun TitleTabRow(
 }
 
 private val TAB_BAR_WIDTH = 44.dp
+
+/** DEB-10861 (FR-27) — the first tab on a series of 2+ seasons: [word] is *Season 2* (the shown season), [onOpenList] is OK on it. */
+internal data class SeasonTab(val number: Int, val word: String, val onOpenList: () -> Unit)
 
 /**
  * FR-25 — the open tab's content, and the move between two of them: when [open] changes, the content slides in from the side it lies on
@@ -468,37 +480,6 @@ internal class TabSlide(first: TitleTab) {
             if (now != built) built = now
             if (m.settled(t)) { move = null; return }
         }
-    }
-}
-
-/** FR-8 — *Season 2 ▾*: one filled pill that opens the list. OK opens; Right reaches Shuffle; Down enters the row; Up returns to the tab. */
-@Composable
-internal fun SeasonControl(
-    label: String,
-    requester: FocusRequester,
-    onOpen: () -> Unit,
-    onUp: () -> Unit,
-    onRight: (() -> Unit)?,
-    onDown: () -> Unit,
-) {
-    val colors = RaviloTheme.colors
-    var focused by rememberFocusVisual()
-    val shape = RoundedCornerShape(24.dp)
-    Row(
-        Modifier.testTag(TitleTabsTags.SEASON_CONTROL).heightIn(min = 40.dp).clip(shape)
-            .background(if (focused) colors.text else colors.surfaceVariant)
-            .semantics { contentDescription = label }
-            .dpadFocusable(
-                focusRequester = requester, onFocused = { focused = true }, onBlurred = { focused = false },
-                onUp = onUp, onRight = onRight, onDown = onDown, onSelect = onOpen,
-            )
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val ink = if (focused) colors.background else colors.text
-        Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
-        Spacer(Modifier.width(8.dp))
-        ChevronGlyph(GlyphDirection.DOWN, ink, 14.dp)
     }
 }
 
@@ -610,7 +591,7 @@ private suspend fun ScrollState.scrollToShow(row: () -> Pair<Int, Int>) {
 
 private val SEASON_LIST_MAX_HEIGHT = 300.dp
 private val SEASON_LIST_GUTTER = 24.dp
-private val SEASON_LIST_CONTROL_SPAN = 56.dp   // the control's row (the list hangs 48 dp under its top) and the 8 dp gap above it
+private val SEASON_LIST_CONTROL_SPAN = 64.dp   // the tab row (about 44 dp), the 10 dp under it and the 8 dp gap above the list (FR-27: it hangs from the tab)
 
 /** One row of the More panel. */
 internal data class MoreRow(val tag: String, val label: String, val onChoose: () -> Unit)

@@ -170,7 +170,6 @@ class TitlePageBottomEdgeTest {
         renderSeries(seasons)
         val chip = hasTestTag(SeriesDetailTags.toggle("s1e1"))
         step(Key.DirectionDown, "Down to the Episodes tab", aTab(TitleTab.EPISODES))
-        if (seasons > 1) step(Key.DirectionDown, "Down to the season control", hasTestTag(TitleTabsTags.SEASON_CONTROL))
         val (card, chipsAtCard) = moveTo("the first episode card", insideTag(SeriesDetailTags.card("s1e1")), chip)
         assertOnTheScreen("the chip under the focused card", chipsAtCard)
         assertTrue(card.top >= 0f, "the focused card's top is at ${card.top}")
@@ -178,8 +177,7 @@ class TitlePageBottomEdgeTest {
         assertEquals(chipsAtCard, chipsAtChip, "the page moved between the card and its chip")
         assertOnTheScreen("the focused chip", listOf(focusedChip))
         // The tabs: Cast & Crew and More Like This each rest with their last line on the screen.
-        moveTo("the Episodes tab", insideTag(TitleTabsTags.tab(TitleTab.EPISODES)), line("Episodes"), key = Key.DirectionUp)
-        if (seasons > 1) { /* Up from the chip went to its card, the control, then the tab */ }
+        moveTo("the Episodes tab", insideTag(TitleTabsTags.tab(TitleTab.EPISODES)), line(if (seasons > 1) "Season" else "Episodes"), key = Key.DirectionUp)
         castThenRelated(tabsFromEpisodes = true)
     }
 
@@ -209,7 +207,7 @@ class TitlePageBottomEdgeTest {
 
     @Test fun `a one-season series - the chips, the roles and the captions stay on the screen`() = episodesThenTheRows(seasons = 1)
 
-    @Test fun `a series with a season control - the same, and the control stays on screen beside the cards`() = episodesThenTheRows(seasons = 3)
+    @Test fun `a series of three seasons - the same, with the season tab first (FR-27)`() = episodesThenTheRows(seasons = 3)
 
     @Test fun `a film - the roles and the captions stay on the screen`() {
         renderFilm()

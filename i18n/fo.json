@@ -933,6 +933,7 @@
   "detail.start_over": "Byrja av nýggjum",
   "detail.shuffle": "Blanda",
   "detail.languages_more_a11y": {"text": "og {n} afturat", "note": "DEB-10870 — draft Faroese."},
+  "detail.season_tab_a11y": {"text": "Sesong {n}, partar, letur ein lista við sesongum upp", "note": "DEB-10871 — draft Faroese."},
   "detail.play_newest": {
     "text": "Spæl nýggjasta",
     "note": "Draft Faroese — review before release."

@@ -137,7 +137,6 @@ class SeriesDetailFocusTest {
     // ── helpers for the tabs ───────────────────────────────────────────────────────────────────────
 
     private fun tab(t: TitleTab) = rule.onNodeWithTag(TitleTabsTags.tab(t), useUnmergedTree = true)
-    private fun control() = rule.onNodeWithTag(TitleTabsTags.SEASON_CONTROL, useUnmergedTree = true)
     private fun shuffle() = rule.onNodeWithTag(TitleTabsTags.SHUFFLE, useUnmergedTree = true)
     private fun toggle(id: String) = rule.onNodeWithTag(SeriesDetailTags.toggle(id), useUnmergedTree = true)
     private fun focusedWithText(text: String) = rule.onNode(
@@ -217,20 +216,22 @@ class SeriesDetailFocusTest {
 
     // ── FR-15, path 2 — the season list ────────────────────────────────────────────────────────────
 
-    @Test fun `FR-15 — the season control opens a list on the shown season, Up and OK choose Season 1, and the row walks back up`() {
+    @Test fun `FR-27 — the first tab reads Season 2, OK opens the list on Season 2, Up and OK choose Season 1, the tab reads Season 1 and the row walks back up`() {
         val d = series(2, 6, shuffle = false)
         render(d, watched(d, upToSeason = 1))   // Season 1 watched: Season 2 is the shown one
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         rule.onNodeWithText("Season 2", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag(SeriesDetailTags.RAIL, useUnmergedTree = true).assertExists()   // the tab is the Episodes tab: the row is under it
         press(Key.Enter)
         rule.onNodeWithTag(TitleTabsTags.seasonRow(1), useUnmergedTree = true).assertIsFocused()   // on the shown season
         press(Key.DirectionUp)
         rule.onNodeWithTag(TitleTabsTags.seasonRow(0), useUnmergedTree = true).assertIsFocused()
         press(Key.Enter)
-        control().assertIsFocused()
+        tab(TitleTab.EPISODES).assertIsFocused()
         rule.onNodeWithTag(TitleTabsTags.SEASON_LIST, useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithText("Season 1", useUnmergedTree = true).assertExists()                       // the row now shows Season 1
+        rule.onNodeWithText("Season 1", useUnmergedTree = true).assertExists()                       // the tab now reads Season 1
+        rule.onNodeWithText("Season 2", useUnmergedTree = true).assertDoesNotExist()
         press(Key.DirectionDown)
         focusedInside(SeriesDetailTags.card("s1e1"))
         press(Key.DirectionDown)
@@ -238,19 +239,42 @@ class SeriesDetailFocusTest {
         press(Key.DirectionUp)
         focusedInside(SeriesDetailTags.card("s1e1"))
         press(Key.DirectionUp)
-        control().assertIsFocused()
+        tab(TitleTab.EPISODES).assertIsFocused()
+        press(Key.DirectionUp)
+        rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
     }
 
-    @Test fun `FR-8 — Back closes the list without a change and focus stays on the control`() {
+    @Test fun `FR-27 FR-8 — Back closes the list without a change and focus stays on the tab`() {
         val d = series(2, 6, shuffle = false)
         render(d, watched(d, upToSeason = 1))
-        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.Enter)
+        press(Key.DirectionDown); press(Key.Enter)
         rule.onNodeWithTag(TitleTabsTags.SEASON_LIST, useUnmergedTree = true).assertExists()
         press(Key.DirectionUp)
         press(Key.Back)
         rule.onNodeWithTag(TitleTabsTags.SEASON_LIST, useUnmergedTree = true).assertDoesNotExist()
-        control().assertIsFocused()
+        tab(TitleTab.EPISODES).assertIsFocused()
         rule.onNodeWithText("Season 2", useUnmergedTree = true).assertExists()   // unchanged
+    }
+
+    @Test fun `FR-27 — a series of one season keeps Episodes and OK on it opens no list`() {
+        val d = series(1, 6, shuffle = false)
+        render(d, watched(d, upToSeason = 0))
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
+        rule.onNodeWithText("Episodes", useUnmergedTree = true).assertExists()
+        press(Key.Enter)
+        rule.onNodeWithTag(TitleTabsTags.SEASON_LIST, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun `FR-27 — the season tab speaks its a11y line, selected when open, and the season line is not drawn`() {
+        val d = series(2, 14, shuffle = true)
+        render(d, watched(d, upToSeason = 1))
+        val node = tab(TitleTab.EPISODES).fetchSemanticsNode()
+        assertEquals(listOf("Season 2, episodes, opens a list of seasons"), node.config[SemanticsProperties.ContentDescription])
+        tab(TitleTab.EPISODES).assertIsSelected()
+        rule.onAllNodesWithText("of 14 watched", substring = true, useUnmergedTree = true).assertCountEquals(0)   // FR-28: the count is on the list's row
+        press(Key.DirectionDown); press(Key.Enter)
+        rule.onNodeWithText("14 of 14 watched", useUnmergedTree = true).assertExists()   // Season 1, all watched, on its row in the list
     }
 
     // ── DEB-10678 — the bar's entry is the section the page was opened from ────────────────────────
@@ -274,11 +298,14 @@ class SeriesDetailFocusTest {
 
     // ── FR-15, paths 3 and 4 — one season ──────────────────────────────────────────────────────────
 
-    @Test fun `FR-15 — a one-season series of 6 has no season control or Shuffle, Down, Down reaches the UP NEXT card, Up the Episodes tab`() {
+    @Test fun `FR-28 FR-15 — a one-season series of 6 has no season tab or Shuffle, Down, Down reaches the UP NEXT card, Up the Episodes tab`() {
         val d = series(1, 6, shuffle = false)
         render(d, watched(d, upToSeason = 0))
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
-        control().assertDoesNotExist()
+        shuffle().assertDoesNotExist()
+        press(Key.DirectionRight)
+        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()   // FR-28: no Shuffle in the row
+        press(Key.DirectionLeft)
         press(Key.DirectionDown)
         tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionDown)
@@ -293,65 +320,21 @@ class SeriesDetailFocusTest {
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
     }
 
-    @Test fun `FR-15 — a one-season series of 13, Down from the Episodes tab enters the row, Shuffle is reached from the last card on screen and Down comes back to it`() {
+    @Test fun `FR-28 — a one-season series of 13, Right from the primary is Shuffle, Down is Episodes, Down enters the row, Up from the last card on screen is Episodes`() {
         val d = series(1, 13, shuffle = true)
         render(d, watched(d, upToSeason = 0))
-        control().assertDoesNotExist()
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        focusedInside(SeriesDetailTags.card("s1e1"))   // DEB-10666: never Shuffle
-        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        shuffle().assertIsFocused()
+        press(Key.DirectionDown)
         tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionDown)
         focusedInside(SeriesDetailTags.card("s1e1"))
         val last = walkRightToLastCardOnScreen()
         kotlin.test.assertNotEquals("s1e1", last)
         press(Key.DirectionUp)
-        shuffle().assertIsFocused()
-        press(Key.DirectionRight)   // the line's right end: nothing, never the app bar
-        shuffle().assertIsFocused()
-        press(Key.DirectionDown)
-        focusedInside(SeriesDetailTags.card(last))
+        tab(TitleTab.EPISODES).assertIsFocused()   // Up from any card is the tab, never a jump across it to Shuffle
         press(Key.DirectionUp)
-        shuffle().assertIsFocused()
-        press(Key.DirectionUp)
-        tab(TitleTab.EPISODES).assertIsFocused()
-    }
-
-    @Test fun `DEB-10700 FR-7 — a one-season series of 13, Left from Shuffle stays on Shuffle and the page keeps the Episodes tab`() {
-        val d = series(1, 13, shuffle = true)
-        render(d, watched(d, upToSeason = 0))
-        control().assertDoesNotExist()
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        walkRightToLastCardOnScreen()
-        press(Key.DirectionUp)
-        shuffle().assertIsFocused()
-        press(Key.DirectionLeft)
-        shuffle().assertIsFocused()
-        tab(TitleTab.EPISODES).assertIsSelected()
-    }
-
-    @Test fun `DEB-10717 FR-7 — 3 x 10, row at its start, control Right Shuffle Down lands on a card that scrolls the row and Up still goes back to Shuffle, Left to the control`() {
-        val d = series(3, 10, shuffle = true)
-        render(d, watched(d, upToSeason = 0))
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
-        press(Key.DirectionRight)
-        shuffle().assertIsFocused()
-        val under = lastCardOnScreen()
-        press(Key.DirectionDown)
-        focusedInside(SeriesDetailTags.card(under))
-        // What the TV's gutter reveal did on landing (DEB-10717): the row moved under the focused card, so card 3 is now the last one
-        // fully on screen. Scrolling it here is the same state, and focus stays on the card.
-        val scrollBy = rule.onNodeWithTag(SeriesDetailTags.RAIL, useUnmergedTree = true).fetchSemanticsNode()
-            .config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action!!
-        rule.runOnUiThread { scrollBy(150f, 0f) }
-        rule.waitForIdle()
-        kotlin.test.assertNotEquals(under, lastCardOnScreen())
-        focusedInside(SeriesDetailTags.card(under))
-        press(Key.DirectionUp)
-        shuffle().assertIsFocused()   // the card Down picked is the card Up answers for, whatever the row did on landing
-        press(Key.DirectionLeft)
-        control().assertIsFocused()
+        shuffle().assertIsFocused()                // the button last left
     }
 
     /** DEB-10671 — the bounds of the focused episode card in the window: left and right edge, and the window's width. */
@@ -386,8 +369,8 @@ class SeriesDetailFocusTest {
     @Test fun `FR-15 — 14 seasons with the 14th shown, the list opens with Season 14 focused and on screen`() {
         val d = series(14, 2, shuffle = true)
         render(d, watched(d, upToSeason = 13))
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         rule.onNodeWithText("Season 14", useUnmergedTree = true).assertExists()
         press(Key.Enter)
         val row = rule.onNodeWithTag(TitleTabsTags.seasonRow(13), useUnmergedTree = true)
@@ -400,53 +383,76 @@ class SeriesDetailFocusTest {
         row.assertIsFocused()
     }
 
-    @Test fun `FR-8 — 14 seasons, Right along the line reaches Shuffle fully inside the window (TV)`() {
+    @Test fun `FR-28 — 14 seasons, Right from the primary reaches Shuffle fully inside the window (TV), and the row is Resume, Shuffle, My List`() {
         val d = series(14, 2, shuffle = true)
         render(d, watched(d, upToSeason = 0))
-        press(Key.DirectionDown); press(Key.DirectionDown)
         press(Key.DirectionRight)
         shuffle().assertIsFocused()
         val root = rule.onRoot().fetchSemanticsNode().size.width
         val node = shuffle().fetchSemanticsNode()
         kotlin.test.assertTrue(node.positionInRoot.x + node.size.width <= root, "Shuffle ends inside the window")
+        press(Key.DirectionRight)
+        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()
     }
 
     // ── R138 / R232 / R201 — the overlay landing late, and the last season ─────────────────────────
 
-    @Test fun `3 seasons, overlay late — Down, Down focuses the control first time, Down enters the row and Up returns to the control, Right reaches Shuffle, Down lands on the last card on screen, Up and Left round-trip`() {
-        val d = series(3, 13, shuffle = true)
-        render(d, watched(d, upToSeason = 0), overlayLate = true)
+    /** FR-28's first path: 2 seasons, 14 episodes, resuming S02E03 (the overlay lands a frame late, R232). */
+    private fun resumingS02E03(d: SeriesDetail) = watched(d, upToSeason = 1) +
+        ("s2e1" to CardPlayState(played = true, playedPct = 1f)) + ("s2e2" to CardPlayState(played = true, playedPct = 1f)) +
+        ("s2e3" to CardPlayState(playedPct = 0.47f, resumeMs = 1_692_000L)) + ("series" to CardPlayState(continueEpisodeId = "s2e3"))
+
+    @Test fun `FR-28 — 2 seasons of 14, resuming S02E03 — primary, Right, Shuffle, Down, Season 2, Up, Shuffle, Left, primary, Down, Season 2, Down, the UP NEXT card, Down, its toggle, Up, the card, Up, Season 2, Up, primary`() {
+        val d = series(2, 14, shuffle = true)
+        render(d, resumingS02E03(d), overlayLate = true)
+        rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
+        press(Key.DirectionRight)
+        shuffle().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
+        rule.onNodeWithText("Season 2", useUnmergedTree = true).assertExists()
+        press(Key.DirectionUp)
+        shuffle().assertIsFocused()
+        press(Key.DirectionLeft)
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
         press(Key.DirectionDown)
         tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionDown)
-        control().assertIsFocused()
+        focusedInside(SeriesDetailTags.card("s2e3"))   // UP NEXT
         press(Key.DirectionDown)
-        focusedInside(SeriesDetailTags.card("s1e1"))
+        toggle("s2e3").assertIsFocused()
         press(Key.DirectionUp)
-        control().assertIsFocused()   // DEB-10666: the card decides, not where focus was before
-        press(Key.DirectionRight)
-        shuffle().assertIsFocused()
-        val last = lastCardOnScreen()
-        kotlin.test.assertNotEquals("s1e1", last)
-        press(Key.DirectionDown)
-        focusedInside(SeriesDetailTags.card(last))   // the card under Shuffle, not the entry card
-        press(Key.DirectionUp)
-        shuffle().assertIsFocused()
-        press(Key.DirectionLeft)
-        control().assertIsFocused()
+        focusedInside(SeriesDetailTags.card("s2e3"))
         press(Key.DirectionUp)
         tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionUp)
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
     }
 
-    @Test fun `11 seasons, active season 11 — Down, Down focuses the control on the first presses and it reads Season 11`() {
+    @Test fun `FR-28 — the presses from the primary, Shuffle 1, the UP NEXT card 2, the season list open 2, and the card back to the primary 2`() {
+        val d = withRails(series(2, 14, shuffle = true), genres = listOf("Drama"))
+        render(d, resumingS02E03(d))
+        press(Key.DirectionRight)                                                                  // 1
+        shuffle().assertIsFocused()
+        press(Key.DirectionLeft)
+        press(Key.DirectionDown); press(Key.DirectionDown)                                         // 2
+        focusedInside(SeriesDetailTags.card("s2e3"))
+        press(Key.DirectionUp); press(Key.DirectionUp)                                             // 2
+        rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
+        press(Key.DirectionDown); press(Key.Enter)                                                 // 2
+        rule.onNodeWithTag(TitleTabsTags.seasonRow(1), useUnmergedTree = true).assertIsFocused()
+        press(Key.Back)
+        press(Key.DirectionUp)
+        press(Key.DirectionDown); press(Key.DirectionRight)                                        // Details: 2 (unchanged)
+        tab(TitleTab.DETAILS).assertIsFocused()
+    }
+
+    @Test fun `11 seasons, active season 11 — Down focuses the first tab on the first press and it reads Season 11`() {
         val d = series(11, 4, shuffle = true)
         render(d, watched(d, upToSeason = 10))
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         rule.onNodeWithText("Season 11", useUnmergedTree = true).assertExists()
     }
 
@@ -458,8 +464,8 @@ class SeriesDetailFocusTest {
         rule.onNodeWithText("Start over · S01E01").assertExists()
         rule.onNodeWithText("All 39 episodes watched").assertExists()
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         rule.onNodeWithText("Season 1", useUnmergedTree = true).assertExists()
     }
 
@@ -480,10 +486,10 @@ class SeriesDetailFocusTest {
         rule.onNodeWithText("Resume · S03E10").assertExists()
         rule.onNodeWithText("All 39 episodes watched").assertExists()   // the finished line stays
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         rule.onNodeWithText("Season 3", useUnmergedTree = true).assertExists()
-        press(Key.DirectionUp); press(Key.DirectionUp)
+        press(Key.DirectionUp)
         press(Key.Enter)
         val ctx = played ?: error("OK did not play")
         org.junit.Assert.assertEquals("s3e10", ctx.episodeId)
@@ -494,8 +500,8 @@ class SeriesDetailFocusTest {
         val d = series(3, 13, shuffle = false, startOver = false)
         render(d, watched(d, upToSeason = 3))
         rule.onNodeWithText("Play · S01E01").assertExists()
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         shuffle().assertDoesNotExist()
     }
 
@@ -571,25 +577,26 @@ class SeriesDetailFocusTest {
     @Test fun `R350-2 — Shuffle, the player, Back lands on Shuffle again, on the Episodes tab`() {
         val d = series(3, 13, shuffle = true)
         val back = renderLeavingForThePlayer(d, watched(d, upToSeason = 0), SeriesReturnTarget())
-        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionRight)
+        press(Key.DirectionRight)
         shuffle().assertIsFocused()
         press(Key.Enter)
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertDoesNotExist()   // the player is on top
         back()
         shuffle().assertIsFocused()
-        press(Key.DirectionUp); press(Key.DirectionUp)
+        tab(TitleTab.EPISODES).assertIsSelected()                        // on the Episodes tab
+        press(Key.DirectionLeft)
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
     }
 
     @Test fun `R350-2 — an episode card in Season 2, the player, Back lands on that card, on Season 2, on Episodes`() {
         val d = series(3, 6, shuffle = false)
         val back = renderLeavingForThePlayer(d, watched(d, upToSeason = 0), SeriesReturnTarget())
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.Enter)
         press(Key.DirectionDown)       // the list opened on Season 1
         press(Key.Enter)               // open Season 2
-        control().assertIsFocused()
+        tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionDown)
         focusedInside(SeriesDetailTags.card("s2e1"))
         press(Key.DirectionRight)
@@ -600,7 +607,7 @@ class SeriesDetailFocusTest {
         focusedInside(SeriesDetailTags.card("s2e2"))
         rule.onNodeWithText("Season 2", useUnmergedTree = true).assertExists()
         press(Key.DirectionUp)
-        control().assertIsFocused()
+        tab(TitleTab.EPISODES).assertIsFocused()
     }
 
     @Test fun `R350-2 — Play, the player, Back lands on Play`() {
@@ -625,8 +632,8 @@ class SeriesDetailFocusTest {
         val d = series(2, 6, shuffle = false)
         val overlay = mapOf("series" to CardPlayState(inContinue = true, continueEpisodeId = "s2e1"))
         val back = renderLeavingForThePlayer(d, overlay, SeriesReturnTarget())
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.Enter)
         press(Key.DirectionUp)         // the list opened on Season 2
         press(Key.Enter)               // choose Season 1
@@ -644,8 +651,8 @@ class SeriesDetailFocusTest {
             ("s3e9" to CardPlayState(played = true, playedPct = 1f))
         render(d, overlay)
         rule.onNodeWithText("Resume · S03E10").assertExists()
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         rule.onNodeWithText("Season 3", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag(SeriesDetailTags.card("s3e10"), useUnmergedTree = true).assertExists()   // the row opened on it
         press(Key.DirectionDown)
@@ -660,12 +667,12 @@ class SeriesDetailFocusTest {
             d.card.id to CardPlayState(),
         )
         render(d, overlay)
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.Enter)
         press(Key.DirectionDown)                // Season 2 in the list
         press(Key.Enter)
-        control().assertIsFocused()
+        tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionDown)
         focusedInside(SeriesDetailTags.card("s2e3"))   // the first unwatched, not the card under the control
     }
@@ -680,21 +687,21 @@ class SeriesDetailFocusTest {
 
     // ── a computer: the page, its keys, and the keyboard's ring ────────────────────────────────────
 
-    @Test fun `desktop — Down, Down, Right, Down, Up, Up, Up walk the line and the row, and Down from Play is the open tab`() {
+    @Test fun `desktop — Right, Down, Down, Up, Up, Left, Down walk the buttons, the tab and the row`() {
         val d = series(3, 13, shuffle = true)
         render(d, watched(d, upToSeason = 0), desktop = true)
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
-        press(Key.DirectionDown); press(Key.DirectionDown)
-        control().assertIsFocused()
         press(Key.DirectionRight)
         shuffle().assertIsFocused()
         press(Key.DirectionDown)
+        tab(TitleTab.EPISODES).assertIsFocused()
+        press(Key.DirectionDown)
         focusedInside(SeriesDetailTags.RAIL)
-        press(Key.DirectionUp)
-        shuffle().assertIsFocused()
         press(Key.DirectionUp)
         tab(TitleTab.EPISODES).assertIsFocused()
         press(Key.DirectionUp)
+        shuffle().assertIsFocused()
+        press(Key.DirectionLeft)
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
         press(Key.DirectionDown)
         tab(TitleTab.EPISODES).assertIsFocused()
@@ -703,7 +710,7 @@ class SeriesDetailFocusTest {
     @Test fun `desktop — Mark watched answers Up, Right and Down`() {
         val d = series(2, 6, shuffle = false)
         render(d, watched(d, upToSeason = 0), desktop = true)
-        press(Key.DirectionDown); press(Key.DirectionDown)   // the tab, the season control
+        press(Key.DirectionDown)                              // the tab
         press(Key.DirectionDown)                              // the rail
         focusedInside(SeriesDetailTags.card("s1e1"))
         press(Key.DirectionDown)
@@ -721,7 +728,7 @@ class SeriesDetailFocusTest {
     @Test fun `desktop — an episode card, the player, Back lands on that card`() {
         val d = series(3, 6, shuffle = true)
         val back = renderLeavingForThePlayer(d, watched(d, upToSeason = 0), SeriesReturnTarget(), desktop = true)
-        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
+        press(Key.DirectionDown); press(Key.DirectionDown)
         focusedInside(SeriesDetailTags.card("s1e1"))
         press(Key.DirectionRight); press(Key.DirectionRight)
         focusedInside(SeriesDetailTags.card("s1e3"))
@@ -884,7 +891,7 @@ class SeriesDetailFocusTest {
         val d = base.copy(nextAiring = dev.jellystructure.shared.tv.NextAiring(season = 3, episode = 1, title = "The Return", airDate = "2027-01-03"))
         render(d, watched(d, upToSeason = 0))
         // Season 1 is shown (nothing watched); the card ends the LAST season's row, so choose Season 2.
-        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.Enter)
+        press(Key.DirectionDown); press(Key.Enter)
         press(Key.DirectionDown); press(Key.Enter)
         press(Key.DirectionDown)
         focusedInside(SeriesDetailTags.card("s2e1"))

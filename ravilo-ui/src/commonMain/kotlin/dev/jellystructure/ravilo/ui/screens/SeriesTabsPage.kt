@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -77,7 +76,6 @@ import dev.jellystructure.ravilo.ui.focus.rememberGutterBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetrying
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetryingOrMoveNative
 import dev.jellystructure.ravilo.ui.focus.restsAboveTvBottomEdge
-import dev.jellystructure.ravilo.ui.focus.tryRequestFocus
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -105,7 +103,7 @@ internal fun comingCardSeasonIndex(seasons: List<dev.jellystructure.shared.tv.Se
 /**
  * DEB-9839 (FR-1 to FR-13, FR-15 to FR-17) — the series page on the TV and the computer: the hero, the tabs, one tab's content.
  * The phone keeps [SeriesDetailLoaded]'s own body. Everything here reads state the server pushed: the playstate overlay, the
- * detail. The focus rules are R343 FR-9's: the tab row, the season line and the buttons are always composed, no requester is
+ * detail. The focus rules are R343 FR-9's: the tab row (its first tab is the season control, FR-27) and the buttons are always composed, no requester is
  * attached inside a lazy item that focus is sent to from outside it, and the episode row is entered only through its restorer.
  */
 @Composable
@@ -209,7 +207,6 @@ internal fun SeriesTabsLoaded(
     val trailerFR = remember { FocusRequester() }
     val moreFR = remember { FocusRequester() }
     val navBarFR = remember { FocusRequester() }
-    val seasonControlFR = remember { FocusRequester() }
     val shuffleFR = remember { FocusRequester() }
     val genreFR = remember { FocusRequester() }
     var lastButton by remember { mutableStateOf(playFR) }
@@ -253,57 +250,15 @@ internal fun SeriesTabsLoaded(
     var moreOpen by remember { mutableStateOf(false) }
     var showTrailer by remember { mutableStateOf(false) }
 
-    // The season line (FR-7): the control with 2+ seasons, the count, Shuffle.
+    // FR-27 — with 2+ seasons the first tab is the season control: *Season 2 ▾*, and OK on it opens FR-8's list under it.
     val hasSeasonControl = detail.seasons.size >= 2
-    val seasonWatched = episodes.count { overlay[it.id]?.played == true }
-    val countLabel = if (overlayLoaded && !nf && episodes.isNotEmpty()) str("detail.season_watched", mapOf("w" to seasonWatched.toString(), "n" to episodes.size.toString())) else null
     val hasShuffle = canShuffle
     val focusEntryCard: () -> Unit = {
         requestFocusRetryingOrMoveNative(scope, if (entryCardId != null && entryCardId == returnCardId) returnCardFR else entryCardFR, focusManager, androidx.compose.ui.focus.FocusDirection.Down)
     }
-    // DEB-10666 (FR-7 am. 2026-12-25) — Shuffle is reached from the card under it, never by a jump across the screen.
-    var aimedAtCard by remember { mutableStateOf(false) }
-    val cardFRs = remember(railGroups) { railGroups.associate { it.first().id to FocusRequester() } }
-    /** The last real card fully on screen in the row (the *Coming* item is not a card; a group is one item). */
-    val cardUnderShuffleId: () -> String? = {
-        val info = epRowState.layoutInfo
-        info.visibleItemsInfo.lastOrNull { it.key != "coming" && it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset }?.key as? String
-    }
-    // DEB-10717 — the card Down from Shuffle chose. Landing on it can scroll the row (the gutter reveal), which moves "the last card fully
-    // on screen" on to its neighbour; Up from the card Down chose goes back to Shuffle until focus moves along the row.
-    var shuffleCardId by remember { mutableStateOf<String?>(null) }
-    val focusCardUnderShuffle: () -> Unit = {
-        val id = cardUnderShuffleId()
-        shuffleCardId = id
-        val fr = when {
-            id == null -> null
-            id == returnCardId -> returnCardFR
-            id == entryCardId -> entryCardFR
-            else -> cardFRs[id]
-        }
-        if (fr == null) focusEntryCard()
-        else {
-            // The rail's restorer sends a request aimed at one card to the card it last held (RowEntry.kt, R350 FR-1); this one is aimed.
-            aimedAtCard = true
-            val took = fr.tryRequestFocus()
-            aimedAtCard = false
-            if (!took) requestFocusRetryingOrMoveNative(scope, fr, focusManager, androidx.compose.ui.focus.FocusDirection.Down)
-        }
-    }
-    // Down from the Episodes tab: the season control, else the row; never Shuffle (FR-7).
-    val enterEpisodes: () -> Unit = {
-        when {
-            hasSeasonControl -> requestFocusRetrying(scope, seasonControlFR)
-            else -> focusEntryCard()
-        }
-    }
-    val upFromRow: (String) -> Unit = { cardId ->
-        when {
-            hasShuffle && (cardId == shuffleCardId || cardId == cardUnderShuffleId()) -> runCatching { shuffleFR.requestFocus() }
-            hasSeasonControl -> runCatching { seasonControlFR.requestFocus() }
-            else -> focusOpenTab()
-        }
-    }
+    // FR-28 — Down from the Episodes tab enters the row; Up from any card returns to the tab. Nothing passes over a row.
+    val enterEpisodes: () -> Unit = focusEntryCard
+    val upFromRow: () -> Unit = focusOpenTab
 
     // Arriving: the primary button; coming back from the player or a page: the control that started it (R350 FR-2, DEB-5839 FR-1).
     LaunchedEffect(Unit) {
@@ -360,7 +315,13 @@ internal fun SeriesTabsLoaded(
     }
     val favorite = overlay[detail.card.id]?.favorite == true
     val moreItem = continueMoreItem(overlay[detail.card.id])
+    // FR-28 — the row's composition: *Trailer* is the first row of *More* only when the row would hold six.
+    val heroRow = seriesHeroButtons(
+        hasPrimary = playTarget != null, another = onAnother != null, shuffle = hasShuffle,
+        trailer = detail.trailer != null, hasContinueItem = moreItem != null,
+    )
     val moreRows = buildList {
+        if (heroRow.trailerInMore) add(MoreRow(TitleTabsTags.MORE_TRAILER, "▷ ${str("action.trailer")}") { moreOpen = false; showTrailer = true })
         moreItem?.let { item ->
             add(MoreRow(TitleTabsTags.MORE_CONTINUE, str(item.labelKey)) { moreOpen = false; onContinueHidden(item.hide) })
         }
@@ -437,6 +398,13 @@ internal fun SeriesTabsLoaded(
                     modifier = Modifier.widthIn(min = 150.dp).testTag(SeriesDetailTags.ANOTHER),
                     onFocused = { lastButton = anotherFR }, onUp = toBar, onDown = toTabs, onSelect = onAnother,
                 )
+                // FR-28 — *Shuffle* is a hero button after the primary (after *Another one* on a *Surprise me* page), a glyph and its word.
+                if (SeriesHeroButton.SHUFFLE in heroRow.buttons) RaviloButton(
+                    label = str("detail.shuffle"), focusRequester = shuffleFR, style = ButtonStyle.GHOST,
+                    leading = { tint -> dev.jellystructure.ravilo.ui.components.ShuffleGlyph(tint, 16.dp) },
+                    modifier = Modifier.testTag(TitleTabsTags.SHUFFLE),
+                    onFocused = { lastButton = shuffleFR }, onUp = toBar, onDown = toTabs, onSelect = startShuffle,
+                )
                 RaviloButton(
                     label = if (favorite) str("detail.in_my_list") else "+ ${str("nav.my_list")}",
                     focusRequester = if (playTarget == null) playFR else myListFR, style = ButtonStyle.GHOST,
@@ -445,14 +413,14 @@ internal fun SeriesTabsLoaded(
                     onFocused = { lastButton = if (playTarget == null) playFR else myListFR }, onUp = toBar, onDown = toTabs,
                     onSelect = { onMarkFavorite(!favorite) },
                 )
-                if (detail.trailer != null) RaviloButton(
+                if (SeriesHeroButton.TRAILER in heroRow.buttons) RaviloButton(
                     label = "▷ ${str("action.trailer")}", focusRequester = trailerFR, style = ButtonStyle.GHOST,
                     modifier = Modifier.widthIn(min = 130.dp).testTag(TitleTabsTags.TRAILER),
                     onFocused = { lastButton = trailerFR }, onUp = toBar, onDown = toTabs, onSelect = { showTrailer = true },
                 )
-                // FR-4 — a series with no Continue Watching item has no More at all.
+                // FR-4 — a series with no Continue Watching item has no More at all (unless Trailer moved into it, FR-28).
                 val moreWord = str("action.more")
-                if (moreRows.isNotEmpty()) RaviloButton(
+                if (SeriesHeroButton.MORE in heroRow.buttons) RaviloButton(
                     label = "⋯ $moreWord", focusRequester = moreFR, style = ButtonStyle.GHOST,
                     modifier = Modifier.widthIn(min = 120.dp).anchoredTo(anchor).testTag(TitleTabsTags.MORE).semantics { contentDescription = moreWord },
                     onFocused = { lastButton = moreFR }, onUp = toBar, onDown = toTabs, onSelect = { moreOpen = true },
@@ -462,6 +430,7 @@ internal fun SeriesTabsLoaded(
         below = {
             TitleTabRow(
                 tabs = tabs, open = openTab, onOpen = { openTabState = it }, requesters = tabFRs,
+                seasonTab = if (hasSeasonControl) SeasonTab(currentSeason?.index ?: 1, str("detail.season_n", mapOf("n" to (currentSeason?.index ?: 1).toString()))) { seasonListOpen = true } else null,
                 onUp = { if (openTab != TitleTab.DETAILS || !detailsPaging.up()) runCatching { lastButton.requestFocus() } },
                 onDown = {
                     when (openTab) {
@@ -477,51 +446,29 @@ internal fun SeriesTabsLoaded(
             when (shown) {
                 TitleTab.EPISODES -> Box {
                     Column {
-                        if (hasSeasonControl || countLabel != null || hasShuffle) Row(
-                            Modifier.fillMaxWidth().padding(horizontal = raviloHPad).heightIn(min = 44.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        ) {
-                            if (hasSeasonControl) SeasonControl(
-                                label = str("detail.season_n", mapOf("n" to (currentSeason?.index ?: 1).toString())),
-                                requester = seasonControlFR, onOpen = { seasonListOpen = true },
-                                onUp = focusOpenTab, onRight = if (hasShuffle) {{ runCatching { shuffleFR.requestFocus() } }} else null,
-                                onDown = focusEntryCard,
-                            )
-                            countLabel?.let { Text(it, color = colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false) }
-                            Spacer(Modifier.weight(1f))
-                            if (hasShuffle) ShuffleButton(
-                                label = str("detail.shuffle"), requester = shuffleFR, onUp = focusOpenTab,
-                                // DEB-10700 — no control, nothing to the left: consumed, or the native search finds the tab and swaps the page.
-                                onLeft = if (hasSeasonControl) {{ runCatching { seasonControlFR.requestFocus() } }} else {{ }},
-                                onDown = focusCardUnderShuffle, onSelect = startShuffle,
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
                         if (episodes.isEmpty()) Text(str("detail.no_episodes"), color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = raviloHPad))
                         else androidx.compose.runtime.key(selectedSeasonIdx) {
                             GutterRevealed { ArrowRow(
                                 state = epRowState,
                                 modifier = Modifier.testTag(SeriesDetailTags.RAIL)
-                                    .focusProperties { val restore = onEnter; onEnter = { if (!aimedAtCard) restore() } }
                                     .focusRestorer().restsAboveTvBottomEdge(raviloTrackPadV),
                                 contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                                 horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                             ) {
-                                fun cardUp(id: String) = Modifier.onKeyEvent { ev ->
-                                    if (ev.type != KeyEventType.KeyDown) false
-                                    else if (ev.key == Key.DirectionUp) { upFromRow(id); shuffleCardId = null; true }
-                                    else { if (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight) shuffleCardId = null; false }
+                                // FR-28 — Up from any card returns to the tab.
+                                val cardUp = Modifier.onKeyEvent { ev ->
+                                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) { upFromRow(); true } else false
                                 }
                                 if (comingLeads) item(key = "coming", contentType = "coming") { ComingCardView(coming!!) }
                                 items(railGroups.size, key = { i -> railGroups[i].first().id }, contentType = { "tile" }) { i ->
                                     val group = railGroups[i]
                                     val first = group.first()
-                                    val cardFR = if (first.id == returnCardId) returnCardFR else if (first.id == entryCardId) entryCardFR else cardFRs[first.id]
+                                    val cardFR = if (first.id == returnCardId) returnCardFR else if (first.id == entryCardId) entryCardFR else null
                                     if (group.size > 1) {
                                         val targetEp = groupEntryPoint(group, overlay)
                                         val groupWatched = group.all { overlay[it.id]?.played == true }
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Box(cardUp(first.id).testTag(SeriesDetailTags.card(first.id))) {
+                                            Box(cardUp.testTag(SeriesDetailTags.card(first.id))) {
                                                 MultiEpisodeCard(
                                                     episodes = group, focusRequester = cardFR,
                                                     isResumeGroup = overlayLoaded && !nf && group.any { it.id == resumeEpId },
@@ -536,7 +483,7 @@ internal fun SeriesTabsLoaded(
                                     } else {
                                         val epWatched = overlay[first.id]?.played == true
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Box(cardUp(first.id).testTag(SeriesDetailTags.card(first.id))) {
+                                            Box(cardUp.testTag(SeriesDetailTags.card(first.id))) {
                                                 EpisodeCard(
                                                     episode = first, focusRequester = cardFR,
                                                     isResumeEpisode = overlayLoaded && !nf && first.id == resumeEpId,
@@ -562,9 +509,10 @@ internal fun SeriesTabsLoaded(
                         }
                         SeasonList(
                             rows = rows, shown = selectedSeasonIdx, scope = scope,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = raviloHPad, top = 48.dp).zIndex(5f),
-                            onChoose = { i -> selectedSeasonIdx = i; autoSeasonDone = true; seasonListOpen = false; requestFocusRetrying(scope, seasonControlFR) },
-                            onClose = { seasonListOpen = false; requestFocusRetrying(scope, seasonControlFR) },
+                            // FR-27 — anchored under the first tab, which the list's close and a choice both return to.
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = raviloHPad).zIndex(5f),
+                            onChoose = { i -> selectedSeasonIdx = i; autoSeasonDone = true; seasonListOpen = false; requestFocusRetrying(scope, tabFRs.getValue(TitleTab.EPISODES)) },
+                            onClose = { seasonListOpen = false; requestFocusRetrying(scope, tabFRs.getValue(TitleTab.EPISODES)) },
                         )
                     }
                 }
@@ -593,28 +541,9 @@ internal fun SeriesTabsLoaded(
         overlay = {
             if (moreOpen) MorePanel(moreRows, anchor, scope) { moreOpen = false }
             val trailer = detail.trailer
-            if (showTrailer && trailer != null) TrailerOverlay(trailer = trailer, title = detail.card.title, onClose = { showTrailer = false; runCatching { trailerFR.requestFocus() } })
+            if (showTrailer && trailer != null) TrailerOverlay(trailer = trailer, title = detail.card.title, onClose = { showTrailer = false; runCatching { (if (heroRow.trailerInMore) moreFR else trailerFR).requestFocus() } })
         },
     )
-}
-
-/** FR-7, round 2 — *Shuffle* at the line's right end: a pill that grows from its right edge. */
-@Composable
-internal fun ShuffleButton(label: String, requester: FocusRequester, onUp: () -> Unit, onLeft: (() -> Unit)?, onDown: () -> Unit, onSelect: () -> Unit) {
-    val colors = RaviloTheme.colors
-    var focused by rememberFocusVisual()
-    val shape = RoundedCornerShape(24.dp)
-    Row(
-        Modifier.testTag(TitleTabsTags.SHUFFLE).heightIn(min = 40.dp).clip(shape).background(if (focused) colors.text else colors.surfaceVariant)
-            .dpadFocusable(focusRequester = requester, onFocused = { focused = true }, onBlurred = { focused = false }, onUp = onUp, onLeft = onLeft, onDown = onDown, onRight = {}, onSelect = onSelect)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val ink = if (focused) colors.background else colors.text
-        ShuffleGlyph(ink, 16.dp)
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
-    }
 }
 
 /** FR-7, round 2 — the toggle under a card: its word 26 px (13 sp) and the toggle 56 px (28 dp) tall, as it is read to act on. */

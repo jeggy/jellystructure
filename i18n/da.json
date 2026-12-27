@@ -933,6 +933,7 @@
   "detail.start_over": "Start forfra",
   "detail.shuffle": "Bland",
   "detail.languages_more_a11y": {"text": "og {n} mere", "note": "DEB-10870 — draft Danish."},
+  "detail.season_tab_a11y": {"text": "Sæson {n}, afsnit, åbner en liste over sæsoner", "note": "DEB-10871 — draft Danish."},
   "detail.play_newest": {
     "text": "Afspil nyeste",
     "note": "Draft Danish — review before release."
