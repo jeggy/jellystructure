@@ -441,6 +441,41 @@ what the workflows do and what to read, not when to cut.
 - (d) `scripts/test-mac-diff-base.sh` stays green, and a pull request and a release still run the Mac build inside
   `ci.yml`, blocking.
 
+## Amendment (2026-12-27, DEB-11116): a no-runner cancel still reads `failure`, and the CI watch reads it by its fingerprint
+
+**What happened.** From 2026-12-26 17:13 to 2026-12-27 14:25 UTC, five `Mac build on main` runs (`5da1c0b69`,
+`73401ad00`, `e0627fe34`, `b62ec5192`, `7854a5bf7`) ended the same way. `macos / changed` succeeded. `macos / macos` was
+cancelled 15:00 after it queued, with `runner_name` empty and zero steps run, and the run concluded `failure`. Each
+time, the next Mac-shaped push built the Mac with all its steps (`4118d66e4`, `eb5ba25c2`, `334c5d48a`, `a429ab8c5`,
+`74c422404`). The longest any Mac change stayed unbuilt was about 65 minutes. So acceptance (b) of the 2026-12-23
+amendment holds on real runs, and those five `failure`s cost nothing but the signal. The CI watch counted them as one
+non-code cause repeating, which is its 3-run rule working as written.
+
+**Decision: the workflows do not change.** Options considered and refused:
+- *Make the run conclude `cancelled` or neutral.* No workflow key can do this. GitHub derives the run's conclusion from
+  its jobs. A later `if: always()` job can report a cancelled job but cannot change its result, and
+  `continue-on-error` does not cover a cancel (2026-11-04).
+- *Retry once from inside the workflow.* This was refused on 2026-12-23, and the mechanics make it worse than it
+  looks. A run cannot re-run its own jobs while it is still in progress. A dispatched fresh run is
+  `event: workflow_dispatch`, which `scripts/mac-diff-base.sh` does not read as a base, and it would queue for the same
+  pool. The next Mac-shaped push is already the retry (DEB-7140).
+
+**What changes is how the CI watch reads the run.** A `Mac build on main` run that concludes `failure` is a
+**no-runner cancel** when all four of these hold, read from the run's jobs and never from its prose:
+1. the workflow is `Mac build on main`;
+2. every job except `macos / macos` concluded `success`;
+3. `macos / macos` concluded `cancelled`;
+4. `macos / macos` has an empty `runner_name` and an empty `steps` list.
+
+A no-runner cancel is GitHub's pool. It is not a Mac break, it is not filed, and it does not count toward the
+"same non-code cause on 3 runs" rule, because this spec already settles what it means. A `macos / macos` that concluded
+`failure`, or `cancelled` with any step run, is a Mac break and is read as red like any other.
+
+**What does become a row: a Mac build owed for more than 24 hours.** That is a no-runner cancel with no later
+`macos / macos` `success` (steps run) in the same workflow within 24 hours. A release runs the Mac build inside
+`ci.yml`, blocking, so an outage that long would stall a cut whole (2026-12-23). The row says so before the cut
+finds out.
+
 ## Amendment (2026-10-12): acceptance 2 is not provable on the MacBook as it stands, and the install path has a trap
 
 From the Mac walk (DEB-721) and DEB-756.
