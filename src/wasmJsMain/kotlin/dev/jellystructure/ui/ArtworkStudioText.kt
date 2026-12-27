@@ -154,7 +154,7 @@ internal fun paintTextStage(d: StudioDraft, stage: HTMLElement) {
     val r = asRect(stage.unsafeCast<JsAny>()).split(",").map { it.toDouble() }
     val k = min(max(60.0, r[2] - 36.0) / cw, max(60.0, r[3] - 36.0) / ch)
     val vw = (cw * k).roundToInt(); val vh = (ch * k).roundToInt()
-    stage.innerHTML = """<div class="as-cv${if (d.textOnly) " checker" else ""}" id="as-cv" style="width:${vw}px;height:${vh}px"><canvas id="as-canvas" width="$cw" height="$ch" style="width:100%;height:100%;display:block"></canvas><div id="as-ov" style="position:absolute;inset:0"></div></div>"""
+    stage.innerHTML = """<div class="as-cv${if (d.textOnly) " checker" else ""}" id="as-cv" style="width:${vw}px;height:${vh}px"><canvas id="as-canvas" width="$cw" height="$ch" style="width:100%;height:100%;display:block"></canvas>${guidesHtml(d)}<div id="as-ov" style="position:absolute;inset:0"></div></div>"""
     relayout(d)
     repaintCanvas(d)
     buildOverlay(d)
@@ -168,6 +168,7 @@ internal fun repaintCanvas(d: StudioDraft) {
     asClear(cv)
     if (!d.textOnly) asDraw(cv, base, 0.0, 0.0, cw, ch, 0.0, 0.0, cw, ch)
     d.layers.forEachIndexed { i, l -> d.layouts.getOrNull(i)?.let { paintLayer(cv, l, it) } }
+    paintPreview(d)
 }
 
 private fun pct(v: Double, of: Double) = "${(v / of * 100)}%"
@@ -188,9 +189,9 @@ internal fun buildOverlay(d: StudioDraft) {
     ov.innerHTML = d.layers.indices.joinToString("") { i ->
         val lay = d.layouts.getOrNull(i) ?: return@joinToString ""
         val sel = i == d.sel
-        val warn = if (sel) readability(d, i) else null
+        val said = flagLine(d, i, cw, ch)
         val pad = 4.0
-        """<div class="as-layer left${if (sel) " sel" else ""}${if (warn != null) " warn" else ""}" data-layer="$i" tabindex="${if (sel) 0 else -1}" role="button" aria-label="Text layer ${i + 1}: ${d.layers[i].text.esc()}" style="left:${pct(lay.left - pad, cw)};top:${pct(lay.top - pad, ch)};width:${pct(lay.width + 2 * pad, cw)};height:${pct(lay.height + 2 * pad, ch)};touch-action:none">${if (sel) """<span class="lh tl" data-lh="tl"></span><span class="lh br" data-lh="br"></span>""" else ""}${if (warn != null) """<span class="as-flag">⚠ Hard to read here</span>""" else ""}</div>"""
+        """<div class="as-layer left${if (sel) " sel" else ""}${if (said != null) " warn" else ""}" data-layer="$i" tabindex="${if (sel) 0 else -1}" role="button" aria-label="Text layer ${i + 1}: ${d.layers[i].text.esc()}" style="left:${pct(lay.left - pad, cw)};top:${pct(lay.top - pad, ch)};width:${pct(lay.width + 2 * pad, cw)};height:${pct(lay.height + 2 * pad, ch)};touch-action:none">${if (sel) """<span class="lh tl" data-lh="tl"></span><span class="lh br" data-lh="br"></span>""" else ""}${if (said != null) """<span class="as-flag">⚠ ${said.esc()}</span>""" else ""}</div>"""
     } + "<div id=\"as-snaps\"></div>"
     wireOverlay(d, ov, cw, ch)
 }
@@ -208,11 +209,26 @@ private fun showGuides(d: StudioDraft, guides: List<SnapGuide>) {
     }
 }
 
+/** The words on a layer's warning flag: *Hard to read here* (on the selected layer, FR-10.2) and what Ravilo does to its place (FR-9.3), or null. */
+private fun flagLine(d: StudioDraft, i: Int, cw: Double, ch: Double): String? {
+    val hard = if (i == d.sel && readability(d, i) != null) "Hard to read here" else null
+    return listOfNotNull(hard, guideWarn(d, i, cw, ch)?.label).joinToString(" · ").ifBlank { null }
+}
+
 private fun moveBox(d: StudioDraft, i: Int, cw: Double, ch: Double) {
     val el = document.querySelector("#as-ov [data-layer=\"$i\"]") as? HTMLElement ?: return
     val lay = d.layouts.getOrNull(i) ?: return
     el.style.left = pct(lay.left - 4.0, cw); el.style.top = pct(lay.top - 4.0, ch)
     el.style.width = pct(lay.width + 8.0, cw); el.style.height = pct(lay.height + 8.0, ch)
+    // The warning follows the box while it is dragged (FR-9.3).
+    val said = flagLine(d, i, cw, ch)
+    if (said != null) el.classList.add("warn") else el.classList.remove("warn")
+    var flag = el.querySelector(".as-flag") as? HTMLElement
+    if (said == null) flag?.remove()
+    else {
+        if (flag == null) { flag = document.createElement("span") as HTMLElement; flag.className = "as-flag"; el.appendChild(flag) }
+        flag.textContent = "⚠ $said"
+    }
 }
 
 /** A live change from a drag or a nudge: the first of a gesture records the *Undo* step, the picture and box follow, the panel waits for the gesture's end. */
@@ -395,7 +411,7 @@ internal fun logoCheckHtml(d: StudioDraft): String {
 }
 
 internal fun textToolsHtml(d: StudioDraft): String =
-    """<span class="grow"></span><button type="button" class="as-tool ico" data-t="undo" aria-label="Undo" title="Undo"${if (d.history.canUndo) "" else " disabled"}>↶</button><button type="button" class="as-tool ico" data-t="redo" aria-label="Redo" title="Redo"${if (d.history.canRedo) "" else " disabled"}>↷</button>"""
+    """<span class="grow"></span>""" + guidesToolHtml(d) + """<button type="button" class="as-tool ico" data-t="undo" aria-label="Undo" title="Undo"${if (d.history.canUndo) "" else " disabled"}>↶</button><button type="button" class="as-tool ico" data-t="redo" aria-label="Redo" title="Redo"${if (d.history.canRedo) "" else " disabled"}>↷</button>"""
 
 /** The Text step's panel on desktop, every section in turn; on a phone the sheet shows one at a time (FR-6.2). */
 internal fun textPanelHtml(d: StudioDraft): String {

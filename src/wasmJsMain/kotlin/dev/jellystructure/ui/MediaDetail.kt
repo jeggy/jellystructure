@@ -3955,6 +3955,12 @@ private var artItem: MediaItem? = null
 private var artScope: CoroutineScope? = null
 private var artTargets: List<ArtTarget> = emptyList()
 private var artSel = 0
+private var artRecipes: Set<String> = emptySet()                          // DEB-10849: the targets with a stored recipe, for *Edit* (FR-14.2)
+private var artPrevious: Map<String, List<StudioPrevious>> = emptyMap()   // and the files a write replaced, for *Previous (n)* (FR-14.3)
+private var artRestoring = false
+
+/** The vault's name for a target: `poster`, `backdrop`, `clearlogo` or `season:2`; null for an episode still, which the studio does not make. */
+private fun ArtTarget.vaultKey(): String? = when (kind) { "asset" -> asset; "season" -> "season:$season"; else -> null }
 private var artResp: ArtworkCandidatesResponse? = null
 private var artLang = ""        // unified language/text filter (Phase 48):
                                 // "" = All · "textless" = no text · "withtext" = any language · else a language code
@@ -3982,7 +3988,7 @@ private fun artFilterLabel(sel: String): String = when (sel) {
     else -> sel.uppercase()
 }
 
-private suspend fun loadArtworkTab(item: MediaItem, scope: CoroutineScope) {
+private suspend fun loadArtworkTab(item: MediaItem, scope: CoroutineScope, keep: Int = 0) {
     injectArtworkStyles()
     artId = item.id
     artItem = item
@@ -3994,10 +4000,13 @@ private suspend fun loadArtworkTab(item: MediaItem, scope: CoroutineScope) {
     }
     artTargets = buildArtTargets(item)
     if (artTargets.isEmpty()) return
-    artSel = 0
+    // FR-7: asked of the server on every redraw, never kept from before the change.
+    artRecipes = loadRecipeKeys(item.id)
+    artPrevious = loadPrevious(item.id)
+    artSel = keep.coerceIn(0, artTargets.size - 1)
     renderArtRail()
     wireArtRail()
-    selectArtTarget(0)
+    selectArtTarget(artSel)
 }
 
 /** Item-level assets, plus (for series) per-season posters and per-episode stills. */
@@ -4078,7 +4087,22 @@ private fun renderArtRail() {
               <div><div class="art-rail-label">${t.label.esc()}</div><div class="tiny muted">$sub</div></div>
            </div>""")
     }
-    rail.innerHTML = sb.toString()
+    rail.innerHTML = if (isPhone()) assetSelectHtml(item?.kind == MediaKind.TV_SHOW) else sb.toString()
+}
+
+/** FR-6.5: on a phone the rail is an *Asset* select, so the current picture, *Make artwork*, *Edit* and *Previous* are on the first screen. */
+private fun assetSelectHtml(series: Boolean): String {
+    val groups = artTargets.withIndex().groupBy { it.value.kind }
+    val opts = groups.entries.joinToString("") { (kind, items) ->
+        val label = when (kind) { "season" -> "Season posters"; "episode" -> "Episode stills"; else -> "Item artwork" }
+        "<optgroup label=\"$label\">" + items.joinToString("") { (i, t) ->
+            val sub = if (t.onDisk) "on disk" else "missing"
+            "<option value=\"$i\"${if (i == artSel) " selected" else ""}>${t.label.esc()} · $sub</option>"
+        } + "</optgroup>"
+    }
+    val walk = if (artTargets.any { it.kind == "season" }) """<button id="art-walk-btn" class="btn sm ghost" style="width:100%;margin-top:8px">✦ Make every season poster</button>""" else ""
+    val fetch = if (series) """<button id="art-fetch-missing" class="btn sm ghost" style="width:100%;margin-top:8px">Fetch all missing</button>""" else ""
+    return """<div class="field" style="margin-bottom:4px"><label for="art-asset-sel">Asset</label><select id="art-asset-sel" class="select" style="width:100%">$opts</select></div>$fetch$walk"""
 }
 
 private fun wireArtRail() {
@@ -4107,6 +4131,12 @@ private fun wireArtRail() {
         val item = artItem ?: return@addEventListener
         val seasons = artTargets.filter { it.kind == "season" }.map { it.season }.sorted()
         if (seasons.isNotEmpty()) StudioWalk(item, seasons, scope) { artItem?.let { scope.launch { loadArtworkTab(it, scope) } }; Unit }.start()
+    }
+    (document.getElementById("art-asset-sel") as? org.w3c.dom.HTMLSelectElement)?.addEventListener("change") {
+        val idx = (document.getElementById("art-asset-sel") as? org.w3c.dom.HTMLSelectElement)?.value?.toIntOrNull() ?: return@addEventListener
+        artSel = idx
+        renderArtRail(); wireArtRail()
+        artScope?.launch { selectArtTarget(idx) }
     }
     document.querySelectorAll("#art-rail .art-rail-row").let { rows ->
         for (i in 0 until rows.length) {
@@ -4298,6 +4328,7 @@ private fun renderArtGallery() {
     val homeVideo = artItem?.kind == MediaKind.HOME_VIDEO
     val canMake = (t.kind == "asset" && (t.asset == "poster" || t.asset == "backdrop" || t.asset == "clearlogo")) || t.kind == "season"
     val makeFirst = homeVideo || artItem?.tmdbId == null
+    val editKey = t.vaultKey()
     val makeBtn = if (canMake) """<button id="art-make-btn" class="btn sm primary">${if (t.kind == "season") "Make season poster" else "Make artwork"}</button>""" else ""
     gallery.innerHTML = """
       <div class="row center" style="margin-bottom:8px;">
@@ -4307,11 +4338,13 @@ private fun renderArtGallery() {
         ${if (makeFirst) makeBtn else ""}
         ${if (canUpload) """<button id="art-upload-btn" class="btn sm ghost">Upload</button>""" else ""}
         ${if (makeFirst) "" else makeBtn}
+        ${if (editKey != null && t.onDisk && editKey in artRecipes) """<button id="art-edit-btn" class="btn sm" title="Reopen the studio on this picture's crop, fixes and text">✎ Edit</button>""" else ""}
         ${if (homeVideo) "" else """<button id="art-url-btn" class="btn sm ghost">Paste URL</button>"""}
         ${if (t.kind == "asset" && t.onDisk) """<button id="art-clear-btn" class="btn sm bad" title="Delete the on-disk ${t.label.lowercase()} — cannot be undone">Clear</button>""" else ""}
       </div>
       $currentPreview
       ${if (homeVideo) """<div class="art-grid">$localTile</div>""" else ""}
+      ${if (editKey != null) previousHtml(artId, editKey, artPrevious[editKey].orEmpty(), artRestoring) else ""}
       ${if (homeVideo) "" else """
       <div class="art-explain ${if (fellBack) "warn" else ""}">$explainer</div>
       <div class="art-filterbar">
@@ -4393,10 +4426,10 @@ private fun wireArtGallery() {
             }
         }
     }
-    document.getElementById("art-make-btn")?.addEventListener("click") {
-        val item = artItem ?: return@addEventListener
-        val onSaved = { artItem?.let { scope.launch { loadArtworkTab(it, scope) } }; Unit }
-        if (t.kind == "season") { openSeasonStudio(scope, item, t.season, null, onSaved); return@addEventListener }
+    fun launchStudio(restore: StudioRecipeAnswer?) {
+        val item = artItem ?: return
+        val onSaved = { artItem?.let { scope.launch { loadArtworkTab(it, scope, keep = artSel) } }; Unit }
+        if (t.kind == "season") { openSeasonStudio(scope, item, t.season, null, restore, onSaved); return }
         openArtworkStudio(
             scope, item.id, item.title, t.asset, null,
             item.episodes.map { it.filename to (it.title?.takeIf { n -> n.isNotBlank() } ?: it.filename) }.distinctBy { it.first },
@@ -4404,8 +4437,44 @@ private fun wireArtGallery() {
             currentAsset = if (t.kind == "asset" && t.onDisk && t.asset != "clearlogo") t.asset else null,
             year = item.year?.toString(),
             hasLogo = artTargets.any { it.asset == "clearlogo" && it.onDisk },
+            restore = restore,
             onSaved = onSaved,
         )
+    }
+    document.getElementById("art-make-btn")?.addEventListener("click") { launchStudio(null) }
+    // FR-14.2: *Edit* reopens the studio on the stored recipe, from the server's answer.
+    document.getElementById("art-edit-btn")?.addEventListener("click") {
+        val key = t.vaultKey() ?: return@addEventListener
+        scope.launch {
+            val ans = fetchRecipe(artId, key)
+            if (ans == null) { showDetailMsg("This picture's recipe could not be read.", false); return@launch }
+            launchStudio(ans)
+        }
+    }
+    // FR-14.3: *Restore* writes a previous file back through the same write and lock; what it replaced goes to *Previous*, so a restore can be undone.
+    document.querySelectorAll("#art-gallery [data-restore]").let { els ->
+        for (i in 0 until els.length) {
+            val btn = els.item(i) as? HTMLElement ?: continue
+            btn.addEventListener("click") {
+                val key = t.vaultKey() ?: return@addEventListener
+                val entry = btn.getAttribute("data-restore") ?: return@addEventListener
+                if (artRestoring) return@addEventListener
+                artRestoring = true
+                scope.launch {
+                    showDetailMsg("Restoring ${t.label.lowercase()}…", true)
+                    val status = restorePrevious(artId, key, entry)
+                    artRestoring = false
+                    if (status == 200) {
+                        showDetailMsg("${t.label} restored. The picture it replaced is under Previous.", true)
+                        artStillBust++
+                        artItem?.let { loadArtworkTab(it, scope, keep = artSel) }
+                    } else {
+                        showDetailMsg(if (status == 404) "That picture is gone." else "The picture could not be restored.", false)
+                        renderArtGallery(); wireArtGallery()
+                    }
+                }
+            }
+        }
     }
     document.getElementById("art-url-btn")?.addEventListener("click") {
         val url = kotlinx.browser.window.prompt("Image URL (https://…)")?.trim()

@@ -277,6 +277,14 @@ server after every change.
 
    The preview follows every change in the draft.
 
+**Detail the build fixed (2026-12-27, DEB-10849).** The table is `ArtworkGuides` (commonMain), drawn by `ArtworkStudioGuides.kt`; *Edit*, *Previous* and the phone's *Asset* select are `ArtworkStudioHistory.kt` and `MediaDetail.kt`.
+- **The two values the round guessed, read from Ravilo.** The phone hero is `PhoneLine.HERO` (`PhoneTitleRules.kt`) 330 dp tall across a 412 dp phone, `Crop`-centred: the middle 70.2 % of a 16:9 backdrop (the round drew 42 %). The TV hero is the screen less `HERO_PEEK` (`TitlePageTabs.kt`) in a 960 × 540 dp screen, with the backdrop aligned at `heroBackdropAlignment` (bias −0.48): it shows 7.2 % to 79.4 % of the picture's height. The scrims are `HeroScrims.detailTint` (to 62 % of the width) and `detailFloor` (from 45 % of the hero). The round's own `HeroScrims.tint`/`homeFloor` are Home's, not the title page's.
+- **The TV logo box is placed by an estimate.** Its width, height and left edge are Ravilo's (`height(80.dp).widthIn(max = 360.dp)`, `screenPadH` 48 dp). Its height above the hero's foot depends on the meta line, flags, synopsis and buttons that Ravilo lays out at run time, so `TV_UNDER_LOGO_DP` (190 dp) stands for them. It only places the logo in the preview; no warning is read from it, and its zone is marked `estimate`.
+- **What warns.** A zone with a warning is *Hidden on the TV* (the scrim, the floor, and the parts of the picture above and below the hero), *Cut off on a phone* (outside the phone's middle 70 %) or *Under a badge* (the tile's two top corner badges and its bottom-start quality and download marks). A layer must cross a zone by more than 0.5 % of the picture on both axes to be warned, and the TV warning is said first when it crosses more than one. *Guides* off hides the outlines and the warnings together.
+- **The preview** is drawn from the draft's own pixels (the Text step's stage canvas, the crop's rectangle of the work picture on Crop), not laid out again. A *Logo* is previewed over the item's backdrop. The TV hero's logo is the draft's text when *Also save the text as the logo* is ticked, else the item's own logo, else the title in Ravilo's fallback face.
+- **Edit** opens on the Text step with the recipe's crop, fit, fill, erases and layers; *Back* cuts the pick step's frames then. **Restore** has no ask-first: the file it replaces goes to *Previous*, so it can be undone from there.
+- **Not testable in CI:** the canvas drawing of the guides and the preview, and the phone's *Asset* select. `ArtworkGuidesTest` holds every number in the table and the warnings read from it; the rest goes to the QA ticket on a real phone and desktop.
+
 ### FR-10 — Readable by default (suggestion 3)
 
 1. **Swatches.** The colour picker offers six colours taken from the picture under the crop (median cut on a 64 × 64

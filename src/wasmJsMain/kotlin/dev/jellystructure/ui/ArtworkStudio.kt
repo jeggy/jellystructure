@@ -89,6 +89,13 @@ internal class StudioDraft(
     var dlgErr: String? = null
     var dlgBusy = false
     var pictureSaved = false            // the picture answered 200 and only the logo is left (FR-5.5)
+
+    // Guides and the preview (DEB-10849, FR-9)
+    var guides = true                   // *Guides* is on by default (FR-9.1)
+    var previewOpen = false             // the phone's Preview sheet
+    var pvLogo: JsAny? = null           // the item's own logo, loaded once for the preview
+    var pvBackdrop: JsAny? = null       // the item's backdrop, for a *Logo*'s preview
+    var pvRequested = false
 }
 
 internal var studioDraft: StudioDraft? = null
@@ -113,6 +120,7 @@ internal fun openArtworkStudio(
     seasonName: String? = null,
     hasLogo: Boolean = false,
     walk: StudioWalk? = null,
+    restore: StudioRecipeAnswer? = null,   // *Edit* (FR-14.2): the stored recipe, put back in the draft
     onSaved: () -> Unit,
 ) {
     val textOnly = target == "clearlogo"
@@ -126,6 +134,7 @@ internal fun openArtworkStudio(
         d.layers = listOf(layer); d.sel = 0
         d.styleNote = missing.joinToString(" ") { "{$it} has no stored value for this title, so it is left empty." }.ifBlank { null }
     }
+    if (restore != null) { applyRecipe(d, restore); if (!textOnly && d.picked != null) d.step = 2 }
     asFontsReady { if (studioDraft === d && d.step == 2) studioRender() }
     document.getElementById(OVERLAY_ID)?.remove()
     val host = document.createElement("div") as HTMLElement
@@ -136,7 +145,8 @@ internal fun openArtworkStudio(
     asLockScroll(true)
     asOnResize { if (studioDraft === d) studioRender() }
     studioRender()
-    if (!textOnly) scope.launch { startPick(d) }
+    if (restore != null && d.picked != null && !textOnly) loadRecipePicture(d)
+    else if (!textOnly) scope.launch { startPick(d) }
 }
 
 internal fun targetName(d: StudioDraft) = when {
@@ -151,12 +161,15 @@ internal fun studioRender() {
     val d = studioDraft ?: return
     val host = document.getElementById(OVERLAY_ID) as? HTMLElement ?: return
     if (d.step != 2 && !d.textOnly) d.textBase = null   // the Text step's picture is drawn again after any change in Crop
-    host.innerHTML = (if (isPhone()) phoneHtml(d) else desktopHtml(d)) + overlaysHtml(d)
+    host.innerHTML = (if (isPhone()) phoneHtml(d) else desktopHtml(d)) + overlaysHtml(d) + previewSheetHtml(d)
     wireShell(d, host)
+    wirePreview(d, host)
     wirePick(d, host)
     wireCrop(d, host)
     wireText(d, host)
     paintStage(d)
+    loadPreviewPictures(d)
+    paintPreview(d)
 }
 
 private fun stepsHtml(d: StudioDraft): String = STEPS.mapIndexed { i, label ->
@@ -203,7 +216,7 @@ private fun desktopHtml(d: StudioDraft): String = """
       <div class="as-stagecol">
         <div class="as-tools">${stageToolsHtml(d)}</div>
         <div class="as-stage" id="as-stage"></div>
-        <div></div>
+        ${previewStripHtml(d)}
       </div>
       <div class="as-panel"><div class="as-scroll">${panelHtml(d)}</div><div class="as-foot">${footHtml(d)}</div></div>
     </div>"""}
@@ -214,7 +227,7 @@ private fun phoneHtml(d: StudioDraft): String = """
     <div class="as-ph-top">
       <button type="button" class="btn ghost btn-ico" data-as="close" aria-label="Close the studio">✕</button>
       <div class="t"><b>Make artwork</b><span>${targetName(d).esc()} · ${d.title.esc()}</span></div>
-      ${if (d.step == 2) """<div class="as-ph-tools" style="padding:0;border:0;background:none">${textToolsHtml(d)}</div>""" else "<span></span>"}
+      <div class="as-ph-tools" style="padding:0;border:0;background:none;display:flex;gap:6px;align-items:center">${previewButtonHtml(d)}${if (d.step == 2) textToolsHtml(d) else ""}</div>
     </div>
     ${d.walk?.let { walkHtml(it) } ?: ""}
     <div class="as-ph-steps">
@@ -253,6 +266,8 @@ internal fun closeStudio(confirm: Boolean) {
 internal fun goTo(d: StudioDraft, step: Int) {
     if (step > 0 && d.picked == null) return
     d.step = step
+    // *Edit* opens past the pick; going Back to it cuts the frames then (FR-14.2: every step can be changed).
+    if (step == 0 && d.tiles.isEmpty() && !d.textOnly) studioScope?.launch { startPick(d) }
     if (step > 0 && d.work == null) adoptPicture(d, d.picked!!, keepBox = false) else studioRender()
 }
 

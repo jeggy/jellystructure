@@ -122,6 +122,7 @@ internal fun cropToolsHtml(d: StudioDraft): String {
     if (d.step != 1) return ""
     return """<span class="seg"><span class="${if (!d.fit) "on" else ""}" data-as="crop" role="button" tabindex="0">Crop</span><span class="${if (d.fit) "on" else ""}" data-as="fit" role="button" tabindex="0">Fit</span></span>""" +
         """<span class="grow"></span>""" +
+        guidesToolHtml(d) +
         """<button type="button" class="as-tool${if (d.eraseMode) " on" else ""}" data-as="erase">Erase · + Box</button>""" +
         """<button type="button" class="as-tool" data-as="compare"${if (d.erases.isEmpty()) " disabled" else ""}>Hold to compare</button>""" +
         """<button type="button" class="as-tool ico" data-as="undo" aria-label="Undo" title="Undo"${if (d.erases.isEmpty()) " disabled" else ""}>↶</button>"""
@@ -183,9 +184,9 @@ internal fun paintStage(d: StudioDraft) {
     val vw = (cw * k).roundToInt(); val vh = (ch * k).roundToInt()
     val crop = if (d.step == 1 && !d.fit && !d.eraseMode) {
         val b = d.box!!; val sw = asDimW(d.work!!).toDouble(); val sh = asDimH(d.work!!).toDouble()
-        """<div class="as-crop" id="as-crop" tabindex="0" role="slider" aria-label="Crop box. Arrow keys move it, Shift moves it further." style="left:${b.x / sw * 100}%;top:${b.y / sh * 100}%;width:${b.w / sw * 100}%;height:${b.h / sh * 100}%"><span class="third" style="left:33.33%;top:0;bottom:0;width:1px"></span><span class="third" style="left:66.66%;top:0;bottom:0;width:1px"></span><span class="third" style="top:33.33%;left:0;right:0;height:1px"></span><span class="third" style="top:66.66%;left:0;right:0;height:1px"></span><span class="as-hdl tl" data-h="tl"></span><span class="as-hdl tr" data-h="tr"></span><span class="as-hdl bl" data-h="bl"></span><span class="as-hdl br" data-h="br"></span></div>"""
+        """<div class="as-crop" id="as-crop" tabindex="0" role="slider" aria-label="Crop box. Arrow keys move it, Shift moves it further." style="left:${b.x / sw * 100}%;top:${b.y / sh * 100}%;width:${b.w / sw * 100}%;height:${b.h / sh * 100}%"><span class="third" style="left:33.33%;top:0;bottom:0;width:1px"></span><span class="third" style="left:66.66%;top:0;bottom:0;width:1px"></span><span class="third" style="top:33.33%;left:0;right:0;height:1px"></span><span class="third" style="top:66.66%;left:0;right:0;height:1px"></span><span class="as-hdl tl" data-h="tl"></span><span class="as-hdl tr" data-h="tr"></span><span class="as-hdl bl" data-h="bl"></span><span class="as-hdl br" data-h="br"></span>${guidesHtml(d)}</div>"""
     } else ""
-    stage.innerHTML = """<div class="as-cv" id="as-cv" style="width:${vw}px;height:${vh}px"><canvas id="as-canvas" width="$cw" height="$ch" style="width:100%;height:100%;display:block"></canvas>$crop</div>"""
+    stage.innerHTML = """<div class="as-cv" id="as-cv" style="width:${vw}px;height:${vh}px"><canvas id="as-canvas" width="$cw" height="$ch" style="width:100%;height:100%;display:block"></canvas>$crop${if (d.step == 1 && d.fit && !d.eraseMode) guidesHtml(d) else ""}</div>"""
     document.getElementById("as-canvas")?.let { asDraw(it.unsafeCast<JsAny>(), shown, 0.0, 0.0, cw.toDouble(), ch.toDouble(), 0.0, 0.0, cw.toDouble(), ch.toDouble()) }
     if (d.step == 1) wireStage(d)
 }
@@ -204,6 +205,7 @@ private fun wireStage(d: StudioDraft) {
         cropEl.style.width = "${b.w / sw * 100}%"; cropEl.style.height = "${b.h / sh * 100}%"
         val (ow, oh) = ArtworkCrop.outputSize(b, sw, sh)
         document.querySelector("#as-size .px")?.textContent = "$ow × $oh"
+        paintPreview(d)
     }
     var start = d.box!!; var lx = 0.0; var ly = 0.0
     asPointer(cropEl.unsafeCast<JsAny>()) { kind, x, y, scale ->

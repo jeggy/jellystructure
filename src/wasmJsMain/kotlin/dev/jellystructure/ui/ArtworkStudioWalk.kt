@@ -39,14 +39,14 @@ internal class StudioWalk(
     fun stop() { redraw() }
 }
 
-internal fun openSeasonStudio(scope: CoroutineScope, item: MediaItem, season: Int, walk: StudioWalk?, onSaved: () -> Unit) {
+internal fun openSeasonStudio(scope: CoroutineScope, item: MediaItem, season: Int, walk: StudioWalk?, restore: StudioRecipeAnswer? = null, onSaved: () -> Unit) {
     val episodes = item.episodes.filter { it.seasonNumber == season }
     openArtworkStudio(
         scope, item.id, item.title, "season:$season", season,
         episodes.map { it.filename to (it.title?.takeIf { n -> n.isNotBlank() } ?: it.filename) }.distinctBy { it.first },
         hasVideo = true, currentAsset = null,
         year = item.year?.toString(), seasonName = item.seasonNames[season]?.takeIf { it.isNotBlank() },
-        walk = walk, onSaved = onSaved,
+        walk = walk, restore = restore, onSaved = onSaved,
     )
 }
 
