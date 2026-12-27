@@ -736,3 +736,80 @@ purpose. Nothing is built for it.
 Two pieces, each `blocked` by the one before, both before FR-17 ships:
 1. **The TV:** FR-21's measuring, the TV's right-group ladder and the TV and phone tests.
 2. **The desktop and web:** FR-21's desktop ladder and its tests.
+
+## Amendment 2026-12-27: the slot sits low while the controls are hidden (DEB-11168)
+
+> Owner, on DEB-11168: *"The up next section is shown too high in the new media player"*.
+
+**What happens today.** FR-7 puts Skip Intro and the Next-up card in one slot, one gap above the bar, **whether the
+chrome is up or not**, and FR-8 says the card then never moves. The build does exactly that (`calmSlotBottom`,
+`PlayerCalmSlot.kt`). On the TV the card's foot stands 126 dp above the screen's bottom edge, which is about a quarter
+of the way up the picture (tv-22). While the controls are hidden there is no bar under it, so the card floats
+mid-picture over the credits. That is most of the time it is up, because the controls hide on their own while the
+credits play. The old player draws the card at the very bottom.
+
+The round chose the high place so that the card would not cover the row when a key brings the controls up (`REPORT.md`
+§ *Skip Intro and Next up*, item 6). That reason holds only while the controls are up. So the slot now has two places,
+and it follows the controls between them.
+
+This replaces the following lines with FR-23:
+- in FR-7, *one gap above the bar, whether the chrome is up or not*;
+- in FR-8's table, *then it never moves*;
+- in the first Acceptance, item 5's *one gap above the bar*.
+
+### FR-23 — The slot stands at the foot while the controls are hidden, and above the bar while they show
+
+- **Controls hidden:** the slot's foot stands on the chrome's own foot, which is the line the row's bottom edge stands
+  on when the row is up. Its right edge stays where it is.
+  - TV: 27 dp from the bottom (`tvSafeV`).
+  - Phone held sideways: 8 dp, inside the notch and the gesture bar, as today.
+  - Desktop and Ravilo Web: 26 dp.
+  These are each surface's `padBottom` in `calmMetrics`.
+- **Controls up:** the slot keeps today's place, one gap above the bar (`calmSlotBottom`), so it does not cover the row
+  (tv-21, tv-23). Nothing about this place changes.
+- **The slot follows the controls.** When the controls come up, the slot travels up with them. When they leave, it
+  travels back down.
+  - Up takes 300 ms, the chrome's arrival. Down takes 200 ms, the chrome's leaving.
+  - Both use the journey curve, `cubic-bezier(.45,0,.2,1)`. It is a journey, so it does not fade.
+  - Under reduced motion it is a cut, with the chrome.
+  - The pause's dim, the paused card, a panel or the episode rail being open do not move the slot. Only the controls
+    being up or hidden moves it.
+- **Arrival and leaving are FR-8's, unchanged.** Skip Intro or the card appears in the place that matches the controls
+  at that moment: fading in, rising 12 px for Skip Intro and 24 px for the card. It fades out where it stands. A
+  journey that is under way when the card arrives or leaves carries on.
+- **A journey changes nothing else.** The focused button, the keys the card holds, the countdown, and the ring all go on
+  through it. Keys do what they do today while the card is up (FR-7): the press that brings the controls up does
+  what it does today, and the card keeps Left, Right, OK and Back. A tap or click on a moving card presses it.
+- **Both share the rule.** Skip Intro and the card are one slot (FR-7), so Skip Intro also stands at the foot while the
+  controls are hidden. On the TV it is still reached with Up (R363), from wherever it stands.
+- **The captions stand clear of the slot when it is low.** While the slot stands at the foot with Skip Intro or the card
+  in it, the captions' bottom inset is the slot's top edge plus 8 dp. That means the foot, plus the slot's measured
+  height, plus 8 dp. If R77's 28 dp floor is higher, the floor is used. When the slot is empty, the captions go back to
+  the floor. They move on the chrome's fade timing, the way R251 lifts them. With the controls up, R251's lift above the
+  band is unchanged.
+
+### Acceptance
+
+1. **The owner's case, TV:** play an episode to its credits marker and let the controls hide. The Next-up card stands
+   bottom right, its foot level with where the row's foot would be, 27 dp from the bottom. Press a key: the controls
+   come up, the card travels up to one gap above the bar, and it does not cover the row. When the controls hide again,
+   the card travels back down. All the while the countdown runs and the focused button is the same.
+2. **Skip Intro, TV:** in an intro with the controls hidden, Skip Intro stands at the same foot. Up still reaches it.
+3. **Captions:** an episode with subtitles on reaches its credits with a long caption line on screen. The low card
+   does not cover it.
+4. **Phone held sideways and desktop:** the same three cases, on their own feet (8 dp inside the insets; 26 dp).
+5. **Reduced motion on:** the journey is a cut.
+6. **Unit tests** (`:ravilo-ui:desktopTest`):
+   - In `PlayerCalmSlotTest`, compose the slot on each surface. With the controls hidden, the card's laid-out bottom
+     edge is `padBottom` above the stage's bottom. With them up, it is `calmSlotBottom(surface)` above it. The same
+     holds for Skip Intro.
+   - In `SubtitleInsetTest`: the inset with a low slot of a given height is foot + height + 8 dp, never less than the
+     28 dp floor; it is the floor with no slot; and with the controls up it is R251's value.
+
+   On-device proof goes to the QA queue, TV first.
+
+### Build
+
+One piece, on DEB-11168: FR-23 on all three surfaces and its tests. It touches the slot (`PlayerCalmSlot.kt`) and the
+caption inset (`PlayerScreen.kt`). There is no wire change, no new string, and no design round, because it is a
+position rule between two places that were already drawn.
