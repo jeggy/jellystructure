@@ -710,9 +710,18 @@ does.
     half-row has its half less the centre group's 92 dp and the 16 dp gap, which is 98 dp at a 412 dp row. **Below it
     nothing can**: at the window's 360 dp minimum the
     row is 280 dp, each side has 32 dp, and the smallest control is 44 dp. The build lands on step 3 there as well and
-    *Audio & Subs* stands inside +30; the test at 360 dp holds the step and says so, not the gap. **This is open** (a
-    question to Bárður on DEB-11125): the way to close it is a step 4 below 492 dp (the side margin 40 → 16 dp, and
-    *Audio & Subs* into ⋯, which then also holds it) or a higher window minimum, and either changes what a viewer sees.
+    *Audio & Subs* stands inside +30; the test at 360 dp holds the step and says so, not the gap.
+  - **Settled 2026-12-27 (Bárður, DEB-11125): a step 4, not a higher window minimum.**
+    4. **When step 3 does not keep the gap, the side margin goes from 40 to 16 dp and *Audio & Subs* moves into ⋯**, at
+       the top of its list, before FR-9's order. ⋯ then stands alone on the right. At the 360 dp minimum the row is
+       328 dp and each side has 164 − 92 − 16 = 56 dp, which holds ⋯'s 44 dp. So the rule holds at every width the window
+       allows. The key walk at step 4 is −10, ▶ and +30, because ⋯ is not a stop on this row (step 3). *Audio & Subs* is one
+       click deeper, under ⋯. Its screen-reader name stays whole. Step 4 is measured like the rest, and it comes back
+       before step 3 when the window grows.
+
+    **Why not a 492 dp window minimum:** the minimum (`Main.kt`) covers every screen of the Mac and Linux app, not just
+    the player, so raising it would take a narrow window away from Home and the library to fix one row. It also leaves
+    Ravilo Web without a floor. Step 4 does the same thing the ladder already does: what does not fit goes into ⋯.
   - ⋯ on the desktop holds *Episodes*, *Next*, picture in picture and full screen, in FR-9's order and without *Lock*
     (the desktop has none) or *Rotate*. The key walk at step 3 is −10, ▶, +30 and *Audio & Subs*: ⋯ is not a stop, as on the phone.
 - **Unchanged by the ladder:**
