@@ -772,6 +772,8 @@ object PipelineStepOps {
         // Nothing is written before Phase C, so a stopped pass has written nothing; its resume re-reads Phase A from
         // the fingerprint cache and correlates the pairs again.
         yieldToPlayback: () -> Boolean = { false },
+        // DEB-11069 — the duration probe, a parameter so a test need not put a media file on disk.
+        durationOf: suspend (String) -> Double? = { FfprobeRunner.duration(it) },
     ): Boolean {
         fun key(ep: Episode) = "${ep.filename}#${ep.episodeNumber}"
         fun epNum(ep: Episode) = ep.episodeNumber ?: 0
@@ -779,7 +781,10 @@ object PipelineStepOps {
             val existing = segmentStore.getSegment(item.id, ep.filename, epNum(ep), SegmentKind.CREDITS)
             // Phase 170 (§2) — same precedence guard as detectIntroFingerprintsForSeason's eligible().
             val overwriteOk = SegmentSource.precedence(SegmentSource.FINGERPRINT) >= SegmentSource.precedence(existing?.source)
-            return existing?.locked != true && overwriteOk && (force || existing == null)
+            // DEB-11069 (159 FR-SEG2-3a) — an untouched heuristic row is open too: its marker is the fade after the credits.
+            val openHeuristic = existing != null && existing.source == SegmentSource.HEURISTIC &&
+                !SegmentPositionRules.humanTouched(existing.source, existing.locked, existing.checkedAt)
+            return existing?.locked != true && overwriteOk && (force || existing == null || openHeuristic)
         }
 
         if (seasonEpisodes.size < 2) return false
@@ -808,7 +813,7 @@ object PipelineStepOps {
             if (isCancelled()) return false
             if (yieldToPlayback()) return true
             reportDetail("outro-fingerprinting ${episodeLabel(ep)} (${i + 1}/${touchedEpisodes.size})")
-            val duration = FfprobeRunner.duration(ep.path)
+            val duration = durationOf(ep.path)
             val durationMs = duration?.let { (it * 1000).toLong() }
             durations[key(ep)] = durationMs
             // Phase 233 (FR-233-3) — the tail window is the last 300 s; on a short file that reaches back

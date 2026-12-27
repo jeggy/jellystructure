@@ -18,7 +18,7 @@ import kotlinx.serialization.json.Json
  * per-episode still cache (series id + hashed filename + episode-number suffix, so a multi-episode-file
  * group's members never collide on one cache entry).
  */
-class FingerprintService(dataDir: String) {
+open class FingerprintService(dataDir: String) {
     private val cacheDir = "$dataDir/fingerprints"
     private val json = Json { ignoreUnknownKeys = true }
     private val listSerializer = ListSerializer(Int.serializer())
@@ -66,7 +66,7 @@ class FingerprintService(dataDir: String) {
      *  never collides with the head/intro fingerprint for the same episode. [durationSec] (already
      *  fetched by every caller for other reasons) determines [TailFingerprint.windowStartMs]; a file
      *  shorter than the analysis window is clamped to 0 (ffmpeg's own `-sseof` clamps identically). */
-    suspend fun getOrComputeOutro(seriesId: String, ep: Episode, durationSec: Double): TailFingerprint? {
+    open suspend fun getOrComputeOutro(seriesId: String, ep: Episode, durationSec: Double): TailFingerprint? {
         val windowStartMs = ((durationSec - FfmpegRunner.OUTRO_FINGERPRINT_WINDOW_SEC).coerceAtLeast(0.0) * 1000).toLong()
         val cachePath = "$cacheDir/${cacheKey(seriesId, ep)}-outro-w${FfmpegRunner.OUTRO_FINGERPRINT_WINDOW_SEC}.json"
         if (SystemFileSystem.exists(Path(cachePath))) {
