@@ -15,6 +15,7 @@ Owner's decisions, 2026-12-27, from the Decisions tab:
 - **On TV, a heading above each band**, as Home's row titles with a count, not a timeline spine (DEB-11094, decision `d87e85b1`).
 - **Two separate chips** in the header, Order and Group, not one combined button (DEB-11094, decision `00ef9fb3`).
 - **No year scrubber** on phone, desktop or web (DEB-11094, decision `02d36764`).
+- **People on the phone is a control** after Order and Group that opens a sheet, as on the TV, not a strip of faces (DEB-11110, decision `7c8d8462`).
 
 > Owner, DEB-11072, 2026-12-27, later the same day: *"also something that should come … is to filter by people
 > dynamically in this new layout as well. This also means we need to be able to add "cast" people to our videos and
