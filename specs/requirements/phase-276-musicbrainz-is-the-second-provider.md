@@ -389,6 +389,14 @@ MusicBrainz whose artist lookup is held until the test releases it, `/use` answe
 while the artist is still unmatched, and once the lookup is released the artist is matched without another request
 from the test.
 
+*Amendment 2026-12-27 (DEB-11023, found on DEB-10886).* **Saves of one album are stored in the order they arrived.**
+`storeMatch` reads the group before it writes, so a first pick whose group was not cached read slower than a second
+pick whose group was, and wrote last: the album ended on the first pick, and `write_tags` put its ids in the files.
+Saves of the same album now run one at a time, first come first served, and the last one to arrive is the one the
+album ends on. A save waits for the one before it (a different album is not held). *Test:* `/use` for a group whose
+read is held, then `/use` for a second group 0.4 s later; once the first read is released the album is on the second
+group.
+
 **Wire.** Additive, admin only: `POST /api/music/album/{id}/refresh` with `{"release_group": "…"}` answers
 `{candidate: MusicCandidateDto, releases: [MusicReleaseOption]}`, or 502 when MusicBrainz did not answer. It is a new
 `commonMain` class in `model/MusicApi.kt`. No field is removed or retyped, and no Ravilo client reads these routes.

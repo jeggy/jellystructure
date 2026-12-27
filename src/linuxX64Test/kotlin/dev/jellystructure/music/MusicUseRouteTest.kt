@@ -21,6 +21,7 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -42,9 +43,18 @@ class MusicUseRouteTest {
         val artistCalls = mutableListOf<String>()
         override suspend fun artist(mbid: String): MbArtist? { artistCalls += mbid; gate?.await(); return MbArtist(id = mbid, name = "Harbour Lights") }
         val jp = Pressings.release("kw-rel-jp", Pressings.ELEVEN + "kw-r12", "2006-03-08", country = "JP").copy(releaseGroup = MbReleaseGroup("rg-kw", "Kite Weather"))
-        override suspend fun release(mbid: String): MbRelease? = if (answers && mbid == "kw-rel-jp") jp else null
-        override suspend fun releaseGroup(mbid: String): MbReleaseGroup? =
-            if (answers) Pressings.group().copy(artistCredit = listOf(MbArtistCredit("Harbour Lights", artist = MbArtistRef("mb-hl", "Harbour Lights")))) else null
+        val other = jp.copy(id = "kw-rel-b", releaseGroup = MbReleaseGroup("rg-b", "Kite Weather"))
+        /** DEB-11023 — the read of this group waits for the test, like a MusicBrainz that answers one group slowly. */
+        var holdGroup: Pair<String, CompletableDeferred<Unit>>? = null
+        val groupReads = mutableListOf<String>()
+        override suspend fun release(mbid: String): MbRelease? = if (!answers) null else when (mbid) { "kw-rel-jp" -> jp; "kw-rel-b" -> other; else -> null }
+        override suspend fun releaseGroup(mbid: String): MbReleaseGroup? {
+            groupReads += mbid
+            holdGroup?.takeIf { it.first == mbid }?.second?.await()
+            return groupOf(mbid)
+        }
+        private fun groupOf(mbid: String): MbReleaseGroup? =
+            if (answers) Pressings.group().copy(id = if (mbid == "rg-b") "rg-b" else Pressings.group().id, artistCredit = listOf(MbArtistCredit("Harbour Lights", artist = MbArtistRef("mb-hl", "Harbour Lights")))) else null
         override suspend fun releasesOf(releaseGroupMbid: String): List<MbRelease> = if (answers) listOf(jp) else emptyList()
         override suspend fun recording(mbid: String): MbRecording? = null
         // The follow pass reads these too; left alone they are real HTTP calls (and the 1 req/s limiter), and a CI box without a network hangs on them.
@@ -128,6 +138,20 @@ class MusicUseRouteTest {
             gate.complete(Unit)
             waitFor("the queue empty") { matcher.followQueued() == 0 }
         }
+    }
+
+    /** DEB-11023 (FR-276-A8) — two picks in a row end on the last one, though the first pick's group reads slower. */
+    @Test
+    fun two_picks_in_a_row_end_on_the_last_even_when_the_first_reads_slower() = app(answers = true) { store, _, mb ->
+        val slow = CompletableDeferred<Unit>()
+        mb.holdGroup = "rg-kw" to slow
+        val first = CoroutineScope(Dispatchers.Default).async { use("kw", "rg-kw", "kw-rel-jp").status }
+        waitFor("the first read starting") { mb.groupReads.isNotEmpty() }
+        val second = CoroutineScope(Dispatchers.Default).async { use("kw", "rg-b", "kw-rel-b").status }
+        withContext(Dispatchers.Default) { delay(400) }
+        slow.complete(Unit)
+        assertEquals(HttpStatusCode.OK, first.await()); assertEquals(HttpStatusCode.OK, second.await())
+        assertEquals("rg-b", store.album("kw")!!.releaseGroupMbid)
     }
 
     /** testApplication runs on virtual time, and the follow worker is on Dispatchers.Default, so the wait must be real. */

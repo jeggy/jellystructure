@@ -548,7 +548,25 @@ class MusicMatchService(
      * FR-276-A8 — the first half of [applyMatch]: read the group and the release, write the album and its tracks, move
      * the version choices. False when there is no album or MusicBrainz did not answer (nothing is written then).
      */
-    suspend fun storeMatch(albumId: String, rgMbid: String, releaseMbid: String?, source: String, lock: Boolean): Boolean {
+    suspend fun storeMatch(albumId: String, rgMbid: String, releaseMbid: String?, source: String, lock: Boolean): Boolean =
+        inSaveOrder(albumId) { storeMatchNow(albumId, rgMbid, releaseMbid, source, lock) }
+
+    // DEB-11023 (FR-276-A8) — saves of one album run one at a time in arrival order (a Mutex queues its waiters first
+    // come, first served), so a slower read of an earlier pick can no longer write over a later pick.
+    private val saveGuard = Mutex()
+    private val saveLocks = HashMap<String, SaveLock>()
+    private class SaveLock { val mutex = Mutex(); var users = 0 }
+
+    private suspend fun <T> inSaveOrder(albumId: String, body: suspend () -> T): T {
+        val entry = saveGuard.withLock { saveLocks.getOrPut(albumId) { SaveLock() }.also { it.users++ } }
+        try {
+            return entry.mutex.withLock { body() }
+        } finally {
+            saveGuard.withLock { if (--entry.users == 0) saveLocks.remove(albumId) }
+        }
+    }
+
+    private suspend fun storeMatchNow(albumId: String, rgMbid: String, releaseMbid: String?, source: String, lock: Boolean): Boolean {
         val album = store.album(albumId) ?: return false
         val tracks = tracksOf(albumId)
         val rg = mb.releaseGroup(rgMbid) ?: return false
