@@ -49,7 +49,7 @@ the Timeline page.
 - **Not product design for this instance only.** The family collection itself is the owner's own setup. He makes it in the admin, and no name or tag of it enters this repository or a design round.
 - **No migration.** The recorded date lives in the title's JSON. The layout lives in the layout JSON (`ravilo_config`).
 - **Wire:** additive only (FR-4). Old apps open a Timeline collection as ordinary rows.
-- **Design round:** yes. The Timeline page on TV, phone and desktop, the header controls, the tile caption, the Undated and On this day bands, and the admin additions.
+- **Design round:** yes. The Timeline page on TV, phone and desktop, the header controls, the tile caption, the Undated and On this day bands, and the admin additions. Drawn on DEB-11094 in `design/incoming/2026-12-27-timeline-layout/`.
 - **A second design round, for people** (FR-10 to FR-14):
   - the admin's own-people editor and the home video's Cast tab;
   - the People control and its picker on the Timeline page;
@@ -158,6 +158,8 @@ All additions are optional fields with defaults, decoded by `RaviloWireJson` as 
   - In their place come the Timeline defaults: **Order**, **Group**, and **Continue watching at the top**, an on/off switch.
   - Below them, one line counts the titles in this collection with **no recorded date**. It links to FR-2's Library view.
 - **What stays.** *Button* and *Content filter* are unchanged for both layouts.
+  - The *Content filter* summary names the home-video kind as `Home video` (`Type is Home video`). Today its label table
+    knows only films, series and music videos, so a home-video filter shows no summary.
 - **Saving.** Saving goes through `PUT /api/tv/admin/config` as today.
 
 ### FR-6 — The Timeline page: bands, order and tiles
@@ -176,7 +178,8 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 - **None** gives one band with no label.
 - A band with no videos is not drawn.
 - Each label carries the band's count (`12 videos`, `1 video`).
-- **Undated** is always the last band, whatever the Order.
+- **Undated** is always the last band, whatever the Order. With *None* too, it is its own labelled band after the
+  unlabelled one.
 
 **Order.**
 - *Newest first* puts the newest band first and the newest video first inside each band. *Oldest first* reverses both.
@@ -201,6 +204,7 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 
 **New strings.** These go into every language table:
 - the two control names and their values;
+- the decade label: `2010s` in English, `2010'erne` in Danish, `2010-árini` in Faroese;
 - *Undated*;
 - *On this day*;
 - `n videos`;
@@ -214,6 +218,9 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 - **The header.**
   - Up from the first row reaches the header's controls, and Up again reaches the bar.
   - OK on a control opens its list of values, the same component as Browse's sort list. OK on a value applies it and returns focus to the control.
+  - The list opens with focus on its first row, as Browse's does. The current value carries the check.
+  - Each *Group* value except *None* shows, under its name, the label the newest dated video would get under it
+    (`2026`, `2025–2029`, `2020s`). It is computed, so it adds no string. When nothing is dated, the lines are not shown.
 - **Opening the page.** Focus lands on the first tile of the first row: Continue watching, then On this day, then the first band. This is the rule in `a-collection-opens-on-its-first-title.md`.
 - **Back.** Back from a title returns to the tile that opened it.
 - **After a change of Order or Group.** Focus stays on the control.
@@ -235,6 +242,7 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 - **What it shows.** A band titled **On this day**, at the top of a Timeline collection, after Continue watching. It holds the videos whose recorded date has **day** precision, falls on today's month and day in the **device's** local date, and is in an earlier year.
 - **When it shows.** It is drawn only when it holds at least one video.
 - **Order and captions.** It is ordered newest first, and each tile's caption reads `n years ago` instead of the date.
+- **Heading.** `On this day · 2 videos`, with the count like any band and no date.
 - **Unaffected by the viewer's choices.** Order and Group do not change it. A video in it also stays in its own band.
 - **29 February.** In a year that is not a leap year, a video recorded on 29 February shows on 28 February.
 - **Client only.** The app computes it from `timeline`, so it needs no server change. Old apps never show it.
