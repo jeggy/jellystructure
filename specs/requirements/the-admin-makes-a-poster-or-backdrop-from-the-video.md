@@ -174,6 +174,12 @@ change, a fix or a layer.
      says *Shrunk to fit*.
    - A style applied to a long title therefore wraps it rather than running off the poster. The round found this
      with the stand-in style at 9 % of the height: any title of about twelve characters or more needs it.
+   - **Amendment (2026-12-27, DEB-11138).** Pressing an alignment that differs from the layer's moves its anchor to the
+     matching place: the horizontal centre for *Centre*, the left safe margin for *Left*, the right safe margin for
+     *Right*. A wrapped box is never wider than the margins, so it then sits inside them; before, the anchor stayed
+     where it was and a centred title at 50 % pressed *Left* ran from the middle to 116 % of the picture. Pressing the
+     alignment the layer already has changes nothing, and the admin may still drag it anywhere. One press is one
+     *Undo* step. A style's stored `x` is unchanged.
 
 ### FR-5 — Save
 

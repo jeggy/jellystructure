@@ -455,7 +455,7 @@ internal fun wireText(d: StudioDraft, host: HTMLElement) {
     studioOn(host, "[data-t=apply]") { d.stylePop = !d.stylePop; if (d.stylePop) scope.launch { loadStyles(d) } else studioRender() }
     studioOn(host, "[data-t=savestyle]") { openSaveStyle(d) }
     studioOn(host, "[data-font]") { el -> val k = el.getAttribute("data-font") ?: return@studioOn; editLayer(d) { it.copy(font = k) } }
-    studioOn(host, "[data-align]") { el -> val k = el.getAttribute("data-align") ?: return@studioOn; editLayer(d) { it.copy(align = k) } }
+    studioOn(host, "[data-align]") { el -> val k = el.getAttribute("data-align") ?: return@studioOn; editLayer(d) { ArtworkText.withAlign(it, TextAlign.of(k)) } }
     studioOn(host, "[data-fillkind]") { el -> val grad = el.getAttribute("data-fillkind") == "gradient"; editLayer(d) { it.copy(fill = it.fill.copy(gradient = grad)) } }
     studioOn(host, "[data-edge]") { el ->
         val k = el.getAttribute("data-edge") ?: return@studioOn

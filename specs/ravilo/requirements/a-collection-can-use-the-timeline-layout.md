@@ -284,11 +284,13 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 ### FR-11 — The admin adds, credits and edits own people
 
 - **The Cast tab.** A home video's *Cast & crew* tab, **＋ Add person**, offers:
-  - the owner's own people, searched by name, each with their photo;
+  - the owner's own people, searched by name, each with their photo and how many home videos credit them. With nothing typed yet, every own person is listed, because they are few and local. Today's two-letter minimum applies to TMDB search only;
   - **New person**: a name, and an optional photo;
   - TMDB search, as today. It stays below the own people.
 - **The photo.** The owner uploads a JPEG, PNG or WebP of up to 5 MB, crops it to a square in the browser, and it is saved as a 512 px JPEG. It can be replaced or removed later.
-- **An own-people page in the admin** lists every own person with:
+- **The credit card.** On the Cast tab, an own person's card shows *Own person* where a TMDB person's shows their role. That is a new admin string.
+- **The New person line** says where the person lives: *A name and, if you like, a photo. They stay on this server and never go to TMDB.* It must not say that only the owner sees them, because every viewer who can see one of their videos does (FR-12).
+- **An own-people page in the admin**, a **People** tab on the Metadata page beside *Tags*, lists every own person with:
   - their photo, or initials where there is none;
   - their name;
   - the number of home videos crediting them.
@@ -303,7 +305,7 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
   - The server puts that URL into a response, as `image_url`, only when **that viewer can see at least one title crediting the person** (`visibleTo`).
   - The image route serves the file only for a valid, unexpired signature. A request without one gets `404`.
   - Unlike every other `/api/tv/image/` route, the photo is never public by its plain id.
-- **Their page.** `GET /api/tv/browse/person/{id}/profile` answers for a negative id with the name and the signed `image_url`, and with `biography`, `birthday`, `deathday` and `place_of_birth` all null. That follows [`the-person-page-shows-who-they-are.md`](the-person-page-shows-who-they-are.md) FR-2: a fact the person does not have leaves no gap.
+- **Their page.** `GET /api/tv/browse/person/{id}/profile` answers for a negative id with the name and the signed `image_url`, and with `biography`, `birthday`, `deathday` and `place_of_birth` all null. That follows [`the-person-page-shows-who-they-are.md`](the-person-page-shows-who-they-are.md) FR-2: a fact the person does not have leaves no gap. The page's photo slot is a 2:3 portrait; the square photo fills it, cropped at its middle.
   - The route answers `404` to a viewer who can see none of the person's titles, so a hidden person's name never reaches that viewer.
   - The Seerr overflow (`/seerr-overflow`) is empty for a negative id.
 - **Nowhere else.** The person page's grid, the People facet and search are already built from the viewer's visible titles only. So a viewer who may not see a family video never meets anyone credited only on it.
@@ -320,11 +322,11 @@ All additions are optional fields with defaults (R318).
 ### FR-14 — The People filter on the Timeline page
 
 - **Where it is.** The Timeline header gains a third control, **People**, after Order and Group. It is drawn only when `timeline.people` is not empty.
-- **The picker.** It lists the people with their photo (or initials) and the number of videos each is in. The viewer can pick **one or more** people.
+- **The picker.** It lists the people with their photo (or initials) and the number of videos each is in **in the whole collection**. The counts do not narrow as people are picked; a pick that leaves nothing shows the no-match line below. The viewer can pick **one or more** people.
 - **What it shows.** The page shows only the videos that credit **every** picked person ("videos with Anna and Ben"), so each extra pick narrows the page.
   - Bands, counts and On this day are recomputed from the filtered videos.
   - Continue watching is not filtered.
-  - The header shows the picked people's faces, plus one action that clears them.
+  - The People control then shows the picked people's faces and names: up to two names, then `+n` (`Anna, Ben`, `Anna, Ben +1`). One action after it, **Clear**, removes them all.
 - **When nothing matches.** The page shows one line in place of the bands, *No videos with all of them*, and the header's clear action.
 - **Not remembered.** The filter lasts while the viewer is on the page. Leaving the collection clears it. Order and Group are still remembered (FR-6).
 - **TV:**
