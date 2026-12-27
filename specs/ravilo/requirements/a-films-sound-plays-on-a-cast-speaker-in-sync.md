@@ -1401,6 +1401,22 @@ line names the speaker and the cause, grouped the way a viewer understands it. A
 - **What was not done.** [DEB-10590](/DEB/issues/DEB-10590)'s fix is on `main` and not in the Stue TV's Play package (`1.85-31-gc8efedc66`); it reaches the TV only with a release,
   which is not this task's.
 
+## Amendment 2026-12-27 (DEB-11088): the new video player is the default from v1.88
+
+From v1.88, films and episodes on Android TV play in the new video player
+(`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17). It keeps *Sound plays on* as the Audio list's foot
+row (FR-5 there) and *Speakers* last in the TV row while the sound is on a speaker (FR-2 and FR-14 there), so FR-1
+and FR-7 hold as written.
+
+- **FR-8** (play, pause, seek): the new TV row has no −10 s and +30 s (FR-2 there). Their job is Left and Right on
+  the bar, which jump −10 s and +30 s and land 1.5 s after the last press (FR-3 there). That seek acts on the picture
+  and the speaker together, as FR-6 says. In v1.88 the transport's −10/+30 holds only for the old player behind the
+  *Old video player* switch (FR-18 there). From v1.89, which removes the old player (FR-19), the line reads *the
+  D-pad, the remote's media keys and the bar's Left and Right*.
+- **FR-8's volume readout** (amendment of 2026-12-23): it is drawn top right, and in the new player that is where the
+  clock stands (FR-2 there). In the new player it stands under the clock, right-aligned to it (FR-20 there). When it
+  shows and hides does not change.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's

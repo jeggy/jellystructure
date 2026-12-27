@@ -2926,3 +2926,26 @@ It fades in and out over 250 ms (opacity). With focus elsewhere nothing shows.
   - every slide holds the floor element under its copy.
 - **QA** on the lab Tizen emulator: the bar fills and the slide changes when it is full, and the floor and dots read
   on the *Big Buck Bunny* slide.
+
+## Amendment 2026-12-27 (DEB-11088) — the new video player is the default from v1.88
+
+From v1.88, films and episodes on Android TV play in the new video player
+(`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17). The Samsung app keeps its own player, and that
+spec does not change it. What ends is the parity three FRs here name: their values were copied from Android TV's
+shipped `PlayerChrome`, and Android TV now draws another chrome. The values stand as written, as the Samsung's own.
+They are not copied again from the new player.
+
+- **FR-28** (the controls): Android TV's new player has no Back on the TV, draws what is playing bottom left and the
+  clock top right (FR-2 there), and draws focus as a white face with no ring (FR-4 there). In v1.88 FR-28's *"Android
+  TV's"* and *"the same ring on the same controls"* hold only for the old player behind the *Old video player* switch
+  (FR-18 there). From v1.89, which removes the old player (FR-19), FR-28 governs only the Samsung app.
+- **FR-29** (the keys): on Android TV's new player, Left and Right on the bar jump −10 s and +30 s and land 1.5 s
+  after the last press, and the row is Previous · Episodes · ▶ · Audio & Subs · Next · Speakers, with no −10s or +30s
+  (FR-3 and FR-14 there). In v1.88 FR-29's *"Android TV's"* holds only for the old player behind the switch. From
+  v1.89 FR-29 governs only the Samsung app.
+- **FR-54** (the episode rail): Android TV's new player draws no *Episodes* chip under the row, because *Episodes* is
+  on the row (FR-14 there), and a focused card is a white title plate with no ring (FR-16 there). In v1.88 FR-54's
+  *"Android TV's episode rail"* holds only for the old player behind the switch. From v1.89 FR-54 governs only the
+  Samsung app.
+- **FR-47 and FR-48** are unchanged: the new player keeps R182's skip settings and the card's modes, words and keys
+  (FR-7 there), so the Samsung still matches them.

@@ -456,3 +456,18 @@ FR-R329-6's **←/→ −10 s/+30 s** no longer seek at once. Each press starts 
 the moment above the bar. The seek lands once, 1.5 s after the last arrow or at once on Return or Space, and Esc cancels it.
 This is [`seek-previews-on-every-seek-and-every-client.md`](seek-previews-on-every-seek-and-every-client.md) FR-1 and FR-2.
 A drag on the bar is unchanged.
+
+## Amendment 2026-12-27 (DEB-11088) — the new video player is the default from v1.88
+
+From v1.88, films and episodes on the Mac play in the new video player
+([`a-calmer-video-player-behind-an-experimental-setting.md`](a-calmer-video-player-behind-an-experimental-setting.md),
+FR-17), at any window width (FR-10's amendments of 2026-12-23 there). Music and audiobooks (FR-R329-9) are not that
+player and do not change.
+
+- **FR-R329-6** (the chrome with a pointer) and **D4**: moving the mouse shows FR-10's desktop chrome there, not the TV's
+  chrome with a pointer. Its row draws no full screen and no picture in picture on the Mac (FR-10's amendments), and
+  the control under the mouse is a lifted grey fill, never the white face (FR-4, FR-10's amendment). The keys are
+  unchanged (FR-10). In v1.88 the TV chrome draws only behind the *Old video player* switch (FR-18 there). From v1.89, which removes the old
+  player (FR-19), the FR's *TV chrome* governs nothing; its timings and keys stand.
+- **FR-R329-4** (audio tracks) holds: what plays and how a track is chosen are unchanged (Scope there), and the picker
+  is FR-5's panel. So do FR-R329-5's subtitle paths: WebVTT drawn by Compose, PGS burned in, AVPlayer's own group hidden.

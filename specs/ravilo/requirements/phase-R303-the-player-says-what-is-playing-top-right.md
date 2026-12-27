@@ -1,11 +1,10 @@
 # Phase R303 — The player says what is playing, top right
 
-## Status
+## Scope
 
-`✓ Built` 2026-09-25 from the dev review below (all six items). `Planned` when written 2026-09-25 from the
-owner's ask and the mockups (`design/ravilo/ravilo-player.js/.css`, `ravilo-app.js`, `Ravilo Mobile.html` +
-`mobile/ravilo-mobile-player.css`, `Ravilo Receiver App.html`), drawn the same day. Uses **232**'s
-`logo_ink` and **R214**'s versioned `logoUrl`.
+Written 2026-09-25 from the owner's ask and the mockups (`design/ravilo/ravilo-player.js/.css`, `ravilo-app.js`,
+`Ravilo Mobile.html` + `mobile/ravilo-mobile-player.css`, `Ravilo Receiver App.html`), drawn the same day. Built from
+the dev review below (all six items). Uses **232**'s `logo_ink` and **R214**'s versioned `logoUrl`.
 
 ### Build (2026-09-25)
 
@@ -123,3 +122,18 @@ so nobody "fixes" the duplication.
 
 **Net effect.** Three `Dest.Player` fields, one composable per chrome, three additive fields on the play
 push resolved server-side, and the receiver reading them. No strings.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV, the phone held sideways, Ravilo Web, the Mac and Linux play in the new
+video player (`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17).
+
+- **FR-R303-1** (where): the new player draws what is playing bottom left, above the bar, with the episode line under
+  it (FR-2 there on the TV, FR-9 on the phone, FR-10 on the desktop and the web). Top right holds the clock, by the
+  same FRs. In v1.88 this FR holds only for the old player behind the *Old video player* switch (FR-18 there). From
+  v1.89, which removes the old player (FR-19), it governs only the phone held upright (FR-19's upright player) and the
+  Samsung app's `#ov-ident` (FR-R303-7).
+- **FR-R303-3 and FR-R303-4** (no logo; a dark-ink logo): the new player does not draw a top-right slot, so it follows
+  FR-2 there. A film with no logo shows its title in text, because the new player has no other line that names it.
+  A series whose logo ink is dark, or that has no logo, shows its name on a plate. The same releases apply as for
+  FR-R303-1.

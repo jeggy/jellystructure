@@ -5,13 +5,12 @@
 > living-room screen; there is no focus ring, Left/Right do not seek, and the picker says *"Applies on
 > this phone only."* Discover's new walls are 2-up. One boolean is wrong.
 
-## Status
+## Scope
 
-`✓ Built` 2026-09-17 (`6493c949`) — written the same day from a live reproduction, not dev-reviewed, **verified on the stue TV the same day** (release `1.19-13`/`-14` sideloaded): TV transport with a focus ring, Left/Right seek (0:44 → 1:15 → 1:05), 4-up walls. Live TV player and the Pixel 9 regression check still owed. `isHandset()` in `Platform.kt`, `IsHandsetTest` (7 cases); Android + Wasm compile clean. Client-only
-(`ravilo-ui`). Corrects the gate **R244** and **R243** were built on; neither spec changes.
-
-**Numbering:** verified against `STATUS.md` 2026-09-17 — Ravilo taken through **R255**. Backend
-sibling from the same sweep: **229**; remaining TV defects: **R257**.
+Written 2026-09-17 from a live reproduction on the stue TV; the change is `6493c949` (`isHandset()` in
+`Platform.kt`, pinned by `IsHandsetTest`). Client-only (`ravilo-ui`). Corrects the gate **R244** and
+**R243** were built on; neither spec changes. Backend sibling from the same sweep: **229**; remaining TV
+defects: **R257**.
 
 ## Cause
 
@@ -64,3 +63,14 @@ skip glyphs) is in R257.
 2. Studios/Networks are 4-up, Genres 5-up.
 3. The Live TV player shows its TV chrome.
 4. On the Pixel 9 nothing changes: handset chrome, sheets, 2-up walls.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV play in the new video player
+(`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17), on its TV surface.
+
+- **Acceptance 1** (the TV's player): the new player shows its TV chrome (FR-2 and FR-14 there). Focus is a white
+  face, never a ring (FR-4 there), and the picker is FR-5's panel, its lists side by side, in place of the R195 side
+  panel. Left/Right on the bar still seek, OK on ▶ still toggles, and Down still opens the episode rail (FR-3
+  there). In v1.88 acceptance 1 as written holds only for the old player behind the *Old video player* switch
+  (FR-18 there). From v1.89, which removes the old player (FR-19), it reads with these two changes.

@@ -921,3 +921,16 @@ no design round. There is no wire change; the socket is local to the session and
   (`Main.kt:188`) already runs on every change of `shown`. Send the ack from there, the first time it reports visible
   after a pending request. A request that arrives while the window is already showing gets the ack at once, after
   `toFront()`.
+
+## Amendment 2026-12-27 (DEB-11088) — the new video player is the default from v1.88
+
+From v1.88, a film or an episode in the window, on the Mac and on Linux, plays in the new video player
+([`a-calmer-video-player-behind-an-experimental-setting.md`](a-calmer-video-player-behind-an-experimental-setting.md),
+FR-17). The Mac and Linux are that player's desktop surface at any width (FR-10's amendments of 2026-12-23 there), as
+dev review item 9 already had it for the old chrome.
+
+- **FR-R337-9** (a film in the window): the sidebar, the rail and the bar still hide, and **F** and **Esc** are
+  unchanged (FR-10 there). *R329's player … with its chrome* is now FR-10's desktop chrome, not R329's TV chrome with a
+  pointer (R329's amendment of 2026-12-27). On the Mac, Back stands after the traffic lights (FR-10). In v1.88 the old
+  chrome draws only behind the *Old video player* switch (FR-18 there). From v1.89, which removes the old player
+  (FR-19), the FR's chrome is FR-10's alone, and Scope's line that R329's film-player chrome (D4) stands no longer holds.

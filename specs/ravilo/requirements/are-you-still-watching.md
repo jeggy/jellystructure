@@ -216,3 +216,15 @@ per-viewer choice in every client's Settings that follows the viewer across devi
 whole of it. Unchanged: what counts as input (FR-2), the card on each player (FR-3, FR-5, FR-6), the 30-minute close
 (FR-4), the Cast field (FR-7), the TV-class 90-minute clock, and *Autoplay next episode* off meaning nothing asks.
 *What this does not do yet*'s first bullet is done by that spec.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV, the phone held sideways, Ravilo Web, the Mac and Linux play in the new
+video player (`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17). When the ask is due, its buttons, its
+keys and the 30-minute close are unchanged there (FR-7 there keeps the card's modes, words and keys).
+
+- **FR-3** (the ask's card): in the new player *Are you still watching?* is the card's big line, with the next
+  episode's title under it, not the kicker (FR-7 there). It still has no countdown ring. In v1.88 the kicker layout
+  holds only for the old player behind the *Old video player* switch (FR-18 there). From v1.89, which removes the old
+  player (FR-19), it governs only the phone held upright and a handset-sized Ravilo Web window held upright.
+- The Samsung app (FR-5) and the Chromecast receiver (FR-6) keep their own cards and do not change.

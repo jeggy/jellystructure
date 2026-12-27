@@ -5,8 +5,9 @@
 > and I pick one of those in the sub-menu, then it successfully picks it, but it doesn't close the
 > picker. Let's fix this, so it also closes the picker."*
 
-**Status:** Planned — dev-authored, not yet built. This is a deliberate reversal of an R195 design
-decision, not an implementation defect.
+## Scope
+
+Dev-authored. This is a deliberate reversal of an R195 design decision, not an implementation defect.
 
 ## 1. What's happening, and why
 
@@ -101,3 +102,15 @@ On a Pixel 9 Pro and on the TV build:
 - The same four checks on the Audio tab.
 - Touch: tapping a level-2 row behaves identically to OK.
 - Report any unexpected D-pad/focus behaviour noticed during the pass, per standing convention.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV, the phone held sideways, Ravilo Web, the Mac and Linux play in the
+new video player (`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17).
+
+- **FR-RV-PICK1-1** (OK closes picker): the new player still closes after a choice at either level, but not at
+  once. The tick moves to the chosen row, the panel holds 240 ms, then closes with the focus on *Audio & Subs*
+  (FR-5 rule 4 there). The next open still starts at the language list, always in Subtitles, on the row that is
+  on (rule 1). In v1.88 the close at once holds only for the old player behind the *Old video player* switch
+  (FR-18 there) and for the phone held upright. From v1.89, which removes the old player (FR-19), it governs only
+  the phone held upright.

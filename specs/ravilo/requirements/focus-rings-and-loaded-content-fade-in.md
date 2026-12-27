@@ -203,3 +203,25 @@ low-end TV, cannot be measured on the JVM. One QA leg covers it.
 - **Pixel:** no ring anywhere, and the detail page fades in.
 - **Desktop and web:** desktop rings only after a key. On the web, at a wide width, no ring after a click and a ring
   after Tab or an arrow. At a phone width, no ring.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV, the phone held sideways, Ravilo Web, the Mac and Linux play in the new
+video player (`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17). Its focus is a white face with no
+ring, inside the player only (FR-4 there). Outside the film player nothing here changes: the rest of the app's focus is
+DEB-9945's, not this flip.
+
+- **FR-1** (one easing ring): the new player draws no ring. The control in focus fills white and grows 5 %, over
+  150 ms (FR-4, FR-8 there). In v1.88 FR-1 holds in the film player only for the old player behind the *Old video
+  player* switch (FR-18 there). From v1.89, which removes the old player (FR-19), it governs nothing in the film player.
+- **FR-2** (player scale and glow): the transport buttons, the next-up button and the Skip Intro pill take FR-4's face
+  over 150 ms, not `softSpring` (FR-4, FR-8 there). The episode rail's cards take FR-16's tile look, a 10 % lift over
+  150 ms (FR-16 there and its build note). In v1.88 FR-2's film-player half holds only for the old player. From v1.89
+  FR-2 governs only `RaviloButton`.
+- **FR-4** (reduced motion): it holds for the new player's focus, which jumps to its end value. The new player also
+  makes every other motion of its own a cut or an end value under the same `LocalReducedMotion` (FR-8 there), where
+  FR-4 left the player's motion as it was. In v1.88 the old player behind the switch still moves as FR-4 left it.
+- **FR-7** (focus after a key): it holds in the new player, except its last bullet. On the desktop and the web the new
+  player's row shows a lifted grey fill under the mouse and the white face only after a key (FR-4 there, and FR-10's
+  amendment of 2026-12-23). In v1.88 the hover highlight *exactly as it is* holds only for the old player. From v1.89
+  that bullet governs nothing.

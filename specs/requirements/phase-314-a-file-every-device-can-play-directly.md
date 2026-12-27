@@ -2132,3 +2132,17 @@ owner.
 
 This corrects *What happens today*: since 315's build, `MediaJobQueue.guard` asks with `inPlace = false`. It no longer
 refuses a remux of a hard-linked file; it refuses only a library path that is a torrent's own content path.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV, the phone held sideways, Ravilo Web, the Mac and Linux play in Ravilo's
+new video player (`specs/ravilo/requirements/a-calmer-video-player-behind-an-experimental-setting.md`, FR-17).
+
+- **FR-314-5** (one row per copy): holds in the new player. Its Audio & Subs panel keeps today's rows and grouping
+  (FR-5 there), so a source and its copy are one row there too.
+- The **Picture** tab that the 314b/c build notes add under FR-314-5 (*The Dolby Vision version in playback*): the
+  new player draws Picture as a third, narrow list beside Audio and Subtitles, only for a title with more than one
+  version, and never as a tab or a row inside another list (FR-5 there). A pick still restreams at the same position
+  with the same tracks. In v1.88 the tab holds only for the old player behind the *Old video player* switch (FR-18
+  there) and for the phone held upright. From v1.89, which removes the old player (FR-19), it governs only the phone
+  held upright.

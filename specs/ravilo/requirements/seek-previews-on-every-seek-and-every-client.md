@@ -219,3 +219,14 @@ One engineer, in order. FR-4's slices wait for DEB-8856's pick.
 5. **FR-4** (DEB-8862) — after DEB-8856: `PlayerHandsetChrome.kt` (the bubble at `:516`), reusing `ScrubPreviewSheets` and the tile drawing.
 6. **FR-5** (DEB-8864) — the download store and `LocalPlay.kt`.
 7. **FR-6** (DEB-8865) — the remote's now-playing data (additive) and the phone's cast scrubber.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV, the phone held sideways, Ravilo Web, the Mac and Linux play in the new
+video player (`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17).
+
+- **FR-1** (◀◀ and ▶▶ scrub): in the new player, Left and Right on the bar do what ◀◀ and ▶▶ do: −10 s and +30 s,
+  with the picture, landing 1.5 s after the last press (FR-3 there). So Left/Right during a scrub step it by −10 s and
+  +30 s, not by `scrubStep()`. The rest of FR-1 holds. In v1.88 the `scrubStep()` step holds only for the old player
+  behind the *Old video player* switch (FR-18 there). From v1.89, which removes the old player (FR-19), it governs
+  nothing.

@@ -4,12 +4,13 @@
 > close to impossible to click this button. Especially when I open the media controls and try to focus on this
 > button."*
 
-## Status
+## Scope
 
-`✓ Built` 2026-10-04 (build notes at the end). Was `Planned` — written 2026-10-04 (dev-authored) from a test on the living-room Sony BRAVIA (release
-`1.49-11-g76f351b4`), a series episode whose intro runs 0:05–0:34, Skip Intro mode **Prompt**, countdown 6 s.
-Dev-reviewed 2026-10-04 against `main` `5210045a` (see the end; still `Planned`). Client only (`PlayerScreen.kt`). Owner decisions 2026-10-04: the pill's **visibility stays as
-today** (its countdown, and whenever the controls are up); the countdown ring is drawn **only in Auto mode**.
+Written 2026-10-04 (dev-authored) from a test on the living-room Sony BRAVIA (release `1.49-11-g76f351b4`), a series
+episode whose intro runs 0:05–0:34, Skip Intro mode **Prompt**, countdown 6 s. Dev-reviewed 2026-10-04 against `main`
+`5210045a` (see the end); build notes at the end. Client only (`PlayerScreen.kt`). Owner decisions 2026-10-04: the
+pill's **visibility stays as today** (its countdown, and whenever the controls are up); the countdown ring is drawn
+**only in Auto mode**.
 
 **Amends R182 FR-RV-SKIP1-1** (focus, reachability, the ring) and records that its *"stays visible until the intro
 ends"* after the controls are opened is not what the owner wants: the pill shows while the controls are up and hides
@@ -260,3 +261,14 @@ re-bodied (its grab removed, its release kept).
 - Device only (release build, an episode with a known intro, Prompt then Auto): acceptance 1–7 in order;
   Play/Pause during the intro toggles; +30 s into the credits → the card on *Watch credits*, OK does not start the
   next episode; playing into the credits → *Play next*.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV play in the new video player
+(`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17). It keeps this phase's keys and focus: Skip Intro
+is reached with Up (FR-3 there), and when the pill shows is unchanged (FR-7 there).
+
+- **FR-R363-5** (the ring): the rule holds, the ring in Auto and none in Prompt (FR-7 there, tv-20 and tv-19). The
+  pill's look is FR-7's: its own tight shade, the white face in focus (FR-4 there), and in Prompt the pill tv-19
+  draws, with a skip glyph and no *OK* key cap. In v1.88 the *OK* key cap holds only for the old player behind the
+  *Old video player* switch (FR-18 there). From v1.89, which removes the old player (FR-19), it governs nothing.

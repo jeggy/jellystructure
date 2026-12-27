@@ -1,12 +1,15 @@
 # Phase R195 — Telling apart subtitle tracks that share a language
 
-**Status:** Implemented (2026-08-10) — see the implementation-notes addendum at the end for what
-landed, real scoping simplifications, and known gaps (no `flag_br`/`flag_tw` assets; audio gets the
-same two-level treatment, per §2's non-goal). Not yet live-tested on-device.
+## Scope
+
 **Date:** 2026-08-09
 **Supersedes nothing. Extends:** R75/R78/R134 (merged flag line), **R180** (flag-forward Audio &
 Subtitles picker), **R181** (default and remembered tracks).
 **Research basis:** `specs/research-reports/subtitle-picker-same-language-disambiguation-2026-08-09.md`
+
+The implementation-notes addendum at the end records what landed, the real scoping simplifications, and
+the known gaps (no `flag_br`/`flag_tw` assets; audio gets the same two-level treatment, per §2's
+non-goal).
 
 ---
 
@@ -502,3 +505,21 @@ screen picker and the server's resolver stay identical.
 within the cluster. A previously hidden track that becomes visible takes the next ordinal after the
 tracks that were already visible only when it comes later in the stream; a track already visible keeps
 its ordinal.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV, the phone held sideways, Ravilo Web, the Mac and Linux play in the
+new video player (`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17). Its Audio & Subs panel keeps
+the two levels, the grouping and what choosing a row does (FR-5 there). Only §D's keys change:
+
+- **§D** (D-pad navigation), by FR-5 there:
+  - ← → change list (Audio, Subtitles, and Picture when there is one) and land on that list's chosen row, in
+    place of the tab switch (rule 3). ← at the first list and → at the last do nothing.
+  - ↑ ↓ stay inside a list and stop at its ends. Nothing wraps (rule 3).
+  - OK on a version, at either level, moves the tick, the panel holds 240 ms, then closes with the focus on
+    *Audio & Subs* (rule 4).
+  - A language with several versions opens them in place, in its own list. Back returns to the language list,
+    and Back from a list closes the panel without choosing (rule 4), as §D says.
+
+In v1.88, §D holds only for the old player behind the *Old video player* switch (FR-18 there) and for the phone
+held upright. From v1.89, which removes the old player (FR-19), it governs only the phone held upright.

@@ -836,3 +836,21 @@ replaced by one that never fires, which is what a hidden page has.
 The non-goal *Thumbnail scrub previews* is withdrawn. Dragging the seek bar on the web shows the TV chrome's preview tile
 when the ticket carries `scrub_previews`, and the time alone when it does not. No hover preview. The rule is
 [`preview-pictures-while-scrubbing.md`](preview-pictures-while-scrubbing.md) FR-4 to FR-6.
+
+## Amendment 2026-12-27 (DEB-11088) — the new video player is the default from v1.88
+
+From v1.88, films and episodes on Ravilo Web play in the new video player
+([`a-calmer-video-player-behind-an-experimental-setting.md`](a-calmer-video-player-behind-an-experimental-setting.md),
+FR-17). The window is read as FR-10's amendments of 2026-12-23 there say: a handset-sized window is the phone's, any
+other the desktop's.
+
+- **FR-R376-1** (the app's own chrome): the `<video>` behind the transparent canvas, and input on the canvas, are
+  unchanged. Over it, a wider window draws FR-10's chrome there, and a handset-sized window held sideways FR-9's. A
+  handset-sized window held upright keeps `HandsetPlayerChrome` (FR-19 there). In v1.88 the shipped desktop/TV chrome,
+  and `HandsetPlayerChrome` held sideways, draw only behind the *Old video player* switch (FR-18 there). From v1.89,
+  which removes the old player (FR-19), this FR's chrome is the new player's, apart from the upright window.
+- **FR-R376-8** and its build note (picture in picture): in a wider window the control stays on the row after *Next*
+  (FR-10). In a handset-sized window held sideways it is a row in ⋯ (`player.more`, FR-9), so there the build note's
+  *"the player has no ⋯ menu on any platform"* no longer holds. The top-bar glyph stays for the upright window. In
+  v1.88 the build note holds only for the old player behind the switch. From v1.89 (FR-19) it governs only the upright
+  window's glyph.

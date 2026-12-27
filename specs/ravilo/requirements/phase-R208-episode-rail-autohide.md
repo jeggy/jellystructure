@@ -12,8 +12,6 @@
 > live: once opened it stays on screen indefinitely unless the viewer explicitly backs out or picks an
 > episode. This phase gives it its own inactivity timeout.
 
-**Status:** Implemented.
-
 ## Requirements
 
 ### FR-RV-EPRAIL-1 — 30s inactivity auto-hide
@@ -71,3 +69,17 @@ close for every existing dismiss path. This phase only has to fire that same pat
 2. No new timer/activity plumbing was needed on the Compose side beyond the one `LaunchedEffect` —
    `chromeRevision` (bumped by `wake()`, called first in every D-pad handler) already doubles as the
    rail's own activity signal.
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV, Ravilo Web, the Mac and Linux play in the new video player
+(`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17), which opens this same rail (FR-3 there).
+
+- **FR-RV-EPRAIL-1** (30 s close) is unchanged.
+- **FR-RV-EPRAIL-2** (one slide-down close): with reduced motion on, the new player's rail opens and closes as a cut,
+  because the new player honours the setting in every motion (FR-8 there). It is still the one close path for every
+  trigger, and with reduced motion off the slide holds as written. In v1.88 the slide under reduced motion holds only
+  for the old player behind the *Old video player* switch (FR-18 there). From v1.89, which removes the old player
+  (FR-19), this FR's slide holds only with reduced motion off.
+- Not governed here: the rail's header loses its key hint in both players from v1.88 (FR-13, FR-17 there), and a
+  focused card in the new player takes FR-16's look.

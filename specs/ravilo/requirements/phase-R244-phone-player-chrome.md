@@ -359,3 +359,24 @@ thumb with the time, as
 [`seek-previews-on-every-seek-and-every-client.md`](seek-previews-on-every-seek-and-every-client.md) FR-4 says, drawn by
 its design round. The rest of FR-R244-9 stands: the thumb grows, the ghost mark, the haptic on release only. A title with no
 pictures still shows the time bubble alone.
+
+## Amendment 2026-12-27 (DEB-11088) — the new video player is the default from v1.88
+
+From v1.88, films and episodes on the phone held sideways play in the new video player
+([`a-calmer-video-player-behind-an-experimental-setting.md`](a-calmer-video-player-behind-an-experimental-setting.md),
+FR-17). The phone held upright keeps this phase's chrome, mid-play too (FR-10's amendment of 2026-12-23 there). For a film
+or an episode held sideways, in v1.88 the rules below hold only for the old player behind the *Old video player* switch
+(FR-18 there). From v1.89, which removes the old player (FR-19), they govern only the phone held upright, and Live TV's
+player (FR-R244-15), which is not that player.
+
+- **FR-R244-1** (the handset chrome): sideways, the kicker and title leave the top bar for the bottom left, as the logo
+  and the episode line, and the clock stands beside *Play on a TV* (FR-9 there). The rail's *Subtitles · Next · Lock*
+  become *Audio & Subs* by name and ⋯, which holds *Episodes*, *Next*, *Lock* and *Picture in picture* (FR-9). −10 s ·
+  ▶/❚❚ · +30 s with the amounts beneath stays. Targets are ≥ 48 dp (FR-9).
+- **FR-R244-2** (the rail's orientation): sideways there is no right-edge column (FR-9), and the Skip Intro pill stands
+  bottom right, one gap above the bar (FR-7). The upright row is unchanged.
+- **FR-R244-12** (skip and next-up): sideways, the pill and the Next-up card stand in that one place (FR-7), and the
+  card's button is a lifted grey fill, not the white face (FR-4). The upright strip, R218's waiting states and R237's
+  failure sheet are unchanged.
+- **FR-R244-3** (auto-hide) and **FR-R244-8** (lock) hold in the new player: the auto-hide times and the lock are kept
+  (Scope there). Lock is reached from ⋯ (FR-9), and paused, FR-6 adds the card at once and the page after 5 s.

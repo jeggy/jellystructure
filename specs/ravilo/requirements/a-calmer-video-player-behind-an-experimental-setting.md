@@ -383,6 +383,7 @@ alone ships nothing a viewer sees until the setting is turned on.
   tinted in the title's colour as part of the later colour step. The owner has not contradicted that reading.
 - The colour per title is its own spec, once the owner has seen it on clearly different titles.
 - When the new player becomes the default: a separate piece, carrying the amendments listed in the round's report.
+  Settled by the amendment of 2026-12-27 below (DEB-11088).
 
 ## Amendment 2026-12-26: the episode row has no key hint (DEB-10830)
 
@@ -495,3 +496,145 @@ Build note (DEB-10879): the *right group reaches ▶* rule of FR-14 is decided f
 124 dp with its gap, an icon about 52 dp, against the half-stage less the 48 dp gutter, ▶'s own half and a 16 dp gap), so the keys' order and what is drawn
 cannot disagree. With *Audio & Subs*, *Next* and *Speakers* shown, picture in picture and full screen are dropped from the row and the walk. The rail's lift
 (FR-16) is 10 % over 150 ms (`CALM_FOCUS_MS`), a cut under reduced motion.
+
+## Amendment 2026-12-27: the new player is the default from v1.88, and the old one goes in v1.89 (DEB-11088)
+
+> Owner, Decisions tab, 2026-12-27 (decision `0be83f04`, asked on DEB-11083): *"yes, in the release after next"*. The
+> new player is the default on every client that has it. Samsung and the Chromecast receiver keep their own players.
+> The old player stays reachable as a switch for one release, as a fallback, then goes. It ships in v1.88, not
+> v1.87, which carries the round 5/6 title page and the player's Previous · Episodes row.
+
+This is the separate piece that Scope and *Open, not blocking* promised. **From v1.88** it ends two things: FR-1's
+*off by default*, and Scope's *with the setting off nothing changes*. Until v1.88, FR-1 holds as written. These are
+not this player and do not change: the Samsung app, the Chromecast receiver, the phone held upright, music,
+audiobooks, radio, and Live TV (`LiveTvPlayerScreen`, a player of its own).
+
+### FR-17 — From v1.88 every film and episode plays in the new player
+
+- On Android TV, the phone held sideways, Ravilo Web, the Mac and Linux, every film and episode play draws the new
+  chrome (FR-2 … FR-16). The surface is the one FR-10's amendment of 2026-12-23 names. No setting has to be on.
+- **A device that had turned the switch off gets the new player, like every other device.** The switch stored *off*
+  as no value at all: `new_video_player` was absent (`NewVideoPlayerSetting`). So a device that turned it on and then
+  off cannot be told from one that never touched it, and the owner's decision is the default for every viewer. A
+  device that had it on gets the new player, as before.
+  - v1.88 no longer reads `new_video_player`. It removes the key from the device store the first time it starts.
+- The *New video player · Experimental* row leaves Settings › Playback. `settings.new_player`,
+  `settings.new_player_sub` and `settings.new_player_badge` are deleted from en, da and fo.
+- **The episode row's hint goes everywhere** (FR-13). In v1.88 the episode row's header is the season alone, in the
+  new player and in the old player behind FR-18's switch. **`player.rail_hint` stays in en, da and fo**, which
+  corrects FR-13's last bullet: the Samsung app reads the same tables and draws the hint in its own episode rail
+  (`ravilo-on-a-samsung-tv-is-a-full-app.md` FR-54), and the Samsung app does not change.
+- There is no notice in the app: no first-run note and no toast. The release notes say it.
+- **Words:** FR-11's da and fo drafts are checked by a native speaker before v1.88 is cut. FR-11 asks for that before
+  the setting leaves *Experimental*, and this is that moment. The same check covers FR-18's two new keys.
+
+### FR-18 — The fallback switch, in v1.88 only
+
+- **Where:** Settings › Playback, in the place the *New video player* row held. It is the last row of Playback, with the
+  same focus neighbours above and below it on the TV.
+- **What it says:** *Old video player* (`settings.old_player`), with the help line `settings.old_player_sub`, and no
+  badge.
+- **Off by default.** It is kept on the device, in the same store FR-1 used, under a **new** key: `old_video_player`.
+  On is `"1"`. Off is no value. A store that throws reads as off.
+  - It is not the old key read backwards. A new key means no device carries the experiment's value into the fallback.
+  - Like FR-1, it is the device's, never the viewer's. It does not reach the server and does not follow the viewer to
+    another device. A sign-out leaves it alone.
+- **On** draws the shipped player exactly as v1.87 draws it with the new player off: `PlayerChrome` on the TV, the
+  desktop and the web, and `HandsetPlayerChrome` on the phone held sideways. The one difference is FR-17's: there is
+  no hint in the episode row.
+- A change takes effect at the next play (FR-1's rule). A player that is already open keeps the chrome it opened with.
+- It shows on the same clients as FR-1's row did, and on no other.
+
+| Key | en | da | fo |
+|---|---|---|---|
+| `settings.old_player` | Old video player | Gammel videoafspiller | Gamal filmsspælari |
+| `settings.old_player_sub` | The player as it was before this update, on this device only. It will be removed in the next update. | Afspilleren, som den var før denne opdatering, kun på denne enhed. Den fjernes i næste opdatering. | Spælarin, sum hann var fyri hesa dagføringina, bert á hesi eindini. Hann verður tikin burtur í næstu dagføring. |
+
+### FR-19 — v1.89 removes the old player
+
+- **When:** the release after the one that ships FR-17. That is v1.89 as planned. If FR-17 slips a release, this
+  slips with it, so the switch is always there for exactly one release.
+- **What goes:**
+  - the *Old video player* row, and `settings.old_player` and `settings.old_player_sub`;
+  - the `old_video_player` key: it is no longer read, and it is removed from the device store;
+  - the shipped TV, desktop and web chrome (`PlayerChrome`, `PlayerTvChromeHost`);
+  - the film and episode player's path to the phone's shipped chrome when the phone is held sideways.
+- **What stays:**
+  - The phone held upright keeps today's upright player (FR-10's amendment of 2026-12-23). So does a handset-sized
+    Ravilo Web window held upright. This spec draws no upright chrome, so that player is not the old player.
+  - **Live TV keeps `HandsetPlayerChrome`, sideways too.** `LiveTvPlayerScreen` draws it (FR-R244-15), and Live TV is
+    not this player. The removal takes away the film and episode player's use of it, not the composable.
+  - One state holder (FR-1). The removal deletes a chrome. It deletes nothing that plays, reports or chooses.
+- A viewer who had the fallback switch on gets the new player at the first play of v1.89. There is no notice in the
+  app.
+- From v1.89 the shipped specs' requirements on the old chrome govern nothing. Each one this flip touches carries an
+  amendment dated 2026-12-27 that names the requirement here that replaces it.
+
+### FR-20 — Before the flip: what the old player does that the new one must do too
+
+Read against the build, the new player lacks four things that the old player gives on the same surface. Once the old player
+goes, a viewer would lose them, so they come into the new player **before FR-17 ships**. Each one is a row in a list
+the round already drew, in that list's style, or a position rule, so no design round is needed for any of them.
+
+- **Subtitle size** (FR-R244-10 on the phone, FR-R329-5 on the Mac and Linux): the shipped S / M / L row
+  (`SubtitleSizeRow`, with `pl.sub_size_note`) is the **foot row of the Subtitles list**, in the phone's sheet and
+  in the desktop panel. It sits where *Sound plays on* sits under Audio (FR-5). It works as it does today: on this
+  device, for this play. The TV has none today, and gets none.
+- **Rotate** (FR-R244-1, FR-R244-7): when the phone's system rotation is locked, ⋯ carries *Rotate*, last, as a row
+  in FR-9's list. It does what the shipped button does. Without it, a phone turned sideways by that button has no way
+  back upright.
+- **Full screen on a handset-sized Ravilo Web window held sideways** (FR-R376-4b): where `PlayerFullscreen.available`,
+  ⋯ carries *Full screen* (or *Exit full screen*), after *Picture in picture*, with the shipped words.
+- **The episode rail under reduced motion:** FR-8's *every motion* includes the rail. With reduced motion on, it opens
+  and closes as a cut on every surface. Today it keeps its 300 / 250 ms slide.
+
+Three things the frames do not settle:
+- **On Linux the clock stands left of the window's close button**, the way Back stands after the Mac's window buttons
+  (FR-10). The two never overlap.
+- **On the TV the speaker volume readout stands under the clock**, right-aligned to it, inside the gutter. Today it is
+  drawn top right (`a-films-sound-plays-on-a-cast-speaker-in-sync.md` FR-8), which is where FR-2 puts the clock. It
+  shows and hides as that FR says.
+- **The Speakers panels take FR-4's focus.** Opened from the new player, the TV's speaker list and the film-sound
+  panel are the new player's panels: focus is the white face, with no ring (FR-4). Today they draw R350's ring.
+
+### What the flip amends
+
+Each spec below carries its own amendment dated 2026-12-27 (DEB-11088), naming what this spec replaces and from
+which release. They follow the list in the round's `REPORT.md` § *The spec lines each change would amend*, read
+against what the build shipped. A line on that list whose promise the new player keeps gets no amendment.
+
+### Acceptance
+
+1. **v1.88, a fresh install** on each client this spec covers: the first play of a film and of an episode draws the
+   new player, with no setting turned.
+2. **v1.88, upgraded from v1.87** with the experimental switch off, and again with it on: both draw the new player.
+3. **The fallback:**
+   - Settings › Playback shows *Old video player*, off, and no *New video player* row.
+   - Turned on, the next play draws the shipped chrome, with no hint in the episode row.
+   - Turned off again, the next play draws the new player.
+   - It survives an app restart and does not follow the viewer to another device.
+4. **Unchanged:** the Samsung app, the Chromecast receiver, the phone held upright, and Live TV play as in v1.87.
+5. **v1.89:**
+   - Settings › Playback has no player row.
+   - A device that had *Old video player* on draws the new player.
+   - The phone held upright still draws its upright player, and Live TV on a phone held sideways still draws its own.
+6. **FR-20, before the flip:** the phone's sheet and the Mac and Linux panel end the Subtitles list with S / M / L.
+   On a phone with rotation locked, ⋯ holds *Rotate*, and it brings the phone back upright. A handset-sized web tab
+   held sideways has *Full screen* in ⋯. With reduced motion on, the episode rail is a cut. On Linux the clock clears
+   the close button. On the TV the speaker volume readout sits under the clock, and the Speakers panels draw the
+   white face with no ring.
+7. **Unit tests** cover:
+   - the default: no key draws the new player, whatever `new_video_player` held;
+   - the fallback's default and its persistence;
+   - the episode row's header without the hint, in both chromes.
+
+   On-device proof goes to the QA queue, TV first.
+
+### Build
+
+Three pieces, filed `backlog` on DEB-11088, each `blocked` by the one before. Nothing from them lands on `main`
+before v1.87 is tagged, and the flip waits for the Mac's round ▶ (DEB-11053) to pass.
+
+1. **DEB-11096, the parity piece (v1.88):** FR-20. It is behind FR-1's setting, so it changes nothing a viewer sees until the flip.
+2. **DEB-11091, the flip and the fallback (v1.88):** FR-17 and FR-18.
+3. **DEB-11092, the removal (v1.89):** FR-19. It lands only after v1.88 is tagged.

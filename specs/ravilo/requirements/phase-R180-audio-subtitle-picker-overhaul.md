@@ -259,11 +259,9 @@ product decisions to confirm. Everything is grounded in the provided design file
 (`design/ravilo/Audio & Subtitles Picker.html` Direction 2, `ravilo-player.{js,css}` `.pl-opt`/`.pl-flag`/
 `.pl-badges`/`.pl-chip`/`.pl-tab-flag`) — the CSS/markup there is the visual target and needs no change.
 
-## Status
-Design-authored, **dev-reviewed 2026-07-12**, `Planned`. `scripts/check-phases.sh` will flag it for a
-`STATUS.md` row — **STATUS.md is code-owned; do not add the row from the design side.** The deferred
-"remember my language" follow-up (this spec's non-goal) is now specified as **R181** (client-side default
-& remembered-language). **Next Ravilo number after R181 is R182.**
+## Scope
+Design-authored, **dev-reviewed 2026-07-12**. The deferred "remember my language" follow-up (this spec's
+non-goal) is specified as **R181** (client-side default & remembered-language).
 
 ## Source references
 - Design: `design/ravilo/Ravilo TV.html` — `ravilo-player.js` (`renderPicker`, `PL_CC`, `PL_KIND`,
@@ -279,3 +277,22 @@ Design-authored, **dev-reviewed 2026-07-12**, `Planned`. `scripts/check-phases.s
   source), **R172** (flag+endonym request picker — same TrackPicker pattern), **R178** (Select-while-
   chrome-hidden fix — unaffected, stays in force), backend **`PlaybackService.kt`** subtitle
   delivery-method bucketing (kept internal).
+
+## Amendment 2026-12-27: the new video player is the default from v1.88 (DEB-11088)
+
+From v1.88, films and episodes on Android TV, the phone held sideways, Ravilo Web, the Mac and Linux play in the
+new video player (`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17). Its Audio & Subs panel keeps
+this phase's rows, flags, names and badges (FR-5 there). Per FR:
+
+- **FR-RV-ASP1-6** (tab selection flag): the new player has no tabs. Audio and Subtitles are lists side by side,
+  each under its heading, and a list the focus is not in still shows its chosen row (FR-5 rule 2 there).
+- **FR-RV-ASP1-8** (focus stays visible): holds in the new player. A list longer than seven rows scrolls, with a
+  thumb (FR-5 there).
+- **FR-RV-ASP1-9** (behaviour otherwise unchanged): the new player changes the control model in three places, by
+  FR-5 there. The panel always opens in Subtitles, on the row that is on (rule 1). Left and Right change list and
+  land on that list's chosen row, in place of the tab switch (rule 3). OK moves the tick, the panel holds 240 ms,
+  then closes with the focus on *Audio & Subs* (rule 4). Select-to-choose and Back-to-close are kept.
+
+In v1.88, FR-RV-ASP1-6 and FR-RV-ASP1-9 hold only for the old player behind the *Old video player* switch (FR-18
+there) and for the phone held upright. From v1.89, which removes the old player (FR-19), they govern only the phone
+held upright.
