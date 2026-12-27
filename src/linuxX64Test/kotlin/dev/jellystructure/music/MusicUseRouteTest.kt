@@ -22,6 +22,7 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -145,12 +146,14 @@ class MusicUseRouteTest {
     fun two_picks_in_a_row_end_on_the_last_even_when_the_first_reads_slower() = app(answers = true) { store, _, mb ->
         val slow = CompletableDeferred<Unit>()
         mb.holdGroup = "rg-kw" to slow
-        val first = CoroutineScope(Dispatchers.Default).async { use("kw", "rg-kw", "kw-rel-jp").status }
-        waitFor("the first read starting") { mb.groupReads.isNotEmpty() }
-        val second = CoroutineScope(Dispatchers.Default).async { use("kw", "rg-b", "kw-rel-b").status }
-        withContext(Dispatchers.Default) { delay(400) }
-        slow.complete(Unit)
-        assertEquals(HttpStatusCode.OK, first.await()); assertEquals(HttpStatusCode.OK, second.await())
+        coroutineScope {
+            val first = async { use("kw", "rg-kw", "kw-rel-jp").status }
+            waitFor("the first read starting") { mb.groupReads.isNotEmpty() }
+            val second = async { use("kw", "rg-b", "kw-rel-b").status }
+            withContext(Dispatchers.Default) { delay(400) }
+            slow.complete(Unit)
+            assertEquals(HttpStatusCode.OK, first.await()); assertEquals(HttpStatusCode.OK, second.await())
+        }
         assertEquals("rg-b", store.album("kw")!!.releaseGroupMbid)
     }
 
