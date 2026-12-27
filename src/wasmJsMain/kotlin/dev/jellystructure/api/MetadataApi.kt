@@ -72,6 +72,10 @@ data class OutsideScopeResponse(val outside: Int = 0, val byKind: Map<String, In
 @Serializable
 data class RemoveOutsideScopeResponse(val removed: Int = 0)
 
+/** DEB-11055 (DEB-7162 FR-7) — [readable] false = Lidarr could not be read, so nothing is counted or removed. */
+@Serializable
+data class NotImportedResponse(val readable: Boolean = false, val albums: Int = 0, val songs: Int = 0)
+
 // Phase 155 — one cascade-resolved certification code, its normalized age (null = unmapped, the
 // stepper defaults to 18) and how many items resolve to it.
 @Serializable
@@ -150,6 +154,15 @@ object MetadataApi {
 
     suspend fun removeTagOutsideScope(name: String): Int? = runCatching {
         httpClient.post("/api/tags/${encodeURIComponent(name)}/remove-outside-scope").body<RemoveOutsideScopeResponse>().removed
+    }.getOrNull()
+
+    /** DEB-11055 (DEB-7162 FR-7) — the `lidarr` tag's albums and songs that Lidarr did not import; null when the route did not answer. */
+    suspend fun tagNotImported(name: String): NotImportedResponse? = runCatching {
+        httpClient.get("/api/tags/${encodeURIComponent(name)}/not-imported").body<NotImportedResponse>()
+    }.getOrNull()
+
+    suspend fun removeTagNotImported(name: String): NotImportedResponse? = runCatching {
+        httpClient.post("/api/tags/${encodeURIComponent(name)}/remove-not-imported").body<NotImportedResponse>()
     }.getOrNull()
 
     suspend fun deleteTag(name: String): Boolean = runCatching {

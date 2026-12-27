@@ -91,6 +91,10 @@ data class OutsideScopeResponse(val outside: Int, val byKind: Map<String, Int> =
 @Serializable
 data class RemoveOutsideScopeResponse(val removed: Int)
 
+/** DEB-11055 (DEB-7162 FR-7) — what Lidarr did not import, of the albums and songs carrying `lidarr` (`GET /api/tags/lidarr/not-imported`); [readable] false = Lidarr could not be read, and the counts are zero. */
+@Serializable
+data class NotImportedResponse(val readable: Boolean, val albums: Int = 0, val songs: Int = 0)
+
 /** DEB-3701 FR-4 — the items that carry [tag] although its [scopes] do not cover their kind. */
 internal suspend fun itemsOutsideScope(store: MediaStore, tag: String, scopes: List<String>): List<dev.jellystructure.model.MediaItem> =
     if (scopes.isEmpty()) emptyList()
@@ -164,7 +168,7 @@ private suspend fun computeAgeRatings(store: MediaStore, cfg: AppConfig?): AgeRa
     return AgeRatingsResponse(mapped, unmapped, cascadeConfigured = true, noRating = noRatingRows(store.allItems(), cfg!!), setHere = setHere, titleCount = ageRatableCount(store.allItems()))
 }
 
-fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader: LogoDownloader, seedingSnapshot: SeedingSnapshot, configStore: ConfigStore? = null, musicTags: dev.jellystructure.music.MusicJsTagService? = null, images: dev.jellystructure.tv.RaviloArtworkService? = null) {
+fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader: LogoDownloader, seedingSnapshot: SeedingSnapshot, configStore: ConfigStore? = null, musicTags: dev.jellystructure.music.MusicJsTagService? = null, images: dev.jellystructure.tv.RaviloArtworkService? = null, lidarrTags: dev.jellystructure.music.MusicLidarrTags? = null) {
     route("/metadata") {
         // Phase 216 (FR-216-9) — grouped through TaxonomyKey, the same normaliser the viewer-side
         // BrowseService.facets() counts with, so this page and Ravilo's Discover wall state the same
@@ -503,6 +507,21 @@ fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader
                 // DEB-3704 FR-4/FR-5 writer 3: the same removal, for albums and songs (and books, DEB-3710 FR-12).
                 val musicRemoved = musicTags?.removeOutside(name, tag.scopes) ?: 0
                 call.respond(RemoveOutsideScopeResponse(outside.size + musicRemoved))
+            }
+            // DEB-11055 (DEB-7162 FR-7) — how many albums and songs carrying `lidarr` Lidarr did not import. The one tag only.
+            get("/not-imported") {
+                val name = call.parameters["name"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+                if (name != dev.jellystructure.music.MusicLidarrTags.TAG) return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "only the tag '${dev.jellystructure.music.MusicLidarrTags.TAG}' has this"))
+                val n = lidarrTags?.notImported() ?: return@get call.respond(NotImportedResponse(readable = false))
+                call.respond(NotImportedResponse(true, n.albums.size, n.songs.size))
+            }
+            // DEB-11055 (DEB-7162 FR-7) — *Remove from the ‹n› Lidarr did not import*: the owner's removal by hand, recomputed
+            // here from a fresh Lidarr read (never the count shown). Writer 7; it also takes the ledger keys out.
+            post("/remove-not-imported") {
+                val name = call.parameters["name"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+                if (name != dev.jellystructure.music.MusicLidarrTags.TAG) return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "only the tag '${dev.jellystructure.music.MusicLidarrTags.TAG}' has this"))
+                val (albums, songs) = lidarrTags?.removeNotImported() ?: return@post call.respond(NotImportedResponse(readable = false))
+                call.respond(NotImportedResponse(true, albums, songs))
             }
             delete {
                 val name = call.parameters["name"] ?: return@delete call.respond(HttpStatusCode.BadRequest)

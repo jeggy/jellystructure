@@ -268,4 +268,16 @@ class TagScopeTest {
         assertEquals("", tagGoneBadgeHtml("x", 0))
         assertTrue(tagGoneBadgeHtml("x", 2).contains("data-gone-tag=\"x\"") && tagGoneBadgeHtml("x", 2).contains("data-stop-click"))
     }
+
+    // ---- DEB-11055 (DEB-7162 FR-7), Acceptance 13: the one tag only ----------------------------------------------
+
+    @Test fun `the not-imported routes refuse every tag but lidarr`() = api {
+        tags.create(JsTag("other"))
+        assertEquals(HttpStatusCode.BadRequest, send("GET", "/api/tags/other/not-imported").first)
+        assertEquals(HttpStatusCode.BadRequest, send("POST", "/api/tags/other/remove-not-imported").first)
+        // The lidarr tag is answered; with no Lidarr wired it is unreadable, and nothing is counted or removed.
+        val (st, body) = send("GET", "/api/tags/lidarr/not-imported")
+        assertEquals(HttpStatusCode.OK, st)
+        assertEquals(false, json.parseToJsonElement(body).jsonObject["readable"]!!.jsonPrimitive.content.toBoolean())
+    }
 }

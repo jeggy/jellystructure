@@ -333,6 +333,9 @@ private fun wireTagsTab(content: HTMLElement, scope: CoroutineScope) {
 
 private val PRESET_COLORS = listOf("#7b6ef0", "#2dd49a", "#f5b542", "#3fb6f5", "#ff6f61", "#b15cd0", "#6b7280", "#e0639a")
 
+/** DEB-11055 — the one tag the Lidarr pass writes (`MusicLidarrTags.TAG`, backend side). */
+private const val LIDARR_TAG = "lidarr"
+
 private fun showTagModal(content: HTMLElement, scope: CoroutineScope, editName: String?, editColor: String? = null, editDesc: String? = null, editScopes: List<String> = emptyList(), editOutside: Int = 0) {
     val modal = content.querySelector("#tag-modal") as? HTMLElement ?: return
     val isNew = editName == null
@@ -368,6 +371,7 @@ private fun showTagModal(content: HTMLElement, scope: CoroutineScope, editName: 
             <div id="modal-scope-row">${tagScopeRowHtml(editScopes)}</div>
             <div id="modal-scope-notice" class="tiny muted" style="margin-top:6px"></div>
             ${if (!isNew && editOutside > 0) """<button id="modal-remove-outside-btn" class="btn sm ghost" style="margin-top:6px">${tagRemoveOutsideLabel(editOutside).esc()}</button>""" else ""}
+            ${if (editName == LIDARR_TAG) """<div id="modal-not-imported" style="margin-top:6px"></div>""" else ""}
           </div>
           <div id="modal-tag-error" class="badge bad" style="display:none;margin-bottom:10px"></div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center">
@@ -425,6 +429,28 @@ private fun showTagModal(content: HTMLElement, scope: CoroutineScope, editName: 
                 val tags = MetadataApi.getTags(sort)
                 content.innerHTML = if (tags == null) errorHtml() else renderTagsTab(tags)
                 if (tags != null) wireTagsTab(content, scope)
+            }
+        }
+    }
+
+    // DEB-11055 (DEB-7162 FR-7) — on the `lidarr` tag's modal only: Remove from the ‹n› Lidarr did not import, shown when n > 0.
+    // The server recomputes at the click; the confirm names the count it showed.
+    if (editName == LIDARR_TAG) scope.launch {
+        val r = MetadataApi.tagNotImported(LIDARR_TAG)?.takeIf { it.readable && it.albums + it.songs > 0 } ?: return@launch
+        val holder = modal.querySelector("#modal-not-imported") as? HTMLElement ?: return@launch
+        holder.innerHTML = """<button id="modal-remove-not-imported-btn" class="btn sm ghost">Remove from the ${r.albums + r.songs} Lidarr did not import</button>"""
+        holder.querySelector("#modal-remove-not-imported-btn")?.addEventListener("click") { _ ->
+            if (window.confirm("Remove \"$LIDARR_TAG\" from ${r.albums} albums and ${r.songs} songs that Lidarr did not import? This is a removal by hand.")) {
+                scope.launch {
+                    val done = MetadataApi.removeTagNotImported(LIDARR_TAG)
+                    if (done == null || !done.readable) { window.alert("Lidarr could not be read, so nothing was removed"); return@launch }
+                    FacetsCache.invalidate()
+                    modal.style.display = "none"
+                    val sort = (content.querySelector("#metadata-sort") as? HTMLInputElement)?.value ?: "count"
+                    val tags = MetadataApi.getTags(sort)
+                    content.innerHTML = if (tags == null) errorHtml() else renderTagsTab(tags)
+                    if (tags != null) wireTagsTab(content, scope)
+                }
             }
         }
     }

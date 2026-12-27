@@ -40,8 +40,7 @@ class MusicLidarrTags(
         if (!TagScope.applies(def.scopes, TagScope.MUSIC)) return Outcome("the tag '$TAG' is not used for Music")
         val libs = MusicScanner.musicLibraries(cfg)
         if (libs.isEmpty()) return Outcome("no music library is mapped")
-        val held = read(l.url, l.apiKey) ?: return Outcome("Lidarr could not be read")
-        val owned = held.imported.mapNotNull { localPath(libs, it) }.toHashSet()
+        val (held, owned) = readOwned(l.url, l.apiKey, libs) ?: return Outcome("Lidarr could not be read")
 
         var unknown = unknownOf(owned)
         if (unknown.isNotEmpty() && !busy() && unknown.any { (scanned[it] ?: 0) < MAX_SCANS_PER_FILE }) {
@@ -53,6 +52,45 @@ class MusicLidarrTags(
 
         val (albums, songs) = store.addJsTagsOnce(MusicJsTagWriter.LIDARR, TAG, plan(store.snapshot(), owned), nowEpochSec())
         return Outcome(null, albums, songs, owned.size + held.foundOnDisk, unknown.size, held.foundOnDisk)
+    }
+
+    /** FR-1 — one Lidarr read, and the paths it imported as jellystructure's. Null when Lidarr cannot be read (FR-3). */
+    private suspend fun readOwned(url: String, apiKey: String, libs: List<LibraryMapping>): Pair<LidarrClient.LidarrHoldings, Set<String>>? {
+        val held = read(url, apiKey) ?: return null
+        return held to held.imported.mapNotNull { localPath(libs, it) }.toHashSet()
+    }
+
+    /** DEB-11055 (DEB-7162 FR-7) — the albums and songs carrying the tag that Lidarr did not import. */
+    class NotImported(val albums: List<MusicStore.LidarrSubject>, val songs: List<MusicStore.LidarrSubject>)
+
+    /**
+     * FR-7 — present songs carrying [TAG] whose path is not one Lidarr imported, and present albums carrying it none of whose
+     * present songs is. Null when Lidarr cannot be read: a failed read, an unconnected Lidarr, or no import event at all
+     * while it holds files (a history read that went wrong). Never partial.
+     */
+    suspend fun notImported(): NotImported? {
+        val cfg = configStore.current
+        val l = cfg.lidarr?.takeIf { it.enabled && it.url.isNotBlank() } ?: return null
+        val libs = MusicScanner.musicLibraries(cfg)
+        if (libs.isEmpty()) return null
+        val (held, owned) = readOwned(l.url, l.apiKey, libs) ?: return null
+        if (held.imported.isEmpty() && held.foundOnDisk > 0) return null
+        val snap = store.snapshot()
+        val songs = snap.tracks.values.filter { t -> t.missingSince == null && TAG in snap.jsTagsOf(t.id) && t.path?.let { it !in owned } != false }
+            .map { MusicStore.LidarrSubject(it.id, MusicJsTagRow.TRACK, it.path?.let(::trackKey) ?: "track:${it.id}") }
+        val albums = snap.albums.values.filter { a ->
+            a.missingSince == null && TAG in snap.jsTagsOf(a.id) &&
+                snap.tracksByAlbum[a.id].orEmpty().none { t -> t.missingSince == null && t.path?.let { it in owned } == true }
+        }.map { MusicStore.LidarrSubject(it.id, MusicJsTagRow.ALBUM, albumKey(it)) }
+        return NotImported(albums, songs)
+    }
+
+    /** FR-7 — the removal: recomputed here, never the count the admin showed. Returns (albums, songs) removed, or null when Lidarr cannot be read. */
+    suspend fun removeNotImported(): Pair<Int, Int>? {
+        val n = notImported() ?: return null
+        val (albums, songs) = store.removeJsTagsForgetting(MusicJsTagWriter.LIDARR_NOT_IMPORTED, TAG, n.albums + n.songs)
+        Logger.info("Lidarr tag: removed by hand from $albums album${if (albums == 1) "" else "s"} and $songs song${if (songs == 1) "" else "s"} that Lidarr did not import", "music")
+        return albums to songs
     }
 
     private fun unknownOf(owned: Set<String>): Set<String> {

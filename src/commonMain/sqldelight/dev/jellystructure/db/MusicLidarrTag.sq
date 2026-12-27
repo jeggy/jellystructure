@@ -1,6 +1,7 @@
 -- DEB-7162 (FR-4) — which subjects the Lidarr pass has seen carrying the tag `lidarr`, so a tag the owner took off by hand
 -- does not come back. The key is not a Jellyfin id (a Lidarr upgrade changes it): `track:<path without the extension>` or
--- `album:<folder>`. Written only by MusicStore.addJsTagsOnce (MusicJsTagWriter.LIDARR), emptied for a tag by its deletion.
+-- `album:<folder>`. Written only by MusicStore.addJsTagsOnce (MusicJsTagWriter.LIDARR), emptied for a tag by its deletion, and
+-- one key at a time by MusicStore.removeJsTagsForgetting (MusicJsTagWriter.LIDARR_NOT_IMPORTED, DEB-11055).
 -- This file's CREATE TABLE must stay byte-for-byte with 106.sqm (the SQLDelight-migration rule).
 CREATE TABLE music_lidarr_tagged (
     subject_key TEXT NOT NULL,
@@ -17,3 +18,6 @@ INSERT OR IGNORE INTO music_lidarr_tagged(subject_key, tag, tagged_at) VALUES (:
 
 forgetTag:
 DELETE FROM music_lidarr_tagged WHERE tag = :tag;
+
+forgetKey:
+DELETE FROM music_lidarr_tagged WHERE subject_key = :subject_key AND tag = :tag;

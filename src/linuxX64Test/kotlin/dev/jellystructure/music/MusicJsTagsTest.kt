@@ -62,12 +62,17 @@ class MusicJsTagsTest {
     // ── FR-5: the closed list of writers (Acceptance 5) ──
 
     @Test
-    fun the_table_has_exactly_six_writers_and_each_may_only_make_its_own_kind_of_change() = runBlocking<Unit> {
-        assertEquals(listOf("ADMIN", "TAG_DELETE", "OUTSIDE_SCOPE", "APPLY_TO_SONGS", "CARRY", "LIDARR"), MusicJsTagWriter.entries.map { it.name })
+    fun the_table_has_exactly_seven_writers_and_each_may_only_make_its_own_kind_of_change() = runBlocking<Unit> {
+        assertEquals(listOf("ADMIN", "TAG_DELETE", "OUTSIDE_SCOPE", "APPLY_TO_SONGS", "CARRY", "LIDARR", "LIDARR_NOT_IMPORTED"), MusicJsTagWriter.entries.map { it.name })
         val s = store(listOf(album("a1")), listOf(track("t1", "a1")))
         // Apply and carry only ever add; the delete and the outside-scope removal only ever remove.
         assertFailsWith<IllegalArgumentException> { s.addJsTags(MusicJsTagWriter.TAG_DELETE, listOf(row("t1", "x"))) }
         assertFailsWith<IllegalArgumentException> { s.addJsTags(MusicJsTagWriter.OUTSIDE_SCOPE, listOf(row("t1", "x"))) }
+        // DEB-11055: the seventh writer is a remover only (REMOVERS, not ADDERS), and only through its own mutator.
+        assertTrue(MusicJsTagWriter.LIDARR_NOT_IMPORTED in MusicJsTagWriter.REMOVERS && MusicJsTagWriter.LIDARR_NOT_IMPORTED !in MusicJsTagWriter.ADDERS)
+        assertFailsWith<IllegalArgumentException> { s.addJsTags(MusicJsTagWriter.LIDARR_NOT_IMPORTED, listOf(row("t1", "x"))) }
+        for (w in MusicJsTagWriter.entries.filter { it != MusicJsTagWriter.LIDARR_NOT_IMPORTED })
+            assertFailsWith<IllegalArgumentException>(w.name) { s.removeJsTagsForgetting(w, "x", listOf(MusicStore.LidarrSubject("t1", MusicJsTagRow.TRACK, "track:x"))) }
         s.addJsTags(MusicJsTagWriter.ADMIN, listOf(row("t1", "x")))
         for (w in listOf(MusicJsTagWriter.APPLY_TO_SONGS, MusicJsTagWriter.CARRY, MusicJsTagWriter.TAG_DELETE))
             assertFailsWith<IllegalArgumentException>(w.name) { s.removeJsTags(w, listOf("t1" to "x")) }
@@ -91,13 +96,13 @@ class MusicJsTagsTest {
 
     /** Phase 199's audit, made structural: a grep over the backend's sources, so a sixth writer fails here. */
     @Test
-    fun no_source_file_writes_music_js_tag_outside_the_six_writers() {
+    fun no_source_file_writes_music_js_tag_outside_the_seven_writers() {
         val files = sources()
         assertTrue(files.size > 100, "found the sources (${files.size} files)")
         // Only MusicStore reaches the table's queries.
         assertEquals(listOf("MusicStore.kt"), files.filter { (_, t) -> t.contains("musicJsTagQueries") }.map { it.first }, "the table is queried from MusicStore only")
         // Every call of a mutator names its writer literally, and the (file, mutator, writer) set is the list in FR-5.
-        val call = Regex("""\.(addJsTags|addJsTagsOnce|removeJsTags|stripJsTag)\(\s*(MusicJsTagWriter\.(\w+)|\w+)""")
+        val call = Regex("""\.(addJsTags|addJsTagsOnce|removeJsTags|removeJsTagsForgetting|stripJsTag)\(\s*(MusicJsTagWriter\.(\w+)|\w+)""")
         val found = files.filter { (n, _) -> n != "MusicStore.kt" }.flatMap { (n, t) ->
             call.findAll(t).map { m ->
                 val w = m.groupValues[3].ifEmpty { fail("$n calls ${m.groupValues[1]} with a writer that is not a literal: ${m.value}") }
@@ -114,6 +119,7 @@ class MusicJsTagsTest {
                 Triple("MusicScanner.kt", "addJsTags", "CARRY"),               // 5. FR-7's carry
                 Triple("AudiobooksScanner.kt", "addJsTags", "CARRY"),          // 5. FR-7's carry, for books (DEB-3710, FR-12)
                 Triple("MusicLidarrTags.kt", "addJsTagsOnce", "LIDARR"),       // 6. the Lidarr pass (DEB-7162)
+                Triple("MusicLidarrTags.kt", "removeJsTagsForgetting", "LIDARR_NOT_IMPORTED"),   // 7. Remove from the n Lidarr did not import (DEB-11055)
             ),
             found,
         )

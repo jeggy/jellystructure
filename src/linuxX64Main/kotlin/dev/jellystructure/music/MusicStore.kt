@@ -359,6 +359,30 @@ class MusicStore(private val db: JellystructureDb) {
         gone.size
     }
 
+    /**
+     * DEB-11055 (DEB-7162 FR-7) — the owner's *Remove from the ‹n› Lidarr did not import*. For each of [subjects] that still
+     * carries [tag]: the tag goes, and its [LidarrSubject.key] leaves the ledger in the same transaction, so a later real
+     * import tags it again. Ledger rows of any subject that did not lose the tag are left alone. Returns the rows removed as
+     * (albums, songs).
+     */
+    suspend fun removeJsTagsForgetting(writer: MusicJsTagWriter, tag: String, subjects: Collection<LidarrSubject>): Pair<Int, Int> = writeLock.withLock {
+        require(writer == MusicJsTagWriter.LIDARR_NOT_IMPORTED) { "$writer may not remove from the Lidarr ledger" }
+        val prev = snapshot()
+        val gone = subjects.distinctBy { it.subjectId }.filter { s -> prev.jsTags[s.subjectId].orEmpty().any { it.tag == tag } }
+        if (gone.isEmpty()) return@withLock 0 to 0
+        db.transaction {
+            gone.forEach { db.musicJsTagQueries.removeJsTag(it.subjectId, tag); db.musicLidarrTagQueries.forgetKey(it.key, tag) }
+        }
+        val next = prev.jsTags.toMutableMap()
+        for (s in gone) {
+            val left = next[s.subjectId].orEmpty().filter { it.tag != tag }
+            if (left.isEmpty()) next.remove(s.subjectId) else next[s.subjectId] = left
+        }
+        cache.value = prev.copy(jsTags = next); versionAtomic.incrementAndGet()
+        told(gone.map { MusicJsTagChange(it.subjectId, it.kind, setOf(tag)) })
+        gone.count { it.kind == MusicJsTagRow.ALBUM } to gone.count { it.kind == MusicJsTagRow.TRACK }
+    }
+
     /** A tag's deletion on the tags page (FR-199-7 for music): the tag goes from every subject. Returns how many rows. */
     suspend fun stripJsTag(writer: MusicJsTagWriter, tag: String): Int = writeLock.withLock {
         require(writer == MusicJsTagWriter.TAG_DELETE) { "$writer may not strip a tag from every subject" }
@@ -500,7 +524,7 @@ data class MusicJsTagRow(val subjectId: String, val kind: String, val tag: Strin
 
 /**
  * DEB-3704 (DEB-3701 FR-5) — the closed list of writers of `music_js_tag`. Invariant #6 for music, by construction:
- * the table is written by these six and by nothing else. FR-6's apply button and FR-7's carry only ever **add**.
+ * the table is written by these seven and by nothing else. FR-6's apply button and FR-7's carry only ever **add**.
  */
 enum class MusicJsTagWriter {
     /** The admin's add-tag and remove-tag routes, and the bulk *Tag…* / *Untag…* (FR-9). */
@@ -514,11 +538,13 @@ enum class MusicJsTagWriter {
     /** FR-7's carry to a new id. */
     CARRY,
     /** DEB-7162 — the Lidarr pass: adds the tag `lidarr`, once per subject (the ledger), and nothing else. */
-    LIDARR;
+    LIDARR,
+    /** DEB-11055 (DEB-7162 FR-7) — *Remove from the ‹n› Lidarr did not import*: takes `lidarr` off and its ledger key out, nothing else. */
+    LIDARR_NOT_IMPORTED;
 
     companion object {
         val ADDERS = setOf(ADMIN, APPLY_TO_SONGS, CARRY)
-        val REMOVERS = setOf(ADMIN, OUTSIDE_SCOPE)
+        val REMOVERS = setOf(ADMIN, OUTSIDE_SCOPE, LIDARR_NOT_IMPORTED)
     }
 }
 

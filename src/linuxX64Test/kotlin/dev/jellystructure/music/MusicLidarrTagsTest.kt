@@ -46,14 +46,15 @@ class MusicLidarrTagsTest {
     /** What Lidarr says, in its own (Jellyfin's) terms. */
     private fun held(albumId: String, name: String, ext: String = "flac") = "/media/music/Harbour Lights/$albumId/$name.$ext"
 
-    private class World(val store: MusicStore, val tags: JsTagStore, val cfg: ConfigStore)
+    private class World(val store: MusicStore, val tags: JsTagStore, val cfg: ConfigStore, val db: dev.jellystructure.db.JellystructureDb)
 
     private fun world(albums: List<MusicAlbum>, tracks: List<MusicTrack>, tag: JsTag? = JsTag(name = "lidarr", scopes = listOf("MUSIC_VIDEO", "music", "audiobooks")), connected: Boolean = true): World = runBlocking {
-        val store = MusicStore(createDatabase(file("db"))).also { it.replaceLibrary(MusicLibraryRows("l", emptyList(), albums, tracks)) }
+        val db = createDatabase(file("db"))
+        val store = MusicStore(db).also { it.replaceLibrary(MusicLibraryRows("l", emptyList(), albums, tracks)) }
         val defs = JsTagStore(file("tags.json")).also { s -> tag?.let { s.create(it) } }
         val cfg = ConfigStore(file("cfg.toml")).also { it.load() }
         cfg.update(AppConfig(libraries = listOf(lib), lidarr = if (connected) ArrConfig(enabled = true, url = "http://lidarr", apiKey = "k") else null))
-        World(store, defs, cfg)
+        World(store, defs, cfg, db)
     }
 
     private fun pass(w: World, scan: suspend () -> Unit = {}, busy: () -> Boolean = { false }, read: suspend (String, String) -> List<String>?) =
@@ -197,6 +198,77 @@ class MusicLidarrTagsTest {
         q.run(); assertEquals(2, scans, "a pipeline run is in progress")
         busy = false
         q.run(); assertEquals(3, scans)
+    }
+
+    // ── DEB-11055 (DEB-7162 FR-7), Acceptance 10–12 ──
+
+    private fun ledger(w: World) = w.db.musicLidarrTagQueries.keysFor("lidarr").executeAsList().toSet()
+    private val key1 = MusicLidarrTags.trackKey("/mnt/m/music/Harbour Lights/a1/01.flac")
+    private val key2 = MusicLidarrTags.trackKey("/mnt/m/music/Harbour Lights/a2/01.flac")
+    private val key3 = MusicLidarrTags.trackKey("/mnt/m/music/Harbour Lights/a3/01.flac")
+
+    /** t1/a1 imported, t2/a2 found on disk only (and carries rip-x), t3/a3 not in Lidarr at all; every one of them tagged and in the ledger, as the 12-04 backfill left them. */
+    private fun backfilled(): Pair<World, MusicLidarrTags> = runBlocking {
+        val w = world(threeAlbums, listOf(song("t1", "a1", "01"), song("t2", "a2", "01"), song("t3", "a3", "01")))
+        var holds = LidarrClient.LidarrHoldings(listOf(held("a1", "01"), held("a2", "01"), held("a3", "01")), 0)
+        MusicLidarrTags(w.store, w.cfg, w.tags, { _, _ -> holds }).run()   // the backfill: everything was counted as imported
+        w.store.addJsTags(MusicJsTagWriter.ADMIN, listOf(MusicJsTagRow("t2", MusicJsTagRow.TRACK, "rip-x", 7)))
+        w to MusicLidarrTags(w.store, w.cfg, w.tags, { _, _ -> LidarrClient.LidarrHoldings(listOf(held("a1", "01")), 1) })
+    }
+
+    @Test
+    fun the_action_takes_lidarr_off_what_lidarr_did_not_import_and_out_of_the_ledger_and_nothing_else() = runBlocking<Unit> {
+        val (w, p) = backfilled()
+        assertEquals(setOf(key1, key2, key3, "album:/mnt/m/music/Harbour Lights/a1", "album:/mnt/m/music/Harbour Lights/a2", "album:/mnt/m/music/Harbour Lights/a3"), ledger(w))
+        val n = p.notImported()!!
+        assertEquals(setOf("t2", "t3"), n.songs.map { it.subjectId }.toSet()); assertEquals(setOf("a2", "a3"), n.albums.map { it.subjectId }.toSet())
+        assertEquals(2 to 2, p.removeNotImported()?.let { it.first to it.second })
+        for (id in listOf("t1", "a1")) assertEquals(listOf("lidarr"), tagsOf(w, id), id)
+        for (id in listOf("t3", "a2", "a3")) assertEquals(emptyList(), tagsOf(w, id), id)
+        assertEquals(listOf("rip-x"), tagsOf(w, "t2"))
+        assertEquals(setOf(key1, "album:/mnt/m/music/Harbour Lights/a1"), ledger(w))
+    }
+
+    @Test
+    fun no_pass_brings_it_back_but_a_real_import_after_the_action_still_counts() = runBlocking<Unit> {
+        val (w, p) = backfilled()
+        p.removeNotImported()
+        val o = p.run()
+        assertEquals(0, o.albums + o.songs)
+        assertEquals(emptyList(), tagsOf(w, "a2"))
+        // History gains an import event for the second file: the next pass tags that song and its album.
+        val later = MusicLidarrTags(w.store, w.cfg, w.tags, { _, _ -> LidarrClient.LidarrHoldings(listOf(held("a1", "01"), held("a2", "01")), 0) })
+        val again = later.run()
+        assertEquals(1, again.albums); assertEquals(1, again.songs)
+        assertEquals(listOf("lidarr"), tagsOf(w, "a2")); assertEquals(listOf("lidarr", "rip-x"), tagsOf(w, "t2").sorted())
+        assertEquals(emptyList(), tagsOf(w, "t3"))
+    }
+
+    @Test
+    fun a_lidarr_that_cannot_be_read_or_that_has_no_import_history_removes_nothing_and_leaves_the_ledger() = runBlocking<Unit> {
+        val (w, _) = backfilled()
+        val before = w.store.snapshot().jsTags
+        val ledgerBefore = ledger(w)
+        for (reading in listOf<LidarrClient.LidarrHoldings?>(null, LidarrClient.LidarrHoldings(emptyList(), 3))) {
+            val p = MusicLidarrTags(w.store, w.cfg, w.tags, { _, _ -> reading })
+            assertNull(p.notImported()); assertNull(p.removeNotImported())
+            assertEquals(before, w.store.snapshot().jsTags); assertEquals(ledgerBefore, ledger(w))
+        }
+        val off = world(threeAlbums, songs, connected = false)
+        assertNull(MusicLidarrTags(off.store, off.cfg, off.tags, { _, _ -> LidarrClient.LidarrHoldings(listOf(held("a1", "01")), 0) }).notImported())
+    }
+
+    @Test
+    fun an_album_keeps_the_tag_while_any_of_its_present_songs_is_imported_and_a_missing_song_does_not_count() = runBlocking<Unit> {
+        val w = world(listOf(album("a1")), listOf(song("t1", "a1", "01"), song("t2", "a1", "02"), song("t3", "a1", "03", missing = 9)))
+        val p = MusicLidarrTags(w.store, w.cfg, w.tags, { _, _ -> LidarrClient.LidarrHoldings(listOf(held("a1", "01"), held("a1", "03")), 0) })
+        p.run()
+        val n = p.notImported()!!
+        assertEquals(emptyList(), n.albums.map { it.subjectId }); assertEquals(emptyList(), n.songs.map { it.subjectId })
+        // Hand-tagged songs in it: t2 is not imported and is counted; the album is not, because t1 is.
+        w.store.addJsTags(MusicJsTagWriter.ADMIN, listOf(MusicJsTagRow("t2", MusicJsTagRow.TRACK, "lidarr", 3)))
+        val m = p.notImported()!!
+        assertEquals(listOf("t2"), m.songs.map { it.subjectId }); assertEquals(emptyList(), m.albums.map { it.subjectId })
     }
 
     // ── Acceptance 6 ──
