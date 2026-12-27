@@ -9,8 +9,8 @@
 > and never assumes an intro sits near 0:00 — FR-RV-SKIP1-5). Nothing in the data model, DTO trip,
 > admin editor, or player changes; only *how good the numbers are* changes.
 
-## Status
-Implemented (2026-08-08). Supersedes the specific algorithm constants and tier behaviour of
+## Scope
+Supersedes the specific algorithm constants and tier behaviour of
 **Phase 150** FR-SEG1-3 (credits heuristic) and FR-SEG1-4 (intro fingerprinting); the Phase 150 data
 model (`SegmentMarkers`), resolution precedence, triage, settings gating, and §F DTO trip all stand
 unchanged, as designed.
@@ -164,6 +164,36 @@ black frame needed). Reuse the same cache/consensus machinery as §A; this is a 
 per episode (the tail), keyed distinctly in `FingerprintService`. Movies and standalone episodes keep
 the heuristic tier (§D) — they have no sibling to correlate against.
 
+#### Amendment 2026-12-27 (DEB-10880) — on a series episode the outro fingerprint replaces the heuristic's end fade
+Measured on production, read-only, on 2026-12-27. 3,749 series episodes carry a `heuristic` credits
+marker, with a median of 2.1 s before the end of the file. 85 % of their accepted black runs reach the
+end of the file, so the marker is the fade-out after the credits. Credits play over music, so they are
+never the black and silence the heuristic looks for. These rows are 74 % of every marker within 15 s
+of the end. The outro pass never reached them: the cheap tier runs first and writes its row, and the
+outro pass takes only an episode with no row unless it is forced (FR-SEG1-5's "skip if already
+filled"). A replay of the outro pass on the cached tail fingerprints found a marker on 43 of 60 sampled
+heuristic episodes, with a median of 29 s before the end. On 100 episodes whose credits start is marked
+by a chapter, it landed a median of 1.8 s after the chapter.
+
+**FR-SEG2-3a — An automatic heuristic credits row is open to the outro pass.** On an unforced pass, the
+outro fingerprint pass treats an episode's credits row as open when its `source` is `heuristic` and no
+person has written, locked or confirmed it (`SegmentPositionRules.humanTouched` is false). It pairs
+that episode like an episode with no row. When the season consensus passes the existing position check,
+the consensus replaces the row with `source = "fingerprint"` and its evidence, exactly as it would write
+an empty episode. When the consensus finds nothing, the heuristic row stays as it was. Every other
+source keeps today's rule (an empty row only, unless forced), and a human-touched row is never replaced.
+
+- Nothing else changes: the matcher and its constants, the consensus, the position rule, the cheap
+  tier and the order the tiers run in, the trust rule the player applies (`trustedCreditsStartMs`), the
+  DTO and every client. No migration.
+- FR-SEG2-3a changes nothing about which seasons a scheduled pass visits. It reaches a season only when
+  that season is already enqueued (an episode with no row, or with an implausible one). Re-running the
+  seasons that already hold heuristic rows is a separate pass.
+- Acceptance: a `linuxX64Test` on `detectOutroFingerprintsForSeason(force = false)` showing that
+  (1) a heuristic row whose tail matches its siblings becomes `fingerprint` at the consensus start;
+  (2) a heuristic row that is locked or has `checkedAt` set stays; (3) a `chapter` row stays; and
+  (4) a heuristic row whose pairs never match stays `heuristic`.
+
 ### D. Harden the credits heuristic (movies + standalone episodes)
 #### FR-SEG2-4 — Validate the coincidence's position; prefer the credits-like one, not the first
 For the heuristic path that remains the only option for movies/standalone episodes:
@@ -286,5 +316,3 @@ the scaffolding around them.
   triage, settings, and DTO; better algorithms behind them.
 - **R182 unaffected** — the player already resolves against live position and never assumes an intro at
   0:00, so improved numbers flow straight through with no Ravilo work.
-- `scripts/check-phases.sh` will want a `STATUS.md` row — **STATUS.md is code-owned; do not add the row
-  from the design side.**
