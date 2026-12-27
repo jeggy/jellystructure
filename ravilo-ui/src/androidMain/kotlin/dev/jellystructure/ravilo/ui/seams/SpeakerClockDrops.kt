@@ -11,10 +11,9 @@ internal const val CLOCK_CATCH_UP_MS = 3_000L
  * ahead of it by the wait's length when it starts again, and the renderer drops the frames in between. On a BRAVIA that was about 30 after
  * every play, and the decode watch read them as a decoder that cannot keep up.
  *
- * Media3 tells of dropped frames late and in one piece — when 50 have gathered, or when the renderer stops — so the frames of one lock
- * arrive with the next pause. They are therefore measured where they happen, from the decoder's own counters ([live]): from the count
- * while the picture waited to the count [CLOCK_CATCH_UP_MS] after it started again, and [notified] takes them off the notification
- * that carries them, whenever that comes.
+ * They are measured where they happen, from the decoder's own counters ([live]): from the count while the picture waited to the count
+ * [CLOCK_CATCH_UP_MS] after it started again. [total] is how many that is, so far; the decode watch reads the decoder's live count less it
+ * (DEB-10953: Media3's own notification of dropped frames comes only when 50 have gathered or the renderer stops, and is not read).
  *
  * Every call is made on the player's application thread; [catchingUp] is read from anywhere.
  */
@@ -31,10 +30,8 @@ internal class SpeakerClockDrops(
     private var held = 0L
     /** [live] where the open catch-up began; negative = the picture is not reaching the clock. */
     private var base = -1L
-    /** The open catch-up's frames a notification has carried already. */
-    private var takenOfOpen = 0L
-    /** The frames of finished catch-ups no notification has carried yet. */
-    private var owed = 0L
+    /** The frames of finished catch-ups since the engine began. */
+    private var closed = 0L
     private val over = Runnable { close(live()) }
 
     /** The picture is reaching the speaker's clock: the decode watch's window does not run. */
@@ -58,35 +55,27 @@ internal class SpeakerClockDrops(
         later(over, CLOCK_CATCH_UP_MS)
     }
 
-    /** The video decoder went away with [dropped] frames in its counters, every one of them notified: the next one counts from 0. */
+    /** The video decoder went away with [dropped] frames in its counters: the next one counts from 0. */
     fun decoderGone(dropped: Long) {
         close(dropped)
         held = 0
-        owed = 0
     }
 
     /** A new engine: nothing of the last one's is kept. */
     fun reset() {
         cancel(over)
-        held = 0; base = -1; takenOfOpen = 0; owed = 0
+        held = 0; base = -1; closed = 0
         catchingUp = false
     }
 
-    /** Media3 tells of [count] dropped frames: how many of them were the clock's. */
-    fun notified(count: Int): Int {
-        val open = if (base >= 0) ((live() - base).coerceAtLeast(0L) - takenOfOpen).coerceAtLeast(0L) else 0L
-        val mine = minOf(count.toLong(), owed + open)
-        val fromOwed = minOf(mine, owed)
-        owed -= fromOwed
-        takenOfOpen += mine - fromOwed
-        return mine.toInt()
-    }
+    /** The frames the picture has dropped reaching the speaker's clock since the engine began, the open catch-up's so far included. */
+    fun total(): Long = closed + if (base >= 0) (live() - base).coerceAtLeast(0L) else 0L
 
     private fun close(liveNow: Long) {
         if (base < 0) return
         val dropped = (liveNow - base).coerceAtLeast(0L)
-        owed += (dropped - takenOfOpen).coerceAtLeast(0L)
-        base = -1; takenOfOpen = 0
+        closed += dropped
+        base = -1
         catchingUp = false
         cancel(over)
         if (dropped > 0) log("SOUND: the picture dropped $dropped frames reaching the speaker's clock (not the decoder's: out of the decode watch's count)")

@@ -366,8 +366,8 @@ the TV, ten pauses: `dropped_frames` 0 of 4 942.
   the renderer stops (a pause, a wait). So the frames one lock dropped reached the count at the *next* pause, 32 at once, and the watch
   judged them whenever its look fell between that and the pause reaching it. That is the position in the line, 17 ms before the pause.
 - **The rule.** While the sound is on a speaker, the frames dropped from the moment the picture starts again after a wait until **3 s**
-  later are the clock's. They are read live from the decoder's own counters around those 3 s, taken off the notification that carries
-  them whenever it comes, and counted apart. They are not in the decode watch's count (DEB-2205 FR-3 a), not in the QoE report's
+  later are the clock's. They are read live from the decoder's own counters around those 3 s and counted apart (DEB-10953: the decode
+  watch's count is the decoder's live counter less them, so there is no notification to take them off). They are not in the decode watch's count (DEB-2205 FR-3 a), not in the QoE report's
   `dropped_frames`, and so not in the server's lift rule (under 0.1 % dropped). The watch's 10 s window starts again when the 3 s are
   over. A decoder that still drops after them is judged as before, and so is a frozen picture (FR-3 b). With the sound on the TV nothing
   changes: no frame is ever the clock's there.
@@ -375,9 +375,11 @@ the TV, ten pauses: `dropped_frames` 0 of 4 942.
   dropped any. The decode watch's line adds `(<n> more reaching the speaker's clock, not counted)` when there were any. FR-18's
   `SOUND: sync` lines go on counting every dropped frame, the clock's too.
 - **CI.** `SpeakerClockDropsTest` (`:ravilo-ui:testDebugUnitTest`): the pause-and-play pattern above replayed against the real watch,
-  with the frames arriving at the pause as Media3 sends them, signals without the rule and does not with it; a notification that
-  carries a lock's frames and a decoder's keeps the decoder's; one that comes inside the 3 s; a decoder that goes on dropping after
-  them is still caught; the sound on the TV counts everything; a new decoder starts the count again. `DirectPlayHandoverTest`
+  with the frames arriving at the pause as Media3 sends them, signals without the rule and does not with it; a lock's frames and a
+  decoder's later ones are told apart; a wait inside the 3 s; a decoder that goes on dropping after them is still caught; the sound on
+  the TV counts everything; a new decoder starts the count again. DEB-10953 (DEB-2205 FR-3 a): the same tests read the live counter —
+  a frame every 10 s for 10 minutes and five frames then a pause do not signal (they did on Media3's notified sum), a burst of six
+  inside 10 s signals within the window (it was never seen before the pause). `DirectPlayHandoverTest`
   (`:ravilo-ui:desktopTest`): the window does not run while the picture is reaching the clock.
 - **What CI cannot prove.** That a real TV's drops after a lock all fall inside the 3 s, and that Media3 on the device sends them as
   read in its source (1.8.0). QA reads both from the log: DEB-10551's steps 1 and 2 again, and a film that is not the generated clip.

@@ -152,8 +152,12 @@ and a Danish sidecar `.srt` added later.
     signal (a), not in `dropped_frames` on the QoE report, and so not in the lift's 0.1 %.
   - Signal (a)'s window starts again when those 3 s are over. The 2 %, the 10 s, the 120 frames and signal (b) are as they
     were, and a play with the TV's own sound is untouched.
-  - The count signal (a) reads is still the one Media3 notifies: in one piece when 50 frames have gathered or when the
-    renderer stops, not frame by frame. That is why the frames of one lock were judged at the next pause.
+  - The count signal (a) read was the one Media3 notifies: in one piece when 50 frames have gathered or when the
+    renderer stops, not frame by frame. That is why the frames of one lock were judged at the next pause. *DEB-10953,
+    2026-12-27: it is now the decoder's own live counter (kept across decoder re-inits as the rendered count is), so
+    signal (a) is the 2 % of the last 10 s that FR-3 (a) says: a frame dropped once in ten seconds is never 2 %, a pause
+    hands over nothing, and a burst of 6 or more inside 10 s is caught as it happens. `dropped_frames` on the report is
+    the same live count (name and type unchanged), so the server's lift rule sees it.*
   - The rule, its log lines and its tests are in
     `specs/ravilo/requirements/a-films-sound-plays-on-a-cast-speaker-in-sync.md`, the note of the same date.
 

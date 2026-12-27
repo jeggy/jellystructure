@@ -173,7 +173,12 @@ actual class RaviloPlayer actual constructor() {
      */
     private fun bindEngine(player: ExoPlayer) {
         player.addListener(videoSizeListener)
-        clockDrops.reset()   // DEB-10947 — a new engine's decoder counts from 0
+        // DEB-10947 — a new engine's decoder counts from 0. DEB-10953 — and its ledger with it: the bases take what the old one had counted, so no count jumps.
+        val clockKept = clockDrops.total()
+        clockDrops.reset()
+        qoeDroppedBase -= clockKept
+        qoeClockBase -= clockKept
+        qoeClockTotalSeen -= clockKept
         player.addAnalyticsListener(qoeListener)
         player.addAnalyticsListener(qoeFeed)
         // R291 — a debuggable build logs every load (tag R291); a release build binds nothing extra.
@@ -292,10 +297,15 @@ actual class RaviloPlayer actual constructor() {
     // read-modify-write race (each field is only ever touched inside the single-threaded qoeListener
     // callbacks Media3 itself serializes), so @Volatile alone (no mutex) is sufficient for cross-thread
     // visibility, matching this file's other cross-thread state (_videoSize).
-    @Volatile private var qoeDroppedFrames: Int = 0
-    // DEB-10947 (DEB-2205 FR-3) — the frames dropped reaching a Cast speaker's clock after the picture waited: counted apart, never in
-    // [qoeDroppedFrames], which is the decoder's (the decode watch, the report's `dropped_frames` and the server's lift all read it as that).
-    @Volatile private var qoeClockDroppedFrames: Int = 0
+    // DEB-10953 (DEB-2205 FR-3) — the decoder's dropped frames are read live from its counters (Media3's onDroppedVideoFrames comes only when 50 have
+    // gathered or the renderer stops, so a trickle read as a burst, a pause fired the watch and a real burst was seen late): this item's are
+    // [qoeDroppedBase] + the live decoder's count − the frames dropped reaching a Cast speaker's clock (DEB-10947), which are counted apart and
+    // never in the decoder's (the decode watch, the report's `dropped_frames` and the server's lift all read them as that).
+    // [qoeDroppedBase]: the frames of decoders that have since been released this item, less what the live one and the speaker's clock had before it began.
+    @Volatile private var qoeDroppedBase: Long = 0
+    // The speaker's clock's total when this item began, and as the last read saw it.
+    @Volatile private var qoeClockBase: Long = 0
+    @Volatile private var qoeClockTotalSeen: Long = 0
     private val clockDrops = SpeakerClockDrops(
         live = { droppedVideoFrameCount() },
         onSpeakerClock = { SpeakerClock.wanted },
@@ -360,16 +370,11 @@ actual class RaviloPlayer actual constructor() {
         override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
             _hasRenderedFirstFrame = true
         }
-        override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
-            // DEB-10947 — Media3 sends these in one piece (50 gathered, or the renderer stopped): the frames a speaker's lock dropped come with the next pause.
-            val clocks = clockDrops.notified(droppedFrames)
-            qoeDroppedFrames += droppedFrames - clocks
-            qoeClockDroppedFrames += clocks
-        }
         // DEB-2205 (FR-3) — a decoder going away (a new stream, a re-init) keeps the frames it drew in the item's total.
         override fun onVideoDisabled(eventTime: AnalyticsListener.EventTime, decoderCounters: androidx.media3.exoplayer.DecoderCounters) {
             decoderCounters.ensureUpdated()
             qoeRenderedBase += decoderCounters.renderedOutputBufferCount
+            qoeDroppedBase += decoderCounters.droppedBufferCount   // DEB-10953 — a decoder going away keeps the frames it dropped in the item's total
             clockDrops.decoderGone(decoderCounters.droppedBufferCount.toLong())
         }
         override fun onBandwidthEstimate(eventTime: AnalyticsListener.EventTime, totalLoadTimeMs: Int, totalBytesLoaded: Long, bitrateEstimate: Long) {
@@ -993,8 +998,8 @@ actual class RaviloPlayer actual constructor() {
     actual fun beginQoeItem(itemKey: String) {
         val fresh = synchronized(qoeLock) { qoeCounter.beginItem(itemKey) }
         if (!fresh) return
-        qoeDroppedFrames = 0
-        qoeClockDroppedFrames = 0
+        qoeDroppedBase -= decoderDroppedNow()   // the live decoder's drops so far, less the clock's, are the previous item's
+        qoeClockBase = qoeClockTotalSeen
         qoeRenderedBase = -renderedVideoFrameCount()   // the live decoder's frames so far are the previous item's
         qoeBandwidthEstimateBps = null
         // The decoder is the engine's, not the item's: a reused engine keeps it without a new init event (seen live on
@@ -1014,8 +1019,9 @@ actual class RaviloPlayer actual constructor() {
     actual fun qoeSnapshot(): PlayerQoeSnapshot {
         // DEB-2509 — read before taking qoeLock: from a background thread this waits on the main thread, whose listener callbacks take the lock.
         val rendered = renderedVideoFrameCount()
+        val dropped = decoderDroppedNow()
         return synchronized(qoeLock) { PlayerQoeSnapshot(
-        droppedFrames = qoeDroppedFrames,
+        droppedFrames = dropped.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
         rebufferCount = qoeCounter.rebufferCount,
         rebufferMs = qoeCounter.rebufferMs,
         bandwidthEstimateBps = qoeBandwidthEstimateBps,
@@ -1036,7 +1042,7 @@ actual class RaviloPlayer actual constructor() {
         variantHeight = qoeVariantHeight,
         variantCodec = qoeVariantCodec,
         renderedFrames = (qoeRenderedBase + rendered).coerceAtLeast(0),
-        clockDroppedFrames = qoeClockDroppedFrames,
+        clockDroppedFrames = (qoeClockTotalSeen - qoeClockBase).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
         clockCatchUp = clockDrops.catchingUp,
         perItem = true,
         stalls = qoeCounter.stallEvents(),
@@ -1079,6 +1085,22 @@ actual class RaviloPlayer actual constructor() {
             } ?: 0L
         }
     }
+
+    /**
+     * DEB-10953 (DEB-2205 FR-3) — this item's dropped frames that are the decoder's, as the decoder's own counters have them now: the
+     * live count and the speaker clock's total are read together on the application thread. Never goes down but with a new item.
+     */
+    private fun decoderDroppedNow(): Long = decodeDropRead.read {
+        val clock = clockDrops.total()
+        val live = droppedVideoFrameCount()
+        qoeClockTotalSeen = clock
+        qoeDroppedBase + live - clock
+    }
+
+    private val decodeDropRead = AppThreadRead(
+        onAppThread = { engine?.let { android.os.Looper.myLooper() == it.applicationLooper } ?: true },
+        runOnAppThread = { r -> engine?.let { android.os.Handler(it.applicationLooper).post(r) } ?: false },
+    )
 
     private val droppedRead = AppThreadRead(
         onAppThread = { engine?.let { android.os.Looper.myLooper() == it.applicationLooper } ?: true },
