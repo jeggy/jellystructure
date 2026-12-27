@@ -58,6 +58,8 @@ object RaviloAppContext {
         }
         // DEB-2185 (FR-12.2) — a television reports and sets its media stream as the session's volume; a phone never does.
         runCatching { dev.jellystructure.ravilo.ui.seams.installTvStreamVolume(context.applicationContext, isTelevision) }
+        // DEB-11123 (FR-8) — a park the last run never released (killed, crashed): the TV's own level goes back before anything else.
+        if (isTelevision) runCatching { dev.jellystructure.ravilo.ui.seams.restoreTvVolumeLeftover(context.applicationContext) }
         // R63: memory + disk cache, crossfade, SVG decoder.
         SingletonImageLoader.setSafe { c ->
             ImageLoader.Builder(c)

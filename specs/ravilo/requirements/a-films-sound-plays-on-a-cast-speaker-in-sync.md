@@ -260,6 +260,13 @@ service, so neither road above can work there. The road is now the stream itself
   and leaves the stream where it is, so nothing is counted twice.
 - A crash while parked leaves the stream in the middle; the next start of the sound parks it again.
 
+**Amended 2026-12-27 (DEB-11123, from DEB-10973; owner 15:43Z: *"I still don't want it to just default to 50% as that's very loud on a TV speaker"*): the park is low, and a park that was never released is put right on the next start.** This replaces *the middle of its range* and the crash bullet above:
+- **Low.** The stream is parked at 5 % of its range (5 of 100), never above the level the TV had before the park, and never below 2 (so a *down* from the park still lands above 0, which a TV may read as mute). Up, down and mute are read from it exactly as before. A TV that was at 0 or 1 is parked at 2.
+- **Kept on disk.** Before the stream is moved the app writes the level and mute from before the park, and the park level, to its own preferences; the release deletes them.
+- **Put right on the next start.** When the app starts and finds that record, it is a park an earlier run never released (killed, crashed, power lost). If the TV's stream is still at the recorded park level and not muted, the level and mute are put back as recorded. A level the viewer has set since is theirs and stays. The record goes either way. The start of the sound does the same before it parks, so the level it keeps is never the previous park.
+- **What a kill leaves.** Until the next start the TV is at the park (at most 5 of 100, and never above what it was), not at 50.
+- Not measured: whether the BRAVIAs tell a one-step *down* from a mute at 2 to 5 of 100. QA reads it on the TV (`dumpsys audio` before and after, and up, down and mute on the remote while parked).
+
 **Amended 2026-12-23 (DEB-10281, QA DEB-8501): the in-app readout is drawn.** Slice 4 left the readout of frame `shared-07` out and nothing drew it,
 so the only number on screen was the system overlay's, the parked stream's **50**. The player now draws the readout the round specified, on every
 key the engine takes as the speaker's (whichever road it came by), with the chrome up or down: top right inside the 64 px gutter, the speaker's name

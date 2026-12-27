@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class TvVolumeKeyBridgeTest {
-    private class FakeStream(var top: Int = 100, var level: Int = 5, var mute: Boolean = false, var volumeFixed: Boolean = false) : MusicStream {
+    private class FakeStream(var top: Int = 100, var level: Int = 40, var mute: Boolean = false, var volumeFixed: Boolean = false) : MusicStream {
         var onChange: (() -> Unit)? = null
             override fun fixed() = volumeFixed
         override fun max() = top
@@ -30,6 +30,10 @@ class TvVolumeKeyBridgeTest {
         override fun setIndex(index: Int) { level = index; onChange?.invoke() }
         override fun setMuted(muted: Boolean) { mute = muted; onChange?.invoke() }
         override fun listen(onChange: () -> Unit): () -> Unit { this.onChange = onChange; return { this.onChange = null } }
+        /** The disk: what a kill leaves behind. */
+        var disk: ParkedLevel? = null
+        override fun recorded() = disk
+        override fun record(parked: ParkedLevel?) { disk = parked }
         /** The remote: a volume key steps the index, a mute key flips the flag. */
         fun key(delta: Int) { level += delta; onChange?.invoke() }
         fun muteKey() { mute = !mute; onChange?.invoke() }
@@ -45,13 +49,14 @@ class TvVolumeKeyBridgeTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    @Test fun `engaging parks the stream in the middle and releasing puts the level back`() {
+    @Test fun `engaging parks the stream low and releasing puts the level back`() {
         bridge.engage(); idle()
-        assertEquals(50, stream.level)
+        assertEquals(5, stream.level, "5 % of the range, not the middle")
         assertTrue(TvVolumeKeyBridge.parked)
         assertTrue(keys.isEmpty(), "parking is not a key")
         bridge.release(); idle()
-        assertEquals(5, stream.level)
+        assertEquals(40, stream.level)
+        assertEquals(null, stream.disk, "released: nothing left on disk")
         assertFalse(TvVolumeKeyBridge.parked)
         assertTrue(keys.isEmpty(), "putting back is not a key")
     }
@@ -62,7 +67,7 @@ class TvVolumeKeyBridgeTest {
         stream.key(-1); idle()
         stream.key(-1); idle()
         assertEquals(listOf(TvVolumeKey.UP, TvVolumeKey.DOWN, TvVolumeKey.DOWN), keys)
-        assertEquals(50, stream.level, "the next key has room both ways")
+        assertEquals(5, stream.level, "the next key has room both ways")
     }
 
     @Test fun `two steps that land together are two keys, at most four`() {
@@ -72,7 +77,7 @@ class TvVolumeKeyBridgeTest {
         keys.clear()
         stream.key(-9); idle()
         assertEquals(4, keys.size)
-        assertEquals(50, stream.level)
+        assertEquals(5, stream.level)
     }
 
     @Test fun `the mute key is one mute for the speaker and the TV is not left muted`() {
@@ -80,7 +85,7 @@ class TvVolumeKeyBridgeTest {
         stream.muteKey(); idle()
         assertEquals(listOf(TvVolumeKey.MUTE), keys, "the index reading 0 under the mute is not a volume down")
         assertFalse(stream.mute)
-        assertEquals(50, stream.level)
+        assertEquals(5, stream.level)
         stream.muteKey(); idle()
         assertEquals(listOf(TvVolumeKey.MUTE, TvVolumeKey.MUTE), keys, "the second press unmutes the speaker")
     }
@@ -92,14 +97,15 @@ class TvVolumeKeyBridgeTest {
         assertTrue(keys.isEmpty())
         bridge.release(); idle()
         assertTrue(stream.mute)
-        assertEquals(5, stream.level)
+        assertEquals(40, stream.level)
     }
 
     @Test fun `a volume the platform hands to a soundbar is left alone`() {
         stream.volumeFixed = true
         bridge.engage(); idle()
         assertFalse(TvVolumeKeyBridge.parked)
-        assertEquals(5, stream.level)
+        assertEquals(40, stream.level)
+        assertEquals(null, stream.disk)
         assertTrue(logged.any { "fixed" in it })
     }
 
@@ -108,6 +114,71 @@ class TvVolumeKeyBridgeTest {
         bridge.release(); idle()
         stream.key(+1); idle()
         assertTrue(keys.isEmpty())
-        assertEquals(6, stream.level)
+        assertEquals(41, stream.level)
+    }
+
+    @Test fun `the park is never above the level the TV had and keeps room to go down`() {
+        assertEquals(5, TvVolumeKeyBridge.parkLevel(100, 40))
+        assertEquals(3, TvVolumeKeyBridge.parkLevel(100, 3), "a TV at 3 is not raised to 5")
+        assertEquals(2, TvVolumeKeyBridge.parkLevel(100, 0), "a TV at 0 is parked at 2: a down must land above 0")
+        assertEquals(2, TvVolumeKeyBridge.parkLevel(15, 9))
+        assertEquals(1, TvVolumeKeyBridge.parkLevel(2, 2), "two steps: room for an up")
+    }
+
+    @Test fun `a TV at 0 is parked at 2 and a down is still a down`() {
+        stream.level = 0
+        bridge.engage(); idle()
+        assertEquals(2, stream.level)
+        stream.key(-1); idle()
+        assertEquals(listOf(TvVolumeKey.DOWN), keys)
+        bridge.release(); idle()
+        assertEquals(0, stream.level)
+    }
+
+    @Test fun `the level before the park is on disk from the park until the release`() {
+        bridge.engage(); idle()
+        assertEquals(ParkedLevel(saved = 40, muted = false, park = 5), stream.disk)
+        bridge.release(); idle()
+        assertEquals(null, stream.disk)
+    }
+
+    @Test fun `an app killed while parked puts the level back at its next start`() {
+        bridge.engage(); idle()
+        // the kill: no release. A new process finds the stream at the park and the record on disk.
+        TvVolumeKeyBridge.restoreLeftover(stream) { logged += it }
+        assertEquals(40, stream.level)
+        assertEquals(null, stream.disk)
+        assertTrue(logged.any { "did not release" in it })
+    }
+
+    @Test fun `a muted TV left parked by a kill is put back muted`() {
+        stream.mute = true
+        bridge.engage(); idle()
+        TvVolumeKeyBridge.restoreLeftover(stream) { logged += it }
+        assertEquals(40, stream.level)
+        assertTrue(stream.mute)
+    }
+
+    @Test fun `a level the viewer set after the kill is theirs and stays`() {
+        bridge.engage(); idle()
+        stream.level = 12   // turned up by hand after the app was gone
+        TvVolumeKeyBridge.restoreLeftover(stream) { logged += it }
+        assertEquals(12, stream.level)
+        assertEquals(null, stream.disk, "the record goes either way")
+    }
+
+    @Test fun `a start with nothing on disk touches nothing`() {
+        TvVolumeKeyBridge.restoreLeftover(stream) { logged += it }
+        assertEquals(40, stream.level)
+        assertTrue(logged.isEmpty())
+    }
+
+    @Test fun `a start of the sound over a leftover park keeps the viewer's level, not the park`() {
+        stream.level = 5
+        stream.disk = ParkedLevel(40, false, 5)   // left by a run that was killed
+        bridge.engage(); idle()
+        assertEquals(ParkedLevel(40, false, 5), stream.disk)
+        bridge.release(); idle()
+        assertEquals(40, stream.level)
     }
 }
