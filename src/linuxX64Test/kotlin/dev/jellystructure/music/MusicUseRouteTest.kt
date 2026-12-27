@@ -152,9 +152,14 @@ class MusicUseRouteTest {
             val second = async { use("kw", "rg-b", "kw-rel-b").status }
             withContext(Dispatchers.Default) { delay(400) }
             slow.complete(Unit)
-            assertEquals(HttpStatusCode.OK, first.await()); assertEquals(HttpStatusCode.OK, second.await())
+            val statuses = first.await() to second.await()
+            val ended = store.album("kw")!!.releaseGroupMbid
+            assertEquals(
+                HttpStatusCode.OK to HttpStatusCode.OK, statuses,
+                "statuses first/second: $statuses; group now $ended; group reads in order ${mb.groupReads}",
+            )
+            assertEquals("rg-b", ended, "album ended on $ended; statuses $statuses; group reads in order ${mb.groupReads}")
         }
-        assertEquals("rg-b", store.album("kw")!!.releaseGroupMbid)
     }
 
     /** testApplication runs on virtual time, and the follow worker is on Dispatchers.Default, so the wait must be real. */
