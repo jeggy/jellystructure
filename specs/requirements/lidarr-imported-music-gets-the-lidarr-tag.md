@@ -133,3 +133,69 @@ adopting an album it did not download is outside this tag.
 8. **History unreadable.** A history call that fails, answers non-200 or answers garbage: nothing is added (FR-3).
 9. **Renamed after import.** An event whose `importedPath` is an old path but whose `fileId` is the track file's id:
    the song is tagged.
+
+## Amendment 2026-12-27 (DEB-11055) — the owner can take `lidarr` off everything Lidarr did not import, in one action
+
+> Owner, DEB-11055, 2026-12-27, on a ripped album's page: *"why are songs like these getting the lidarr tag? I don't want
+> the lidarr tag here. This is music that did not come through lidarr"*
+
+**What is true on prod.** That album and its songs were tagged on 2026-12-04, before the 2026-12-10 amendment above was
+built (`d92c40ac0`). The pass has tagged nothing wrong since: its log reads *0 albums and 0 songs tagged · Lidarr holds
+13990 files, 1107 found on disk, not imported*. The wrong tags are the backfill of 2026-12-03 and 12-04, which that
+amendment left in place on purpose (*"keeps its tag until it is removed by hand"*). On 2026-12-27, 66 albums and 1,044 songs
+carry both `lidarr` and one of the owner's `rip-…` tags, every one of them set on or before 12-09. Taking them off song by
+song is not a reasonable ask.
+
+**Why it is a hand action, not a sweep.** Constitution invariant #6 says a jellystructure tag survives every path, and FR-2
+keeps `LIDARR` add-only. The only removals of a music tag are the owner's: the admin's remove, a tag's deletion, and DEB-3701
+FR-4's *Remove from the ‹n› outside its scope*. This is one more of those, so nothing removes a tag without the owner's click.
+
+**FR-7 — Remove from what Lidarr did not import.**
+- **Where.** On the tags page, the modal of the tag the pass writes (`lidarr`) carries one more action, beside FR-4's:
+  **Remove from the ‹n› Lidarr did not import**. It is shown only for that tag, and only when ‹n› > 0. It uses the same
+  control and the same `window.confirm` as FR-4's action, so it needs no design round. The confirm names the count:
+  *Remove "lidarr" from ‹a› albums and ‹s› songs that Lidarr did not import? This is a removal by hand.*
+- **Which subjects.** The backend reads Lidarr exactly as one pass of FR-1 (as amended 2026-12-10) does: the artists, their
+  track files and their `trackFileImported` history, with the same path swap. From that it knows the set of **imported
+  paths**. Then:
+  - a **song** that carries the tag is counted when its path is not an imported path. That includes a song whose file Lidarr
+    only found on disk and a song Lidarr does not hold at all;
+  - an **album** that carries the tag is counted when none of its present songs has an imported path.
+  - An artist is never counted (the pass does not tag artists).
+- **Lidarr unreadable.** If any read fails (as FR-3 lists), the count is not shown and the action says *Lidarr could not be
+  read, so nothing was removed*. Nothing is removed on a partial read. The same holds when the history read returns no
+  `trackFileImported` event at all while Lidarr holds files, because that is a history read that went wrong, not a library
+  that Lidarr never imported.
+- **The removal.** The counted subjects lose `lidarr` and only `lidarr`. Every other tag on them stays. The removal reaches
+  Jellyfin as any hand removal does (`music-tags-reach-jellyfin-and-gate-access.md`). It is recomputed when the button is
+  pressed, so it never acts on a stale count.
+- **The ledger.** The removed subjects' keys are taken **out** of `music_lidarr_tagged`, unlike a removal through the admin's
+  remove (FR-4), which keeps them. These tags were the pass's mistake, not the owner's choice. With the key gone, the next
+  pass sees that Lidarr did not import the file and adds nothing. If Lidarr later really imports that file (an upgrade it
+  downloads), the pass tags it, as it would any new import.
+- **The writer.** A seventh writer, `MusicJsTagWriter.LIDARR_NOT_IMPORTED`, is a remover only. It is the one writer, apart from
+  `LIDARR` and `TAG_DELETE`, that touches the ledger, and it only ever deletes ledger rows for the subjects it removed the tag
+  from in the same transaction. DEB-3701 FR-5 is amended the same day.
+- **Log.** One INFO line: *Lidarr tag: removed by hand from ‹a› albums and ‹s› songs that Lidarr did not import*.
+
+**Unchanged.** FR-1 to FR-6 as amended. The pass still never removes anything. `rescan_after_write` is unchanged.
+
+**Acceptance, added.**
+10. **Not imported, removed.** Lidarr holds three files. History names the first. The second is found on disk only, and the
+    third song's file is not in Lidarr at all. All three songs and their albums carry `lidarr`, and the second carries a
+    `rip-x` tag too. The action removes `lidarr` from the second and third songs and from any album with no imported song.
+    The first song and its album keep it, and `rip-x` stays. The ledger keys of the removed subjects are gone, and the
+    first's is still there.
+11. **No return, but a real import still counts.** A pass after the action adds nothing. Then history gains an import event
+    for the second file, and the next pass tags that song and its album.
+12. **Lidarr unreadable.** A client that fails, answers non-200, answers garbage, or answers an empty history while it holds
+    files: no count, nothing removed, the ledger unchanged.
+13. **Only this tag.** The action is not offered on any other tag's modal, and its route refuses any other tag name.
+14. **The closed list.** `MusicJsTagsTest`'s grep lists seven writers. `LIDARR_NOT_IMPORTED` is in `REMOVERS`, not in `ADDERS`,
+    and has one call site.
+
+**Build.** One slice, backend and admin: a `GET` count route and a `POST` removal route beside FR-4's
+(`/api/tags/{name}/outside-scope`, `/api/tags/{name}/remove-outside-scope`), the modal's action in `Metadata.kt`, and the
+store mutator. Admin-only, so the installed clients' wire does not move. No migration. QA (no device needed): on prod, the
+modal's count is close to 66 albums and about 1,040–1,110 songs, and after the click the album from DEB-11055 shows no
+`lidarr` while an album Lidarr downloaded keeps it.

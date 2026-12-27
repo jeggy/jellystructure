@@ -358,3 +358,14 @@ replaces three things here:
 - **D4.** Ravilo reads music tags under the tag-filter spec's amended FR-2.
 - **FR-5's subject kinds** gain `artist`, written by the admin's add and remove, a tag's deletion and the outside-scope
   removal. The closed list of writers is otherwise unchanged.
+
+## Amendment 2026-12-27 (DEB-11055) — a seventh writer, `LIDARR_NOT_IMPORTED`, a removal by hand
+
+The owner asked for `lidarr` to come off music that Lidarr did not import (`lidarr-imported-music-gets-the-lidarr-tag.md`,
+its *Amendment 2026-12-27*, FR-7). FR-5's closed list gains one writer:
+
+7. `MusicJsTagWriter.LIDARR_NOT_IMPORTED`, the tags page's *Remove from the ‹n› Lidarr did not import* on the `lidarr`
+   tag's modal. Like writer 3, it is the owner removing a tag by hand, so invariant #6 allows it. It removes only that one
+   tag, never adds, and deletes the removed subjects' rows from `music_lidarr_tagged` in the same transaction.
+
+Everything else in FR-5 stands. No scan, pass or timer removes a music tag. Acceptance 5 lists seven writers.
