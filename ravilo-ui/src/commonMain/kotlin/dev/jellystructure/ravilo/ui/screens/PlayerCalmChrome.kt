@@ -560,7 +560,7 @@ private fun BoxScope.CalmTopStrip(
 @Composable
 private fun CalmFace(
     focused: Boolean, rest: Color, grow: Float, shape: Shape, modifier: Modifier,
-    onClick: () -> Unit, onHover: () -> Unit, pointer: Boolean = false, content: @Composable (ink: Color) -> Unit,
+    onClick: () -> Unit, onHover: () -> Unit, pointer: Boolean = false, brush: Brush? = null, content: @Composable (ink: Color) -> Unit,
 ) {
     val reduced = LocalReducedMotion.current
     val onFace = focused && !pointer
@@ -573,6 +573,7 @@ private fun CalmFace(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
+            .then(if (brush != null) Modifier.background(brush) else Modifier)
             .background(face)
             .pointerInput(onClick) { detectTapGestures(onTap = { onClick() }) }
             .hoverToCall(onHover),
@@ -630,12 +631,12 @@ private fun CalmPlayButton(isPlaying: Boolean, buffering: Boolean, focused: Bool
     val desc = str(if (isPlaying) "player.pause" else "action.play")
     val accent = RaviloTheme.colors.accent
     val accentS = RaviloTheme.colors.accentSecondary
-    // FR-9, FR-10 — on the phone and the desktop the play button is the accent's gradient (phone-01, desktop-01); the TV's is a quiet disc that takes the white face.
+    // FR-9, FR-10 — on the phone and the desktop the play button is the accent's gradient (phone-01, desktop-01), drawn inside CalmFace's circle clip so it is round; the TV's is a quiet disc that takes the white face.
     val rest = if (pointer) Color.Transparent else CalmRestPlay
     CalmFace(
         focused, rest, RaviloMotion.CALM_PLAY_FOCUS_SCALE, CircleShape,
-        modifier.size(size).then(if (pointer) Modifier.background(Brush.linearGradient(listOf(accent, accentS))) else Modifier).testTag(PLAYER_PLAY_TAG).semantics { contentDescription = desc },
-        onClick, onHover, pointer = pointer,
+        modifier.size(size).testTag(PLAYER_PLAY_TAG).semantics { contentDescription = desc },
+        onClick, onHover, pointer = pointer, brush = if (pointer) Brush.linearGradient(listOf(accent, accentS)) else null,
     ) { ink ->
         val glyphInk = if (pointer) Color.White else ink
         if (buffering) {
