@@ -68,8 +68,9 @@ class OutroReplacesHeuristicCreditsTest {
         for (n in 1..3) {
             val row = s.credits(n)
             assertEquals(SegmentSource.FINGERPRINT, row.source, "e$n")
-            val expected = windowStartMs + ((1200 + n * 40) * SegmentDetection.FRAME_SEC * 1000).toLong()
-            assertTrue(kotlin.math.abs(row.startMs - expected) <= 1500, "e$n start ${row.startMs} vs $expected")
+            // findIntroMatch's toMs adds its fixed 2.641479 s fingerprint offset (SegmentDetection.FRAME_OFFSET_SEC, private).
+            val expected = windowStartMs + ((2.641479 + (1200 + n * 40) * SegmentDetection.FRAME_SEC) * 1000).toLong()
+            assertTrue(kotlin.math.abs(row.startMs - expected) <= 600, "e$n start ${row.startMs} vs $expected")
         }
     }
 
