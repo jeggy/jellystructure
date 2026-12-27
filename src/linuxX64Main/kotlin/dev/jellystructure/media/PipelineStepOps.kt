@@ -549,6 +549,30 @@ object PipelineStepOps {
         return if (isCancelled()) SeasonRunOutcome.Cancelled else SeasonRunOutcome.Finished
     }
 
+    /** DEB-11089 (159 FR-SEG2-3b) — the visit record's step name: `item_step_run` row of the series id, one per season. */
+    fun outroVisitStep(season: Int) = "outro_over_heuristic:S$season"
+
+    /** DEB-11089 (159 FR-SEG2-3b) — how many of [episodes] hold a `heuristic` credits row no person has written, locked or confirmed. */
+    fun openHeuristicCreditsCount(itemId: String, episodes: List<Episode>, segmentStore: MediaSegmentStore): Int =
+        episodes.count {
+            val row = segmentStore.getSegment(itemId, it.filename, it.episodeNumber ?: 0, SegmentKind.CREDITS)
+            row != null && row.source == SegmentSource.HEURISTIC && !SegmentPositionRules.humanTouched(row.source, row.locked, row.checkedAt)
+        }
+
+    /** DEB-11089 (159 FR-SEG2-3b) — the scheduled pass offers a season (its single-part [episodes], two or more) that
+     *  holds an open heuristic credits row and has no visit record in [visitRecords] (the series' `item_step_run` rows). */
+    fun seasonNeedsOutroVisit(
+        itemId: String, season: Int, episodes: List<Episode>, segmentStore: MediaSegmentStore,
+        visitRecords: Map<String, dev.jellystructure.db.Item_step_run>,
+    ): Boolean = episodes.size >= 2 && outroVisitStep(season) !in visitRecords &&
+        openHeuristicCreditsCount(itemId, episodes, segmentStore) > 0
+
+    /** DEB-11089 (159 FR-SEG2-3b) — written only when the season run [outcome] is Finished and the outro pass ran;
+     *  a run that stopped for playback or was cancelled leaves the season to be offered again. */
+    fun recordOutroVisit(outcome: SeasonRunOutcome, runFingerprint: Boolean, upgraded: Int, record: (String) -> Unit) {
+        if (outcome === SeasonRunOutcome.Finished && runFingerprint) record("$upgraded upgraded")
+    }
+
     /** A series' `partCount == 1` episodes grouped by season, seasons with fewer than 2 such episodes
      *  dropped (FR-SEG1-4's own "series ≥2 episodes" scope — nothing to correlate otherwise). Shared by
      *  the single-item [detectSegments] wrapper and `Main.kt`'s bulk pipeline step, which builds its

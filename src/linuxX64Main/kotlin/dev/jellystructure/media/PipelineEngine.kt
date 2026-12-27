@@ -702,15 +702,19 @@ suspend fun runPipeline(
                 // stored durations plus the credits-inside-intro test.
                 fun implausible(itemId: String, episodeKey: String, episodeNumber: Int, durationMs: Long?, runtimeMinutes: Int?) =
                     PipelineStepOps.holdsImplausible(itemId, episodeKey, episodeNumber, durationMs, mediaSegmentStore, runtimeMinutes)
+                // DEB-11089 (159 FR-SEG2-3b) — a season holding an untouched heuristic credits row, with no visit record yet.
+                fun outroVisitDue(item: MediaItem, season: Int, eps: List<dev.jellystructure.model.Episode>): Boolean =
+                    stepRuns != null && PipelineStepOps.seasonNeedsOutroVisit(item.id, season, eps, mediaSegmentStore, stepRuns.forItem(item.id))
                 fun needsDetection(item: MediaItem): Boolean = when (item.kind) {
                     dev.jellystructure.model.MediaKind.MOVIE -> missing(item.id, "", 0) || implausible(item.id, "", 0, item.tracks.fileDurationMs(), item.runtime)
                     dev.jellystructure.model.MediaKind.TV_SHOW -> item.episodes.any {
                         it.partCount == 1 && (missing(item.id, it.filename, it.episodeNumber ?: 0) ||
                             implausible(item.id, it.filename, it.episodeNumber ?: 0, it.tracks.fileDurationMs(), it.runtime ?: item.runtime))
-                    }
+                    } ||
+                        item.episodes.filter { it.partCount == 1 }.groupBy { it.seasonNumber ?: 0 }.any { (season, eps) -> outroVisitDue(item, season, eps) }
                     dev.jellystructure.model.MediaKind.MUSIC_VIDEO, dev.jellystructure.model.MediaKind.HOME_VIDEO -> false
                 }
-                val toProcess = if (step.scope == "all") workingSet else workingSet.filter(::needsDetection)
+                val toProcess = if (step.scope == "all") workingSet else workingSet.filter { needsDetection(it) }
                 scanTracker.setActiveStep(step.step)
                 broadcaster.broadcast(JobEvent.StepStarted(jobId, step.step, toProcess.size))
 
@@ -738,7 +742,7 @@ suspend fun runPipeline(
                                 if (step.scope != "all" && eps.none {
                                         missing(item.id, it.filename, it.episodeNumber ?: 0) ||
                                             implausible(item.id, it.filename, it.episodeNumber ?: 0, it.tracks.fileDurationMs(), it.runtime ?: item.runtime)
-                                    }) continue
+                                    } && !outroVisitDue(item, season, eps)) continue
                                 val result = mediaJobQueue.enqueueSegments(
                                     "segments_season", item.id, "${item.title} S${season.toString().padStart(2, '0')}",
                                     segmentJobParams(season), eps.size,

@@ -1602,6 +1602,7 @@ class MediaJobQueue(
         val yieldNow = { yieldsToPlayback(row) }
         val fingerprintSeason = detectFingerprint && fingerprintService != null && seasonEpisodes.size >= 2
 
+        var openBefore = 0
         val outcome = PipelineStepOps.runSeasonSegments(
             done = params.segmentDone,
             runFingerprint = fingerprintSeason,
@@ -1622,6 +1623,7 @@ class MediaJobQueue(
             },
             // Phase 159 (FR-159-3) — outro/credits counterpart, same season-scoped shape.
             outro = {
+                openBefore = PipelineStepOps.openHeuristicCreditsCount(item.id, seasonEpisodes, segmentStore)
                 PipelineStepOps.detectOutroFingerprintsForSeason(
                     item, segmentStore, fingerprintService!!, seasonEpisodes, force = force,
                     reportDetail = { detail -> segmentsDetail(row.id, seasonEpisodes.size, detail) },
@@ -1629,6 +1631,12 @@ class MediaJobQueue(
                 )
             },
         )
+        // DEB-11089 (159 FR-SEG2-3b) — the season's visit record: rows that stopped being open heuristic are the ones upgraded.
+        stepRuns?.let { runs ->
+            PipelineStepOps.recordOutroVisit(outcome, fingerprintSeason, openBefore - PipelineStepOps.openHeuristicCreditsCount(item.id, seasonEpisodes, segmentStore).coerceAtMost(openBefore)) {
+                runs.record(item.id, PipelineStepOps.outroVisitStep(season), StepRunStore.OK, it)
+            }
+        }
         return when (outcome) {
             PipelineStepOps.SeasonRunOutcome.Finished -> Success
             PipelineStepOps.SeasonRunOutcome.Cancelled -> Cancelled()
