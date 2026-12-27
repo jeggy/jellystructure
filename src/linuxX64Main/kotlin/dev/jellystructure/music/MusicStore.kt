@@ -179,6 +179,20 @@ class MusicStore(private val db: JellystructureDb) {
         val prev = snapshot(); cache.value = prev.copy(albums = prev.albums + (album.id to album)); versionAtomic.incrementAndGet()
     }
 
+    /**
+     * DEB-11114 (FR-276-A8) — read-modify-write of one album under the write lock: [change] gets the album as it is *now*,
+     * and returns the album to store, or null to store nothing. A `store.album(id)` read, then a `putAlbum` that waits for the
+     * lock, can write a copy that is already a newer save behind (the follow pass writing the first pick's group back over
+     * the second). False when the album is gone or [change] stored nothing.
+     */
+    suspend fun updateAlbum(id: String, change: (MusicAlbum) -> MusicAlbum?): Boolean = writeLock.withLock {
+        val cur = snapshot().albums[id] ?: return@withLock false
+        val next = change(cur) ?: return@withLock false
+        db.transaction { writeAlbum(next) }
+        val prev = snapshot(); cache.value = prev.copy(albums = prev.albums + (next.id to next)); versionAtomic.incrementAndGet()
+        true
+    }
+
     suspend fun putArtist(artist: MusicArtist) = writeLock.withLock {
         db.transaction { writeArtist(artist) }
         val prev = snapshot(); cache.value = prev.copy(artists = prev.artists + (artist.id to artist)); versionAtomic.incrementAndGet()

@@ -162,6 +162,27 @@ class MusicUseRouteTest {
         }
     }
 
+    /**
+     * DEB-11114 (FR-276-A8) — the follow pass of a first pick, still reading its group when a second pick is stored, writes nothing:
+     * its editions belong to the group the album has left, and the album stays as the second save made it.
+     */
+    @Test
+    fun a_follow_read_of_the_first_group_does_not_write_over_a_second_pick() = app(answers = true) { store, matcher, mb ->
+        assertEquals(true, matcher.storeMatch("kw", "rg-kw", "kw-rel-jp", "manual", false))
+        val slow = CompletableDeferred<Unit>()
+        mb.holdGroup = "rg-kw" to slow
+        coroutineScope {
+            val read = async { matcher.readEditions("kw") }
+            waitFor("the editions read starting") { mb.groupReads.count { it == "rg-kw" } >= 2 }
+            assertEquals(true, matcher.storeMatch("kw", "rg-b", "kw-rel-b", "manual", false))
+            slow.complete(Unit)
+            read.await()
+        }
+        val a = store.album("kw")!!
+        assertEquals("rg-b", a.releaseGroupMbid)
+        assertEquals(null, a.relsReadAt, "the second save's album was written over by the first group's editions read")
+    }
+
     /** testApplication runs on virtual time, and the follow worker is on Dispatchers.Default, so the wait must be real. */
     private suspend fun waitFor(what: String, cond: suspend () -> Boolean) {
         repeat(600) { if (cond()) return; withContext(Dispatchers.Default) { delay(50) } }

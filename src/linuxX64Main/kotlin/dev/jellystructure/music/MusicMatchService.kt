@@ -363,12 +363,11 @@ class MusicMatchService(
                 r.releases.filter { MusicOfficial.isOfficialStatus(it.status) }.minByOrNull { it.date?.takeIf { d -> d.length >= 4 } ?: "9999" }
                     ?.let { origins[rec] = MusicOfficial.origin(it) }
             }
-            val cur = store.album(albumId) ?: return false
-            store.putAlbum(cur.copy(official = official, extraOrigins = origins, singleFrom = singleFromOf(rg), relsReadAt = now))
+            // DEB-11114 — written to the album as it is now, and only while it is still on the group that was read: a newer save moved it on.
+            store.updateAlbum(albumId) { cur -> if (cur.releaseGroupMbid != rgId) null else cur.copy(official = official, extraOrigins = origins, singleFrom = singleFromOf(rg), relsReadAt = now) }
             runCatching { readWorks(albumId) }.onFailure { Logger.warn("works: $albumId: ${it.message}", "music") }
         } else {
-            val cur = store.album(albumId) ?: return false
-            store.putAlbum(cur.copy(official = null, singleFrom = singleFromOf(rg), relsReadAt = now))
+            store.updateAlbum(albumId) { cur -> if (cur.releaseGroupMbid != rgId) null else cur.copy(official = null, singleFrom = singleFromOf(rg), relsReadAt = now) }
         }
         return true
     }
@@ -414,8 +413,9 @@ class MusicMatchService(
             if (list != null && release != null) {
                 val byRec = worksByRecording(release)
                 val read = list.copy(songs = list.songs.map { it.copy(works = byRec[it.recordingMbid] ?: emptyList()) })
-                val cur = store.album(albumId) ?: return false
-                store.putAlbum(if (cur.userOfficial != null) cur.copy(userOfficial = read) else cur.copy(official = read))
+                store.updateAlbum(albumId) { cur ->
+                    if (cur.releaseMbid != a.releaseMbid) null else if (cur.userOfficial != null) cur.copy(userOfficial = read) else cur.copy(official = read)
+                }
                 wrote = true
             }
         }
@@ -528,7 +528,7 @@ class MusicMatchService(
             } else f
         }
         store.putFacts(out.values.toList())
-        store.album(albumId)?.let { store.putAlbum(it.copy(versionFactsAt = now)) }
+        store.updateAlbum(albumId) { it.copy(versionFactsAt = now) }
         return true
     }
 
