@@ -144,6 +144,18 @@ and a Danish sidecar `.srt` added later.
   - It is **lifted** by a clean direct play in the same codec: ≥ 10 min, < 0.1 % dropped, no stop, at a higher
     bitrate. That sets the ceiling to `null`. A ceiling 7 days old stops holding negotiation until a play lifts it or fails again (amendment 2026-10-25, below).
 - A play the viewer stops within 3 s of a signal still records it.
+- *Amendment 2026-12-27 (DEB-10947, found on DEB-10551):* while a film's sound is on a Cast speaker, the frames the picture
+  drops to reach the speaker's clock after it waited are not dropped frames here. On a BRAVIA each play after a pause
+  dropped about 30 of them, and the third or fourth pause moved a direct play that had not stalled to the ladder and
+  wrote an `h264` ceiling the decoder had not earned.
+  - For the 3 s after the picture starts again on a speaker's clock, its dropped frames are counted apart. They are not in
+    signal (a), not in `dropped_frames` on the QoE report, and so not in the lift's 0.1 %.
+  - Signal (a)'s window starts again when those 3 s are over. The 2 %, the 10 s, the 120 frames and signal (b) are as they
+    were, and a play with the TV's own sound is untouched.
+  - The count signal (a) reads is still the one Media3 notifies: in one piece when 50 frames have gathered or when the
+    renderer stops, not frame by frame. That is why the frames of one lock were judged at the next pause.
+  - The rule, its log lines and its tests are in
+    `specs/ravilo/requirements/a-films-sound-plays-on-a-cast-speaker-in-sync.md`, the note of the same date.
 
 ### FR-4 — Leave a direct play before it runs dry (amends FR-309-8)
 

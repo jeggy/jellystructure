@@ -62,6 +62,14 @@ internal class DecodeHealthMonitor {
     }
 }
 
+/**
+ * FR-3 (a) — whether this tick belongs in [DecodeHealthMonitor]'s window: the first frame is out, the viewer wants it playing and the
+ * player is neither waiting nor recovering. DEB-10947 — and the picture is not reaching a Cast speaker's clock ([clockCatchUp]): the
+ * frames it drops then are counted apart, and the window starts when it has reached it.
+ */
+internal fun decodeWatchCounts(w: PlayerWatch, clockCatchUp: Boolean): Boolean =
+    w.firstFrame && w.wantsToPlay && !w.waiting && !w.recovering && !clockCatchUp
+
 /** FR-3 (b) — a freeze (what [FrozenMeter] reads) that has lasted 3 s with 5 s or more buffered ahead. */
 internal fun frozenDecodeSignal(heldMs: Long, bufferAheadMs: Long): DecodeSignal? =
     if (heldMs >= DECODE_FROZEN_MS && bufferAheadMs >= DECODE_FROZEN_BUFFER_MS) DecodeSignal.FROZEN_WITH_BUFFER else null

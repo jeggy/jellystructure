@@ -173,6 +173,7 @@ actual class RaviloPlayer actual constructor() {
      */
     private fun bindEngine(player: ExoPlayer) {
         player.addListener(videoSizeListener)
+        clockDrops.reset()   // DEB-10947 — a new engine's decoder counts from 0
         player.addAnalyticsListener(qoeListener)
         player.addAnalyticsListener(qoeFeed)
         // R291 — a debuggable build logs every load (tag R291); a release build binds nothing extra.
@@ -292,6 +293,16 @@ actual class RaviloPlayer actual constructor() {
     // callbacks Media3 itself serializes), so @Volatile alone (no mutex) is sufficient for cross-thread
     // visibility, matching this file's other cross-thread state (_videoSize).
     @Volatile private var qoeDroppedFrames: Int = 0
+    // DEB-10947 (DEB-2205 FR-3) — the frames dropped reaching a Cast speaker's clock after the picture waited: counted apart, never in
+    // [qoeDroppedFrames], which is the decoder's (the decode watch, the report's `dropped_frames` and the server's lift all read it as that).
+    @Volatile private var qoeClockDroppedFrames: Int = 0
+    private val clockDrops = SpeakerClockDrops(
+        live = { droppedVideoFrameCount() },
+        onSpeakerClock = { SpeakerClock.wanted },
+        later = { r, ms -> mainHandler.postDelayed(r, ms) },
+        cancel = { r -> mainHandler.removeCallbacks(r) },
+        log = ::sessionLog,
+    )
     // DEB-2205 (FR-3) — frames drawn by video decoders that have since been released this item (the live decoder's are added on read).
     @Volatile private var qoeRenderedBase: Long = 0
     @Volatile private var qoeBandwidthEstimateBps: Long? = null
@@ -350,12 +361,16 @@ actual class RaviloPlayer actual constructor() {
             _hasRenderedFirstFrame = true
         }
         override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
-            qoeDroppedFrames += droppedFrames
+            // DEB-10947 — Media3 sends these in one piece (50 gathered, or the renderer stopped): the frames a speaker's lock dropped come with the next pause.
+            val clocks = clockDrops.notified(droppedFrames)
+            qoeDroppedFrames += droppedFrames - clocks
+            qoeClockDroppedFrames += clocks
         }
         // DEB-2205 (FR-3) — a decoder going away (a new stream, a re-init) keeps the frames it drew in the item's total.
         override fun onVideoDisabled(eventTime: AnalyticsListener.EventTime, decoderCounters: androidx.media3.exoplayer.DecoderCounters) {
             decoderCounters.ensureUpdated()
             qoeRenderedBase += decoderCounters.renderedOutputBufferCount
+            clockDrops.decoderGone(decoderCounters.droppedBufferCount.toLong())
         }
         override fun onBandwidthEstimate(eventTime: AnalyticsListener.EventTime, totalLoadTimeMs: Int, totalBytesLoaded: Long, bitrateEstimate: Long) {
             qoeBandwidthEstimateBps = bitrateEstimate
@@ -396,10 +411,12 @@ actual class RaviloPlayer actual constructor() {
             when (state) {
                 Player.STATE_BUFFERING -> {
                     _isBuffering = true
+                    clockDrops.waiting()   // DEB-10947 — a speaker's clock does not wait with the picture
                 }
                 Player.STATE_READY -> {
                     _isBuffering = false
                     _isSeeking = false
+                    clockDrops.started()
                 }
             }
         }
@@ -977,6 +994,7 @@ actual class RaviloPlayer actual constructor() {
         val fresh = synchronized(qoeLock) { qoeCounter.beginItem(itemKey) }
         if (!fresh) return
         qoeDroppedFrames = 0
+        qoeClockDroppedFrames = 0
         qoeRenderedBase = -renderedVideoFrameCount()   // the live decoder's frames so far are the previous item's
         qoeBandwidthEstimateBps = null
         // The decoder is the engine's, not the item's: a reused engine keeps it without a new init event (seen live on
@@ -1018,6 +1036,8 @@ actual class RaviloPlayer actual constructor() {
         variantHeight = qoeVariantHeight,
         variantCodec = qoeVariantCodec,
         renderedFrames = (qoeRenderedBase + rendered).coerceAtLeast(0),
+        clockDroppedFrames = qoeClockDroppedFrames,
+        clockCatchUp = clockDrops.catchingUp,
         perItem = true,
         stalls = qoeCounter.stallEvents(),
         sessionRebufferCount = qoeCounter.sessionRebufferCount,

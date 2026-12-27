@@ -352,6 +352,36 @@ server records are unchanged**.
   drops frames in bursts at its locks and the TV's does not, the watch must not count them as the decoder's, and this note gets its
   fix; if the two drop alike, the decoder's signal was real and the row closes.
 
+**Amended 2026-12-27 (DEB-10947, found on DEB-10551): the frames the picture drops to reach the speaker's clock are not the decoder's.**
+This is the reading the note above asked for, and its fix. On the Stue TV (`.debug` `1.85-36-g9e546d9e4`, sound on the Stue speaker, the
+generated 2 h 15 min clip as a direct play) pausing 5 s and playing 14 s moved the film to the 720p ladder at the third pause, and on a
+second play at the fourth: `decode failed (dropped_frames) … [last window: 32 dropped of 250 rendered over 10028 ms]`, with nothing
+stalled. Every `SOUND: sync … (re-lock)` line named about 30 dropped frames and the one-minute lines none. The same clip with the sound on
+the TV, ten pauses: `dropped_frames` 0 of 4 942.
+- **What happens.** The speaker's clock does not wait for the picture. Whenever the picture waits while its sound is on a speaker — for the
+  lock at a start of the sound, after a play, a seek or a re-lock (FR-6, FR-7), or for its own buffer — the clock is ahead of it by the
+  wait's length when it starts again, and the renderer drops the frames in between: about 30 after a play, which is a 1.3 s lock at
+  24 fps. Those frames say nothing about the decoder.
+- **Why it fired at a pause, and not at every one.** Media3 tells the app of dropped frames in one piece: when 50 have gathered, or when
+  the renderer stops (a pause, a wait). So the frames one lock dropped reached the count at the *next* pause, 32 at once, and the watch
+  judged them whenever its look fell between that and the pause reaching it. That is the position in the line, 17 ms before the pause.
+- **The rule.** While the sound is on a speaker, the frames dropped from the moment the picture starts again after a wait until **3 s**
+  later are the clock's. They are read live from the decoder's own counters around those 3 s, taken off the notification that carries
+  them whenever it comes, and counted apart. They are not in the decode watch's count (DEB-2205 FR-3 a), not in the QoE report's
+  `dropped_frames`, and so not in the server's lift rule (under 0.1 % dropped). The watch's 10 s window starts again when the 3 s are
+  over. A decoder that still drops after them is judged as before, and so is a frozen picture (FR-3 b). With the sound on the TV nothing
+  changes: no frame is ever the clock's there.
+- **Logging (FR-13).** `SOUND: the picture dropped <n> frames reaching the speaker's clock` once for each start of the picture that
+  dropped any. The decode watch's line adds `(<n> more reaching the speaker's clock, not counted)` when there were any. FR-18's
+  `SOUND: sync` lines go on counting every dropped frame, the clock's too.
+- **CI.** `SpeakerClockDropsTest` (`:ravilo-ui:testDebugUnitTest`): the pause-and-play pattern above replayed against the real watch,
+  with the frames arriving at the pause as Media3 sends them, signals without the rule and does not with it; a notification that
+  carries a lock's frames and a decoder's keeps the decoder's; one that comes inside the 3 s; a decoder that goes on dropping after
+  them is still caught; the sound on the TV counts everything; a new decoder starts the count again. `DirectPlayHandoverTest`
+  (`:ravilo-ui:desktopTest`): the window does not run while the picture is reaching the clock.
+- **What CI cannot prove.** That a real TV's drops after a lock all fall inside the 3 s, and that Media3 on the device sends them as
+  read in its source (1.8.0). QA reads both from the log: DEB-10551's steps 1 and 2 again, and a film that is not the generated clip.
+
 **Amended 2026-12-24 (DEB-10543, QA DEB-10515): a hold for the speaker's clock is never the path's stall.** On the Soveværelse TV
 (`.debug` `1.85-24-gb87900277`, sound on the Stue speaker, a direct play) every pause and play wrote a `stalls_json` entry
 `cause: buffer_empty` of 1.2–1.4 s at the paused position with about 50 s buffered ahead, 19 in a row. The second one within a minute moved

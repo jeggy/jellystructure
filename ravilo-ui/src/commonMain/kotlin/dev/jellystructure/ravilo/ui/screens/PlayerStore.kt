@@ -1207,7 +1207,7 @@ class PlayerStore(
         pendingHandover?.let { return servePendingHandover(item, it, w, nowMs) }
         if (ladderSwitchedFor == item) return false
         val snap = qoeSnapshotProvider?.invoke() ?: return false
-        val playing = w.firstFrame && w.wantsToPlay && !w.waiting && !w.recovering
+        val playing = decodeWatchCounts(w, snap.clockCatchUp)
         // FR-3 — dropped frames over 10 s, or a frozen picture with buffer in hand.
         val signal = decodeMonitor.observe(nowMs, snap.droppedFrames.toLong(), snap.renderedFrames, playing)
             ?: reading?.let { frozenDecodeSignal(it.heldMs, it.bufferAheadMs) }
@@ -1248,7 +1248,8 @@ class PlayerStore(
             "the ladder", ReplacementReason.DECODE_FAILED,
             handover = "decode failed (${if (signal == DecodeSignal.DROPPED_FRAMES) "dropped frames over 10 s" else "picture frozen with buffer in hand"}) on ${snap.variantCodec ?: "the direct play"}")
         val window = decodeMonitor.lastWindow?.let { " [last window: ${it.dropped} dropped of ${it.rendered} rendered over ${it.ms} ms]" } ?: ""
-        println("[player] DEB-2205 FR-3: the direct play's decode failed (${signal.name.lowercase()}) at ${w.positionMs}ms$window, ${snap.droppedFrames} dropped of ${snap.renderedFrames} rendered in all — handing over to the ladder now")
+        val clocks = if (snap.clockDroppedFrames > 0) " (${snap.clockDroppedFrames} more reaching the speaker's clock, not counted)" else ""   // DEB-10947
+        println("[player] DEB-2205 FR-3: the direct play's decode failed (${signal.name.lowercase()}) at ${w.positionMs}ms$window, ${snap.droppedFrames} dropped of ${snap.renderedFrames} rendered in all$clocks — handing over to the ladder now")
         restreamAfterPost(item, t, w.positionMs, recovery, oldStreamDead = true)
     }
 

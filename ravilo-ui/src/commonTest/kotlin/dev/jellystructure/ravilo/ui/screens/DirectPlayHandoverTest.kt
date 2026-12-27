@@ -92,6 +92,25 @@ class DirectPlayHandoverTest {
         assertNull(m.observe(13_000, 0, 0, true))
     }
 
+    @Test fun `the window does not run while the picture is reaching a speaker's clock (DEB-10947)`() {
+        val playing = PlayerWatch(positionMs = 60_000, wantsToPlay = true, waiting = false, firstFrame = true, bufferedAheadMs = 30_000)
+        assertTrue(decodeWatchCounts(playing, clockCatchUp = false))
+        assertFalse(decodeWatchCounts(playing, clockCatchUp = true))
+        // What kept a tick out of the window before still does.
+        assertFalse(decodeWatchCounts(playing.copy(waiting = true), clockCatchUp = false))
+        assertFalse(decodeWatchCounts(playing.copy(wantsToPlay = false), clockCatchUp = false))
+        assertFalse(decodeWatchCounts(playing.copy(firstFrame = false), clockCatchUp = false))
+        assertFalse(decodeWatchCounts(playing.copy(recovering = true), clockCatchUp = false))
+        // Eight bad seconds, the picture reaches the clock, eight more: not one window of sixteen.
+        val m = DecodeHealthMonitor()
+        var dropped = 0L; var rendered = 0L
+        for (s in 1..8) { dropped += 2; rendered += 22; assertNull(m.observe(s * 1_000L, dropped, rendered, decodeWatchCounts(playing, clockCatchUp = false))) }
+        for (s in 9..11) assertNull(m.observe(s * 1_000L, dropped, rendered, decodeWatchCounts(playing, clockCatchUp = true)))
+        for (s in 12..20) { dropped += 2; rendered += 22; assertNull(m.observe(s * 1_000L, dropped, rendered, decodeWatchCounts(playing, clockCatchUp = false)), "at $s") }
+        dropped += 2; rendered += 22
+        assertEquals(DecodeSignal.DROPPED_FRAMES, m.observe(22_000L, dropped, rendered, decodeWatchCounts(playing, clockCatchUp = false)))
+    }
+
     // ── FR-3 (b) — frozen with buffer ──
 
     @Test fun `a picture frozen three seconds with five seconds buffered is a decode signal`() {

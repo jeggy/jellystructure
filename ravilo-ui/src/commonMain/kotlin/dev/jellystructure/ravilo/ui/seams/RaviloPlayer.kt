@@ -232,6 +232,11 @@ data class PlayerQoeSnapshot(
     val variantCodec: String? = null,
     /** DEB-2205 (FR-3) — frames the video renderer drew for this item (across decoder re-inits), beside [droppedFrames]; 0 = unknown. */
     val renderedFrames: Long = 0,
+    /** DEB-10947 (DEB-2205 FR-3) — frames dropped reaching a Cast speaker's clock after the picture waited: the clock's, so never in
+     *  [droppedFrames]. 0 wherever the player's own clock times the picture. */
+    val clockDroppedFrames: Int = 0,
+    /** DEB-10947 — the picture is reaching a speaker's clock right now: the decode watch's window starts when it has. */
+    val clockCatchUp: Boolean = false,
 )
 
 // R247 — `languageName()` and its table live in LanguageIdentity.kt (one table, keyed by canonical code).
