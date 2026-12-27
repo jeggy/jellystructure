@@ -503,6 +503,12 @@ server after every change.
 - `ArtworkContrastTest`: the WCAG ratio and the swatch extraction on fixed pixel data.
 - `ArtworkEraseTest`: a harmonic fill of a rectangle in a flat field gives that flat colour, and a fill between two
   colours gives a smooth ramp.
+- **One click after typing (DEB-11153, 2026-12-27).** The Text step has no browser-driven test: the studio needs a
+  video-backed item and a decoded frame, which the Playwright stack does not carry. A text box's `change` fires on the
+  mousedown that takes focus away, and redrawing the panel then replaced the control under the pointer, so the first
+  click on *Save poster*, *Guides* or the logo tick did nothing. The redraw now waits for the pointer to lift and the
+  click to run, and the selected layer's row in *Layers* follows the text as it is typed. It restores FR-4's promise
+  that a control does what it says on one press; QA proves it by typing a title and pressing *Save poster* once.
 - **QA, on a phone and a desktop browser:**
   - make a poster for an unmatched item from a snapshot, with a title in a chosen font, fill and edge, and save its
     text as the logo;
