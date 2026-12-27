@@ -113,12 +113,22 @@ object ArtworkText {
     /** FR-4.1: a new layer's text is the item's title, as stored, verbatim. */
     fun newLayer(title: String, y: Double = 0.8): TextLayer = TextLayer(text = title, y = y)
 
-    /** The characters each shipped poster font covers (FR-4.2): Latin-1, Latin Extended-A, and the typographic punctuation the round kept. */
-    private fun covered(c: Char): Boolean = c.code in 0x20..0x7E || c.code in 0xA0..0xFF || c.code in 0x100..0x17F ||
-        c.code in 0x2013..0x2014 || c.code in 0x2018..0x201E || c.code == 0x2026 || c.code == 0x20AC
+    /** What the round's files share (FR-4.2): Latin-1, Latin Extended-A, and the typographic punctuation the round kept. */
+    private fun inRound(c: Char): Boolean = c.code in 0x20..0x7E || c.code in 0xA0..0x17F ||
+        c.code in 0x2013..0x2014 || c.code in 0x2018..0x201A || c.code in 0x201C..0x201E || c.code == 0x2026 || c.code == 0x20AC
+
+    /** The few code points of [inRound] a shipped file lacks, read from each font's cmap (DEB-11137). A new file or a re-subset updates this list. */
+    private fun lacks(font: PosterFont): Set<Int> = when (font) {
+        PosterFont.SPACE_GROTESK -> emptySet()
+        PosterFont.BEBAS_NEUE, PosterFont.CAVEAT -> setOf(0x17F, 0x201E)
+        PosterFont.ARCHIVO_BLACK -> setOf(0x201E)
+        PosterFont.PLAYFAIR -> setOf(0xB5, 0x201E)
+    }
+
+    private fun covered(font: PosterFont, c: Char): Boolean = inRound(c) && c.code !in lacks(font)
 
     /** The characters of [text] that [font] cannot draw, in order of first appearance. A newline is a break, not a glyph. */
-    fun missingGlyphs(font: PosterFont, text: String): List<Char> = text.filter { it != '\n' && it != '\r' && !covered(it) }.toList().distinct()
+    fun missingGlyphs(font: PosterFont, text: String): List<Char> = text.filter { it != '\n' && it != '\r' && !covered(font, it) }.toList().distinct()
 
     /** [measure] gives the width of one line at the given font size, in pixels. */
     fun layout(layer: TextLayer, canvasW: Double, canvasH: Double, measure: (String, Double) -> Double): TextLayout {
@@ -175,6 +185,16 @@ object ArtworkText {
     fun nudge(layer: TextLayer, dx: Int, dy: Int, far: Boolean): TextLayer {
         val s = if (far) 0.05 else 0.01
         return layer.copy(x = (layer.x + dx * s).coerceIn(0.0, 1.0), y = (layer.y + dy * s).coerceIn(0.0, 1.0))
+    }
+
+    /**
+     * FR-4.5 (2026-12-27 amendment): a change of alignment moves the anchor to the matching place, the horizontal centre or the left or right safe margin,
+     * so the box (never wider than the margins allow) stays on the picture. The same alignment again leaves the layer where it is.
+     */
+    fun withAlign(layer: TextLayer, align: TextAlign): TextLayer {
+        if (layer.alignment == align && layer.align == align.key) return layer
+        val x = when (align) { TextAlign.LEFT -> MARGIN; TextAlign.CENTER -> 0.5; TextAlign.RIGHT -> 1 - MARGIN }
+        return layer.copy(align = align.key, x = x)
     }
 
     fun withSize(layer: TextLayer, size: Double) = layer.copy(size = size.coerceIn(MIN_SIZE, MAX_SIZE))

@@ -35,6 +35,27 @@ class ArtworkTextLayerTest {
         assertFalse(l.shrunk)
     }
 
+    @Test fun `pressing Left or Right moves the anchor to the margin so the text stays inside the picture`() {
+        val text = "The Evening Hour of Many Quiet Lanterns and the Slow River Home"
+        for (t in listOf("Short", text)) {
+            for (a in TextAlign.entries) {
+                val l = ArtworkText.withAlign(TextLayer(t, size = 0.1), a)
+                val lay = ArtworkText.layout(l, 400.0, 600.0, measure)
+                assertEquals(a.key, l.align)
+                assertTrue(lay.left >= 20.0 - 1e-9, "$a left ${lay.left}")
+                assertTrue(lay.left + lay.width <= 380.0 + 1e-9, "$a right ${lay.left + lay.width}")
+            }
+        }
+        assertEquals(ArtworkText.MARGIN, ArtworkText.withAlign(TextLayer("A"), TextAlign.LEFT).x, 1e-9)
+        assertEquals(1 - ArtworkText.MARGIN, ArtworkText.withAlign(TextLayer("A"), TextAlign.RIGHT).x, 1e-9)
+        assertEquals(0.5, ArtworkText.withAlign(TextLayer("A", align = "left", x = 0.05), TextAlign.CENTER).x, 1e-9)
+    }
+
+    @Test fun `pressing the alignment a layer already has leaves it where the admin put it`() {
+        val l = TextLayer("A", align = "left", x = 0.3)
+        assertEquals(l, ArtworkText.withAlign(l, TextAlign.LEFT))
+    }
+
     @Test fun `a single word wider than the margin shrinks the layer until it fits and says so`() {
         val l = ArtworkText.layout(TextLayer("Short Unbelievablylongwordindeed", size = 0.4), 400.0, 600.0, measure)
         assertTrue(l.shrunk)
@@ -134,6 +155,15 @@ class ArtworkTextLayerTest {
         assertEquals(listOf('Ж'), ArtworkText.missingGlyphs(PosterFont.BEBAS_NEUE, "AЖA"))
         assertTrue(ArtworkText.missingGlyphs(PosterFont.CAVEAT, "Čđšžć Ærø Þórr — “quoted” … €").isEmpty())
         assertEquals(listOf('漢'), ArtworkText.missingGlyphs(PosterFont.PLAYFAIR, "A漢\n漢"))
+    }
+
+    @Test fun `every font covers the Serbian and Croatian letters and the per-font gaps are named`() {
+        for (font in PosterFont.entries) assertTrue(ArtworkText.missingGlyphs(font, "Čeština Đ ć ž š Č Ć Š Ž đ").isEmpty(), font.key)
+        assertEquals(listOf('ſ'), ArtworkText.missingGlyphs(PosterFont.BEBAS_NEUE, "ſ"))
+        assertEquals(listOf('ſ'), ArtworkText.missingGlyphs(PosterFont.CAVEAT, "ſ"))
+        assertTrue(ArtworkText.missingGlyphs(PosterFont.ARCHIVO_BLACK, "ſ").isEmpty())
+        assertEquals(listOf('„'), ArtworkText.missingGlyphs(PosterFont.PLAYFAIR, "„"))
+        assertTrue(ArtworkText.missingGlyphs(PosterFont.SPACE_GROTESK, "„ “").isEmpty())
     }
 
     @Test fun `the logo is the layers' bounds plus four percent and at least 800 px wide`() {
