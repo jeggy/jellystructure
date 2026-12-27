@@ -77,35 +77,43 @@ class PlayerCalmChromeTest {
         assertEquals("−0:02", timeLeftText(1_001L))
     }
 
-    // ── FR-2, FR-3: the row ──────────────────────────────────────────────────────────
+    // ── FR-2, FR-3, DEB-10879 (FR-14): the row ───────────────────────────────────────
 
     @Test
-    fun `an episode with a next episode has play, audio and subs, episodes, next`() {
+    fun `an episode with a next episode has Episodes, play, audio and subs, next`() {
         assertEquals(
-            listOf(PlFocus.PLAY, PlFocus.TRACKS, PlFocus.EPISODES, PlFocus.NEXT_EP),
+            listOf(PlFocus.EPISODES, PlFocus.PLAY, PlFocus.TRACKS, PlFocus.NEXT_EP),
             calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = false),
+        )
+    }
+
+    @Test
+    fun `an episode with one before it has Previous and Episodes left of play, in that order`() {
+        assertEquals(
+            listOf(PlFocus.PREVIOUS_EP, PlFocus.EPISODES, PlFocus.PLAY, PlFocus.TRACKS, PlFocus.NEXT_EP, PlFocus.SPEAKERS),
+            calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = true, hasPrevious = true),
         )
     }
 
     @Test
     fun `the last episode has no Next`() {
         assertEquals(
-            listOf(PlFocus.PLAY, PlFocus.TRACKS, PlFocus.EPISODES),
+            listOf(PlFocus.EPISODES, PlFocus.PLAY, PlFocus.TRACKS),
             calmRowOrder(isEpisode = true, hasNextEp = false, hasSpeakers = false),
         )
     }
 
     @Test
-    fun `a film has neither Episodes nor Next`() {
+    fun `a film has neither Previous, Episodes nor Next, and nothing stands left of play`() {
         assertEquals(listOf(PlFocus.PLAY, PlFocus.TRACKS), calmRowOrder(isEpisode = false, hasNextEp = false, hasSpeakers = false))
-        // a film never has a next episode to offer, even if one were passed in
-        assertEquals(listOf(PlFocus.PLAY, PlFocus.TRACKS), calmRowOrder(isEpisode = false, hasNextEp = true, hasSpeakers = false))
+        // a film never has a next or a previous episode to offer, even if they were passed in
+        assertEquals(listOf(PlFocus.PLAY, PlFocus.TRACKS), calmRowOrder(isEpisode = false, hasNextEp = true, hasSpeakers = false, hasPrevious = true))
     }
 
     @Test
-    fun `Speakers stands last while it shows, picture in picture and full screen after it`() {
+    fun `Speakers stands after Next, picture in picture and full screen after it`() {
         assertEquals(
-            listOf(PlFocus.PLAY, PlFocus.TRACKS, PlFocus.EPISODES, PlFocus.NEXT_EP, PlFocus.SPEAKERS),
+            listOf(PlFocus.EPISODES, PlFocus.PLAY, PlFocus.TRACKS, PlFocus.NEXT_EP, PlFocus.SPEAKERS),
             calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = true),
         )
         assertEquals(
@@ -115,15 +123,98 @@ class PlayerCalmChromeTest {
     }
 
     @Test
-    fun `the bar and the removed -10 and +30 are not in the row, and Audio and Subs is two presses from play`() {
-        for (ep in listOf(true, false)) for (next in listOf(true, false)) for (sp in listOf(true, false)) {
-            val row = calmRowOrder(ep, next, sp)
+    fun `the bar and the removed -10 and +30 are not in the row, and Audio and Subs is Right, OK from play`() {
+        for (ep in listOf(true, false)) for (next in listOf(true, false)) for (sp in listOf(true, false)) for (prev in listOf(true, false)) {
+            val row = calmRowOrder(ep, next, sp, hasPrevious = prev)
             assertFalse(PlFocus.SEEK_BAR in row)
             assertFalse(PlFocus.SKIP_BACK in row)
             assertFalse(PlFocus.SKIP_FWD in row)
-            assertEquals(PlFocus.PLAY, row.first(), "the first focus is play")
-            assertEquals(PlFocus.TRACKS, row[1], "Right, OK")
+            assertEquals(PlFocus.TRACKS, row[row.indexOf(PlFocus.PLAY) + 1], "Right, OK")
         }
+    }
+
+    /** The key walk of `dpadLeft` / `dpadRight` over [calmRowOrder]: one step, and nothing at an end. */
+    private fun walk(row: List<PlFocus>, from: PlFocus, step: Int): PlFocus {
+        val i = row.indexOf(from) + step
+        return if (i in row.indices) row[i] else from
+    }
+
+    @Test
+    fun `from play Left reaches Episodes, Left again Previous, and the ends do nothing`() {
+        val row = calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = true, hasPrevious = true)
+        assertEquals(PlFocus.EPISODES, walk(row, PlFocus.PLAY, -1))
+        assertEquals(PlFocus.PREVIOUS_EP, walk(row, PlFocus.EPISODES, -1))
+        assertEquals(PlFocus.PREVIOUS_EP, walk(row, PlFocus.PREVIOUS_EP, -1), "Left from the leftmost does nothing")
+        assertEquals(PlFocus.SPEAKERS, walk(row, PlFocus.SPEAKERS, 1), "Right from the rightmost does nothing")
+        assertEquals(PlFocus.TRACKS, walk(row, PlFocus.PLAY, 1))
+    }
+
+    @Test
+    fun `on a series' first episode the left holds Episodes alone`() {
+        val row = calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = false, hasPrevious = false)
+        assertEquals(PlFocus.EPISODES, row.first())
+        assertFalse(PlFocus.PREVIOUS_EP in row)
+    }
+
+    @Test
+    fun `the row's drawn order has the left group before play and the right group after it`() {
+        val items = calmRowItems(CalmSurface.TV, isEpisode = true, hasNextEp = true, hasSpeakers = true, hasPrevious = true)
+        assertEquals(
+            listOf(CalmRowItem.PREVIOUS, CalmRowItem.EPISODES, CalmRowItem.PLAY, CalmRowItem.TRACKS, CalmRowItem.NEXT, CalmRowItem.SPEAKERS),
+            items,
+        )
+    }
+
+    @Test
+    fun `the desktop and the phone have no Previous and keep their order`() {
+        val desk = calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = false, surface = CalmSurface.DESKTOP, hasPrevious = true)
+        assertFalse(PlFocus.PREVIOUS_EP in desk)
+        assertEquals(listOf(PlFocus.SKIP_BACK, PlFocus.PLAY, PlFocus.SKIP_FWD, PlFocus.TRACKS, PlFocus.EPISODES, PlFocus.NEXT_EP), desk)
+        assertFalse(PlFocus.PREVIOUS_EP in calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = false, surface = CalmSurface.PHONE, hasPrevious = true))
+    }
+
+    @Test
+    fun `Speakers never moves play - a crowded right group drops picture in picture and full screen`() {
+        // today's TV (neither offered): nothing dropped
+        assertEquals(PlFocus.SPEAKERS, calmRowOrder(true, true, true, hasPrevious = true).last())
+        // so many right-hand controls that the group would reach play: the two icons go, Speakers stays
+        val crowded = calmRowOrder(true, true, true, hasPip = true, hasFullscreen = true, hasPrevious = true)
+        assertFalse(PlFocus.PIP in crowded)
+        assertFalse(PlFocus.FULLSCREEN in crowded)
+        assertEquals(PlFocus.SPEAKERS, crowded.last())
+        // a film with them all still has room
+        assertEquals(listOf(PlFocus.PLAY, PlFocus.TRACKS, PlFocus.SPEAKERS, PlFocus.PIP, PlFocus.FULLSCREEN), calmRowOrder(false, false, true, hasPip = true, hasFullscreen = true))
+        assertTrue(calmRightGroupReachesPlay(wordedPills = 3, iconPills = 2))
+        assertFalse(calmRightGroupReachesPlay(wordedPills = 3, iconPills = 0))
+    }
+
+    // ── DEB-10879 (FR-15): Previous ───────────────────────────────────────────────────
+
+    private fun ep(id: String, kicker: String) = PlayerEpisodeEntry(
+        id = id, numberLabel = null, title = "t-$id", kicker = kicker, durationLabel = "42m", progressPct = 0f, watched = false, stillUrls = emptyList(), overview = null,
+    )
+
+    private val twoSeasons = listOf(ep("s1e1", "S01E01"), ep("s1e2", "S01E02"), ep("s2e1", "S02E01"), ep("s2e2", "S02E02"))
+
+    @Test
+    fun `Previous is the entry just before the playing one, across a season boundary`() {
+        assertEquals("s1e1", calmPreviousEpisode(twoSeasons, 1, nothingFollows = false, shuffled = false)?.id)
+        assertEquals("s1e2", calmPreviousEpisode(twoSeasons, 2, nothingFollows = false, shuffled = false)?.id, "S02E01 plays season 1's last")
+    }
+
+    @Test
+    fun `no Previous for the list's first entry, with no list, or an index off the list`() {
+        assertNull(calmPreviousEpisode(twoSeasons, 0, nothingFollows = false, shuffled = false))
+        assertNull(calmPreviousEpisode(null, 3, nothingFollows = false, shuffled = false))
+        assertNull(calmPreviousEpisode(emptyList(), 0, nothingFollows = false, shuffled = false))
+        assertNull(calmPreviousEpisode(twoSeasons, 9, nothingFollows = false, shuffled = false))
+        assertNull(calmPreviousEpisode(twoSeasons, -1, nothingFollows = false, shuffled = false))
+    }
+
+    @Test
+    fun `no Previous on a newest-first series or during a shuffle`() {
+        assertNull(calmPreviousEpisode(twoSeasons, 2, nothingFollows = true, shuffled = false))
+        assertNull(calmPreviousEpisode(twoSeasons, 2, nothingFollows = false, shuffled = true))
     }
 
     // ── FR-2: the line under what is playing ────────────────────────────────────────────

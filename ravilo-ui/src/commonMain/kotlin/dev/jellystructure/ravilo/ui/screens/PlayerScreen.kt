@@ -103,6 +103,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
@@ -226,7 +228,7 @@ internal const val BUFFER_MOMENT_DEEPEN_MS = 60_000L
 
 // ─── Focus model ──────────────────────────────────────────────────────────────
 
-internal enum class PlFocus { SKIP_INTRO, SEEK_BAR, SKIP_BACK, PLAY, SKIP_FWD, TRACKS, NEXT_EP, BACK, SPEAKERS, PIP, FULLSCREEN, EPISODES }   // R372 — SPEAKERS · R376 — PIP, FULLSCREEN · DEB-10068 — EPISODES (the calm TV row)
+internal enum class PlFocus { SKIP_INTRO, SEEK_BAR, SKIP_BACK, PLAY, SKIP_FWD, TRACKS, NEXT_EP, BACK, SPEAKERS, PIP, FULLSCREEN, EPISODES, PREVIOUS_EP }   // R372 — SPEAKERS · R376 — PIP, FULLSCREEN · DEB-10068 — EPISODES (the calm TV row) · DEB-10879 — PREVIOUS_EP (its left of ▶)
 
 /** R251 — the five D-pad keys the chrome-hidden rule applies to (media keys are not among them, R44). */
 internal enum class PlayerDpadKey { LEFT, RIGHT, UP, DOWN, SELECT }
@@ -492,6 +494,7 @@ fun PlayerScreen(
         handset = LocalHandset.current && !dev.jellystructure.ravilo.ui.isDesktopPlatform,   // R337 dev review 9 — R329's chrome at every desktop width
         lang = LocalLang.current,
         nothingFollows = LocalNothingFollows.current,   // DEB-2939 (FR-13)
+        shuffled = LocalShuffledNextUp.current,   // DEB-10879 (FR-15) — a shuffle has no *before*
         film = LocalFilmEnd.current,   // DEB-5841 (FR-1)
         haptics = LocalHapticFeedback.current,
         // R245 (FR-R245-4) — pressing cast INSIDE the player: the instant the session connects, the app hands the current
@@ -1044,7 +1047,8 @@ private fun PlayerCalmChromeHost(s: PlayerScreenState) = with(s) {
         positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
         scrubbing = scrubbing, scrubPos = scrubPos, scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms) } },
         isPlaying = isPlaying, focus = focus,
-        items = calmRowItems(surface, episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available),
+        items = calmRowItems(surface, episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available, previousEpisodeId != null),
+        previousCode = calmPreviousEpisode(episodes, currentEpIndex, inputs.nothingFollows, inputs.shuffled)?.kicker,   // DEB-10879 (FR-15)
         stallActive = stallActive, surface = surface,
         focusHidden = nextUpVisible,   // DEB-10071 (DEB-9778 FR-7) — while the card holds the keys the row under it shows no focus
         paused = !isPlaying, page = calmPage, synopsis = calmSynopsis, pageNext = calmPageNext,   // DEB-10070 (DEB-9778 FR-6)
@@ -1284,6 +1288,7 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
                 currentEpIndex  = currentEpIndex,
                 focusedEpIdx    = focusedEpIdx,
                 showHint        = !calm,
+                calm            = calm,   // DEB-10879 (FR-16)
             )
         }
     }
@@ -2807,6 +2812,8 @@ internal fun EpisodeRail(
     currentEpIndex: Int,
     focusedEpIdx: Int,
     showHint: Boolean = true,
+    /** DEB-10879 (FR-16) — the new player's rail: DEB-9945's card focus (a white plate under a lifted still, no ring), its first and last cards growing from their gutter edge, the length line in `textSecondary`. */
+    calm: Boolean = false,
 ) {
     val gradient = remember {
         Brush.verticalGradient(
@@ -2851,7 +2858,7 @@ internal fun EpisodeRail(
                 itemsIndexed(episodes) { idx, ep ->
                     val isCurrent = idx == currentEpIndex
                     val isFocused = idx == focusedEpIdx
-                    EpisodeRailCard(ep, isCurrent, isFocused, colors)
+                    EpisodeRailCard(ep, isCurrent, isFocused, colors, calm, first = idx == 0, last = idx == episodes.lastIndex)
                 }
             }
         }
@@ -2864,11 +2871,17 @@ private fun EpisodeRailCard(
     isCurrent: Boolean,
     isFocused: Boolean,
     colors: RaviloColors,
+    calm: Boolean = false,
+    first: Boolean = false,
+    last: Boolean = false,
 ) {
     Column(
         modifier = Modifier
             .width(200.dp)
-            .focusScaleGlow(isFocused, 1.05f, 0.dp, RoundedCornerShape(9.dp), colors.focusGlow),
+            .then(
+                if (calm) Modifier.calmCardLift(isFocused, first, last)
+                else Modifier.focusScaleGlow(isFocused, 1.05f, 0.dp, RoundedCornerShape(9.dp), colors.focusGlow),
+            ),
     ) {
         Box(
             modifier = Modifier
@@ -2876,7 +2889,8 @@ private fun EpisodeRailCard(
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(9.dp))
                 .background(Color(0xFF1A1D28))
-                .focusRing(isFocused, RoundedCornerShape(9.dp), colors.focusRing, 2.dp, resting = if (isCurrent) colors.accent else Color.Transparent),
+                // DEB-10879 (FR-16) — in the new player focus is the lifted still and the plate below it; only the playing card keeps its resting accent edge (FR-4).
+                .focusRing(isFocused && !calm, RoundedCornerShape(9.dp), colors.focusRing, 2.dp, resting = if (isCurrent) colors.accent else Color.Transparent),
         ) {
             // Still image(s) — a single image for a lone episode, a seamed triptych for a group
             // (falls back to the flat box colour when no still is available at all).
@@ -2930,17 +2944,41 @@ private fun EpisodeRailCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = ep.numberLabel?.let { "$it. ${ep.title}" } ?: ep.title,
-            color = if (isCurrent || isFocused) Color.White else Color.White.copy(0.65f),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,  // R251 (FR-R251-3)
-        )
-        if (ep.durationLabel.isNotEmpty()) {
-            Text(ep.durationLabel, color = Color.White.copy(0.40f), fontSize = 11.sp)
+        // DEB-10879 (FR-16) — the title and the length are one plate: white with `#0a0c13` labels under focus. The plate's padding is there at rest too, so it moves nothing.
+        val plate = calm && isFocused
+        Column(
+            Modifier.fillMaxWidth().then(if (calm) Modifier.clip(RoundedCornerShape(6.dp)).background(if (plate) CalmFaceWhite else Color.Transparent).padding(horizontal = 6.dp, vertical = 4.dp) else Modifier),
+        ) {
+            Text(
+                text = ep.numberLabel?.let { "$it. ${ep.title}" } ?: ep.title,
+                color = if (plate) CalmFaceInk else if (isCurrent || isFocused) Color.White else Color.White.copy(0.65f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,  // R251 (FR-R251-3)
+            )
+            if (ep.durationLabel.isNotEmpty()) {
+                Text(ep.durationLabel, color = if (plate) CalmFaceInk else if (calm) colors.textSecondary else Color.White.copy(0.40f), fontSize = 11.sp)
+            }
         }
+    }
+}
+
+/**
+ * DEB-10879 (FR-16) — the new player's card lift: the card grows 10 % under focus on a shadow (no ring), from its left edge when it is the rail's first card and its
+ * right edge when it is the last, so a focused card never leaves the gutter; a cut under reduced motion.
+ */
+@Composable
+private fun Modifier.calmCardLift(focused: Boolean, first: Boolean, last: Boolean): Modifier {
+    val reduced = LocalReducedMotion.current
+    val to = if (focused) 1.10f else 1f
+    val s by animateFloatAsState(to, if (reduced) snap() else tween(RaviloMotion.CALM_FOCUS_MS, easing = RaviloMotion.EASE), label = "calmCardLift")
+    return graphicsLayer {
+        transformOrigin = TransformOrigin(if (first) 0f else if (last) 1f else 0.5f, 0.5f)
+        scaleX = s; scaleY = s
+        shadowElevation = if (focused) 12.dp.toPx() else 0f
+        shape = RoundedCornerShape(9.dp)
+        clip = false
     }
 }
 

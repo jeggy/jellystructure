@@ -553,6 +553,7 @@
   "player.seek_state": {"text": "{position} av {duration}", "note": "DEB-5838 FR-5 — draft, check before release."},
   "player.sound_blocked": "Trýst á ein knapp fyri at fáa ljóð",
   "player.next": "Næsti",
+  "player.previous": "Undanfarni",
   "player.hide_controls": {"text": "Fjal knøttar", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
   "player.ends_at": {"text": "Endar kl. {time}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
   "player.clock": {"text": "Klokkan {clock}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},

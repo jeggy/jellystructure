@@ -90,10 +90,12 @@ class PlayerCalmSurfacesModelTest {
 
     @Test
     fun `the TV's row has neither minus 10 nor plus 30 nor a volume, and keeps Speakers`() {
+        // DEB-10879 (FR-14) — Episodes stands left of play; with that many on the right the two icons are dropped (the shipped TV offers neither)
         val r = row(CalmSurface.TV, episode = true, next = true, speakers = true, pip = true, full = true)
+        assertEquals(listOf(CalmRowItem.EPISODES, CalmRowItem.PLAY, CalmRowItem.TRACKS, CalmRowItem.NEXT, CalmRowItem.SPEAKERS), r)
         assertEquals(
-            listOf(CalmRowItem.PLAY, CalmRowItem.TRACKS, CalmRowItem.EPISODES, CalmRowItem.NEXT, CalmRowItem.SPEAKERS, CalmRowItem.PIP, CalmRowItem.FULLSCREEN),
-            r,
+            listOf(CalmRowItem.PLAY, CalmRowItem.TRACKS, CalmRowItem.SPEAKERS, CalmRowItem.PIP, CalmRowItem.FULLSCREEN),
+            row(CalmSurface.TV, episode = false, speakers = true, pip = true, full = true),
         )
     }
 
@@ -108,8 +110,9 @@ class PlayerCalmSurfacesModelTest {
     }
 
     @Test
-    fun `the keys walk the TV's row as before - play first`() {
-        assertEquals(PlFocus.PLAY, calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = false).first())
+    fun `the keys walk the TV's row with play in the middle`() {
+        // DEB-10879 (FR-14) — the first focus is still play, but the walk starts at Previous · Episodes
+        assertEquals(PlFocus.PREVIOUS_EP, calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = false, hasPrevious = true).first())
     }
 
     // ── The slot stands on one line ─────────────────────────────────────────────

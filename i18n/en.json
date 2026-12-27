@@ -518,6 +518,7 @@
   "player.pip": "Picture in picture",
   "player.sound_blocked": "Click or press a key for sound",
   "player.next": "Next",
+  "player.previous": "Previous",
   "player.hide_controls": "Hide controls",
   "player.ends_at": "Ends at {time}",
   "player.clock": "Time {clock}",

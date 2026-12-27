@@ -122,6 +122,8 @@ internal fun PlayerCalmChrome(
     isPlaying: Boolean,
     focus: PlFocus,
     items: List<CalmRowItem>,
+    /** DEB-10879 (FR-15) — the code of the episode *Previous* plays (`S02E10`), for its spoken name; null when the row has no Previous. */
+    previousCode: String? = null,
     stallActive: Boolean,
     surface: CalmSurface = CalmSurface.TV,
     /** DEB-10071 (DEB-9778 FR-7) — a Next-up card holds the keys: the bar and the row under it show no focus. */
@@ -274,16 +276,18 @@ internal fun PlayerCalmChrome(
                         )
                         if (scrubbing && scrubPreview != null && durationMs > 0) CalmScrubPreview(colors, scrubPreview(scrubPos), scrubPos, durationMs)
                     }
-                    CalmTimes(position = position, durationMs = durationMs, fontSize = m.timesText)
+                    // DEB-10879 (FR-14) — the paused hint stands in the middle of the times line: both ends of the TV's row now hold buttons.
+                    CalmTimes(
+                        position = position, durationMs = durationMs, fontSize = m.timesText,
+                        middle = if (surface == CalmSurface.TV && (paused || synAlpha > 0f)) ({ CalmHideHint(Modifier.graphicsLayer { alpha = synAlpha }) }) else null,
+                    )
                 }
                 Spacer(Modifier.height(CALM_ROW_GAP))
 
                 // The row, 40 ms after the bar.
                 Box(Modifier.fillMaxWidth().height(m.play).calmArrival(RaviloMotion.CALM_ROW_DELAY_MS)) {
-                    // FR-6 — the row's left end says what Back does, only while paused, on the TV only; not a control, and it takes no focus.
-                    if (surface == CalmSurface.TV && (paused || synAlpha > 0f)) CalmHideHint(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = synAlpha })
                     CalmRowContent(
-                        m, surface, items, shown, isPlaying, stallActive, volume, muted, onVolume, onMute, onMore, onControlClick, onControlHover,
+                        m, surface, items, previousCode, shown, isPlaying, stallActive, volume, muted, onVolume, onMute, onMore, onControlClick, onControlHover,
                     )
                 }
             }
@@ -334,6 +338,7 @@ private val CalmRestPill = Color.White.copy(alpha = 0.10f)
 internal val CalmLifted = Color.White.copy(alpha = 0.22f)
 
 internal const val CALM_CLOCK_TAG = "player-clock"
+internal const val PLAYER_PREVIOUS_TAG = "player-previous"
 internal const val PLAYER_SKIP_BACK_TAG = "player-skip-back"
 internal const val PLAYER_SKIP_FWD_TAG = "player-skip-fwd"
 internal const val CALM_MORE_TAG = "player-calm-more"
@@ -431,18 +436,21 @@ private fun CalmClock(modifier: Modifier, glyphAlpha: Float = 1f, fontSize: Text
     }
 }
 
-/** FR-2 — the position under the bar's left end; `−left · Ends at HH:MM` under its right end. */
+/** FR-2 — the position under the bar's left end; `−left · Ends at HH:MM` under its right end. DEB-10879 (FR-14) — [middle], the TV's paused hint, stands on the screen's middle between them. */
 @Composable
-private fun CalmTimes(position: Long, durationMs: Long, fontSize: TextUnit) {
+private fun CalmTimes(position: Long, durationMs: Long, fontSize: TextUnit, middle: (@Composable () -> Unit)? = null) {
     val left = (durationMs - position).coerceAtLeast(0L)
-    Row(Modifier.fillMaxWidth().heightIn(min = CALM_TIMES_HEIGHT), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(position.coerceAtLeast(0L).calmTimestamp(), color = Color.White, fontSize = fontSize, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
-        if (durationMs > 0) {
-            val ends = endsAtText(rememberNowMs(), left, TimeZone.currentSystemDefault())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(timeLeftText(left), color = Color.White.copy(alpha = 0.7f), fontSize = fontSize, fontFamily = FontFamily.Monospace)
-                Text("  ·  ", color = Color.White.copy(alpha = 0.7f), fontSize = fontSize)
-                Text(str("player.ends_at", mapOf("time" to ends)), color = Color.White, fontSize = fontSize, fontWeight = FontWeight.SemiBold)
+    Box(Modifier.fillMaxWidth().heightIn(min = CALM_TIMES_HEIGHT)) {
+        if (middle != null) Box(Modifier.align(Alignment.Center)) { middle() }
+        Row(Modifier.fillMaxWidth().heightIn(min = CALM_TIMES_HEIGHT), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(position.coerceAtLeast(0L).calmTimestamp(), color = Color.White, fontSize = fontSize, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+            if (durationMs > 0) {
+                val ends = endsAtText(rememberNowMs(), left, TimeZone.currentSystemDefault())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(timeLeftText(left), color = Color.White.copy(alpha = 0.7f), fontSize = fontSize, fontFamily = FontFamily.Monospace)
+                    Text("  ·  ", color = Color.White.copy(alpha = 0.7f), fontSize = fontSize)
+                    Text(str("player.ends_at", mapOf("time" to ends)), color = Color.White, fontSize = fontSize, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -572,10 +580,13 @@ private fun CalmFace(
     ) { content(ink) }
 }
 
-/** FR-2, FR-9, FR-10 — what stands on the row, by surface. The TV's ▶ is centred with the pills at the right; the phone and the desktop centre −10 · ▶ · +30. */
+/**
+ * FR-2, FR-9, FR-10, DEB-10879 (FR-14) — what stands on the row, by surface. The TV's ▶ is centred on the screen, *Previous · Episodes* held against the left
+ * gutter and *Audio & Subs · Next · …* against the right; the phone and the desktop centre −10 · ▶ · +30.
+ */
 @Composable
 private fun BoxScope.CalmRowContent(
-    m: CalmMetrics, surface: CalmSurface, items: List<CalmRowItem>, shown: PlFocus?, isPlaying: Boolean, stallActive: Boolean,
+    m: CalmMetrics, surface: CalmSurface, items: List<CalmRowItem>, previousCode: String?, shown: PlFocus?, isPlaying: Boolean, stallActive: Boolean,
     volume: Float, muted: Boolean, onVolume: (Float) -> Unit, onMute: () -> Unit, onMore: () -> Unit,
     onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit,
 ) {
@@ -589,13 +600,23 @@ private fun BoxScope.CalmRowContent(
         )
         if (CalmRowItem.SKIP_FWD in items) CalmSkipButton(m, back = false, focused = shown == PlFocus.SKIP_FWD, onClick = { onClick(PlFocus.SKIP_FWD) }, onHover = { onHover(PlFocus.SKIP_FWD) })
     }
-    Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (surface == CalmSurface.TV) 8.dp else 10.dp)) {
-        for (item in items) {
+    val gap = if (surface == CalmSurface.TV) 8.dp else 10.dp
+    // The TV's items before ▶ stand at the left gutter; everything else is the right group, as it always was.
+    val playAt = items.indexOf(CalmRowItem.PLAY)
+    val left = if (surface == CalmSurface.TV && playAt > 0) items.subList(0, playAt) else emptyList()
+    val right = if (left.isEmpty()) items else items.subList(playAt + 1, items.size)
+    if (left.isNotEmpty()) {
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+            for (item in left) item.focus?.let { f -> CalmPill(m, f, shown == f, pointer, iconOnly = false, onClick, onHover, previousCode) }
+        }
+    }
+    Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+        for (item in right) {
             val f = item.focus
             when {
                 item == CalmRowItem.MORE -> CalmMoreButton(m, onMore)
                 f == null || item == CalmRowItem.PLAY || item == CalmRowItem.SKIP_BACK || item == CalmRowItem.SKIP_FWD -> Unit
-                else -> CalmPill(m, f, shown == f, pointer, iconOnly = surface == CalmSurface.DESKTOP && (f == PlFocus.PIP || f == PlFocus.FULLSCREEN), onClick, onHover)
+                else -> CalmPill(m, f, shown == f, pointer, iconOnly = surface == CalmSurface.DESKTOP && (f == PlFocus.PIP || f == PlFocus.FULLSCREEN), onClick, onHover, previousCode)
             }
         }
     }
@@ -645,8 +666,9 @@ private fun CalmSkipButton(m: CalmMetrics, back: Boolean, focused: Boolean, onCl
 
 /** FR-2 — a control with a word and its glyph: Audio & Subs, Episodes, Next, Speakers; picture in picture and full screen, where the host has them. */
 @Composable
-private fun CalmPill(m: CalmMetrics, which: PlFocus, focused: Boolean, pointer: Boolean, iconOnly: Boolean, onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit) {
+private fun CalmPill(m: CalmMetrics, which: PlFocus, focused: Boolean, pointer: Boolean, iconOnly: Boolean, onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit, previousCode: String? = null) {
     val label = when (which) {
+        PlFocus.PREVIOUS_EP -> str("player.previous")
         PlFocus.TRACKS -> str("player.audio_subs")
         PlFocus.EPISODES -> str("detail.episodes")
         PlFocus.NEXT_EP -> str("player.next")
@@ -657,13 +679,14 @@ private fun CalmPill(m: CalmMetrics, which: PlFocus, focused: Boolean, pointer: 
     CalmFace(
         focused, if (iconOnly) Color.Transparent else CalmRestPill, RaviloMotion.CALM_FOCUS_SCALE, RoundedCornerShape(if (iconOnly) 10.dp else 8.dp),
         (if (iconOnly) Modifier.size(m.target) else Modifier.height(m.pillHeight))
-            .then(if (which == PlFocus.EPISODES) Modifier.testTag(PLAYER_EPISODES_TAG) else Modifier)
-            .semantics { contentDescription = label },
+            .then(if (which == PlFocus.EPISODES) Modifier.testTag(PLAYER_EPISODES_TAG) else if (which == PlFocus.PREVIOUS_EP) Modifier.testTag(PLAYER_PREVIOUS_TAG) else Modifier)
+            .semantics { contentDescription = if (which == PlFocus.PREVIOUS_EP && previousCode != null) "$label · $previousCode" else label },
         { onClick(which) }, { onHover(which) }, pointer = pointer,
     ) { ink ->
         Row(Modifier.padding(horizontal = if (iconOnly) 0.dp else if (pointer) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(if (iconOnly) 20.dp else m.glyph)) {
                 when (which) {
+                    PlFocus.PREVIOUS_EP -> drawPreviousGlyph(ink)
                     PlFocus.TRACKS -> drawCaptionsGlyph(ink)
                     PlFocus.EPISODES -> drawEpisodesGlyph(ink)
                     PlFocus.NEXT_EP -> drawNextGlyph(ink)
@@ -681,7 +704,7 @@ private fun CalmPill(m: CalmMetrics, which: PlFocus, focused: Boolean, pointer: 
     }
 }
 
-private val GLYPHED = setOf(PlFocus.TRACKS, PlFocus.EPISODES, PlFocus.NEXT_EP, PlFocus.SPEAKERS)
+private val GLYPHED = setOf(PlFocus.PREVIOUS_EP, PlFocus.TRACKS, PlFocus.EPISODES, PlFocus.NEXT_EP, PlFocus.SPEAKERS)
 
 /** FR-9 — ⋯, a round 48 dp button after *Audio & Subs*: it holds what is not worth a place on the row (Episodes, Next, Lock, Picture in picture). */
 @Composable
@@ -756,6 +779,12 @@ internal fun DrawScope.drawEpisodesGlyph(c: Color) {
 internal fun DrawScope.drawNextGlyph(c: Color) {
     drawPath(Path().apply { moveTo(size.width * 0.1f, size.height * 0.18f); lineTo(size.width * 0.72f, size.height / 2); lineTo(size.width * 0.1f, size.height * 0.82f); close() }, c)
     drawRect(c, Offset(size.width * 0.8f, size.height * 0.18f), Size(size.width * 0.12f, size.height * 0.64f))
+}
+
+/** DEB-10879 (FR-15) — ⏮, [drawNextGlyph] mirrored: a bar and a triangle pointing left, in the row's style. */
+internal fun DrawScope.drawPreviousGlyph(c: Color) {
+    drawPath(Path().apply { moveTo(size.width * 0.9f, size.height * 0.18f); lineTo(size.width * 0.28f, size.height / 2); lineTo(size.width * 0.9f, size.height * 0.82f); close() }, c)
+    drawRect(c, Offset(size.width * 0.08f, size.height * 0.18f), Size(size.width * 0.12f, size.height * 0.64f))
 }
 
 private fun DrawScope.drawSpeakerGlyph(c: Color) {

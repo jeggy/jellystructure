@@ -74,6 +74,8 @@ internal data class PlayerScreenInputs(
     val castLink: CastLinkState,
     /** DEB-5841 (FR-1) — whether this play is a film and where a finished one goes; see [FilmEnd]. */
     val film: FilmEnd,
+    /** DEB-10879 (FR-15) — a shuffle plays this episode: the rail's order is not the play's, so there is no *Previous*. */
+    val shuffled: Boolean = false,
 )
 
 /**
@@ -529,6 +531,12 @@ internal class PlayerScreenState(
     }
 
     fun scrubStep() = SKIP_BACK_MS.coerceAtMost(maxOf(5_000L, (durationMs * 0.012).toLong()))
+
+    /** DEB-10879 (FR-15) — the episode *Previous* plays, or null when the row does not draw it. */
+    val previousEpisodeId: String? get() = calmPreviousEpisode(episodes, currentEpIndex, inputs.nothingFollows, inputs.shuffled)?.id
+
+    /** DEB-10879 (FR-15) — OK on *Previous*: the same start as picking that entry in the rail ([chooseEpisode]). */
+    fun playPrevious() { previousEpisodeId?.let { inputs.onNavigateToEpisode?.invoke(it) } }
 
     fun previousEpisode() { episodes?.getOrNull(currentEpIndex - 1)?.id?.let { inputs.onNavigateToEpisode?.invoke(it) } }
 
@@ -1605,7 +1613,7 @@ internal class PlayerScreenState(
 
     /** The controls Left and Right walk: the shipped transport, or in the calm player the row of FR-2 (DEB-10068, FR-3 — ▶, Audio & Subs, Episodes, Next, Speakers). */
     private fun rowOrder(): List<PlFocus> =
-        if (calm) calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available, calmSurface ?: CalmSurface.TV)
+        if (calm) calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available, calmSurface ?: CalmSurface.TV, previousEpisodeId != null)
         else transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
 
     fun dpadLeft() {
@@ -1756,6 +1764,7 @@ internal class PlayerScreenState(
             focus == PlFocus.SKIP_FWD  -> skip(SKIP_FWD_MS)
             focus == PlFocus.TRACKS    -> openPicker()
             focus == PlFocus.EPISODES  -> { epRailOpen = true; chromeVisible = true }   // DEB-10068 (FR-3) — the same rail Down opens
+            focus == PlFocus.PREVIOUS_EP -> playPrevious()   // DEB-10879 (FR-15)
             focus == PlFocus.NEXT_EP   -> advanceNext()
             focus == PlFocus.SPEAKERS  -> TvSpeakers.open = true
             focus == PlFocus.PIP       -> player.togglePictureInPicture()   // R376 (FR-R376-8)
@@ -1802,6 +1811,7 @@ internal class PlayerScreenState(
             PlFocus.SKIP_FWD  -> skip(SKIP_FWD_MS)
             PlFocus.TRACKS    -> openPicker()
             PlFocus.EPISODES  -> { epRailOpen = true; chromeVisible = true }   // DEB-10068 (FR-3)
+            PlFocus.PREVIOUS_EP -> playPrevious()   // DEB-10879 (FR-15)
             PlFocus.NEXT_EP   -> advanceNext()
             PlFocus.SPEAKERS  -> TvSpeakers.open = true
             PlFocus.PIP       -> player.togglePictureInPicture()   // R376 (FR-R376-8)

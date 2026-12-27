@@ -553,6 +553,7 @@
   "player.seek_state": {"text": "{position} af {duration}", "note": "DEB-5838 FR-5 — draft, check before release."},
   "player.sound_blocked": "Klik eller tryk på en tast for at få lyd",
   "player.next": "Næste",
+  "player.previous": "Forrige",
   "player.hide_controls": {"text": "Skjul knapper", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
   "player.ends_at": {"text": "Slutter {time}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
   "player.clock": {"text": "Klokken {clock}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},

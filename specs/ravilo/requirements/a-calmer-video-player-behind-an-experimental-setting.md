@@ -490,3 +490,8 @@ Acceptance:
   the length line passes 4.5 : 1.
 - Unit tests cover the previous-episode rule (across a season, none for the first episode, none on a newest-first series
   or a shuffle) and the row's key order. Desktop tests draw the split row and the rail's focus.
+
+Build note (DEB-10879): the *right group reaches ▶* rule of FR-14 is decided from the row's items alone, on the TV's 960 dp stage (a worded pill about
+124 dp with its gap, an icon about 52 dp, against the half-stage less the 48 dp gutter, ▶'s own half and a 16 dp gap), so the keys' order and what is drawn
+cannot disagree. With *Audio & Subs*, *Next* and *Speakers* shown, picture in picture and full screen are dropped from the row and the walk. The rail's lift
+(FR-16) is 10 % over 150 ms (`CALM_FOCUS_MS`), a cut under reduced motion.
