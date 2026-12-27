@@ -1260,6 +1260,96 @@ FR-17 is built on the TV and on the backend. FR-16's value is unchanged; the cor
   one model on one speaker model. The house has two BRAVIA families and two speaker models, so the QA row checks the road
   (a vote after 20 min of play, the correction at the next start once 3 votes are in) and not the number.
 
+## Amendment 2026-12-27 (DEB-10906, owner DEB-10904): errors that say what happened, every failure on the server, starts that survive a list refresh
+
+Task: DEB-10906. The owner, DEB-10904: *"The play audio on speaker works pretty bad. Almost always when trying to play something
+from stue tv on the stue speaker it just doesn't work. Please investigate and both make it work better, but also provide better
+errors."* The findings are [DEB-10904's report](/DEB/issues/DEB-10904#document-report). In short:
+- One line (`sound.speaker_unavailable`) stood for eight causes, and a pick made while the TV's list had just lost the speaker showed
+  **nothing** (the host only logged *the picker chose …, which the TV no longer sees*).
+- None of the TV's `SOUND:` lines reached the server, so a failed try left no trace to read.
+- The TV's discovery drops a speaker and finds it again constantly (110 times in 7 days, median gap 1.9 s), also mid-film. A pick in
+  that gap died.
+
+This amends FR-2, FR-7, FR-12 and FR-14. The wire change is additive only (FR-21).
+
+### FR-20 — Each failed start says what happened
+
+A start of the sound that does not reach a lock shows **one line, for 5 s,** and the film plays on with the TV's sound (FR-2). The
+line names the speaker and the cause, grouped the way a viewer understands it. A pick that cannot be acted on **always** shows a line.
+
+| Group (key) | Causes (log word, in FR-21's `cause`) |
+|---|---|
+| `sound.fail_unreachable` — the speaker can't be reached or launched | `launch_failed` (no connection, or our receiver would not launch, after the one retry of FR-22) |
+| `sound.fail_no_answer` — the speaker didn't answer | `no_pong` (the LOAD went out, no `ping` was answered within 3 s: an old receiver, or one that is stuck) |
+| `sound.fail_server` — the server couldn't make the speaker's sound for this film or track | `no_app_id` (the server named no receiver), `no_source` (no film is loaded), `stream_request_failed` (the request to the server failed), `no_stream` (the server has no stereo copy for this track) |
+| `sound.fail_not_playing` — the speaker didn't start playing | `not_playing` (no PLAYING within 8 s), `no_lock` (PLAYING, but no lock within 4 s more) |
+| `sound.fail_not_listed` — the speaker isn't in the list right now | `not_listed` (the pick names a speaker the TV has not seen in the last 30 s, FR-22), `room_not_seen` (the room that remains after a group change is not seen) |
+
+- `sound.speaker_unavailable` stays in the shipped strings and is never retyped; an older app reads it. The new app draws the group's
+  key instead. An unknown cause (a later build) draws `sound.speaker_unavailable`.
+- A drop (FR-7, the speaker lost mid-film) keeps its own question (`sound.speaker_dropped`); it is not a start's failure. It is reported
+  (FR-21) with its own causes: `stall`, `link_lost`, `receiver_stopped`, `speaker_taken`, `pings_stopped`, `follow_failed`.
+- The speaker's name on a `not_listed` line is the one the TV last saw for that Cast id (kept for the process, not only for 30 s); a speaker
+  never seen is called *the speaker*: `sound.the_speaker`.
+- A start under a retry of *Try again* (FR-7) that fails comes back as the drop question, as before, and is reported like any other failure.
+
+### FR-21 — Every failed start, drop and fall-back reaches the server
+
+- The TV reports each `Unavailable`, each `Dropped` and each fall back to the TV (`failToTv`), and each lock that ends a start (one per start,
+  the number FR-22's measuring reads): `POST /api/tv/sound/report`, body `SoundReport`:
+  - `kind` — `unavailable`, `dropped`, `to_tv` or `locked` (a string, never an enum);
+  - `cause` — FR-20's word, or a drop's;
+  - `speaker` — the speaker's name, `speaker_model` — its TXT `md` (may be absent);
+  - `step` — the last step the start reached: `pick`, `request`, `launch`, `load`, `pong`, `playing`, `lock`, `running`;
+  - `launch_to_step_ms` — the ms from the launch to that step, absent before the launch;
+  - the steps' ms as they were reached (`launch_ms` 0, `load_ms`, `pong_ms`, `playing_ms`, `lock_ms`, each absent when not reached), so a slow start
+    that still locked is readable too;
+  - `build` — the app's version string, `tv_model` — the TV's `Build.MODEL`, `detail` — one line of the cause's own text (an exception's class and message), at most 200 characters.
+  - No item id, no title, no film position, no user.
+- The server logs **one line per report**: `SOUND: failed <kind> on <speaker> [<model>]: <cause> at <step> after <ms> ms (launch 0, load <a>, pong <b>, playing <c>, lock <d>), TV <tv_model>, app <build>; <detail>`
+  for the first three kinds, and `SOUND: locked on <speaker> [<model>] — load <a> ms, pong <b> ms, playing <c> ms, lock <d> ms, app <build>` for a lock. These are the lines QA reads in the prod log.
+- The report is fire-and-forget on the TV: it never delays the film, and a failure to send is a `SOUND:` log line on the TV and nothing else.
+- **Wire: additive only.** One new route and one new body. An older server answers 404 and the TV ignores it; an older TV never calls it. No enum gains
+  a value, no field is retyped or removed. The body's fields are all optional on the server's side but `kind` and `cause`.
+
+### FR-22 — Starts that survive a list refresh, and a retry
+
+- **A speaker seen in the last 30 s stays choosable** from its last record while the TV's discovery rebuilds its list. The TV's list of speakers
+  (the picker's rows) keeps such a speaker, and the pick looks the speaker up in the same memory. The memory ends when the discovery stops (the app
+  leaves the screen), and a speaker that is found again takes its new record at once.
+- **A launch that fails is tried once more** before the film falls back: the connection or the launch that returns false, or that is still not done at
+  the start's 8 s, is repeated once, after 500 ms. Both tries log (`SOUND: launch on … (try 2)`). A second failure is `launch_failed`.
+- **Measuring.** The 3 s to the first pong, the 8 s to PLAYING and the 8 s launch are not changed by this amendment. FR-21's `locked` report carries the
+  steps, so a start on a real 4K film is read from the prod log, not from the generated clip. They are raised, or the double start of the sound
+  stream (segment 0, then the real segment, which restarts ffmpeg) is fixed, only if the numbers show them too tight; the *As built* below says what was measured.
+
+### FR-23 — Strings × en · da · fo (replaces nothing; adds)
+
+| Key | en | da | fo |
+|---|---|---|---|
+| `sound.fail_unreachable` | {speaker} couldn't be reached — sound is on the TV | {speaker} kunne ikke nås — lyden er på TV'et | {speaker} kundi ikki røkkast — ljóðið er á sjónvarpinum |
+| `sound.fail_no_answer` | {speaker} didn't answer — sound is on the TV | {speaker} svarede ikke — lyden er på TV'et | {speaker} svaraði ikki — ljóðið er á sjónvarpinum |
+| `sound.fail_server` | The server couldn't make the sound for {speaker} — sound is on the TV | Serveren kunne ikke lave lyden til {speaker} — lyden er på TV'et | Ambætarin kundi ikki gera ljóðið til {speaker} — ljóðið er á sjónvarpinum |
+| `sound.fail_not_playing` | {speaker} didn't start playing — sound is on the TV | {speaker} gik ikke i gang med at spille — lyden er på TV'et | {speaker} fór ikki at spæla — ljóðið er á sjónvarpinum |
+| `sound.fail_not_listed` | {speaker} isn't in the list right now — sound is on the TV | {speaker} er ikke på listen lige nu — lyden er på TV'et | {speaker} er ikki á listanum beint nú — ljóðið er á sjónvarpinum |
+| `sound.the_speaker` | The speaker | Højttaleren | Hátalarin |
+
+(Drafts, like FR-14's; the design round may reword. The line's frame is `tv-sound-shared-09-fallback`, unchanged.)
+
+### CI (this amendment)
+
+- `SoundReportTest` (`:linuxX64Test`): the route, the log lines for each kind, an unknown kind refused, a body with extra fields read.
+- `SoundFailureCauseTest` (`:ravilo-ui:desktopTest`): every cause has one group and a string key in en, da and fo.
+- `RecentDevicesTest` (`:ravilo-ui:testDebugUnitTest`): a device is choosable for 30 s after it is lost, never after, never after a stop, and a re-find takes the new record.
+- `SpeakerSoundHostTest` (`:ravilo-ui:testDebugUnitTest`): a pick of a speaker the list has just lost starts the sound; a pick of one never seen shows `not_listed`; each cause shows its group's line;
+  a launch that fails once and then succeeds locks; one that fails twice is `launch_failed`; every failure and each lock is reported with the cause, the step and the timings.
+- **What only a viewer can show:** that the Stue TV's films, on its own Play build, start on Stue (the QA row counts locks over at least 10 starts on real films and episodes, from *Audio & Subs* under a pause, and reads each cause line on screen **and** the `SOUND: failed` line in the prod log).
+
+### As built (2026-12-27, DEB-10906)
+
+*(filled in when the amendment is built; see the commits that cite DEB-10906.)*
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
