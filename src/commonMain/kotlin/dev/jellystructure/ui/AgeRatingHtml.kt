@@ -216,8 +216,7 @@ data class AgeTabUi(
 )
 
 private fun posterSlot(row: dev.jellystructure.model.AgeTitleRow): String {
-    val img = row.posterPath?.let { """<img src="${posterSrc(it, TMDB_IMG).esc()}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:5px;">""" }
-        ?: """<img src="/api/tv/image/${row.id.esc()}/poster?w=120" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:5px;">"""
+    val img = """<img src="${artworkSrc(row.posterPath, row.id, false, TMDB_IMG, 120).esc()}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:5px;">"""
     return """<span class="ar-po">$img</span>"""
 }
 

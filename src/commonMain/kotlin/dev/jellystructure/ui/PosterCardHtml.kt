@@ -11,12 +11,6 @@ import dev.jellystructure.model.MediaItem
 
 internal const val TMDB_IMG = "https://image.tmdb.org/t/p/w342"
 
-// Phase 133: posterPath is usually a TMDB file_path fragment ("/abc.jpg"), but a manually-uploaded
-// poster with no TMDB equivalent instead holds the jellystructure-served on-disk URL
-// ("/tv/image/{id}/poster") — route to it directly instead of prefixing the TMDB CDN.
-internal fun posterSrc(posterPath: String, tmdbPrefix: String): String =
-    if (posterPath.startsWith("/tv/image/")) posterPath else "$tmdbPrefix$posterPath"
-
 // DEB-7451 (FR-173-A3-1) — the one rule for every admin thumbnail of a library item. A TMDB file_path gives the
 // CDN URL (`tmdbPrefix` carries the size, e.g. ".../w185"); null, blank or a Phase 133 "/tv/image/…" sentinel gives
 // the on-disk serving route Ravilo itself uses, which 404s when the item has no art at all. [id] is `jellyfinId ?: id`.
@@ -37,20 +31,11 @@ internal fun posterCardHtml(item: MediaItem): String {
     val langChip = item.metadataLanguage?.let {
         """ <span class="badge info lang" style="font-size:.62rem;" title="Metadata language manually set to ${it.esc()}">${it.esc()}</span>"""
     } ?: ""
-    val imgContent = if (item.posterPath != null) {
-        """<img src="${posterSrc(item.posterPath, TMDB_IMG).esc()}" alt="${item.title.esc()}" loading="lazy"
+    // One <img>: posterPath may be a TMDB fragment, a Phase 133 "/tv/image/…" sentinel, or null with art on disk
+    // (FR-173-A3-1); artworkSrc picks the source and a genuine miss swaps to the placeholder via the delegated
+    // "error" listener wired in renderLibrary() (img error events don't bubble, hence the capture-phase listener).
+    val imgContent = """<img class="poster-fallback" src="${artworkSrc(item.posterPath, item.jellyfinId ?: item.id, false, TMDB_IMG, 320).esc()}" alt="${item.title.esc()}" loading="lazy"
              style="width:100%;height:100%;object-fit:cover;border-radius:4px 4px 0 0;">"""
-    } else {
-        // Bug fix: posterPath is only ever set from a TMDB match or a manual Artwork-tab save — a real
-        // on-disk poster that arrived any other way (bundled with the original download, or Phase 171's
-        // per-basename music-video convention) leaves this null even though art genuinely exists. Fall
-        // back to the real serving route (the same one the Artwork tab's own "on disk" status comes
-        // from) instead of assuming null means missing; a genuine miss swaps to the placeholder via the
-        // delegated "error" listener wired in renderLibrary() (img error events don't bubble, only
-        // capture, hence the capture-phase listener there).
-        """<img class="poster-fallback" src="/api/tv/image/$id/poster?w=320" alt="${item.title.esc()}" loading="lazy"
-             style="width:100%;height:100%;object-fit:cover;border-radius:4px 4px 0 0;">"""
-    }
     return """
         <a class="poster" href="#/media/$id" data-id="$id">
           <div class="imgslot">$imgContent</div>

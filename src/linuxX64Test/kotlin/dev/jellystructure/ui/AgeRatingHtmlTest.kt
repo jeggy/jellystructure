@@ -130,6 +130,13 @@ class AgeRatingHtmlTest {
         assertFalse("ar-bulk" in h)
     }
 
+    @Test fun `a row whose poster the admin set draws the api route and never the bare sentinel`() {
+        val row = NoRatingRow(AgeTitleRow("s1", "Sigma", 2020, "movie", "/tv/image/s1/poster"), "none")
+        val h = ageTitlesSectionHtml(listOf(row), emptyList(), AgeTabUi(), totalTitles = 1)
+        assertTrue("""src="/api/tv/image/s1/poster?w=120"""" in h, h)
+        assertFalse("""src="/tv/image/""" in h, h)
+    }
+
     @Test fun `ticked titles raise the bar with the count and a bulk panel opens the same stepper`() {
         val h = ageTitlesSectionHtml(listOf(nothing, outside), emptyList(), AgeTabUi(ticked = setOf("a", "b")), 719)
         assertTrue("2 selected" in h); assertTrue("Clear selection" in h); assertTrue("Set age rating for 2 titles" in h)

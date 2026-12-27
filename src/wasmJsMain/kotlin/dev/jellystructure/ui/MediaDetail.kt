@@ -364,18 +364,10 @@ private const val SAVE_SYNC_LABEL_HTML = """<span class="pb-lab-full">Save &amp;
 private fun renderDetailView(container: Element, item: MediaItem, scope: CoroutineScope, fallbackLang: String = "en", jellyfinUrl: String = "", tmdbLangs: Set<String>? = null, jsTags: List<JsTag> = emptyList(), initialTab: String? = null, ageRatingCascade: List<String> = emptyList(), raviloWebUrl: String = "") {
     val isTvShow = item.kind == MediaKind.TV_SHOW
 
-    val posterHtml = if (item.posterPath != null) {
-        """<img src="${posterSrc(item.posterPath, TMDB_IMG_LG)}" alt="${item.title.esc()}"
+    // One <img> for every case (FR-173-A3-1): TMDB path, Phase 133 "/tv/image/…" sentinel the admin stored, or null
+    // with art on disk all resolve through artworkSrc; a genuine miss swaps to "No poster" via the error handler wired below.
+    val posterHtml = """<img id="detail-poster-fallback" src="${artworkSrc(item.posterPath, item.jellyfinId ?: item.id, false, TMDB_IMG_LG, 220).esc()}" alt="${item.title.esc()}"
              class="det-poster-img">"""
-    } else {
-        // Bug fix: posterPath is only ever set from a TMDB match or a manual Artwork-tab save — a real
-        // on-disk poster that arrived any other way (bundled with the download, or Phase 171's
-        // per-basename music-video convention) leaves this null even though art genuinely exists. Fall
-        // back to the real serving route rather than assuming null means missing; a genuine miss swaps
-        // to "No poster" via the error handler wired below.
-        """<img id="detail-poster-fallback" src="/api/tv/image/${item.id}/poster?w=220" alt="${item.title.esc()}"
-             class="det-poster-img">"""
-    }
 
     // Phase 94: genre provenance, derived from the TMDB baseline (item.tmdbGenres). A user-added genre
     // (present but not in the baseline) gets an accent dot; TMDB genres the user removed (in the baseline,

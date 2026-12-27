@@ -17,9 +17,10 @@ class PosterCardHtmlTest {
         year: Int? = 1999,
         issues: Int = 0,
         mix: Boolean = false,
+        poster: String? = null,
     ) = MediaItem(
         id = id, title = title, year = year, kind = MediaKind.MOVIE, path = "/x", jellyfinId = jellyfinId,
-        tmdbId = null, originalLanguage = null, posterPath = null, overview = null,
+        tmdbId = null, originalLanguage = null, posterPath = poster, overview = null,
         issueCount = issues, languageMix = mix, scannedAt = 0L, tracks = emptyList(),
     )
 
@@ -28,6 +29,15 @@ class PosterCardHtmlTest {
         val h = posterCardHtml(item()).trim()
         assertTrue(h.startsWith("""<a class="poster" href="#/media/abc1""""), h)
         assertTrue("""data-id="abc1"""" in h, h)
+    }
+
+    @Test
+    fun `a card whose poster the admin set draws the api route and never the bare sentinel`() {
+        val h = posterCardHtml(item(id = "x1", poster = "/tv/image/x1/poster"))
+        assertTrue("""src="/api/tv/image/x1/poster?w=320"""" in h, h)
+        assertTrue("""class="poster-fallback"""" in h, h)
+        assertFalse("""src="/tv/image/""" in h, h)
+        assertTrue("""src="https://image.tmdb.org/t/p/w342/p.jpg"""" in posterCardHtml(item(poster = "/p.jpg")))
     }
 
     @Test
