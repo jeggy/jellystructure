@@ -13,6 +13,13 @@ Owner's decisions, 2026-12-27, from the Decisions tab:
 - The layout is called **Timeline** (decision `e3369e1e`). The existing layout is called **Rows**.
 - **On this day** ships right after the Timeline page, as its own piece (decision `3988b832`). It is FR-9 below.
 
+> Owner, DEB-11072, 2026-12-27, later the same day: *"also something that should come … is to filter by people
+> dynamically in this new layout as well. This also means we need to be able to add "cast" people to our videos and
+> preferably add profile pictures as well to that person. As these people are family and won't be on tmdb"*
+
+That ask is FR-10 to FR-14: **own people**, who are added by hand and have their own photo, and a **People** filter on
+the Timeline page.
+
 ## Scope
 
 - **Backend:**
@@ -43,6 +50,17 @@ Owner's decisions, 2026-12-27, from the Decisions tab:
 - **No migration.** The recorded date lives in the title's JSON. The layout lives in the layout JSON (`ravilo_config`).
 - **Wire:** additive only (FR-4). Old apps open a Timeline collection as ordinary rows.
 - **Design round:** yes. The Timeline page on TV, phone and desktop, the header controls, the tile caption, the Undated and On this day bands, and the admin additions.
+- **A second design round, for people** (FR-10 to FR-14):
+  - the admin's own-people editor and the home video's Cast tab;
+  - the People control and its picker on the Timeline page;
+  - an own person on the detail page and on the person page.
+
+  It follows the first round and draws the header with all three controls.
+- **Own people:**
+  - **Credited on home videos only.** A film's or a series' cast stays TMDB's.
+  - **Stored outside the database.** They live in a file in the data directory, beside `js-tags.json`, and their photos in `artwork/own-people/`. There is still no migration.
+  - **Never sent anywhere.** Not to Jellyfin, not to an NFO, not to TMDB, and not to any AI.
+  - **Keep the wire's types.** Every person key on the wire stays as it is today: the integer `BrowseCard.people`, the string `Person.id`, and the `cast_crew` condition value. An own person takes a **negative** id, which cannot collide with a TMDB id because TMDB ids are positive.
 
 ## What is true today (read from the code and prod, 2026-12-27)
 
@@ -222,6 +240,83 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 - **Client only.** The app computes it from `timeline`, so it needs no server change. Old apps never show it.
 - **Samsung.** It draws the same band.
 
+### FR-10 — Own people: a person who is not on TMDB
+
+- **Who they are.** An **own person** is one the owner adds by hand. They have:
+  - a negative integer id, given out by the server, never reused, and never 0;
+  - a name;
+  - optionally a **photo**.
+
+  They are kept in `$dataDir/own-people.json`, and their photos as `$dataDir/artwork/own-people/<id>.jpg`.
+- **Where they can be credited.** On **home videos only**, as cast in billing order. An own person has no character and no job.
+  - On a home video, `MediaItem.cast` holds them as `Person(tmdbId = <negative id>, name, profilePath = null, type = "Actor")`.
+  - The name in the credit is refreshed from the store whenever the person is renamed.
+- **A scan keeps a home video's cast and crew.** The scan never writes cast for a home video (DEB-9243 FR-4), so it carries the existing lists forward unchanged. This is what makes a hand-made credit last.
+- **Deleting an own person** removes their credits from every home video. The admin confirms first, naming how many videos lose them.
+- **Every existing person path treats a negative id as an ordinary person:**
+  - the detail page's cast (`castFrom`, `distinctBy` on the id);
+  - `BrowseCard.people` and the browse page's People facet;
+  - the Workbench's *Cast or crew* condition (`cast_crew`), so a collection can be "every video with ‹person›";
+  - the actor split rows;
+  - search (`PeopleIndex`).
+
+  Where one of these drops `tmdbId == 0`, it keeps a negative id.
+- **Never sent anywhere.** An own person's name and photo never reach Jellyfin, an NFO, TMDB or an AI.
+
+### FR-11 — The admin adds, credits and edits own people
+
+- **The Cast tab.** A home video's *Cast & crew* tab, **＋ Add person**, offers:
+  - the owner's own people, searched by name, each with their photo;
+  - **New person**: a name, and an optional photo;
+  - TMDB search, as today. It stays below the own people.
+- **The photo.** The owner uploads a JPEG, PNG or WebP of up to 5 MB, crops it to a square in the browser, and it is saved as a 512 px JPEG. It can be replaced or removed later.
+- **An own-people page in the admin** lists every own person with:
+  - their photo, or initials where there is none;
+  - their name;
+  - the number of home videos crediting them.
+
+  From it the owner can rename a person, change or remove their photo, or delete them (FR-10's confirm). A person with no credits stays listed until the owner deletes them.
+- **Saving.** Adding or removing a credit saves at once through the existing `PATCH /api/media/{id}/cast`.
+- **The admin's image of an own person** is served by the existing admin route `GET /api/people/{id}/image`, extended to negative ids and read from FR-10's file. It never goes to TMDB for a negative id.
+
+### FR-12 — An own person's photo and page are seen only by viewers who can see one of their videos
+
+- **Who gets the photo.** An own person's photo reaches an app only through a **signed URL**, `/api/tv/image/own-person/<id>?exp=…&sig=…`. The signature is an HMAC with a server secret, and the URL expires 7 days after it is issued.
+  - The server puts that URL into a response, as `image_url`, only when **that viewer can see at least one title crediting the person** (`visibleTo`).
+  - The image route serves the file only for a valid, unexpired signature. A request without one gets `404`.
+  - Unlike every other `/api/tv/image/` route, the photo is never public by its plain id.
+- **Their page.** `GET /api/tv/browse/person/{id}/profile` answers for a negative id with the name and the signed `image_url`, and with `biography`, `birthday`, `deathday` and `place_of_birth` all null. That follows [`the-person-page-shows-who-they-are.md`](the-person-page-shows-who-they-are.md) FR-2: a fact the person does not have leaves no gap.
+  - The route answers `404` to a viewer who can see none of the person's titles, so a hidden person's name never reaches that viewer.
+  - The Seerr overflow (`/seerr-overflow`) is empty for a negative id.
+- **Nowhere else.** The person page's grid, the People facet and search are already built from the viewer's visible titles only. So a viewer who may not see a family video never meets anyone credited only on it.
+
+### FR-13 — The wire carries who is in each Timeline video
+
+All additions are optional fields with defaults (R318).
+- **`timeline.people`** is a list of `Person`: every person credited on at least one title in `timeline`, own people and TMDB people alike.
+  - It is ordered by how many of those titles credit them, then by name.
+  - Each entry carries `image_url` (an own person's is signed, per FR-12).
+- **`MediaCard.people`** is a list of person ids as strings, matching `Person.id`. It is filled on the cards in `timeline`.
+- **Old apps** ignore both fields.
+
+### FR-14 — The People filter on the Timeline page
+
+- **Where it is.** The Timeline header gains a third control, **People**, after Order and Group. It is drawn only when `timeline.people` is not empty.
+- **The picker.** It lists the people with their photo (or initials) and the number of videos each is in. The viewer can pick **one or more** people.
+- **What it shows.** The page shows only the videos that credit **every** picked person ("videos with Anna and Ben"), so each extra pick narrows the page.
+  - Bands, counts and On this day are recomputed from the filtered videos.
+  - Continue watching is not filtered.
+  - The header shows the picked people's faces, plus one action that clears them.
+- **When nothing matches.** The page shows one line in place of the bands, *No videos with all of them*, and the header's clear action.
+- **Not remembered.** The filter lasts while the viewer is on the page. Leaving the collection clears it. Order and Group are still remembered (FR-6).
+- **TV:**
+  - OK on **People** opens the picker as a list. OK toggles a person, and Back closes the picker and applies the selection.
+  - Focus returns to the People control.
+  - With people picked, the control reads with their faces, and **Clear** is the next control to its right.
+- **Phone, desktop and web:** the control opens the same picker as a sheet. Tapping a face toggles it, and the page updates at once.
+- **Samsung** draws the same as the TV (FR-8).
+- **New strings** go into every language table: *People*, *Clear*, *No videos with all of them*, and the count `n videos` (already added in FR-6).
+
 ## Acceptance
 
 - **`RecordedDateTest`** (`linuxX64Test`) covers each step of FR-1:
@@ -248,12 +343,36 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
   - TV focus follows FR-7: opening the page, Up to the header and the bar, Down never skipping a band, Back returning to the opening tile.
   - A Rows collection is unchanged (`ChannelTvEntryFocusTest` stays green).
 - **Samsung:** the client's own test suite covers FR-8's bands and focus on stand-in data.
+- **`OwnPeopleTest`** (`linuxX64Test`):
+  - creating a person gives a fresh negative id;
+  - a credit on a home video survives a scan;
+  - renaming updates every credit;
+  - deleting removes every credit;
+  - a credit on a film is refused;
+  - a negative id passes through `castFrom`, `BrowseCard.people`, `cast_crew`, the People facet and `PeopleIndex`;
+  - nothing about an own person is written to an NFO or sent to TMDB.
+- **`OwnPersonImageTest`** (`linuxX64Test`):
+  - a signed URL serves the photo; an expired or forged one, or one with no signature, gets `404`;
+  - the URL appears only for a viewer who can see a crediting title;
+  - the profile route answers `404` to a viewer who cannot.
+- **`TimelinePeopleFilterTest`** (`shared` commonTest) covers FR-14's every-picked-person rule:
+  - bands and counts recomputed;
+  - On this day filtered;
+  - Continue watching untouched;
+  - the empty result.
+- **`:ravilo-ui:desktopTest`** gains the People control:
+  - it is hidden with no people;
+  - picking two people narrows the page;
+  - clearing the pick restores the page;
+  - leaving the page and coming back starts with no filter.
 - **On a device (QA):**
   - On the lab TV and a phone, with a Timeline collection built on stand-in home videos dated across at least three 5-year bands, plus at least one undated video:
     - each control changes the page at once;
     - the choice survives closing and reopening the app;
     - an older installed APK shows the same collection as rows, one per band.
   - Signed in as a viewer who may not see those videos, the collection is not on the rail at all.
+  - With three stand-in own people credited across the videos, on the TV and a phone: picking two narrows the page to the videos with both. A face opens that person's page, with their photo and name and no biography.
+  - Signed in as a viewer who may not see those videos: search for an own person's name finds nothing.
 
 **Stand-in data.** Tests and the design round use synthetic home videos only:
 - titles such as `Beach day`, `First steps`, `Birthday party`, `Snow walk`, `School play`;
@@ -261,14 +380,19 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 - runtimes from 40 s to 1 h 20 min;
 - two undated videos.
 
-Never a library title, a file name, a tag from the owner's library, or a person's name.
+Own people in tests and rounds are stand-ins too: `Anna`, `Ben`, `Clara`, `Grandpa Joe`. Their photos are neutral
+stand-ins: a silhouette, initials, or a flat colour, never a photograph of a real person.
+
+Never a library title, a file name, a tag from the owner's library, or the name of anyone in the household.
 
 ## Build order
 
-Each piece is its own task, the next `blocked` by the one before. The design round runs beside piece 1.
+Each piece is its own task, the next `blocked` by the one before. The first design round runs beside piece 1, and the
+people round follows it.
 
 1. **The recorded date:** FR-1 and FR-2, plus DEB-9243's amendment A-5. Backend, the admin's title page and the Library view. It needs no round: *Recorded* replaces the existing *Year* input, and the Library's no-date view is a chip in the existing chip styling (`k-hv`), with no new CSS.
 2. **Layout and wire:** FR-3, FR-4 and FR-5. Backend and admin; the editor follows the round.
-3. **The Compose Timeline page:** FR-6 and FR-7.
-4. **The Samsung Timeline page:** FR-8.
+- **2b. Own people:** FR-10 to FR-13. Backend and admin; the admin follows the people round.
+3. **The Compose Timeline page:** FR-6, FR-7 and FR-14, plus own people on the detail and person pages.
+4. **The Samsung Timeline page:** FR-8 and FR-14, plus own people on the detail and person pages.
 5. **On this day:** FR-9, both client families.

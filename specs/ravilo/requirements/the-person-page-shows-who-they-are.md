@@ -312,3 +312,16 @@ facts.
 - An app that sends no header is answered as before.
 - **Tests.** `linuxX64Test`: the language the route asks TMDB in is the header's for a viewer whose `uiLanguage` is
   Danish, and Danish with no header. Playwright, `ravilo-screen-person-profile.spec.ts`: the Samsung case in FR-68.
+
+## Amendment — 2026-12-27: an own person's page (DEB-11072)
+
+FR-3 assumed every person is a TMDB person. Home videos can now credit **own people**: people the owner adds by
+hand, who have a negative id, a name and an optional photo
+([`a-collection-can-use-the-timeline-layout.md`](a-collection-can-use-the-timeline-layout.md), FR-10 to FR-12).
+
+**A-1 — The profile route answers for a negative id from the server's own store, never from TMDB.**
+- **What it answers with.** The name, and the photo as a signed `image_url`. `biography`, `birthday`, `deathday`,
+  `place_of_birth` and `known_for_department` are null.
+- **Who gets it.** The route answers `404` to a viewer who can see no title crediting that person.
+- **What the page shows.** Following FR-2, the page shows the photo and the name and leaves no gap for the rest.
+  FR-4's rule holds as well: the grid does not move.
