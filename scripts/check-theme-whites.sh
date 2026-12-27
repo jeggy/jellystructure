@@ -25,6 +25,7 @@ ALLOWED="
   components/ProfileFace.kt                     1   # DEB-2596 — the initials, white on the face's own gradient in every skin (FR-1)
   components/RaviloBottomNav.kt                 1
   components/ServerMessageHost.kt               1
+  screens/PhoneTitleLists.kt                    1   # DEB-10872 — the watched tick over its own badgeWatched fill on an episode row's still (the card's, EpisodeCard.kt)
   components/SoftwareUpdate.kt                  5   # R386 — all on the accent's own fill: the buttons' labels, the switch's knob, the ready mark
   components/Tile.kt                            7
   samsungtv/SamsungGuideScreen.kt               1   # DEB-4843 — the switch art's knob, white on the accent fill it sits on

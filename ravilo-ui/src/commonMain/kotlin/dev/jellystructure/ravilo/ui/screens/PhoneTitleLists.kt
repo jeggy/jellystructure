@@ -62,6 +62,9 @@ import dev.jellystructure.shared.tv.Person
  * More Like This as posters three across and Cast & Crew as a list. The page scrolls as one column, so none of these is lazy.
  */
 
+/** The full stop between the two things a Coming row says (the TV card's own). */
+private const val SPOKEN_SEPARATOR = ". "
+
 /** FR-26 — an episode row's still: 136 × 77 dp. */
 internal const val PHONE_EPISODE_STILL_W = 136f
 internal const val PHONE_EPISODE_STILL_H = 77f
@@ -189,7 +192,7 @@ internal fun PhoneComingRow(card: ComingCard) {
         },
         color = colors.text, fontSize = 15.sp, fontFamily = Sora, maxLines = 2, overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag(TitleTabsTags.COMING).fillMaxWidth().padding(horizontal = raviloHPad, vertical = 16.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "$`when`. $name" },
+            .semantics(mergeDescendants = true) { contentDescription = listOf(`when`, name).joinToString(separator = SPOKEN_SEPARATOR) },
     )
 }
 
