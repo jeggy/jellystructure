@@ -267,7 +267,7 @@ Never a library title, a file name, a tag from the owner's library, or a person'
 
 Each piece is its own task, the next `blocked` by the one before. The design round runs beside piece 1.
 
-1. **The recorded date:** FR-1 and FR-2, plus DEB-9243's amendment A-5. Backend and admin title page; the Library view follows the round's picture of it.
+1. **The recorded date:** FR-1 and FR-2, plus DEB-9243's amendment A-5. Backend, the admin's title page and the Library view. It needs no round: *Recorded* replaces the existing *Year* input, and the Library's no-date view is a chip in the existing chip styling (`k-hv`), with no new CSS.
 2. **Layout and wire:** FR-3, FR-4 and FR-5. Backend and admin; the editor follows the round.
 3. **The Compose Timeline page:** FR-6 and FR-7.
 4. **The Samsung Timeline page:** FR-8.
