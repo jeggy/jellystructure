@@ -1586,6 +1586,16 @@ class TvApiClient(
         return json.decodeFromString(SoundStream.serializer(), r.bodyAsText())
     }
 
+    /** DEB-10906 (FR-21) — `POST /api/tv/sound/report`: a failed start of a film's sound on a speaker, or its lock. An older server answers 404, which is ignored. */
+    suspend fun reportSound(report: SoundReport) {
+        val r = client.post("$baseUrl/api/tv/sound/report") {
+            auth()
+            jsonBody(json.encodeToString(SoundReport.serializer(), report))
+        }
+        if (r.status.value == 404) return
+        r.assertSuccess()
+    }
+
     /** R370 (FR-R370-1) — the places this viewer may start on; null from a server older than R370 (404). */
     suspend fun playbackTargets(): TargetList? {
         val r = client.get("$baseUrl/api/tv/playback/targets") { auth() }

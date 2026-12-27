@@ -191,6 +191,30 @@ data class SoundDelayVote(
     @SerialName("fine_tune_ms") val fineTuneMs: Int,
 )
 
+/**
+ * DEB-10906 (FR-21) — `POST /api/tv/sound/report`: what happened to a start of a film's sound on a Cast speaker, from the TV, one per failure
+ * ([kind] `unavailable`, `dropped`, `to_tv`) and one per lock (`locked`), so the server's log says why a try failed. Strings, never enums
+ * (`RaviloWireJson` decodes enums strictly). No title, no item, no position, no user. The `*_ms` fields are the ms from the launch to each step
+ * the start reached; absent = not reached.
+ */
+@Serializable
+data class SoundReport(
+    val kind: String,
+    val cause: String,
+    val speaker: String? = null,
+    @SerialName("speaker_model") val speakerModel: String? = null,
+    /** The last step reached: `pick`, `request`, `launch`, `load`, `pong`, `playing`, `lock` or `running`. */
+    val step: String? = null,
+    @SerialName("launch_to_step_ms") val launchToStepMs: Long? = null,
+    @SerialName("load_ms") val loadMs: Long? = null,
+    @SerialName("pong_ms") val pongMs: Long? = null,
+    @SerialName("playing_ms") val playingMs: Long? = null,
+    @SerialName("lock_ms") val lockMs: Long? = null,
+    val build: String? = null,
+    @SerialName("tv_model") val tvModel: String? = null,
+    val detail: String? = null,
+)
+
 /** DEB-8494 (FR-12) — `/api/health`'s `features` lists this when the server serves FR-3's route and its bundled receiver has FR-4. */
 const val SERVER_FEATURE_SPEAKER_SOUND = "speaker_sound"
 

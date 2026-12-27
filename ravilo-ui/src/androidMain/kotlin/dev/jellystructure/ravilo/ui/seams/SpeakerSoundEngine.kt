@@ -16,27 +16,37 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** DEB-8494 (FR-7) — why a speaker was given up on mid-film. The word is what the log prints. */
-internal enum class DropReason(val word: String) {
-    STALL("stalled over 10 s"),
-    LOST("the connection closed"),
-    RECEIVER_STOPPED("the receiver stopped"),
-    SPEAKER_TAKEN("another app took the speaker"),
-    PINGS_STOPPED("no answer for 30 s"),
+internal enum class DropReason(val word: String, val cause: String) {
+    STALL("stalled over 10 s", "stall"),
+    LOST("the connection closed", "link_lost"),
+    RECEIVER_STOPPED("the receiver stopped", "receiver_stopped"),
+    SPEAKER_TAKEN("another app took the speaker", "speaker_taken"),
+    PINGS_STOPPED("no answer for 30 s", "pings_stopped"),
+    /** FR-10 — the receiver moved onto a group (or off one) and the TV could not find it there. */
+    FOLLOW_FAILED("the receiver could not be followed", "follow_failed"),
 }
 
 /** DEB-8494 (FR-2, FR-12) — why a start never got going. The film then plays on with the TV's own sound. */
-internal enum class UnavailableReason(val word: String) {
-    COULD_NOT_CONNECT("could not launch the receiver"),
-    OLD_RECEIVER("the receiver did not answer ping within 3 s (an old receiver)"),
-    NOT_PLAYING("not PLAYING within 8 s"),
+internal enum class UnavailableReason(val word: String, val cause: SoundFailureCause) {
+    COULD_NOT_CONNECT("could not launch the receiver", SoundFailureCause.LAUNCH_FAILED),
+    OLD_RECEIVER("the receiver did not answer ping within 3 s (an old receiver)", SoundFailureCause.NO_PONG),
+    NOT_PLAYING("not PLAYING within 8 s", SoundFailureCause.NOT_PLAYING),
+    /** DEB-10906 (FR-20) — the speaker said PLAYING and the TV took no lock from its reports in the grace after it. */
+    NO_LOCK("PLAYING, but no lock in the grace after it", SoundFailureCause.NO_LOCK),
 }
+
+/**
+ * DEB-10906 (FR-21) — how far a start got: the last step reached (`launch`, `load`, `pong`, `playing`, `lock`) and the ms from the launch to each. A step that was not
+ * reached is null. [atMs] is the ms from the launch to [step] itself.
+ */
+internal data class SoundSteps(val step: String, val atMs: Long, val loadMs: Long?, val pongMs: Long?, val playingMs: Long?, val lockMs: Long?)
 
 internal sealed interface SoundEvent {
     /** The speaker's position has a lock: the picture releases at [positionMs] (the calibrated one). */
     data class Locked(val positionMs: Long, val relock: Boolean) : SoundEvent
     /** The speaker reports BUFFERING: the picture holds with it. */
     data object Stalled : SoundEvent
-    data class Dropped(val reason: DropReason, val positionMs: Long) : SoundEvent
+    data class Dropped(val reason: DropReason, val positionMs: Long, val detail: String = "") : SoundEvent
     /** DEB-8494 (FR-10) — the link closed inside the window of a move onto (or off) a group: the receiver is somewhere else now, and the host finds it. The engine holds its lock. */
     data object Moved : SoundEvent
     data class Unavailable(val reason: UnavailableReason) : SoundEvent
@@ -78,6 +88,8 @@ internal data class SoundTiming(
     val notPlayingMs: Long = 8_000L,
     /** FR-2, FR-12 — the launch (connect, ask, LAUNCH, join) has this long from the start; a speaker still ending its last receiver can leave it hanging. */
     val openMs: Long = 8_000L,
+    /** DEB-10906 (FR-22) — a launch that fails (no connection, or not launched) is tried once more after this long; both tries have [openMs]. */
+    val openRetryMs: Long = 500L,
     val lockGraceMs: Long = 4_000L,
     val stallDropMs: Long = 10_000L,
     val tickMs: Long = 100L,
@@ -156,6 +168,11 @@ internal class SpeakerSoundEngine(
     /** A play and [holdAgain]'s pause come from two threads: the phase and the message that goes with it are one step. */
     private val transport = Any()
     @Volatile private var loadAt = -1.0
+    /** DEB-10906 (FR-21) — the TV time of the launch, and of the first pong, first PLAYING and first lock of this start; negative = not yet. */
+    @Volatile private var launchedAt = -1.0
+    @Volatile private var firstPongAt = -1.0
+    @Volatile private var firstPlayingAt = -1.0
+    @Volatile private var firstLockAt = -1.0
     @Volatile private var pongSeen = false
     @Volatile private var everLocked = false
     @Volatile private var lastPosMs = 0L
@@ -190,6 +207,16 @@ internal class SpeakerSoundEngine(
 
     fun delayUsed(): Int = delayMs()
 
+    /** DEB-10906 (FR-21) — how far this start got, as it is now: for the report of a failure, and of the lock that ends the start. */
+    fun steps(): SoundSteps {
+        val t0 = launchedAt.takeIf { it >= 0 } ?: tvNowMs()
+        fun at(x: Double): Long? = if (x < 0) null else (x - t0).toLong().coerceAtLeast(0L)
+        val load = at(loadAt); val pong = at(firstPongAt); val playing = at(firstPlayingAt); val lock = at(firstLockAt)
+        // The steps come in order on a start that goes well; one that went another way (a PLAYING before a pong) is named by the latest it reached.
+        val last = listOf("lock" to lock, "playing" to playing, "pong" to pong, "load" to load).firstOrNull { it.second != null }
+        return SoundSteps(last?.first ?: "launch", last?.second ?: ((tvNowMs() - t0).toLong().coerceAtLeast(0L)), load, pong, playing, lock)
+    }
+
     /**
      * FR-18 — the player is about to release the frame of [filmMs], and the display shows it at [shownTvMs] (the TV's clock). It is
      * measured against the speaker's clock as that clock is now: the estimate the picture is being timed by.
@@ -218,6 +245,7 @@ internal class SpeakerSoundEngine(
         lockLine = null; nextSyncAt = Double.POSITIVE_INFINITY; afterLock = false; deafUntil = -1.0
         droppedSeen = droppedFrames()
         finished = false; stalledSince = -1.0; playingSeen = false; pongSeen = false; everLocked = false; loadAt = -1.0
+        launchedAt = tvNowMs(); firstPongAt = -1.0; firstPlayingAt = -1.0; firstLockAt = -1.0
         lastPosMs = startMs
         lastPongAt = tvNowMs()
         playAskedAt = tvNowMs(); playAskedBy = "launch"
@@ -229,7 +257,15 @@ internal class SpeakerSoundEngine(
         log("SOUND: launch on $speakerName, ${startMs} ms into the film, delay ${delayMs()} ms")
         job = scope.launch {
             // The watchdog in [tick] only runs once the link is open, so a launch that never answers is bounded here.
-            if (kotlinx.coroutines.withTimeoutOrNull(timing.openMs) { link.open() } != true) return@launch unavailable(UnavailableReason.COULD_NOT_CONNECT)
+            // DEB-10906 (FR-22) — a launch that fails is tried once more: the speaker may still be ending the receiver of its last film, or the first connection was a refused one.
+            var opened = false
+            for (attempt in 1..2) {
+                if (attempt > 1) { log("SOUND: launch on $speakerName (try 2) after ${timing.openRetryMs} ms"); delay(timing.openRetryMs) }
+                opened = kotlinx.coroutines.withTimeoutOrNull(timing.openMs) { link.open() } == true
+                if (opened) break
+                log("SOUND: launch on $speakerName did not open (try $attempt, ${(tvNowMs() - launchedAt).toLong()} ms in)")
+            }
+            if (!opened) return@launch unavailable(UnavailableReason.COULD_NOT_CONNECT)
             link.load(url, startMs / 1000.0, sessionId)
             loadAt = tvNowMs()
             log("SOUND: LOAD sent to $speakerName: $url")
@@ -310,7 +346,7 @@ internal class SpeakerSoundEngine(
         log("SOUND: following the receiver on $speakerName's group; the lock is held at ${positionMs() ?: lastPosMs} ms")
         job = scope.launch {
             val joined = kotlinx.coroutines.withTimeoutOrNull(timing.followMs) { newLink.open() } == true
-            if (!joined) return@launch drop(DropReason.LOST, "could not follow the receiver onto the group")
+            if (!joined) return@launch drop(DropReason.FOLLOW_FAILED, "could not follow the receiver onto the group")
             log("SOUND: joined the receiver on the group")
             watch()
         }
@@ -320,7 +356,7 @@ internal class SpeakerSoundEngine(
     fun followFailed(why: String) {
         if (phase == Phase.OFF || phase == Phase.DROPPED) return
         moveUntil = -1.0
-        drop(DropReason.LOST, why)
+        drop(DropReason.FOLLOW_FAILED, why)
     }
 
     /** A restart on the same link (a track change, the next episode, a try again): this engine is done, the receiver is not told to stop. */
@@ -435,6 +471,7 @@ internal class SpeakerSoundEngine(
             is SyncMessage.Pong -> {
                 synchronized(clock) { clock.onPong(m, now) }
                 synchronized(rtts) { rtts.addLast(now - m.t1 - (m.t3 - m.t2)); while (rtts.size > 40) rtts.removeFirst() }
+                if (firstPongAt < 0) firstPongAt = now
                 pongSeen = true
                 lastPongAt = now
             }
@@ -448,6 +485,7 @@ internal class SpeakerSoundEngine(
         val last = synchronized(clock) { endReports.onPos(m) }
         when (m.state) {
             SyncState.PLAYING -> {
+                if (firstPlayingAt < 0) firstPlayingAt = tvNowMs()
                 if (!playingSeen) { playingSeen = true; log("SOUND: PLAYING on $speakerName at $lastPosMs ms, ${(tvNowMs() - playAskedAt).toLong()} ms after $playAskedBy") }
                 if (stalledSince >= 0) { stalledSince = -1.0; log("SOUND: $speakerName resumed after a stall") }
             }
@@ -473,6 +511,7 @@ internal class SpeakerSoundEngine(
         end?.let(::endGapLine)
         if (took) {
             val relock = everLocked
+            if (firstLockAt < 0) firstLockAt = tvNowMs()
             everLocked = true
             phase = Phase.RUNNING
             val p = positionMs() ?: lastPosMs
@@ -607,7 +646,7 @@ internal class SpeakerSoundEngine(
         if (!everLocked && phase != Phase.PAUSED) {
             if (!pongSeen && loadAt >= 0 && now - loadAt > timing.oldReceiverMs) { unavailable(UnavailableReason.OLD_RECEIVER); return false }
             if (!playingSeen && now - playAskedAt > timing.notPlayingMs) { unavailable(UnavailableReason.NOT_PLAYING); return false }
-            if (playingSeen && now - playAskedAt > timing.notPlayingMs + timing.lockGraceMs) { unavailable(UnavailableReason.NOT_PLAYING); return false }
+            if (playingSeen && now - playAskedAt > timing.notPlayingMs + timing.lockGraceMs) { unavailable(UnavailableReason.NO_LOCK); return false }
         } else if (phase == Phase.RUNNING) {
             if (stalledSince >= 0 && now - stalledSince > timing.stallDropMs) { drop(DropReason.STALL, "BUFFERING for ${((now - stalledSince) / 1000).toInt()} s"); return false }
             if (now - lastPongAt > timing.pingsStoppedMs) { drop(DropReason.PINGS_STOPPED, ""); return false }
@@ -632,7 +671,7 @@ internal class SpeakerSoundEngine(
         log("SOUND: drop on $speakerName at $at ms: ${r.word}${if (detail.isNotBlank()) " ($detail)" else ""}")
         link.onSync(null)
         link.stopApp()
-        events(SoundEvent.Dropped(r, at))
+        events(SoundEvent.Dropped(r, at, detail))
     }
 
     private fun stopJob(self: Boolean = false) { if (!self) job?.cancel(); job = null }

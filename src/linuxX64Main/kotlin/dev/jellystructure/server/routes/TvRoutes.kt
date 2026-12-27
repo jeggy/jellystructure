@@ -1425,6 +1425,15 @@ fun Route.tvRoutes(
             PlaybackService.SoundOutcome.TrackNotMapped -> call.respond(HttpStatusCode.UnprocessableEntity, mapOf("error" to "this track cannot be placed in the file"))
         }
     }
+    // DEB-10906 (DEB-8494 FR-21) — a TV's report of a failed start of a film's sound on a speaker, or of its lock: one `SOUND:` line each. Fire-and-forget on the TV.
+    post("/tv/sound/report") {
+        val device = call.attributes[DeviceKey]
+        val r = call.receive<dev.jellystructure.shared.tv.SoundReport>()
+        val line = dev.jellystructure.tv.SoundReports.line(device.deviceId, r)
+            ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "unknown report kind"))
+        dev.jellystructure.log.Logger.info(line, "tv")
+        call.respond(mapOf("status" to "ok"))
+    }
     get("/tv/stream/{id}/audio/{pos}/main.m3u8") {
         val id = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.NotFound)
         val pos = call.parameters["pos"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.NotFound)

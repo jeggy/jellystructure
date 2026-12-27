@@ -303,6 +303,9 @@ class PlayerStore(
     suspend fun soundStream(itemId: String, audioStreamIndex: Int?, models: dev.jellystructure.ravilo.ui.seams.SoundModels? = null): dev.jellystructure.shared.tv.SoundStream? =
         if (local != null) null else apiClient.soundStream(itemId, audioStreamIndex, models?.tvModel, models?.speakerModel)
 
+    /** DEB-10906 (DEB-8494 FR-21) — a failed start of the sound on a speaker, or its lock, told to the server; a play from a download has no server to tell, and a failure to tell is the caller's log line. */
+    suspend fun reportSound(report: dev.jellystructure.shared.tv.SoundReport) { if (local == null) apiClient.reportSound(report) }
+
     /** DEB-8858 (FR-7) — what this play's scrubs showed (tiles drawn, scrubs with no picture, the last cause); every QoE post carries it. */
     val scrubStats = dev.jellystructure.shared.tv.ScrubTileStats()
 

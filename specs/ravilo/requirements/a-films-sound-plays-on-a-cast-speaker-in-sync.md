@@ -1348,7 +1348,26 @@ line names the speaker and the cause, grouped the way a viewer understands it. A
 
 ### As built (2026-12-27, DEB-10906)
 
-*(filled in when the amendment is built; see the commits that cite DEB-10906.)*
+- **TV.** `SoundFailureCause` / `SoundFailureGroup` (`:ravilo-ui` common) map each cause to its line; `SpeakerNotice(speaker, cause)` carries it and the screen draws
+  `notice.key`, with *the speaker* for a pick of a Cast id the TV never saw by name. `SpeakerSoundHost.chooseSpeaker` no longer returns silently: `not_listed`
+  shows the line, logs `SOUND: the picker chose …, which the TV has not seen in the last 30 s; the sound stays where it is`, reports, and does **not** move a sound
+  that is already on another speaker. `UnavailableReason.NO_LOCK` is new (it was `NOT_PLAYING` after a PLAYING); `DropReason.FOLLOW_FAILED` is new (it was `LOST`).
+- **Reports.** `TvSpeakerSound.reporter` (set per film beside `source`) takes a `SoundReport`; the host sends it on its own scope and a failure to send is one log line.
+  One report per failure: `unavailable` when the engine gave up (steps known), `to_tv` for a failure before the launch (the pick, the request), `dropped` for FR-7's drops,
+  and `locked` for the first lock of an engine. A start under *Try again* that fails is reported as `unavailable` and asks the question.
+- **Server.** `POST /api/tv/sound/report` (`SoundReports.line`): one `SOUND: failed <kind> …` or `SOUND: locked …` line, fields cleaned of line breaks and capped at 200
+  characters, device id from the token (not on the wire); an unknown `kind` is a 400, and an older TV never calls it.
+- **Memory.** `RecentDevices` (30 s, `AndroidCastDiscovery.recent`): `device(id)` falls back to it, so a pick and the sound's picker (`soundSpeakersWithRecent`, the lost speaker's
+  row kept at the end and dropped at its 30 s) survive the 2 s the list is rebuilt. The discovery's stop clears it. The names outlive the window.
+- **Retry.** `SoundTiming.openRetryMs` (500 ms): `link.open()` is tried twice, each with `openMs`; both are logged.
+- **Measured (2026-12-27, server side only).** The stereo copy's first segment on real 4K remuxes of 29, 35, 63 and 64 GB, with the command `AudioRenditionJobs` builds
+  (`-ss` into the file, AAC stereo 48 kHz, in the prod container, three places per film: the start, a third, two thirds): **0.43–0.78 s** to the first segment (12 of 12 runs, median 0.6 s).
+  So the double start the logs show (segment 0, then the real segment, which restarts ffmpeg ≈ 0.3 s later) costs about 0.6 s more, far inside the 8 s to PLAYING; the
+  server is not what is slow, and **no limit is raised by this amendment**. What was **not** measured: launch → LOAD → pong → PLAYING on the speaker itself (no device access
+  from this seat). `locked` reports carry those steps from the first start on a build with this change, and the QA row reads them from the prod log; a limit is raised
+  from those numbers or not at all.
+- **What was not done.** [DEB-10590](/DEB/issues/DEB-10590)'s fix is on `main` and not in the Stue TV's Play package (`1.85-31-gc8efedc66`); it reaches the TV only with a release,
+  which is not this task's.
 
 ## Build slices
 

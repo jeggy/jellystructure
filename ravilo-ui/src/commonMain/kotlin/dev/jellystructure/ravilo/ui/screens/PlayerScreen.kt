@@ -546,7 +546,7 @@ fun PlayerScreen(
         // FR-2 — a speaker that did not start: the film plays on with the TV's sound, and the line shows for 5 s.
         val notice by dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.notice.collectAsState()
         notice?.let { n ->
-            SpeakerSoundLine(n.speaker)
+            SpeakerSoundLine(n.speaker.ifBlank { str("sound.the_speaker") }, n.key)   // DEB-10906 (FR-20) — a speaker the TV never saw by name is *the speaker*
             LaunchedEffect(n) { kotlinx.coroutines.delay(SOUND_NOTICE_MS); dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.showNotice(null) }
         }
         // FR-8 (DEB-10281) — the speaker's level under a volume key, shown with the chrome up or down; the platform's own overlay draws the parked stream's.

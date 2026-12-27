@@ -50,7 +50,7 @@ class SpeakerSoundEngineTest {
     private val log = mutableListOf<String>()
     private val events = mutableListOf<SoundEvent>()
     // The tick loop never runs on its own here: the test calls tick().
-    private val timing = SoundTiming(tickMs = 1_000_000L)
+    private val timing = SoundTiming(tickMs = 1_000_000L, openRetryMs = 0L)
     private val engine = SpeakerSoundEngine(scope, link, "Stue", { now }, { delay }, { log += it }, { events += it }, timing, speakerModel = "Google Home")
 
     @After fun tearDown() { scope.cancel() }
@@ -156,6 +156,55 @@ class SpeakerSoundEngineTest {
         start()
         assertEquals(SoundEvent.Unavailable(UnavailableReason.COULD_NOT_CONNECT), events.single())
         assertEquals(0, link.loads)
+    }
+
+    // ── DEB-10906 (FR-22): a launch that fails is tried once more ──
+
+    @Test fun `a launch that fails once and opens the second time starts the sound`() {
+        var tries = 0
+        val flaky = object : SoundLink by link { override suspend fun open() = ++tries >= 2 }
+        val e = SpeakerSoundEngine(scope, flaky, "Stue", { now }, { delay }, { log += it }, { events += it }, timing)
+        e.start("http://x/sound.m3u8", 10_000L, "s1")
+        assertEquals(2, tries)
+        assertEquals(1, link.loads, "the LOAD goes out after the second try")
+        assertTrue(events.none { it is SoundEvent.Unavailable })
+        assertTrue(log.any { "launch on Stue did not open (try 1" in it } && log.any { "launch on Stue (try 2)" in it }, "both tries are logged: $log")
+    }
+
+    @Test fun `a launch that fails twice is the receiver that could not be launched`() {
+        var tries = 0
+        val dead = object : SoundLink by link { override suspend fun open(): Boolean { tries++; return false } }
+        val e = SpeakerSoundEngine(scope, dead, "Stue", { now }, { delay }, { log += it }, { events += it }, timing)
+        e.start("http://x/sound.m3u8", 10_000L, "s1")
+        assertEquals(2, tries, "one more try, not a loop")
+        assertEquals(SoundEvent.Unavailable(UnavailableReason.COULD_NOT_CONNECT), events.single())
+        assertEquals(0, link.loads)
+    }
+
+    // ── DEB-10906 (FR-21): how far a start got ──
+
+    @Test fun `the steps a start reached are named, in ms from the launch`() {
+        start()
+        assertEquals("load", engine.steps().step, "the LOAD went out at the launch's own moment")
+        now += 40; pong()
+        now += 600; pos(SyncState.PLAYING)
+        val before = engine.steps()
+        assertEquals("playing", before.step)
+        assertEquals(40L, before.pongMs)
+        assertEquals(640L, before.playingMs)
+        assertNull(before.lockMs)
+        lock()
+        val after = engine.steps()
+        assertEquals("lock", after.step)
+        assertEquals(40L, after.pongMs, "the first pong stays the pong")
+        assertNotNull(after.lockMs)
+    }
+
+    @Test fun `a start that never got to its LOAD is at the launch`() {
+        link.openAnswer = false
+        start()
+        assertEquals("launch", engine.steps().step)
+        assertNull(engine.steps().loadMs)
     }
 
     @Test fun `a launch that never answers is unavailable inside the launch bound, not a hang`() {
@@ -268,7 +317,7 @@ class SpeakerSoundEngineTest {
         now += 35; pos()                        // PLAYING, and then no report more: one is not a fit
         assertTrue(ticks(11_900))
         assertEquals(false, ticks(100))
-        assertEquals(listOf(SoundEvent.Unavailable(UnavailableReason.NOT_PLAYING)), unavailable())
+        assertEquals(listOf(SoundEvent.Unavailable(UnavailableReason.NO_LOCK)), unavailable())   // DEB-10906 (FR-20): its own cause
     }
 
     @Test fun `a PLAYING the speaker reported before the pause does not stand in for one after the play`() {
@@ -745,7 +794,7 @@ class SpeakerSoundEngineTest {
         val group = FakeLink().apply { openAnswer = false }
         engine.follow(group)
         val drop = events.filterIsInstance<SoundEvent.Dropped>().single()
-        assertEquals(DropReason.LOST, drop.reason)
+        assertEquals(DropReason.FOLLOW_FAILED, drop.reason)
         assertTrue(log.any { "could not follow the receiver onto the group" in it })
     }
 
@@ -755,6 +804,6 @@ class SpeakerSoundEngineTest {
         link.loss = LinkLoss("closed", true)
         engine.tick()
         engine.followFailed("no group record on Stue")
-        assertEquals(DropReason.LOST, events.filterIsInstance<SoundEvent.Dropped>().single().reason)
+        assertEquals(DropReason.FOLLOW_FAILED, events.filterIsInstance<SoundEvent.Dropped>().single().reason)
     }
 }

@@ -1089,6 +1089,8 @@ internal class PlayerScreenState(
         player.beginQoeItem(itemId)
         // DEB-8494 (FR-6) — where this film's sound for a speaker comes from, for a start, a seek's re-start, a track change and the next episode.
         dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.source = { idx -> store.soundStream(itemId, idx ?: bk.ticketAudio.getOrNull(selectedAudio)?.index, dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.soundModels) }
+        // DEB-10906 (FR-21) — and where a failed start of that sound, a drop and a lock are told to the server.
+        dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.reporter = { r -> store.reportSound(r) }
         // DEB-10445 (DEB-3093 FR-6, am. 2026-12-24) — read before the load: a replacement that lands on a paused film leaves it paused.
         val pausedBefore = pausedNow(player.isPlaying, player.isEnded, player.playbackFailed)
         player.load(streamUrl, s.ticket.startPositionMs, s.ticket.subtitles, s.ticket.audio, title = itemTitle, subtitle = itemKicker, artworkUrl = artworkUrl)

@@ -82,8 +82,17 @@ internal object AndroidCastDiscovery {
      */
     fun groupOn(host: String): CastDevice? = synchronized(lock) { byService.values.lastOrNull { it.kind == "group" && it.host == host } }
 
-    /** The device with the Cast id [id], from the last browse. */
-    fun device(id: String): CastDevice? = synchronized(lock) { byService.values.firstOrNull { it.id == id } }
+    /**
+     * DEB-10906 (DEB-8494 FR-22) — the devices [reachable] held within the last 30 s, so a speaker the browse has just lost (it drops and is found again about 2 s later)
+     * stays choosable from its last record; the sound's picker and a pick read it.
+     */
+    internal val recent = RecentDevices()
+
+    /** The device with the Cast id [id], from the last browse; failing that, its last record when it was reachable in the last 30 s ([recent]). */
+    fun device(id: String): CastDevice? = synchronized(lock) { byService.values.firstOrNull { it.id == id } } ?: recent.find(id)
+
+    /** The name the device with the Cast id [id] had when this process last saw it; null when it never did. */
+    fun knownName(id: String): String? = recent.nameOf(id) ?: synchronized(lock) { byService.values.firstOrNull { it.id == id }?.name }
 
     private fun nsd(): NsdManager? = runCatching { RaviloAppContext.get().getSystemService(Context.NSD_SERVICE) as? NsdManager }.getOrNull()
 
@@ -118,6 +127,7 @@ internal object AndroidCastDiscovery {
         _found.value = emptyList()
         _reachable.value = emptyList()
         _seen.value = emptyList()
+        recent.clear()
     }
 
     private suspend fun resolve(info: NsdServiceInfo, gen: Int) {
@@ -175,6 +185,7 @@ internal object AndroidCastDiscovery {
             val app = appId
             val reachable = castReachableOf(list, ownName(), ownAddresses()) { d -> app?.let { availability["$it/${d.id}"] } }
             _found.value = list
+            recent.observe(reachable)
             _reachable.value = reachable
             _seen.value = castSeenOfReachable(reachable)
         },

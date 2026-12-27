@@ -20,8 +20,39 @@ data class SoundModels(val tvModel: String, val speakerModel: String)
 /** DEB-8494 (FR-1) — a speaker the TV can put the sound on: a Cast device of kind speaker with our receiver available. [busyApp] is the app another sender left running on it. */
 data class SoundSpeaker(val castDeviceId: String, val name: String, val busyApp: String? = null)
 
-/** DEB-8494 (FR-2) — the 5-second line when a speaker did not start: *{speaker} isn't available — sound is on the TV*. */
-data class SpeakerNotice(val speaker: String)
+/**
+ * DEB-10906 (DEB-8494 FR-20) — why a start of the sound on a speaker did not get going. [word] is what FR-21's report and the logs carry; [group] is the one line the
+ * viewer reads for it (the speaker can't be reached or launched, didn't answer, the server couldn't make the sound, didn't start playing, isn't in the list).
+ */
+enum class SoundFailureCause(val word: String, val group: SoundFailureGroup) {
+    LAUNCH_FAILED("launch_failed", SoundFailureGroup.UNREACHABLE),
+    NO_PONG("no_pong", SoundFailureGroup.NO_ANSWER),
+    NO_APP_ID("no_app_id", SoundFailureGroup.SERVER),
+    NO_SOURCE("no_source", SoundFailureGroup.SERVER),
+    STREAM_REQUEST_FAILED("stream_request_failed", SoundFailureGroup.SERVER),
+    NO_STREAM("no_stream", SoundFailureGroup.SERVER),
+    NOT_PLAYING("not_playing", SoundFailureGroup.NOT_PLAYING),
+    NO_LOCK("no_lock", SoundFailureGroup.NOT_PLAYING),
+    NOT_LISTED("not_listed", SoundFailureGroup.NOT_LISTED),
+    ROOM_NOT_SEEN("room_not_seen", SoundFailureGroup.NOT_LISTED),
+}
+
+/** DEB-10906 (FR-20) — the viewer's lines, one string key each (FR-23). */
+enum class SoundFailureGroup(val key: String) {
+    UNREACHABLE("sound.fail_unreachable"),
+    NO_ANSWER("sound.fail_no_answer"),
+    SERVER("sound.fail_server"),
+    NOT_PLAYING("sound.fail_not_playing"),
+    NOT_LISTED("sound.fail_not_listed"),
+}
+
+/**
+ * DEB-8494 (FR-2) — the 5-second line when a speaker did not start. DEB-10906 (FR-20): the line is the [cause]'s group's; a notice with no cause (an older caller)
+ * is the shipped *{speaker} isn't available — sound is on the TV*, which is never retyped.
+ */
+data class SpeakerNotice(val speaker: String, val cause: SoundFailureCause? = null) {
+    val key: String get() = cause?.group?.key ?: "sound.speaker_unavailable"
+}
 
 /** DEB-8494 (FR-8) — the speaker's level as the engine last set it; [muted] is the speaker's own flag. */
 data class SoundVolume(val percent: Int, val muted: Boolean)
@@ -48,6 +79,9 @@ object TvSpeakerSound {
 
     /** DEB-9814 (FR-17) — the models [source]'s request names; the host sets them just before it asks, and null (a group, a speaker with no model) names none. */
     @kotlin.concurrent.Volatile var soundModels: SoundModels? = null
+
+    /** DEB-10906 (FR-21) — where a failed start, a drop, a fall-back and a lock are told to the server (the screen sets it per film); null = nowhere (a play from a download). */
+    @kotlin.concurrent.Volatile var reporter: (suspend (dev.jellystructure.shared.tv.SoundReport) -> Unit)? = null
 
     /** The engine's side of the question and of the remote's sound keys; set by the Android player while it holds an engine. */
     interface Controls {

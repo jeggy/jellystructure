@@ -13,6 +13,7 @@ import dev.jellystructure.ravilo.ui.raviloBaseUrl
 import dev.jellystructure.ravilo.ui.screens.SOUND_DELAY_MAX_MS
 import dev.jellystructure.ravilo.ui.screens.SOUND_DELAY_MIN_MS
 import dev.jellystructure.shared.tv.SessionRoom
+import dev.jellystructure.shared.tv.SoundReport
 import dev.jellystructure.shared.tv.newCastQueueId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,6 +133,10 @@ internal class SpeakerSoundHost(
     /** FR-16 — the two tables; a test brings its own. */
     private val speakerR: Map<String, Int> = SpeakerSoundDelay.speakerR,
     private val tvP: Map<String, Int> = SpeakerSoundDelay.tvP,
+    /** DEB-10906 (FR-20) — the name a Cast id had when the TV last saw it, for the line about a speaker that is not in the list. */
+    private val nameOf: (String) -> String? = { AndroidCastDiscovery.knownName(it) },
+    /** DEB-10906 (FR-21) — the app's own version string, in every report. */
+    private val build: () -> String = { dev.jellystructure.shared.raviloVersion() },
 ) : TvSpeakerSound.Controls, TvSpeakerSound.Chooser {
     /** This sitting's speaker, or null on *This TV*. It stays across the next episode and ends with the player. */
     @Volatile var device: CastDevice? = null
@@ -168,6 +173,8 @@ internal class SpeakerSoundHost(
     /** FR-10 — the group's rooms by Cast id as the server last said, and in the order they joined; empty on one speaker. */
     private var roomIds: List<String> = emptyList()
     private var retrying = false
+    /** DEB-10906 (FR-21) — the engine whose first lock was reported, so a re-lock is not a second report. */
+    private var lockReportedFor: SpeakerSoundEngine? = null
     /** The audio row last picked in this film's player, whichever place the sound was on; null = none yet, and the sound's source asks for the screen's own. */
     private var audioRow: Int? = null
     /** Jellyfin's number of the audio track in the stream [engine] plays, as the server answered it. */
@@ -195,9 +202,32 @@ internal class SpeakerSoundHost(
     override fun chooseSpeaker(castDeviceId: String?) {
         port.mainHandler.post {
             if (castDeviceId == null) return@post choose(null)
-            val d = lookup(castDeviceId) ?: return@post log("SOUND: the picker chose $castDeviceId, which the TV no longer sees")
+            // DEB-10906 (FR-20, FR-22) — a speaker seen in the last 30 s is found from its last record; one that is not there says so, and the sound stays where it is.
+            val d = lookup(castDeviceId) ?: return@post notListed(castDeviceId)
             choose(d, delays.get(d.id))
         }
+    }
+
+    /** DEB-10906 (FR-20) — a pick of a speaker the TV has not seen in the last 30 s: a line (never nothing), a `SOUND:` line and a report; the sound is not moved. */
+    private fun notListed(castDeviceId: String) {
+        val name = nameOf(castDeviceId)
+        log("SOUND: the picker chose ${name ?: castDeviceId}, which the TV has not seen in the last ${RecentDevices.WINDOW_MS / 1000} s; the sound stays where it is")
+        TvSpeakerSound.showNotice(SpeakerNotice(name.orEmpty(), SoundFailureCause.NOT_LISTED))
+        report("to_tv", SoundFailureCause.NOT_LISTED.word, name, null, "pick", null, null)
+    }
+
+    /**
+     * DEB-10906 (FR-21) — tells the server, on the host's own thread and never in the film's way, what happened to a start: [kind] `unavailable`, `dropped`, `to_tv` or `locked`.
+     * [steps] says how far the start got (null before the launch: [step] names where it stopped). A report that cannot be sent is one line here and nothing else.
+     */
+    private fun report(kind: String, cause: String, speaker: String?, model: String?, step: String, steps: SoundSteps?, detail: String?) {
+        val send = TvSpeakerSound.reporter ?: return
+        val r = SoundReport(
+            kind = kind, cause = cause, speaker = speaker, speakerModel = model?.takeIf { it.isNotBlank() },
+            step = steps?.step ?: step, launchToStepMs = steps?.atMs, loadMs = steps?.loadMs, pongMs = steps?.pongMs, playingMs = steps?.playingMs, lockMs = steps?.lockMs,
+            build = build(), tvModel = tvModel()?.takeIf { it.isNotBlank() }, detail = detail?.take(200)?.takeIf { it.isNotBlank() },
+        )
+        scope.launch { runCatching { send(r) }.onFailure { log("SOUND: the report of $kind ($cause) did not reach the server: ${it::class.simpleName}") } }
     }
 
     /** FR-9 — the Audio delay row: kept for the speaker the sound is on and applied to the picture's clock at once. */
@@ -229,7 +259,7 @@ internal class SpeakerSoundHost(
                 // The speaker the sound was on is no longer in the group (the leader left): its receiver goes with it.
                 val next = lookup(named.first())
                 log("SOUND: ${d.name} left the group; re-starting the sound on ${next?.name ?: named.first()}")
-                if (next == null) return@post failToTv("the room that remains is not seen by this TV", port.exo?.currentPosition ?: 0L)
+                if (next == null) return@post failToTv("the room that remains is not seen by this TV", port.exo?.currentPosition ?: 0L, SoundFailureCause.ROOM_NOT_SEEN)
                 choose(next, delays.get(delayKeyFor(next.id, ids)))
                 roomIds = ids   // (a choice of a new speaker starts a sitting with no group; the room that remains may still be one)
                 return@post
@@ -274,8 +304,8 @@ internal class SpeakerSoundHost(
     /** FR-6 — a start of the sound on the sitting's speaker at [positionMs]: the picture holds on its first frame until the lock. */
     fun startSound(positionMs: Long, playing: Boolean) {
         val d = device ?: return
-        val app = appId() ?: return failToTv("no receiver app id", positionMs)
-        val src = TvSpeakerSound.source ?: return failToTv("no sound source", positionMs)
+        val app = appId() ?: return failToTv("no receiver app id", positionMs, SoundFailureCause.NO_APP_ID)
+        val src = TvSpeakerSound.source ?: return failToTv("no sound source", positionMs, SoundFailureCause.NO_SOURCE)
         starting?.cancel()
         // DEB-10542 — read here, on the application thread: the row's number comes from ExoPlayer's tracks, which throw on any other thread, and
         // read inside the request below that was every start with a picked row answered "no sound stream" with no request made.
@@ -289,8 +319,8 @@ internal class SpeakerSoundHost(
                 // A start that was replaced or called off while it asked answers nobody: the newer one, or the TV, has the sound.
                 if (device !== d || starting !== me) return@post
                 starting = null
-                val stream = asked.getOrElse { return@post failToTv("the sound stream's request failed (${it::class.simpleName}: ${it.message?.take(200)})", positionMs) }
-                    ?: return@post failToTv("the server has no sound stream for this track", positionMs)
+                val stream = asked.getOrElse { return@post failToTv("the sound stream's request failed (${it::class.simpleName}: ${it.message?.take(200)})", positionMs, SoundFailureCause.STREAM_REQUEST_FAILED) }
+                    ?: return@post failToTv("the server has no sound stream for this track", positionMs, SoundFailureCause.NO_STREAM)
                 correctionMs = SpeakerSoundDelay.correctionFrom(stream.delayCorrectionMs)
                 soundIndex = stream.audioStreamIndex
                 begin(d, app, stream.url, positionMs, playing)
@@ -504,14 +534,19 @@ internal class SpeakerSoundHost(
         port.mainHandler.post {
             when (ev) {
                 SoundEvent.Moved -> moved()
-                is SoundEvent.Locked -> publishVolume()   // the picture follows with no help; the panel's *Volume* reads the speaker's level from here
+                is SoundEvent.Locked -> {
+                    publishVolume()   // the picture follows with no help; the panel's *Volume* reads the speaker's level from here
+                    lockedReport(ev)
+                }
                 SoundEvent.Stalled -> {}   // the clock's own: the picture holds with no help
                 SoundEvent.Finished -> speakerFinished()
                 SoundEvent.VolumeChanged -> if (onSpeaker) volumeFollows()   // DEB-10446 (FR-8): changed elsewhere; no readout, that is a key's
                 is SoundEvent.Dropped -> dropped(ev)
                 is SoundEvent.Unavailable -> {
                     val at = port.exo?.currentPosition ?: 0L
-                    if (retrying) askDrop(at) else failToTv(ev.reason.word, at)
+                    val steps = engine?.steps()
+                    // DEB-10906 (FR-21) — a start that gave up is told to the server whatever the TV then does about it (the line, or *Try again*'s question).
+                    if (retrying) { reportUnavailable(ev.reason, steps); askDrop(at) } else failToTv(ev.reason.word, at, ev.reason.cause, steps)
                 }
             }
         }
@@ -541,6 +576,7 @@ internal class SpeakerSoundHost(
 
     /** A drop: the film pauses where the speaker reached, and the TV asks. Nothing plays until the viewer chooses. */
     private fun dropped(ev: SoundEvent.Dropped) {
+        report("dropped", ev.reason.cause, device?.name, device?.model, "running", engine?.steps(), ev.detail.ifBlank { ev.reason.word })
         val x = port.exo
         x?.pause()
         x?.seekTo(ev.positionMs)
@@ -553,6 +589,18 @@ internal class SpeakerSoundHost(
         val d = device ?: return
         retrying = false
         TvSpeakerSound.showDrop(SpeakerDrop(d.name))
+    }
+
+    /** DEB-10906 (FR-21) — an [UnavailableReason] under *Try again*, which asks the question instead of falling back. */
+    private fun reportUnavailable(r: UnavailableReason, steps: SoundSteps?) =
+        report("unavailable", r.cause.word, device?.name, device?.model, "launch", steps, r.word)
+
+    /** DEB-10906 (FR-21) — the first lock of an engine ends its start: one report of the steps it took, the numbers FR-22's measuring reads. */
+    private fun lockedReport(ev: SoundEvent.Locked) {
+        val e = engine ?: return
+        if (ev.relock || lockReportedFor === e) return
+        lockReportedFor = e
+        report("locked", "locked", device?.name, device?.model, "lock", e.steps(), null)
     }
 
     /** *Play on the TV* (focused): plays on from the held place with the TV's own sound. */
@@ -578,10 +626,16 @@ internal class SpeakerSoundHost(
         playOnTvAt(at, why = "back on the drop question", resume = false)
     }
 
-    private fun failToTv(why: String, positionMs: Long) {
+    private fun failToTv(why: String, positionMs: Long, cause: SoundFailureCause, steps: SoundSteps? = null) {
         log("SOUND: ${device?.name ?: "the speaker"} is not used: $why; the sound is on the TV")
-        // FR-2 — the film plays on with the TV's own sound, and the line says what happened for 5 s.
-        device?.name?.let { TvSpeakerSound.showNotice(SpeakerNotice(it)) }
+        // FR-2, FR-20 — the film plays on with the TV's own sound, and the line says what happened, in its cause's words, for 5 s.
+        device?.name?.let { TvSpeakerSound.showNotice(SpeakerNotice(it, cause)) }
+        val kind = if (steps != null) "unavailable" else "to_tv"
+        val step = when (cause) {
+            SoundFailureCause.STREAM_REQUEST_FAILED, SoundFailureCause.NO_STREAM -> "request"
+            else -> "pick"
+        }
+        report(kind, cause.word, device?.name, device?.model, step, steps, why)
         playOnTvAt(positionMs, why = why, resume = port.exo?.playWhenReady ?: true)
     }
 

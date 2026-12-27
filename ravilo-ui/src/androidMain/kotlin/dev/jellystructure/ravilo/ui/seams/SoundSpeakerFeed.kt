@@ -4,7 +4,9 @@ import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.ravilo.ui.RaviloAppContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -19,16 +21,31 @@ internal fun soundSpeakersOf(reachable: List<CastDevice>, ourReceiverName: Strin
         SoundSpeaker(d.id, d.name, busyApp = app)
     }
 
+/**
+ * DEB-10906 (FR-22) — [reachable] with the speakers it lost in the last 30 s kept, each from its last record, after the others: a row of the picker does not vanish
+ * (and take the focus with it) for the 2 s the discovery needs to find the speaker again. [gone] is [RecentDevices.gone] of the same list.
+ */
+internal fun soundSpeakersWithRecent(reachable: List<CastDevice>, gone: List<CastDevice>, ourReceiverName: String?): List<SoundSpeaker> =
+    soundSpeakersOf(reachable, ourReceiverName) + soundSpeakersOf(gone, ourReceiverName)
+
 /** Keeps [TvSpeakerSound.speakers] current from the discovery (which runs only while the app is on screen, R293, so the list empties when it stops). */
 internal object SoundSpeakerFeed {
     private var started = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var expiry: Job? = null
 
     @Synchronized fun ensure() {
         if (started) return
         started = true
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-            AndroidCastDiscovery.reachable.collect { TvSpeakerSound.setSpeakers(soundSpeakersOf(it, AndroidCastDiscovery.ourDisplayName)) }
-        }
+        scope.launch { AndroidCastDiscovery.reachable.collect { publish(it) } }
+    }
+
+    @Synchronized private fun publish(reachable: List<CastDevice>) {
+        val (gone, leftMs) = AndroidCastDiscovery.recent.gone(reachable)
+        TvSpeakerSound.setSpeakers(soundSpeakersWithRecent(reachable, gone, AndroidCastDiscovery.ourDisplayName))
+        // The last record of a speaker the discovery lost goes at the end of its 30 s, if it has not been found again by then.
+        expiry?.cancel()
+        expiry = leftMs?.let { ms -> scope.launch { delay(ms + 50); publish(reachable) } }
     }
 }
 

@@ -23,6 +23,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.shared.tv.SessionRoom
 import dev.jellystructure.shared.tv.SoundDelayVote
+import dev.jellystructure.shared.tv.SoundReport
 import dev.jellystructure.shared.tv.SoundStream
 import dev.jellystructure.shared.tv.SyncMessage
 import dev.jellystructure.shared.tv.SyncState
@@ -81,6 +82,8 @@ class SpeakerSoundHostTest {
     private val link = FakeLink()
     private var now = 0.0
     private val restarts = mutableListOf<Long>()
+    /** DEB-10906 (FR-21) — what the host told the server. */
+    private val reports = mutableListOf<SoundReport>()
     private val logged = mutableListOf<String>()
     private var playerNs = 0L
     private lateinit var player: ExoPlayer
@@ -118,13 +121,16 @@ class SpeakerSoundHostTest {
             override fun vsyncMs() = 20.0
         }
         host = SpeakerSoundHost(port, scope, { now }, { logged += it }, { "RECEIVER" }, { _, _ -> link }, SoundTiming(tickMs = 1_000_000L), delays, { if (it == speaker.id) speaker else null },
-            latency = { 43 }, playerNowNs = { playerNs })
+            latency = { 43 }, playerNowNs = { playerNs }, nameOf = { if (it == "away") "Kitchen" else null }, build = { "1.85-test" })
+        reports.clear()
+        TvSpeakerSound.reporter = { reports += it }
         TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1) }
     }
 
     @After fun tearDown() {
         host.close("test over")
         TvSpeakerSound.source = null
+        TvSpeakerSound.reporter = null
         TvSpeakerSound.controls = null
         TvSpeakerSound.showDrop(null)
         TvSpeakerSound.showNotice(null)
@@ -451,7 +457,7 @@ class SpeakerSoundHostTest {
         host.choose(speaker); idle()
         assertFalse(host.onSpeaker)
         assertEquals(0, link.loads)
-        assertEquals(SpeakerNotice("Stue"), TvSpeakerSound.notice.value)
+        assertEquals(SpeakerNotice("Stue", SoundFailureCause.STREAM_REQUEST_FAILED), TvSpeakerSound.notice.value)
         assertTrue("SOUND: Stue is not used: the sound stream's request failed (IllegalStateException: HTTP 500: no); the sound is on the TV" in logged, logged.toString())
     }
 
@@ -608,10 +614,88 @@ class SpeakerSoundHostTest {
         assertNull(TvSpeakerSound.volume.value)
     }
 
-    @Test fun `a speaker the TV no longer sees is a choice that cannot be made`() {
+    @Test fun `a speaker the TV no longer sees is a choice that cannot be made, and says so`() {
         host.chooseSpeaker("gone")
         idle()
         assertNull(TvSpeakerSound.place.value)
+        // DEB-10906 (FR-20) — never nothing: a line, a log line and a report. A speaker never seen by name is *the speaker* (an empty name draws it).
+        assertEquals(SpeakerNotice("", SoundFailureCause.NOT_LISTED), TvSpeakerSound.notice.value)
+        assertTrue(logged.any { "the picker chose gone, which the TV has not seen" in it }, logged.toString())
+        assertEquals(listOf("to_tv" to "not_listed"), reports.map { it.kind to it.cause })
+        assertEquals("pick", reports.single().step)
+    }
+
+    @Test fun `a pick of a speaker the TV saw by name and lost names it in the line, and leaves the sound where it is`() {
+        host.choose(speaker); idle()
+        assertTrue(host.onSpeaker)
+        host.chooseSpeaker("away"); idle()
+        assertEquals(SpeakerNotice("Kitchen", SoundFailureCause.NOT_LISTED), TvSpeakerSound.notice.value)
+        assertEquals(speaker, host.device, "the sound on Stue is not taken away by a pick that cannot be made")
+        assertTrue(host.onSpeaker)
+    }
+
+    @Test fun `each cause shows its group's line and no other`() {
+        val lines = SoundFailureCause.entries.associateWith { SpeakerNotice("Stue", it).key }
+        assertEquals("sound.fail_unreachable", lines[SoundFailureCause.LAUNCH_FAILED])
+        assertEquals("sound.fail_no_answer", lines[SoundFailureCause.NO_PONG])
+        assertEquals(setOf("sound.fail_server"), setOf(SoundFailureCause.NO_APP_ID, SoundFailureCause.NO_SOURCE, SoundFailureCause.STREAM_REQUEST_FAILED, SoundFailureCause.NO_STREAM).map { lines[it] }.toSet())
+        assertEquals(setOf("sound.fail_not_playing"), setOf(SoundFailureCause.NOT_PLAYING, SoundFailureCause.NO_LOCK).map { lines[it] }.toSet())
+        assertEquals(setOf("sound.fail_not_listed"), setOf(SoundFailureCause.NOT_LISTED, SoundFailureCause.ROOM_NOT_SEEN).map { lines[it] }.toSet())
+        assertEquals("sound.speaker_unavailable", SpeakerNotice("Stue").key, "a notice with no cause is the shipped line")
+    }
+
+    // ── DEB-10906 (FR-21): every failure and each lock reaches the server ──
+
+    @Test fun `an old receiver is told to the server with the step it reached and the build`() {
+        host.choose(speaker); idle()
+        now += 3_100
+        host.currentEngine!!.tick(); idle()
+        assertEquals(SoundFailureCause.NO_PONG, (TvSpeakerSound.notice.value)!!.cause)
+        val r = reports.single()
+        assertEquals("unavailable", r.kind); assertEquals("no_pong", r.cause)
+        assertEquals("Stue", r.speaker); assertEquals("Google Home", r.speakerModel)
+        assertEquals("load", r.step)
+        assertEquals("1.85-test", r.build)
+        assertNull(r.pongMs); assertNull(r.lockMs)
+    }
+
+    @Test fun `a speaker that is not PLAYING within 8 s is told with its cause`() {
+        host.choose(speaker); idle()
+        repeat(3) { now += 10; val t1 = now - 10; link.sink!!(SyncMessage.Pong(0, t1, t1 + 1005, t1 + 1005.1).encode()) }
+        now += 8_100
+        host.currentEngine!!.tick(); idle()
+        assertEquals("not_playing", reports.single().cause)
+        assertEquals("pong", reports.single().step)
+        assertEquals(SoundFailureCause.NOT_PLAYING, TvSpeakerSound.notice.value!!.cause)
+    }
+
+    @Test fun `the first lock is reported once with the steps, and a drop after it is reported as a drop`() {
+        host.choose(speaker); idle(); lockAt(5_000L); idle()
+        val lock = reports.single()
+        assertEquals("locked", lock.kind); assertEquals("lock", lock.step)
+        assertNotNull(lock.pongMs); assertNotNull(lock.playingMs); assertNotNull(lock.lockMs)
+        lockAt(7_000L); idle()
+        assertEquals(1, reports.count { it.kind == "locked" }, "a re-lock is not a start")
+        link.loss = LinkLoss("the device closed the connection", false)
+        host.currentEngine!!.tick(); idle()
+        val drop = reports.last()
+        assertEquals("dropped", drop.kind); assertEquals("link_lost", drop.cause)
+        assertTrue(drop.detail.orEmpty().isNotBlank(), "a drop says why in its own words")
+    }
+
+    @Test fun `a failure the server cannot be told of does not touch the film`() {
+        TvSpeakerSound.reporter = { throw IllegalStateException("offline") }
+        TvSpeakerSound.source = null
+        host.choose(speaker); idle()
+        assertEquals(SpeakerNotice("Stue", SoundFailureCause.NO_SOURCE), TvSpeakerSound.notice.value)
+        assertTrue(logged.any { "did not reach the server" in it }, logged.toString())
+    }
+
+    @Test fun `a start that cannot ask for a receiver or a sound is told with the step it stopped at`() {
+        TvSpeakerSound.source = { null }
+        host.choose(speaker); idle()
+        val r = reports.single()
+        assertEquals("no_stream", r.cause); assertEquals("request", r.step); assertEquals("to_tv", r.kind)
     }
 
     @Test fun `the Audio delay is kept per speaker, clamped to 300 ms, and applied at once`() {
@@ -630,7 +714,7 @@ class SpeakerSoundHostTest {
         host.choose(speaker)
         idle()
         assertNull(TvSpeakerSound.place.value)
-        assertEquals(SpeakerNotice("Stue"), TvSpeakerSound.notice.value)
+        assertEquals(SpeakerNotice("Stue", SoundFailureCause.NO_SOURCE), TvSpeakerSound.notice.value)
     }
 
     @Test fun `the next episode keeps the speaker and the place`() {

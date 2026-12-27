@@ -134,7 +134,7 @@ private fun DropButton(label: String, focused: Boolean, tag: String, primary: Bo
  * and the Skip Intro pill. It shows for [SOUND_NOTICE_MS], then goes. The film is already playing on with the TV's own sound.
  */
 @Composable
-internal fun BoxScope.SpeakerSoundLine(speaker: String) {
+internal fun BoxScope.SpeakerSoundLine(speaker: String, key: String = "sound.speaker_unavailable") {
     Row(
         Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 56.dp).widthIn(max = 1180.dp)
             .background(Color(0xDB080A11), RoundedCornerShape(16.dp))
@@ -145,7 +145,7 @@ internal fun BoxScope.SpeakerSoundLine(speaker: String) {
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         DeskIcon(DeskIcon.SPEAKER, Color.White.copy(alpha = 0.75f), size = 32.dp)
-        Text(str("sound.speaker_unavailable", mapOf("speaker" to speaker)), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
+        Text(str(key, mapOf("speaker" to speaker)), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
         Text("${SOUND_NOTICE_MS / 1000} s", color = Color.White.copy(alpha = 0.5f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
     }
 }
