@@ -1013,6 +1013,10 @@
     "text": "Open on IMDb",
     "note": "R387 — read aloud as the action on the IMDb chip on a title's page; never drawn."
   },
+  "desc.link_open": {
+    "text": "Open {host}",
+    "note": "DEB-11070 — read aloud as the action for a web link inside a description; never drawn. {host} is a web address such as youtube.com."
+  },
   "date.month_day_year": {
     "text": "{month} {day}, {year}",
     "note": "R279 — an episode's air date. Reorder the parts as your language writes a date; {month} comes from the month.* keys."

@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.components.DescriptionText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -261,7 +262,7 @@ private fun PersonBioBlock(biography: String?, holding: Boolean, onMore: () -> U
     ) {
         if (biography == null) return@Column
         var layout by remember(biography) { mutableStateOf<TextLayoutResult?>(null) }
-        Text(
+        DescriptionText(
             biography, color = colors.textSecondary, fontSize = 13.sp, lineHeight = 20.15.sp, fontFamily = Sora,
             maxLines = 3, overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
             modifier = Modifier.testTag(PERSON_BIO_TAG),
@@ -321,7 +322,7 @@ internal fun PersonBioSheet(open: Boolean, name: String, biography: String?, onC
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 18.dp).testTag(PERSON_SHEET_TAG)) {
             personParagraphs(biography).forEachIndexed { i, p ->
                 if (i > 0) Spacer(Modifier.height(12.dp))
-                Text(p, color = colors.textSecondary, fontSize = 13.sp, lineHeight = 20.8.sp, fontFamily = Sora)
+                DescriptionText(p, color = colors.textSecondary, fontSize = 13.sp, lineHeight = 20.8.sp, fontFamily = Sora)
             }
         }
     }
@@ -441,7 +442,7 @@ internal fun PersonProfilePanel(name: String, profile: PersonProfile?, carriedUr
                     Column(Modifier.testTag(PERSON_PANEL_BIO_TAG)) {
                         personParagraphs(profile?.biography).forEachIndexed { i, p ->
                             if (i > 0) Spacer(Modifier.height(if (linePx > 0f) with(density) { linePx.toDp() } else 16.8.dp))
-                            Text(
+                            DescriptionText(
                                 p, color = colors.textSecondary, fontSize = 10.5.sp, lineHeight = 16.8.sp, fontFamily = Sora,
                                 onTextLayout = { if (i == 0 && it.lineCount > 0) linePx = it.getLineBottom(0) - it.getLineTop(0) },
                             )

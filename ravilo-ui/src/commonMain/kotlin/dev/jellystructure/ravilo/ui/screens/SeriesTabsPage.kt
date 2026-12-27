@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.components.DescriptionText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -640,7 +641,7 @@ internal fun DetailsTab(
     Box(if (window == null) Modifier else Modifier.heightIn(max = window).onSizeChanged { paging.stepPx = it.height * 3 / 4 }.verticalScroll(paging.scroll)) {
     Row(Modifier.fillMaxWidth().testTag(TitleTabsTags.DETAILS).padding(horizontal = raviloHPad), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            synopsis?.let { Text(it, color = colors.text, fontSize = 15.sp, modifier = Modifier.testTag(TitleTabsTags.SYNOPSIS_FULL)) }
+            synopsis?.let { DescriptionText(it, color = colors.text, fontSize = 15.sp, modifier = Modifier.testTag(TitleTabsTags.SYNOPSIS_FULL)) }
             if (genres.isNotEmpty()) DetailsGroup(str(if (genres.size == 1) "detail.genre" else "detail.genres")) {
                 // Every genre as a chip, each one a focus stop that opens that genre's page (R221); Up returns to the open tab.
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

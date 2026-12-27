@@ -958,6 +958,10 @@
     "text": "Opna á IMDb",
     "note": "Draft Faroese — review before release."
   },
+  "desc.link_open": {
+    "text": "Opna {host}",
+    "note": "Draft Faroese — review before release."
+  },
   "date.month_day_year": {
     "text": "{day}. {month} {year}",
     "note": "Draft Faroese — review before release."

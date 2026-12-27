@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.components.DescriptionText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -397,7 +398,7 @@ internal fun PhoneDetailsTab(
 ) {
     val colors = RaviloTheme.colors
     Column(Modifier.testTag(TitleTabsTags.DETAILS).fillMaxWidth().padding(horizontal = raviloHPad), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        synopsis?.let { Text(it, color = colors.text, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.testTag(TitleTabsTags.SYNOPSIS_FULL)) }
+        synopsis?.let { DescriptionText(it, color = colors.text, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.testTag(TitleTabsTags.SYNOPSIS_FULL)) }
         if (genres.isNotEmpty()) DetailsGroup(str(if (genres.size == 1) "detail.genre" else "detail.genres")) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 genres.forEachIndexed { i, g -> PhoneGenreChip(g, lead = i == 0, onSelect = onGenre?.let { { it(listOf(g)) } }) }

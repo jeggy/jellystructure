@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.components.DescriptionText
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
 import dev.jellystructure.ravilo.ui.components.ArrowRow
 import androidx.compose.runtime.getValue
@@ -268,7 +269,7 @@ private fun UpcomingDetailContent(item: UpcomingItem, genres: List<String>, runt
             )
             Spacer(Modifier.height(14.dp))
             item.synopsis?.takeIf { it.isNotBlank() }?.let {
-                Text(it, color = colors.textSecondary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth(0.66f))
+                DescriptionText(it, color = colors.textSecondary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth(0.66f))
                 Spacer(Modifier.height(18.dp))
             }
             if (cast.isNotEmpty()) {

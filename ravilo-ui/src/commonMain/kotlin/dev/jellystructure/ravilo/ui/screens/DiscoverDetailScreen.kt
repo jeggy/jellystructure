@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.components.DescriptionText
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
 import dev.jellystructure.ravilo.ui.components.ArrowRow
 import androidx.compose.runtime.getValue
@@ -231,7 +232,7 @@ private fun DetailContent(
             }
             Spacer(Modifier.height(14.dp))
             e.overview?.takeIf { it.isNotBlank() }?.let {
-                Text(it, color = colors.textSecondary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth(0.66f))
+                DescriptionText(it, color = colors.textSecondary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth(0.66f))
                 Spacer(Modifier.height(18.dp))
             }
 

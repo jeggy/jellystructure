@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.music
 
+import dev.jellystructure.ravilo.ui.components.DescriptionText
 import dev.jellystructure.ravilo.ui.components.WaitIndicator
 import dev.jellystructure.ravilo.ui.components.WaitSize
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
@@ -535,7 +536,7 @@ fun MusicArtistScreen(
                                     Text(r.name, color = colors.text, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk, letterSpacing = (-0.7).sp,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp))
                                     d.biography?.takeIf { it.isNotBlank() }?.let { bio ->
-                                        Text(bio, color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, fontFamily = Sora, maxLines = if (bioOpen) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                                        DescriptionText(bio, color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, fontFamily = Sora, maxLines = if (bioOpen) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.widthIn(max = 640.dp).animateContentSize(tween(340)))
                                         Text(str(if (bioOpen) "music.less" else "music.more"), color = colors.accentSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, modifier = Modifier.tap { bioOpen = !bioOpen }.padding(vertical = 4.dp))
                                     }
@@ -565,7 +566,7 @@ fun MusicArtistScreen(
                             // FR-R321-8 — two lines and *More*; the source is never named.
                             d.biography?.takeIf { it.isNotBlank() }?.let { bio ->
                                 // R326 (FR-R326-1) — three lines and *More*; tapped, the block grows in place (~340 ms) and reads *Less*. No sheet.
-                                Text(bio, color = colors.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = Sora, maxLines = if (bioOpen) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.animateContentSize(tween(340)))
+                                DescriptionText(bio, color = colors.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = Sora, maxLines = if (bioOpen) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.animateContentSize(tween(340)))
                                 Text(str(if (bioOpen) "music.less" else "music.more"), color = colors.accentSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, modifier = Modifier.tap { bioOpen = !bioOpen }.padding(vertical = 6.dp))
                             }
                             Spacer(Modifier.height(8.dp))

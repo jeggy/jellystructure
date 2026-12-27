@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.music
 
+import dev.jellystructure.ravilo.ui.components.DescriptionText
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -358,7 +359,7 @@ fun AudiobookDetailScreen(
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = raviloHPad)) {
                     d.description?.takeIf { it.isNotBlank() }?.let { text ->
-                        Text(text, color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 20.sp, fontFamily = Sora, maxLines = if (desc) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                        DescriptionText(text, color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 20.sp, fontFamily = Sora, maxLines = if (desc) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 14.dp).widthIn(max = 720.dp).animateContentSize(tween(340)))
                         Text(str(if (desc) "music.less" else "music.more"), color = colors.accentSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, modifier = Modifier.tap { desc = !desc }.padding(vertical = 4.dp))
                     }
@@ -399,7 +400,7 @@ fun AudiobookDetailScreen(
                     action()
                     d.description?.takeIf { it.isNotBlank() }?.let { text ->
                         Spacer(Modifier.height(16.dp))
-                        Text(text, color = colors.textSecondary, fontSize = 14.sp, lineHeight = 21.sp, fontFamily = Sora, maxLines = if (desc) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.animateContentSize(tween(340)))   // R326 (FR-R326-1)
+                        DescriptionText(text, color = colors.textSecondary, fontSize = 14.sp, lineHeight = 21.sp, fontFamily = Sora, maxLines = if (desc) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.animateContentSize(tween(340)))   // R326 (FR-R326-1)
                         Text(str(if (desc) "music.less" else "music.more"), color = colors.accentSecondary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, modifier = Modifier.tap { desc = !desc }.padding(vertical = 6.dp))
                     }
                     MusicSectionHeader(str("ab.chapters"), count = d.chapters.size.toString())
@@ -492,7 +493,7 @@ fun AudiobookAuthorScreen(store: AudiobookStore, id: String, onBack: () -> Unit,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp))
                         Text(booksCount(a.books.size), color = colors.textDim, fontSize = 12.5.sp, fontFamily = Sora)
                         a.bio?.takeIf { it.isNotBlank() }?.let { bio ->
-                            Text(bio, color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, fontFamily = Sora, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp).widthIn(max = 640.dp))
+                            DescriptionText(bio, color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, fontFamily = Sora, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp).widthIn(max = 640.dp))
                         }
                     }
                 }
@@ -504,7 +505,7 @@ fun AudiobookAuthorScreen(store: AudiobookStore, id: String, onBack: () -> Unit,
                     Text(booksCount(a.books.size), color = colors.textSecondary, fontSize = 13.5.sp, fontFamily = Sora)
                 }
                 a.bio?.takeIf { it.isNotBlank() }?.let { bio ->
-                    Text(bio, color = colors.textSecondary, fontSize = 14.sp, lineHeight = 21.sp, fontFamily = Sora, modifier = Modifier.padding(horizontal = raviloHPad).padding(top = 16.dp))
+                    DescriptionText(bio, color = colors.textSecondary, fontSize = 14.sp, lineHeight = 21.sp, fontFamily = Sora, modifier = Modifier.padding(horizontal = raviloHPad).padding(top = 16.dp))
                 }
                 Spacer(Modifier.height(18.dp))
             }

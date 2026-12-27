@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.components.DescriptionText
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,7 +71,7 @@ internal fun TitleMeta(year: Int?, rating: RatingBadge?, imdb: TvImdbRating?, co
 /** FR-1 — the synopsis, at most two lines, cut with an ellipsis; not a focus stop. [onCut] says whether it was cut (FR-9 then shows it whole). */
 @Composable
 internal fun TitleSynopsis(text: String, onCut: (Boolean) -> Unit) {
-    Text(
+    DescriptionText(
         text, color = RaviloTheme.colors.textSecondary, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
         onTextLayout = { onCut(it.hasVisualOverflow) },
     )

@@ -958,6 +958,10 @@
     "text": "Åbn på IMDb",
     "note": "Draft Danish — review before release."
   },
+  "desc.link_open": {
+    "text": "Åbn {host}",
+    "note": "Draft Danish — review before release."
+  },
   "date.month_day_year": {
     "text": "{day}. {month} {year}",
     "note": "Draft Danish — review before release."
