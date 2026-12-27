@@ -1,0 +1,59 @@
+/* ================================================================================================
+   op-admin.css — what the admin additions need beyond wf.css + app.css (linked, not copied).
+
+   PROPOSED FOR wf.css (the PROMOTE block; additions only, next to the Phase 76 cast & crew block):
+     .op-face          a round person face in a row: the photo, or initials on the palette colour
+     .op-sec           a section label inside the Add person modal (Your people / TMDB)
+     .op-pres          a result row with a face and a second line (.menu-item's own .mi-sub)
+     .op-new .op-plus  the New person row
+     .op-opt           "optional" beside a label
+     .op-cropwrap .op-src .op-sq .op-prev   the square crop — the artwork studio's .as-crop / .as-hdl /
+                       .third (app.css) on a 360 × 216 source, with a round preview of the result
+     .op-plist .op-prow .op-pcol .op-pname   the own-people page's rows
+   Everything else here is canvas only and never promotes.
+   ================================================================================================ */
+
+/* ---- PROMOTE → wf.css ------------------------------------------------------------------------- */
+.op-face { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: #fff; letter-spacing: .02em; }
+.op-sec { font-size: .72rem; font-weight: 600; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; margin: 10px 2px 6px; }
+.op-sec:first-child { margin-top: 0; }
+.op-pres { align-items: center; gap: 11px; white-space: normal; }
+.op-pres .op-pn { min-width: 0; }
+.op-pres.op-hover { background: var(--fill-3); }
+.op-plus { background: var(--fill-3); color: var(--ink); font: 400 1rem 'Sora', sans-serif; box-shadow: inset 0 0 0 1px var(--line-2); }
+.op-new { margin-top: 2px; }
+.op-opt { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--ink-soft); margin-left: 6px; }
+.op-cropwrap { display: flex; align-items: flex-end; gap: 16px; margin-top: 6px; }
+.op-src { position: relative; width: 360px; height: 216px; flex: none; overflow: hidden; border-radius: 8px; background: #000; }
+.op-prev { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.op-prev-c { position: relative; width: 96px; height: 96px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2); }
+.op-plist { display: flex; flex-direction: column; gap: 10px; }
+.op-prow { display: flex; align-items: center; gap: 14px; padding: 12px 15px; }
+.op-pcol { display: flex; flex-direction: column; gap: 1px; min-width: 150px; }
+.op-pname { color: var(--ink); font-weight: 600; }
+
+/* ---- canvas only ------------------------------------------------------------------------------ */
+html, body { background: #d9dbe2; }
+.frames { display: flex; flex-direction: column; align-items: flex-start; }
+.frame.adf { position: relative; width: 1120px; min-height: 720px; box-sizing: border-box; padding: 28px 32px 32px; margin-bottom: 32px; background: var(--bg); color: var(--ink);
+  --blur: none; }   /* production cards are glass; a canvas cannot render backdrop-filter, so they are drawn flat here */
+.frame.adf::before { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; opacity: var(--ambient);
+  background: radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.16), transparent 60%), radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.14), transparent 55%); }
+.frame.adf > * { position: relative; }
+/* the modal is drawn inside its frame: .diff-modal-overlay is position:fixed in production */
+.frame.adf > .op-overlay { position: absolute; inset: 0; z-index: 10; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding-top: 70px; }
+.op-modal { background: var(--surface, #1a1d27); border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 10px; width: 100%; padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+[data-theme="light"] .op-modal { background: #fff; }
+
+/* ---- stand-ins: never a photograph ------------------------------------------------------------ */
+.ph-anna { background: #d9826b; } .ph-anna .sil { fill: #6d2f22; }
+.ph-ben  { background: #5aa7a0; } .ph-ben  .sil { fill: #1d4d49; }
+.ph-joe  { background: #b9a27a; } .ph-joe  .sil { fill: #4e4030; }
+/* the picked file for New person: an illustration (a garden, a sun, a drawn figure), 360 × 216 */
+.op-scene { position: absolute; left: 0; top: 0; width: 360px; height: 216px;
+  background:
+    radial-gradient(circle at 180px 80px, #7a4b6e 0 27px, transparent 28px),
+    radial-gradient(ellipse 62px 56px at 180px 186px, #7a4b6e 0 98%, transparent 100%),
+    radial-gradient(circle at 305px 42px, #ffd98a 0 20px, transparent 21px),
+    linear-gradient(180deg, #a9cde3 0%, #d7e9f1 58%, #8fbf74 59%, #6fa45a 100%); }

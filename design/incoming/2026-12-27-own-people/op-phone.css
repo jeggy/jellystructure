@@ -1,0 +1,107 @@
+/* ================================================================================================
+   op-phone.css — own people and the People filter on a phone. Loads AFTER
+   ../../ravilo/mobile/ravilo-phone.css (linked, not copied): its tokens, five skins on html[data-skin],
+   the chrome, the bottom sheet (.sheet-scrim .psheet .grab), the person page's P2 header (.pphead …)
+   and the Timeline round's promoted .tlp-* rules are used as they ship.
+
+   Sizes are dp (1 px = 1 dp). The phone floor is 13 sp for text and a 48 × 48 dp hit.
+
+   PROPOSED FOR ravilo-phone.css (the PROMOTE block; additions only, under the Timeline block):
+     .tlp-face            a person's circle: a photo, or the first letter (as the phone's Cast list draws it)
+     .tlp-chip .tlp-faces the picked faces in the People chip; .tlp-chip.picked
+     .tlp-clear           Clear, the chip after People
+     .tlp-nomatch         the one line in place of the bands
+     .tlp-sheet .tlp-prow the People sheet's rows: face, name, count, a check box
+     .tlp-bh .tlp-face    FR-15: a person's band heading leads with their face
+   Option B (.tlp-strip, .tlp-sf) is drawn for the decision only and promotes only if it is picked.
+   ================================================================================================ */
+html, body { height: auto; overflow: visible; background: #d9dbe2; }
+.frames { display: flex; flex-wrap: wrap; align-items: flex-start; padding: 0; }
+.frame.phf { position: relative; padding: 24px; margin: 0 16px 16px 0; }
+.frame.phf .phone { box-shadow: 0 0 0 11px #15171d, 0 0 0 13px #2a2d36; }
+.check { position: absolute; z-index: 99; left: 0; right: 0; top: 40px; background: #e0393a; color: #fff; font: 700 12px 'Sora'; padding: 8px; }
+
+/* ---- the Timeline round's tile internals and Continue watching (not promoted there; unchanged) ---- */
+.tlp-ctx { font-size: 15px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tlp { padding-bottom: 8px; }
+.tlp-rh { font: 600 18px/24px 'Space Grotesk', sans-serif; letter-spacing: -.01em; color: var(--ink); padding: 22px 20px 10px; }
+.tlp-track { display: flex; gap: 12px; padding: 0 20px 6px; overflow: hidden; }
+.tlp-track .tlp-tile { width: 256px; flex: none; }
+.tlp-band:first-of-type .tlp-bh { margin-top: 10px; }
+.tlp-tile .pic { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.tlp-tile .pic.fb { display: flex; align-items: center; justify-content: center; text-align: center; }
+.tlp-tile .pic.fb span { color: rgba(255,255,255,.7); font: 700 13px/1.25 'Sora', sans-serif; padding: 8px; }
+.tlp-tile .wb { position: absolute; z-index: 1; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; background: rgba(8,10,16,.72); color: #fff; display: flex; align-items: center; justify-content: center; }
+.tlp-tile .wb svg { width: 13px; height: 13px; }
+.tlp-tile .pb { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.28); }
+.tlp-tile .pb i { display: block; height: 4px; background: var(--accent); }
+
+/* ==== PROMOTE → ravilo-phone.css ================================================================== */
+.tlp-face { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%;
+  font: normal 700 13px 'Space Grotesk', sans-serif; color: var(--ink-soft); background: var(--card-2); }
+.tlp-face.ini { box-shadow: inset 0 0 0 1px var(--line-2); }
+.tlp-face svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.tlp-chip.picked { color: var(--ink); padding-left: 5px; }
+.tlp-chip .tlp-faces { display: flex; margin-right: 6px; }
+.tlp-chip .tlp-faces .tlp-face { width: 24px; height: 24px; font-size: 12px; box-shadow: 0 0 0 2px var(--card-2); }
+.tlp-chip .tlp-faces .tlp-face.ini { background: rgba(var(--fg), .12); color: var(--ink); }
+.tlp-chip .tlp-faces .tlp-face + .tlp-face { margin-left: -6px; }
+.tlp-chip .tlp-faces .tlp-face:nth-child(1) { z-index: 4; } .tlp-chip .tlp-faces .tlp-face:nth-child(2) { z-index: 3; }
+.tlp-chip .tlp-faces .tlp-face:nth-child(3) { z-index: 2; } .tlp-chip .tlp-faces .tlp-face:nth-child(4) { z-index: 1; }
+.tlp-clear { padding: 0 14px 0 10px; color: var(--ink); }
+.tlp-clear svg { width: 15px; height: 15px; margin: 0 5px 0 0; }
+.tlp-nomatch { margin: 0; padding: 24px 20px 32px; font-size: 15px; line-height: 22px; color: var(--ink-soft); }
+.tlp-sheet h4 { font: 700 17px 'Space Grotesk', sans-serif; color: var(--ink); padding: 0 18px 6px; margin: 0; }
+.tlp-prow { display: flex; align-items: center; width: 100%; min-height: 64px; padding: 0 18px; border: 0; background: none; color: var(--ink); text-align: left; font-family: 'Sora', sans-serif; }
+.tlp-prow .tlp-face { width: 40px; height: 40px; font-size: 17px; }
+.tlp-prow .tx { flex: 1; min-width: 0; margin-left: 14px; }
+.tlp-prow .tx b { display: block; font-size: 15px; line-height: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tlp-prow.on .tx b { font-weight: 600; }
+.tlp-prow .tx small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-soft); }
+.tlp-prow .box { flex: none; width: 24px; height: 24px; border-radius: 7px; box-shadow: inset 0 0 0 2px rgba(var(--fg), .3); display: flex; align-items: center; justify-content: center; }
+.tlp-prow.on .box { background: var(--accent); box-shadow: none; color: var(--accent-ink); }   /* the house ink per fill: dark on aurora (white is 3.94 : 1), white in daylight */
+.tlp-prow .box svg { width: 15px; height: 15px; }
+.tlp-bh .tlp-face { width: 22px; height: 22px; font-size: 12px; margin-right: 8px; align-self: center; }
+/* ==== end PROMOTE ================================================================================= */
+
+/* ---- option B: the face strip, under the header. Drawn for the decision only. -------------------- */
+.tlp-strip { display: flex; gap: 6px; padding: 14px 14px 2px; overflow: hidden; }
+.tlp-sf { flex: none; width: 72px; border: 0; background: none; padding: 0; text-align: center; font-family: 'Sora', sans-serif; color: var(--ink-soft); }
+.tlp-sf .ring { position: relative; display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; margin: 0 auto; border-radius: 50%; }
+.tlp-sf .tlp-face { width: 56px; height: 56px; font-size: 22px; }
+.tlp-sf.on .ring { box-shadow: 0 0 0 2.5px var(--accent); }
+.tlp-sf.on .tlp-face { width: 52px; height: 52px; }
+.tlp-sf .ok { position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--bg); display: flex; align-items: center; justify-content: center; }
+.tlp-sf .ok svg { width: 12px; height: 12px; }
+.tlp-sf b { display: block; margin-top: 6px; font-size: 13px; line-height: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tlp-sf.on b { color: var(--ink); font-weight: 600; }
+.tlp-sf.clr .ring { background: rgba(var(--fg), .08); color: var(--ink); }
+.tlp-sf.clr .ring svg { width: 22px; height: 22px; }
+
+/* ---- the person page's grid as it ships on a phone: posters, three across --------------------- */
+.op-back { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; color: var(--ink); margin-left: -8px; }
+.op-back svg { width: 22px; height: 22px; }
+.op-pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; padding: 22px 18px 20px; }
+.op-pt .pp { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--card); }
+.op-pt .pp .pic { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.op-pt .t { margin-top: 6px; font-size: 13px; line-height: 17px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- stand-ins: never a photograph (same as the TV) ------------------------------------------- */
+.ph-anna { background: #d9826b; } .ph-anna .sil { fill: #6d2f22; }
+.ph-ben  { background: #5aa7a0; } .ph-ben  .sil { fill: #1d4d49; }
+.ph-joe  { background: #b9a27a; } .ph-joe  .sil { fill: #4e4030; }
+.sc-beach { background: linear-gradient(180deg, #7fc4e8 0%, #b9e0ef 42%, #2d86b5 43%, #3a9cc6 60%, #e8d3a2 61%, #d9bd84 100%); }
+.sc-snow { background: radial-gradient(40% 30% at 70% 30%, rgba(255,255,255,.55), transparent 70%), linear-gradient(180deg, #a9b8cc 0%, #d8e1ec 55%, #f1f4f8 56%, #c9d3df 100%); }
+.sc-stage { background: radial-gradient(30% 60% at 50% 15%, rgba(255,226,160,.65), transparent 70%), linear-gradient(180deg, #2a1020 0%, #5a1c34 55%, #3a2412 56%, #6b4a26 100%); }
+.sc-floor { background: radial-gradient(60% 50% at 30% 20%, rgba(255,240,210,.5), transparent 70%), linear-gradient(180deg, #d9c7a8 0%, #c8ae84 50%, #9c7a4e 51%, #b48c5a 100%); }
+.sc-party { background: radial-gradient(6% 10% at 20% 30%, #ff7a8a, transparent 70%), radial-gradient(6% 10% at 45% 22%, #ffd36b, transparent 70%), radial-gradient(6% 10% at 70% 34%, #7ad0ff, transparent 70%), linear-gradient(180deg, #3b2a5c 0%, #5d3f7a 60%, #2b1f40 100%); }
+.sc-lake { background: linear-gradient(180deg, #9fd0ea 0%, #cfe8f2 38%, #2f6f55 39%, #3d8064 48%, #2a6a8a 49%, #1f5672 100%); }
+.sc-tree { background: radial-gradient(3% 5% at 40% 40%, #ffd36b, transparent 70%), radial-gradient(3% 5% at 55% 55%, #ff8a7e, transparent 70%), radial-gradient(3% 5% at 47% 68%, #9fe0ff, transparent 70%), radial-gradient(18% 45% at 48% 55%, #1f5a3a, transparent 72%), linear-gradient(180deg, #3a1c14 0%, #5a2c1c 70%, #2a140c 100%); }
+.sc-road { background: linear-gradient(180deg, #8fc1e0 0%, #cfe6f0 45%, #7aa65a 46%, #5d8c43 70%, #4a4a4a 71%, #3a3a3a 100%); }
+.sc-snow2 { background: radial-gradient(4% 7% at 30% 60%, #fff, transparent 70%), radial-gradient(4% 7% at 62% 50%, #fff, transparent 70%), linear-gradient(180deg, #5d6f8c 0%, #8a9bb4 50%, #e6ecf3 51%, #cfd8e3 100%); }
+.sc-hall { background: radial-gradient(8% 12% at 25% 18%, rgba(255,226,170,.9), transparent 70%), radial-gradient(8% 12% at 75% 18%, rgba(255,226,170,.9), transparent 70%), linear-gradient(180deg, #2c1e2e 0%, #4a3040 55%, #6a4a3a 56%, #3e2a22 100%); }
+.sc-drive { background: linear-gradient(180deg, #f0b27a 0%, #e98a6a 30%, #6b4a6b 52%, #2c2a3a 53%, #3a3a46 100%); }
+.sc-ferry { background: linear-gradient(180deg, #b3d4e8 0%, #dbe9f1 45%, #3a5f8a 46%, #2a4a70 100%); }
+.sc-pitch { background: repeating-linear-gradient(90deg, #3f8a3f 0 22px, #4a9a48 22px 44px); }
+.sc-tape { background: radial-gradient(70% 60% at 50% 45%, #8a6a4a, #3a2a1c 80%); }
+.sc-reel { background: radial-gradient(60% 55% at 50% 45%, #6b6152, #2a251e 85%); }

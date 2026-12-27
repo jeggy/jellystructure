@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Own people and the People filter — directions</title>
+<link rel="stylesheet" href="op-fonts.css">
+<style>
+  body { margin: 0; background: #d9dbe2; color: #12141b; font: 16px/1.55 'Sora', sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 48px 32px 80px; }
+  h1, h2, h3 { font-family: 'Space Grotesk', sans-serif; letter-spacing: -.01em; line-height: 1.15; }
+  h1 { font-size: 40px; margin: 0 0 8px; } h2 { font-size: 26px; margin: 48px 0 8px; } h3 { font-size: 18px; margin: 24px 0 6px; }
+  p, li { color: #262a35; max-width: 900px; }
+  .lean { display: inline-block; font: 700 12px 'JetBrains Mono', monospace; letter-spacing: .06em; text-transform: uppercase; background: #12141b; color: #fff; padding: 3px 8px; border-radius: 5px; margin-left: 8px; vertical-align: middle; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid.three { grid-template-columns: repeat(3, 1fr); } .grid.four { grid-template-columns: repeat(4, 1fr); }
+  figure { margin: 0; } figure img { width: 100%; display: block; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+  figcaption { font-size: 13px; color: #262a35; margin-top: 6px; }
+  code { font: 13px 'JetBrains Mono', monospace; }
+  table { border-collapse: collapse; font-size: 14px; } td, th { border-bottom: 1px solid #b9bcc6; padding: 6px 12px 6px 0; text-align: left; color: #262a35; }
+</style>
+</head>
+<body><main>
+<h1>Own people and the People filter</h1>
+<p>The owner can add <b>own people</b>, family who are not on TMDB, with a name and an optional photo. They are credited on home videos, and the Timeline page can be filtered by them. Stand-ins: the collection <code>Home movies</code>, its seventeen invented videos from the Timeline round, and four people: Anna (9), Ben (6), Clara (3, no photo) and Grandpa Joe (2). Every count in every picture is computed from <code>op-data.js</code>, which checks the brief's numbers when it loads. The full account is in <code>REPORT.md</code>.</p>
+
+<h2>What is fixed</h2>
+<p>The Timeline header is the one the owner picked: two separate chips, Order and Group, with a heading above each band on TV. This round adds the third control after them. A person's face is drawn the way each surface already draws a person without a photo. On TV and phone that is the first letter on <code>surfaceVariant</code>. In the admin it is up to two initials on a colour picked from the name. The photo stand-ins are flat colour with a drawn silhouette. None of them is a photograph.</p>
+
+<h2>Decision 1: how People sits in the header</h2>
+<h3>A · a People control after Order and Group <span class="lean">recommended</span></h3>
+<p>It is the same chip as Order and Group, so it costs nothing new on a D-pad. Once people are picked, the chip shows their faces and up to two names, then <code>+n</code>, and <b>Clear</b> is the next control to its right. On TV, OK toggles a person and Back applies. On the phone, a sheet opens and each tap applies at once.</p>
+<div class="grid">
+  <figure><img src="png/own-people-tv-A-01-people-unpicked.png" alt=""><figcaption>TV 1 · People, nothing picked, in focus</figcaption></figure>
+  <figure><img src="png/own-people-tv-A-02-picker-open.png" alt=""><figcaption>TV 2 · the picker: Anna and Ben ticked, focus on Clara</figcaption></figure>
+  <figure><img src="png/own-people-tv-A-03-filtered-clear.png" alt=""><figcaption>TV 3 · filtered to Anna and Ben, focus on Clear</figcaption></figure>
+  <figure><img src="png/own-people-tv-A-03b-filtered-bands.png" alt=""><figcaption>TV 3b · the same page further down: the bands recounted</figcaption></figure>
+  <figure><img src="png/own-people-tv-A-04-no-match.png" alt=""><figcaption>TV 4 · Clara and Grandpa Joe: no match</figcaption></figure>
+  <figure><img src="png/own-people-tv-08-faroese-filtered.png" alt=""><figcaption>TV · Faroese, the longest header</figcaption></figure>
+</div>
+<div class="grid four" style="margin-top:20px">
+  <figure><img src="png/own-people-phone-A-01-people.png" alt=""><figcaption>Phone 1 · the header with People</figcaption></figure>
+  <figure><img src="png/own-people-phone-A-02-picker-sheet.png" alt=""><figcaption>Phone 2 · the sheet, two picked</figcaption></figure>
+  <figure><img src="png/own-people-phone-A-03-filtered.png" alt=""><figcaption>Phone 3 · filtered</figcaption></figure>
+  <figure><img src="png/own-people-phone-A-07-no-match.png" alt=""><figcaption>Phone · no match</figcaption></figure>
+</div>
+<h3>B · a strip of faces under the header (phone only)</h3>
+<p>This is the Google Photos look: one tap per person and no sheet. It costs a second row above Continue watching on every visit, even for a viewer who never filters. At 72 dp a slot, <i>Grandpa Joe</i> is already cut off, and a fifth person would scroll the strip.</p>
+<div class="grid four"><figure><img src="png/own-people-phone-B-04-face-strip.png" alt=""><figcaption>Phone 4 · B, the face strip</figcaption></figure></div>
+
+<h2>Group by People (FR-15)</h2>
+<div class="grid">
+  <figure><img src="png/own-people-tv-07-group-people-list.png" alt=""><figcaption>TV · People in the Group list; its example is the first band's name</figcaption></figure>
+  <figure><img src="png/own-people-tv-07b-group-by-people.png" alt=""><figcaption>TV · one band per person, with their face in the heading</figcaption></figure>
+</div>
+<div class="grid four" style="margin-top:20px"><figure><img src="png/own-people-phone-06-group-by-people.png" alt=""><figcaption>Phone · Ben's heading stuck while his band scrolls</figcaption></figure></div>
+
+<h2>An own person on the title page and the person page</h2>
+<div class="grid">
+  <figure><img src="png/own-people-tv-05-cast-tab.png" alt=""><figcaption>TV 5 · Bike lesson, Cast &amp; Crew: Ben (photo), Clara (initial)</figcaption></figure>
+  <figure><img src="png/own-people-tv-05b-face-sheet.png" alt=""><figcaption>TV 5b · all four people in each place a face appears</figcaption></figure>
+  <figure><img src="png/own-people-tv-06-own-person-page.png" alt=""><figcaption>TV 6 · Anna's page: photo and name, no More, the grid where it always is</figcaption></figure>
+</div>
+<div class="grid four" style="margin-top:20px"><figure><img src="png/own-people-phone-05-own-person-page.png" alt=""><figcaption>Phone 5 · Anna's page</figcaption></figure></div>
+
+<h2>Decision 2: the admin <span class="lean">People tab on Metadata, as leaned</span></h2>
+<div class="grid">
+  <figure><img src="png/own-people-admin-01-cast-tab-dark.png" alt=""><figcaption>1 · the Cast tab with own people</figcaption></figure>
+  <figure><img src="png/own-people-admin-02-add-person-dark.png" alt=""><figcaption>2 · ＋ Add person: your people, New person, then TMDB</figcaption></figure>
+  <figure><img src="png/own-people-admin-03-new-person-crop-dark.png" alt=""><figcaption>3 · New person, the square crop</figcaption></figure>
+  <figure><img src="png/own-people-admin-04-own-people-page-dark.png" alt=""><figcaption>4 · Metadata › People</figcaption></figure>
+  <figure><img src="png/own-people-admin-05-delete-confirm-light.png" alt=""><figcaption>5 · Remove Clara from 3 videos? (light)</figcaption></figure>
+  <figure><img src="png/own-people-admin-04-own-people-page-light.png" alt=""><figcaption>4 · light</figcaption></figure>
+</div>
+
+<h2>New strings (en · da · fo; da and fo are drafts)</h2>
+<table>
+<tr><th>Key</th><th>en</th><th>da</th><th>fo</th></tr>
+<tr><td>People (shipped <code>search.people</code>)</td><td>People</td><td>Personer</td><td>Fólk</td></tr>
+<tr><td>Clear (shipped <code>search.clear</code>)</td><td>Clear</td><td>Ryd</td><td>Reinsa</td></tr>
+<tr><td>no match</td><td>No videos with all of them</td><td>Ingen videoer med dem alle</td><td>Eingi sjónbond við øllum teimum</td></tr>
+<tr><td>no people (FR-15)</td><td>No people added</td><td>Ingen personer tilføjet</td><td>Einki fólk lagt afturat</td></tr>
+</table>
+</main></body>
+</html>

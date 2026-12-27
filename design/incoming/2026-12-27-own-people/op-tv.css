@@ -1,0 +1,162 @@
+/* ================================================================================================
+   op-tv.css — own people and the People filter on the TV (and Samsung, which draws the same page).
+
+   LOADS AFTER ../../ravilo/ravilo.css, which is linked, not copied: its skin tokens (--bg --card --card-2
+   --ink --ink-soft --accent --ring --ring-glow on [data-skin]) and the Timeline round's promoted rules
+   (.tl-hdr .tl-chip .tl-band-h .tl-cap) are used exactly as they ship. Everything this round adds is
+   op-*, so nothing collides with ravilo.css's older mockup .tile / .chip / .tab rules.
+
+   Stage 1920 × 1080, 1 dp = 2 px; every size is the shipped Kotlin's doubled (see op-tv.js).
+
+   PROPOSED FOR ravilo.css (the PROMOTE block below; additions only, under the Timeline block):
+     .tl-chip .tl-faces / .tl-face   the picked faces inside the People control
+     .tl-clear                       the Clear control
+     .tl-nomatch                     the one line in place of the bands
+     .tl-pick*                       the People picker (Browse's sort list, with a face and a count)
+     .tl-band-h .tl-face             FR-15: a person's band heading leads with their face
+     .op-face (as .tl-face)          a person's circle: a photo, or initials on a hue from the name
+   Everything else here is canvas, or the tile / detail / person page as they already ship.
+
+   CANVAS RULES: no backdrop-filter, no filter blur, no content-visibility, no infinite animation.
+   THE SAMSUNG FLOOR: no CSS grid, no flex `gap`, no filter in a TV frame — margins only.
+   ================================================================================================ */
+
+/* ---- canvas: undo ravilo.css's app-shell body ------------------------------------------------- */
+html, body { height: auto; overflow: visible; background: #d9dbe2; }
+.frames { display: flex; flex-direction: column; align-items: flex-start; }
+.frames > * + * { margin-top: 40px; }
+.check { position: absolute; z-index: 99; left: 0; right: 0; top: 0; background: #e0393a; color: #fff; font: 700 28px 'Sora'; padding: 20px; }
+
+.optv { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--ink); font-family: 'Sora', sans-serif; }
+.optv.tall { height: 1500px; }
+.optv svg { display: block; }
+
+/* ---- the app bar (AppBar.kt), as the Timeline round drew it ------------------------------------ */
+.optv .op-bar { position: absolute; z-index: 30; left: 0; right: 0; top: 0; height: 120px; display: flex; align-items: center; padding: 0 96px; background: var(--bg); }
+.optv .op-bar::after { content: ''; position: absolute; left: 0; right: 0; top: 120px; height: 24px; background: linear-gradient(180deg, var(--bg), rgba(0,0,0,0)); }
+.optv .op-brand { display: flex; align-items: center; font: 700 38px 'Space Grotesk', sans-serif; letter-spacing: -1px; margin-right: 40px; }
+.optv .op-brand i { width: 44px; height: 44px; border-radius: 50%; background: var(--grad); margin-right: 14px; display: block; }
+.optv .op-tab { font-size: 30px; color: var(--ink-soft); padding: 12px 24px 14px; line-height: 38px; white-space: nowrap; margin-right: 8px; }
+.optv .op-ctx { font-size: 30px; color: var(--ink-soft); margin-left: 16px; white-space: nowrap; }
+.optv .op-sp { flex: 1; }
+.optv .op-clock { font-size: 30px; color: var(--ink-soft); margin-right: 28px; }
+.optv .op-ib { width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; margin-right: 20px; }
+.optv .op-ib svg { width: 44px; height: 44px; }
+.optv .op-av { width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(135deg, #b15cd0, #3fb6f5); color: #fff; display: flex; align-items: center; justify-content: center; font: 700 34px 'Space Grotesk', sans-serif; }
+
+/* ---- the page (translated to its scroll position) ----------------------------------------------- */
+.optv .op-pg { position: absolute; left: 0; top: 0; width: 1920px; height: 0; }
+.optv .pic { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.optv .op-pg .tl-hdr { position: absolute; left: 0; top: 0; }
+.optv .op-pg .tl-band-h { position: absolute; left: 0; }
+.optv .tl-chip.open { color: var(--ink); }
+
+/* ---- Home's landscape tile (Tile.kt), unchanged from the Timeline round ------------------------- */
+.optv .op-tile { position: absolute; width: 512px; }
+.optv .op-tile .art { position: relative; width: 512px; height: 288px; border-radius: calc(var(--tile-radius) * 2); overflow: hidden; background: var(--card); }
+.optv .op-tile .pic { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.optv .op-tile .pic.fb { display: flex; align-items: center; justify-content: center; text-align: center; }
+.optv .op-tile .pic.fb span { color: rgba(255,255,255,.7); font: 700 32px/1.2 'Sora', sans-serif; padding: 16px; }
+.optv .op-tile .dim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,.38); }
+.optv .op-tile .wbadge { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; border-radius: 50%; background: rgba(8,10,16,.72); color: #fff; display: flex; align-items: center; justify-content: center; }
+.optv .op-tile .wbadge svg { width: 26px; height: 26px; }
+.optv .op-tile .pbar { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(255,255,255,.28); }
+.optv .op-tile .pbar i { display: block; height: 8px; background: var(--accent); }
+.optv .op-tile .ring { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; }
+.optv .op-tile .tt { margin-top: 16px; font-size: 36px; line-height: 46px; font-weight: 500; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.optv .op-tile.focused { z-index: 5; }
+.optv .op-tile.focused .art { transform: scale(1.1); box-shadow: 0 0 48px 4px var(--ring-glow); }
+.optv .op-tile.focused .ring { box-shadow: inset 0 0 0 6px var(--ring); }
+.optv .op-tile.focused .dim, .optv .op-tile.focused .wbadge { display: none; }
+.optv .op-tile.focused .tt { font-weight: 600; color: var(--ink); }
+
+/* ==== PROMOTE → ravilo.css ======================================================================== */
+/* a person's circle: their photo, or their initials on a hue taken from the name (the shipped title
+   fallback's hash, Tile.kt), Space Grotesk Bold. The ring keeps a face apart from its neighbour where
+   faces overlap. */
+.tl-face { position: relative; flex: none; font-style: normal; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: #fff; letter-spacing: -.02em; }
+.tl-face svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+/* no photo: the first letter, as CastCircle draws it — surfaceVariant and textSecondary. On a surface that
+   is already surfaceVariant (a chip, a list) the circle takes the chip tint so it still reads as a circle. */
+.tl-face.ini { background: var(--card-2); color: var(--ink-soft); }
+.tl-chip .tl-face.ini, .tl-pick .tl-face.ini { background: var(--chip); color: var(--ink); }
+.tl-pick .tl-pick-row.focused .tl-face.ini { background: rgba(10,12,19,.12); color: var(--bg); }
+/* the People control: the word, or the picked faces (overlapping by a third) and their names */
+.tl-chip .tl-faces { display: flex; align-items: center; margin-right: 14px; }
+.tl-chip .tl-faces .tl-face { width: 44px; height: 44px; font-size: 21px; box-shadow: 0 0 0 3px var(--card-2); }
+.tl-chip .tl-faces .tl-face + .tl-face { margin-left: -10px; }
+/* the first picked person is drawn on top, so the first face is the whole one */
+.tl-chip .tl-faces .tl-face:nth-child(1) { z-index: 4; } .tl-chip .tl-faces .tl-face:nth-child(2) { z-index: 3; }
+.tl-chip .tl-faces .tl-face:nth-child(3) { z-index: 2; } .tl-chip .tl-faces .tl-face:nth-child(4) { z-index: 1; }
+.tl-chip.focused .tl-faces .tl-face { box-shadow: 0 0 0 3px var(--card-2); }
+.tl-chip.picked { color: var(--ink); padding-left: 12px; }
+/* Clear: the next control to the right of People once someone is picked. A chip with no chevron. */
+.tl-clear { padding: 0 28px 0 22px; }
+.tl-clear svg { width: 26px; height: 26px; margin: 0 10px 0 0; }
+/* FR-14: nothing matches — one line in place of the bands, where the first band's heading would be */
+.tl-nomatch { padding: 0 96px; font: 400 32px/44px 'Sora', sans-serif; color: var(--ink-soft); white-space: nowrap; }
+/* the People picker: Browse's sort list (SortPopover) with a face, a name and a count per row. A ✓ marks
+   a picked person; the focused row is the white face with the page's ink, as in every list. */
+.tl-pick { position: absolute; z-index: 40; width: 600px; padding: 24px; border-radius: 24px; background: var(--card-2); box-shadow: 0 40px 80px -20px rgba(0,0,0,.85); }
+.tl-pick .tl-pick-row { display: flex; align-items: center; height: 88px; padding: 0 20px; border-radius: 16px; color: var(--ink); }
+.tl-pick .tl-pick-row .mk { width: 44px; flex: none; color: var(--accent); }
+.tl-pick .tl-pick-row .mk svg { width: 30px; height: 30px; }
+.tl-pick .tl-pick-row .tl-face { width: 64px; height: 64px; font-size: 30px; margin-right: 20px; }
+.tl-pick .tl-pick-row b { flex: 1; font-size: 30px; line-height: 38px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-pick .tl-pick-row.on b { font-weight: 600; }
+.tl-pick .tl-pick-row small { font-size: 24px; line-height: 32px; color: var(--ink-soft); margin-left: 20px; white-space: nowrap; }
+.tl-pick .tl-pick-row.focused { background: var(--ink); color: var(--bg); }
+.tl-pick .tl-pick-row.focused .mk { color: var(--bg); }
+.tl-pick .tl-pick-row.focused small { color: var(--bg); opacity: .72; }
+/* FR-15: a person's band heading leads with their face, 20 dp */
+.tl-band-h .tl-face { width: 40px; height: 40px; font-size: 20px; margin-right: 14px; align-self: center; }
+/* ==== end PROMOTE ================================================================================= */
+
+/* ---- the detail page's Cast tab and the person page: what ships, at stage size -------------------
+   Filled from ravilo-ui (TitlePageTabs.kt, PersonProfile.kt); see op-tv.js. */
+.optv .op-hero { position: absolute; left: 0; top: 0; right: 0; height: 640px; }
+.optv .op-hero .pic { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.optv .op-hero::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--hero-tint), var(--hero-floor); }
+.optv .op-dt { position: absolute; z-index: 2; left: 96px; top: 250px; width: 1100px; }
+.optv .op-dt h1 { font: 700 88px/96px 'Space Grotesk', sans-serif; letter-spacing: -2px; margin: 0; }
+.optv .op-dt .meta { margin-top: 18px; font-size: 30px; line-height: 40px; color: var(--ink-soft); }
+.optv .op-tabs { position: absolute; z-index: 2; left: 96px; top: 560px; display: flex; }
+.optv .op-tabs .t { font-size: 30px; line-height: 40px; padding: 14px 28px; border-radius: 34px; color: var(--ink-soft); margin-right: 12px; }
+.optv .op-tabs .t.on { color: var(--ink); background: var(--card-2); }
+.optv .op-cast { position: absolute; z-index: 2; left: 96px; top: 700px; display: flex; }
+.optv .op-cast .c { width: 264px; margin-right: 24px; text-align: center; }
+.optv .op-cast .tl-face { width: 212px; height: 212px; font-size: 76px; }
+.optv .op-cast .c.focused .tl-face { transform: scale(1.08); box-shadow: 0 0 0 8px var(--ring), 0 24px 60px rgba(0,0,0,.5); }
+.optv .op-cast .n { margin-top: 26px; font-size: 34px; line-height: 44px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.optv .op-cast .r { margin-top: 4px; font-size: 28px; line-height: 36px; color: var(--ink-soft); }
+
+.optv .op-person { position: absolute; left: 96px; top: 170px; display: flex; align-items: center; }
+.optv .op-person .tl-face { width: 240px; height: 240px; font-size: 88px; margin-right: 56px; }
+.optv .op-person h1 { font: 700 88px/96px 'Space Grotesk', sans-serif; letter-spacing: -2px; margin: 0; }
+
+/* ---- the face sheet ---------------------------------------------------------------------------- */
+.optv .op-sheet-lb { position: absolute; font: 600 24px/32px 'Sora', sans-serif; color: var(--ink-soft); letter-spacing: .5px; text-transform: uppercase; }
+
+/* ================================================================================================
+   STAND-INS — never a photograph. A person's "photo" is a flat colour with a drawn head-and-shoulders
+   silhouette (op-tv.js / op-phone.js FACE); a video's picture is a gradient scene with no person in it.
+   ================================================================================================ */
+.ph-anna { background: #d9826b; } .ph-anna .sil { fill: #6d2f22; }
+.ph-ben  { background: #5aa7a0; } .ph-ben  .sil { fill: #1d4d49; }
+.ph-joe  { background: #b9a27a; } .ph-joe  .sil { fill: #4e4030; }
+.sc-beach { background: linear-gradient(180deg, #7fc4e8 0%, #b9e0ef 42%, #2d86b5 43%, #3a9cc6 60%, #e8d3a2 61%, #d9bd84 100%); }
+.sc-snow { background: radial-gradient(40% 30% at 70% 30%, rgba(255,255,255,.55), transparent 70%), linear-gradient(180deg, #a9b8cc 0%, #d8e1ec 55%, #f1f4f8 56%, #c9d3df 100%); }
+.sc-stage { background: radial-gradient(30% 60% at 50% 15%, rgba(255,226,160,.65), transparent 70%), linear-gradient(180deg, #2a1020 0%, #5a1c34 55%, #3a2412 56%, #6b4a26 100%); }
+.sc-floor { background: radial-gradient(60% 50% at 30% 20%, rgba(255,240,210,.5), transparent 70%), linear-gradient(180deg, #d9c7a8 0%, #c8ae84 50%, #9c7a4e 51%, #b48c5a 100%); }
+.sc-party { background: radial-gradient(6% 10% at 20% 30%, #ff7a8a, transparent 70%), radial-gradient(6% 10% at 45% 22%, #ffd36b, transparent 70%), radial-gradient(6% 10% at 70% 34%, #7ad0ff, transparent 70%), linear-gradient(180deg, #3b2a5c 0%, #5d3f7a 60%, #2b1f40 100%); }
+.sc-lake { background: linear-gradient(180deg, #9fd0ea 0%, #cfe8f2 38%, #2f6f55 39%, #3d8064 48%, #2a6a8a 49%, #1f5672 100%); }
+.sc-tree { background: radial-gradient(3% 5% at 40% 40%, #ffd36b, transparent 70%), radial-gradient(3% 5% at 55% 55%, #ff8a7e, transparent 70%), radial-gradient(3% 5% at 47% 68%, #9fe0ff, transparent 70%), radial-gradient(18% 45% at 48% 55%, #1f5a3a, transparent 72%), linear-gradient(180deg, #3a1c14 0%, #5a2c1c 70%, #2a140c 100%); }
+.sc-road { background: linear-gradient(180deg, #8fc1e0 0%, #cfe6f0 45%, #7aa65a 46%, #5d8c43 70%, #4a4a4a 71%, #3a3a3a 100%); }
+.sc-snow2 { background: radial-gradient(4% 7% at 30% 60%, #fff, transparent 70%), radial-gradient(4% 7% at 62% 50%, #fff, transparent 70%), linear-gradient(180deg, #5d6f8c 0%, #8a9bb4 50%, #e6ecf3 51%, #cfd8e3 100%); }
+.sc-hall { background: radial-gradient(8% 12% at 25% 18%, rgba(255,226,170,.9), transparent 70%), radial-gradient(8% 12% at 75% 18%, rgba(255,226,170,.9), transparent 70%), linear-gradient(180deg, #2c1e2e 0%, #4a3040 55%, #6a4a3a 56%, #3e2a22 100%); }
+.sc-drive { background: linear-gradient(180deg, #f0b27a 0%, #e98a6a 30%, #6b4a6b 52%, #2c2a3a 53%, #3a3a46 100%); }
+.sc-ferry { background: linear-gradient(180deg, #b3d4e8 0%, #dbe9f1 45%, #3a5f8a 46%, #2a4a70 100%); }
+.sc-pitch { background: repeating-linear-gradient(90deg, #3f8a3f 0 64px, #4a9a48 64px 128px); }
+.sc-tape { background: radial-gradient(70% 60% at 50% 45%, #8a6a4a, #3a2a1c 80%); }
+.sc-reel { background: radial-gradient(60% 55% at 50% 45%, #6b6152, #2a251e 85%); }
