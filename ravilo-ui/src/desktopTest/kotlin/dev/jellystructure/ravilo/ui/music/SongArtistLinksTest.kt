@@ -16,6 +16,10 @@ import dev.jellystructure.shared.tv.MusicTrackItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
 
 /** DEB-10996 (FR-7) — every named artist opens from a song: the sheet's rows and the player's artist line. */
 @OptIn(ExperimentalTestApi::class)
@@ -63,5 +67,23 @@ class SongArtistLinksTest {
         setContent { RemoteArtistLine(listOf(a, b), null); RemoteArtistLine(listOf(a), null) }
         assertFalse(SemanticsActions.OnClick in onNodeWithTag("remote-artist-0").fetchSemanticsNode().config)
         assertFalse(SemanticsActions.OnClick in onNodeWithTag("remote-artist").fetchSemanticsNode().config)
+    }
+
+    /** The overflow falls on the end of the line: the first name is as wide as it is alone, the last is the one cut. */
+    @Test fun `a narrow player line keeps the first names whole and cuts the end`() = runComposeUiTest {
+        val names = listOf("Kirsten Siggaard", "Tina Siel", "Johnny Hansen", "Soren Bundgaard").mapIndexed { i, n -> MusicArtistRef("id-$i", n) }
+        setContent {
+            androidx.compose.foundation.layout.Column {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(1000.dp)) { RemoteArtistLine(listOf(names[0]), null) }
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(260.dp)) { RemoteArtistLine(names, null) }
+            }
+        }
+        val alone = onNodeWithTag("remote-artist").fetchSemanticsNode().boundsInRoot
+        val first = onNodeWithTag("remote-artist-0").fetchSemanticsNode().boundsInRoot
+        val second = onNodeWithTag("remote-artist-1").fetchSemanticsNode().boundsInRoot
+        assertEquals(alone.width, first.width)
+        assertTrue(second.left >= first.right, "names must not overlap")
+        val last = onAllNodesWithTag("remote-artist-3").fetchSemanticsNodes().firstOrNull()
+        if (last != null) assertTrue(last.boundsInRoot.right <= first.left + 260.dp.value * 3f)
     }
 }

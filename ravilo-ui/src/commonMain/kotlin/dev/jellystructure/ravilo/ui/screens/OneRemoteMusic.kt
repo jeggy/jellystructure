@@ -58,10 +58,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -709,10 +711,40 @@ internal fun RemoteArtistLine(artists: List<dev.jellystructure.shared.tv.MusicAr
         name(a.name, modifier.then(if (onOpenArtist != null) Modifier.tap { onOpenArtist(a.id) } else Modifier).testTag("remote-artist"))
         return
     }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    ArtistNamesLayout(modifier) {
         artists.forEachIndexed { i, a ->
             if (i > 0) Text(", ", color = colors.accentSecondary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1)
-            name(a.name, Modifier.weight(1f, fill = false).then(if (onOpenArtist != null) Modifier.tap { onOpenArtist(a.id) } else Modifier).testTag("remote-artist-$i"))
+            name(a.name, Modifier.then(if (onOpenArtist != null) Modifier.tap { onOpenArtist(a.id) } else Modifier).testTag("remote-artist-$i"))
         }
     }
 }
+
+/** Lays `name, sep, name, sep, name…` left to right, each child given only the width the ones before it left, so the first
+ *  names stay whole and the overflow (an ellipsis on the name that no longer fits) falls on the end of the line. A name
+ *  with less than [MIN_NAME_DP] left, and the `, ` before it, are not placed. */
+@Composable
+private fun ArtistNamesLayout(modifier: Modifier, content: @Composable () -> Unit) {
+    val minName = with(LocalDensity.current) { MIN_NAME_DP.dp.roundToPx() }
+    Layout(content, modifier) { measurables, constraints ->
+        val placed = ArrayList<Pair<androidx.compose.ui.layout.Placeable, Int>>()
+        var x = 0
+        var i = 0
+        while (i < measurables.size) {
+            val sep = if (i % 2 == 1) measurables[i].measure(Constraints(maxHeight = constraints.maxHeight)) else null
+            val nameM = measurables[if (sep != null) i + 1 else i]
+            val room = if (constraints.hasBoundedWidth) constraints.maxWidth - x - (sep?.width ?: 0) else Constraints.Infinity
+            if (room < minName && placed.isNotEmpty()) break
+            val name = nameM.measure(Constraints(maxWidth = room.coerceAtLeast(0), maxHeight = constraints.maxHeight))
+            if (sep != null) { placed += sep to x; x += sep.width }
+            placed += name to x
+            x += name.width
+            i += if (sep != null) 2 else 1
+        }
+        val h = placed.maxOfOrNull { it.first.height } ?: 0
+        layout(x.coerceIn(constraints.minWidth, constraints.maxWidth.coerceAtLeast(constraints.minWidth)), h.coerceIn(constraints.minHeight, constraints.maxHeight.coerceAtLeast(constraints.minHeight))) {
+            placed.forEach { (p, px) -> p.placeRelative(px, (h - p.height) / 2) }
+        }
+    }
+}
+
+private const val MIN_NAME_DP = 24
