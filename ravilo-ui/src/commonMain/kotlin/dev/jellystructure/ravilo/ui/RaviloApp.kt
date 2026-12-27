@@ -4244,6 +4244,9 @@ fun RaviloApp(
                     else (if (barShows(dest)) RaviloDimens.bottomNavHeight else 0.dp) + (if (anyMusicBarOver(dest)) RaviloDimens.musicMiniBarHeight else 0.dp),
                 )
             }
+        }
+        // DEB-11041 — the sheets are hosted wherever a song's ⋯ can be pressed: a wide browser window too.
+        if (dev.jellystructure.ravilo.ui.music.hostsMusicSheets(isTvPlatform, dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily.current)) {
             // DEB-2254 (FR-3, FR-4, FR-14) — one picker and one name sheet over every music page.
             val playlistWrites = remember(apiClient) { apiClient.asPlaylistWrites() }
             dev.jellystructure.ravilo.ui.music.PlaylistHost(playlistWrites)
