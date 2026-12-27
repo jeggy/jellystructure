@@ -1,0 +1,62 @@
+/* ================================================================================================
+   tl-desk.css — the Timeline page on the desktop (and the web, which draws the same page). Loads AFTER
+   ../../ravilo/desktop-directions.css, whose window, sidebar, toolbar, .pad, .rh, .h1 and tokens are used
+   as they are. New rules are .tld-*, inside the window that carries .tld.
+
+   Desktop density (R337): 28 dp padding, tiles 236 × 133 dp at 1200 wide and filling four columns at
+   1280, 13 sp title SemiBold in `text`, 12 sp caption, a tile that does not grow. Browse's desktop chip
+   (12.5 sp SemiBold, 13 × 7 dp, fill text at 7 %).
+
+   CANVAS: the shell's sidebar is glass (backdrop-filter) in production; here it is drawn flat, because
+   backdrop-filter breaks the screenshot render.
+   ================================================================================================ */
+html, body { background: #d9dbe2; }
+body { margin: 0; }
+.frame.dkf { position: relative; padding: 32px; display: inline-block; }
+.check { position: absolute; z-index: 99; left: 0; right: 0; top: 0; background: #e0393a; color: #fff; font: 700 14px 'Sora'; padding: 8px; }
+.win.tld { height: 800px; }
+.win.tld .mside { -webkit-backdrop-filter: none; backdrop-filter: none; background: #12151e; }
+
+.tld-body { overflow-y: auto; scrollbar-width: none; }
+.tld-hdr { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding-top: 4px; }
+.tld-hdr .h1 { margin: 6px 0 4px; }
+.tld-chips { display: flex; gap: 8px; }
+.tld-chip { display: inline-flex; align-items: center; height: 30px; padding: 0 9px 0 13px; border-radius: 15px; background: rgba(var(--fg), .07);
+  color: var(--ink-soft); font: 600 12.5px 'Sora', sans-serif; white-space: nowrap; }
+.tld-chip .cv { width: 14px; height: 14px; margin-left: 4px; }
+
+.tld-row { display: flex; gap: 18px; }
+.tld-row .tld-tile { width: 232px; flex: none; }
+.tld-band { position: relative; }
+.tld-bh { position: sticky; top: 0; z-index: 4; display: flex; align-items: baseline; gap: 8px; padding: 22px 0 12px; background: var(--bg); }
+.tld-bh h4 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.tld-bh span { font: 400 12.5px 'Space Grotesk', sans-serif; color: var(--ink-soft); }
+.tld-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 18px; padding-bottom: 6px; }
+
+.tld-tile .art { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--card); }
+.tld-tile .pic { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.tld-tile .pic.fb { display: flex; align-items: center; justify-content: center; text-align: center; }
+.tld-tile .pic.fb span { color: rgba(255,255,255,.7); font: 700 13px/1.25 'Sora', sans-serif; padding: 8px; }
+.tld-tile .dim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,.38); }
+.tld-tile .wb { position: absolute; top: 7px; right: 7px; width: 22px; height: 22px; border-radius: 50%; background: rgba(8,10,16,.72); color: #fff; display: flex; align-items: center; justify-content: center; }
+.tld-tile .wb svg { width: 13px; height: 13px; }
+.tld-tile .pb { position: absolute; left: 10px; right: 10px; bottom: 9px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.25); }
+.tld-tile .pb i { display: block; height: 3px; border-radius: 2px; background: var(--accent-2); }
+.tld-tile .t { font: 600 13px 'Sora', sans-serif; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.tld-tile .s { font: 400 12px 'Sora', sans-serif; margin-top: 2px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.sc-beach { background: linear-gradient(180deg, #7fc4e8 0%, #b9e0ef 42%, #2d86b5 43%, #3a9cc6 60%, #e8d3a2 61%, #d9bd84 100%); }
+.sc-snow { background: radial-gradient(40% 30% at 70% 30%, rgba(255,255,255,.55), transparent 70%), linear-gradient(180deg, #a9b8cc 0%, #d8e1ec 55%, #f1f4f8 56%, #c9d3df 100%); }
+.sc-stage { background: radial-gradient(30% 60% at 50% 15%, rgba(255,226,160,.65), transparent 70%), linear-gradient(180deg, #2a1020 0%, #5a1c34 55%, #3a2412 56%, #6b4a26 100%); }
+.sc-floor { background: radial-gradient(60% 50% at 30% 20%, rgba(255,240,210,.5), transparent 70%), linear-gradient(180deg, #d9c7a8 0%, #c8ae84 50%, #9c7a4e 51%, #b48c5a 100%); }
+.sc-party { background: radial-gradient(6% 10% at 20% 30%, #ff7a8a, transparent 70%), radial-gradient(6% 10% at 45% 22%, #ffd36b, transparent 70%), radial-gradient(6% 10% at 70% 34%, #7ad0ff, transparent 70%), linear-gradient(180deg, #3b2a5c 0%, #5d3f7a 60%, #2b1f40 100%); }
+.sc-lake { background: linear-gradient(180deg, #9fd0ea 0%, #cfe8f2 38%, #2f6f55 39%, #3d8064 48%, #2a6a8a 49%, #1f5672 100%); }
+.sc-tree { background: radial-gradient(3% 5% at 40% 40%, #ffd36b, transparent 70%), radial-gradient(3% 5% at 55% 55%, #ff8a7e, transparent 70%), radial-gradient(3% 5% at 47% 68%, #9fe0ff, transparent 70%), radial-gradient(18% 45% at 48% 55%, #1f5a3a, transparent 72%), linear-gradient(180deg, #3a1c14 0%, #5a2c1c 70%, #2a140c 100%); }
+.sc-road { background: linear-gradient(180deg, #8fc1e0 0%, #cfe6f0 45%, #7aa65a 46%, #5d8c43 70%, #4a4a4a 71%, #3a3a3a 100%); }
+.sc-snow2 { background: radial-gradient(4% 7% at 30% 60%, #fff, transparent 70%), radial-gradient(4% 7% at 62% 50%, #fff, transparent 70%), linear-gradient(180deg, #5d6f8c 0%, #8a9bb4 50%, #e6ecf3 51%, #cfd8e3 100%); }
+.sc-hall { background: radial-gradient(8% 12% at 25% 18%, rgba(255,226,170,.9), transparent 70%), radial-gradient(8% 12% at 75% 18%, rgba(255,226,170,.9), transparent 70%), linear-gradient(180deg, #2c1e2e 0%, #4a3040 55%, #6a4a3a 56%, #3e2a22 100%); }
+.sc-drive { background: linear-gradient(180deg, #f0b27a 0%, #e98a6a 30%, #6b4a6b 52%, #2c2a3a 53%, #3a3a46 100%); }
+.sc-ferry { background: linear-gradient(180deg, #b3d4e8 0%, #dbe9f1 45%, #3a5f8a 46%, #2a4a70 100%); }
+.sc-pitch { background: repeating-linear-gradient(90deg, #3f8a3f 0 22px, #4a9a48 22px 44px); }
+.sc-tape { background: radial-gradient(70% 60% at 50% 45%, #8a6a4a, #3a2a1c 80%); }
+.sc-reel { background: radial-gradient(60% 55% at 50% 45%, #6b6152, #2a251e 85%); }

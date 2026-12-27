@@ -1,0 +1,7 @@
+/* tl-fonts.css — the three house families, from the shipped self-hosted woff2 in design/app/fonts/
+   (linked by path, not copied). Used by the TV, phone and desktop frames instead of the mockup
+   stylesheets' Google Fonts @import, because those stylesheets also carry mockup rules (.tile, .chip,
+   .tab, .pop …) that collide with this round's markup. No network reference. */
+@font-face { font-family: 'Sora'; font-weight: 100 900; font-style: normal; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 300 700; font-style: normal; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 100 800; font-style: normal; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }

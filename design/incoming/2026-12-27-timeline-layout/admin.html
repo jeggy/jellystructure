@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>The Timeline layout for a collection — admin frames</title>
+<!--
+  admin.html — the admin frames. LINKED, NOT COPIED: ../../app/wf.css and ../../app/app.css (the served
+  set; fonts from design/app/fonts/). tl-admin.css loads last: three proposed .field rules for the
+  Recorded field, and the canvas frame.
+  ?theme=light|dark  (default dark). Frame ids carry the theme.
+-->
+<script>(function () { var t = new URLSearchParams(location.search).get('theme'); document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark'); })();</script>
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="tl-admin.css">
+</head>
+<body>
+<div class="frames" id="frames"></div>
+<script src="tl-data.js"></script>
+<script src="tl-admin.js"></script>
+<script>
+document.getElementById('frames').innerHTML = window.TLAD.frames(document.documentElement.getAttribute('data-theme'));
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+/* ================================================================================================
+   tl-admin.css — what the admin additions need beyond wf.css + app.css (linked, not copied).
+
+   THE COLLECTION EDITOR NEEDS NO NEW CSS. Its Layout card and its Timeline card are built only from
+   wf.css classes (.card .tiny .muted .toggle .btn) and the inline styles the shipped editor already
+   writes (RaviloConfig.kt openChannelEditorPage), so promoting it is Kotlin only.
+
+   THE RECORDED FIELD needs three rules, proposed for wf.css next to `.field` (an addition, no deletion):
+     .field .rec-src   the one word saying where the value came from — normal case, weight 400, in
+                       --ink-soft (the brief's "dim"; --ink-dim is 2.5 : 1 dark / 1.7 : 1 light, so not
+                       for words a person reads — SKILL-house.md, Contrast)
+     .field .rec-err   the refusal line, --bad in dark and the light theme's own darker red (#ad3528,
+                       the value app.css already uses for an error on a light page)
+     .field .input.rec-bad   the refused input's edge
+   ------------------------------------------------------------------------------------------------
+   Everything else in this file is canvas-only (the frame around each picture) and never promotes.
+   ================================================================================================ */
+
+/* ---- proposed for wf.css ------------------------------------------------------------------------ */
+.field .rec-src { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--ink-soft); margin-left: 6px; }
+.field .rec-err { font-size: .76rem; color: #ff8a7e; white-space: nowrap; }
+[data-theme="light"] .field .rec-err { color: #ad3528; }
+.field .input.rec-bad { border-color: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
+
+/* ---- canvas only -------------------------------------------------------------------------------- */
+html, body { background: #d9dbe2; }
+.frames { display: flex; flex-direction: column; align-items: flex-start; }
+.frame.adf { position: relative; width: 1120px; box-sizing: border-box; padding: 28px 32px 32px; margin-bottom: 32px; background: var(--bg); color: var(--ink);
+  --blur: none; }   /* production cards are glass; a canvas cannot render backdrop-filter, so they are drawn flat here */
+.frame.adf::before { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; opacity: var(--ambient);
+  background: radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.16), transparent 60%), radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.14), transparent 55%); }
+.frame.adf > * { position: relative; }
+.frame.adf.narrow { width: 760px; }
+.sh-cap { font: 600 .72rem 'Sora', sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); margin: 18px 0 8px; }
+.sh-cap:first-of-type { margin-top: 0; }
