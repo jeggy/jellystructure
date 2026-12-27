@@ -187,12 +187,38 @@ source keeps today's rule (an empty row only, unless forced), and a human-touche
   tier and the order the tiers run in, the trust rule the player applies (`trustedCreditsStartMs`), the
   DTO and every client. No migration.
 - FR-SEG2-3a changes nothing about which seasons a scheduled pass visits. It reaches a season only when
-  that season is already enqueued (an episode with no row, or with an implausible one). Re-running the
-  seasons that already hold heuristic rows is a separate pass.
+  that season is already enqueued (an episode with no row, or with an implausible one). The seasons that
+  already hold heuristic rows are visited by FR-SEG2-3b.
 - Acceptance: a `linuxX64Test` on `detectOutroFingerprintsForSeason(force = false)` showing that
   (1) a heuristic row whose tail matches its siblings becomes `fingerprint` at the consensus start;
   (2) a heuristic row that is locked or has `checkedAt` set stays; (3) a `chapter` row stays; and
   (4) a heuristic row whose pairs never match stays `heuristic`.
+
+**FR-SEG2-3b — Each season that already holds heuristic rows is visited once.** Decided on 2026-12-27
+(DEB-10880): the owner approved one pass over the existing library. On production that is 382 seasons.
+The scheduled `detect_segments` pass also enqueues, unforced, a season that meets all of these:
+- it has two or more single-part episodes;
+- at least one of its episodes has a `heuristic` credits row that no person has written, locked or confirmed;
+- it has no visit record.
+
+The visit record is `item_step_run` with `item_id` = the series id and `step` =
+`outro_over_heuristic:S<season>`. It is written when that season's outro pass finishes. It is not
+written when the pass stops for playback or is cancelled, so the season is offered again on the next
+pass. Its `detail` says how many rows the pass upgraded.
+
+- The season is enqueued as the existing `segments_season` job under the existing dedup key. A season
+  that is already queued is not queued twice, and nothing new appears in the admin.
+- It is ordinary background segments work: it stops for playback (DEB-5535) and can be seen and
+  cancelled on the Jobs page. Measured cost: about 61,550 pairwise correlations and 2,242 tail decodes,
+  roughly 4–7 hours of background work.
+- A season with a visit record that later gains an episode is still enqueued by the existing rule, and
+  FR-SEG2-3a applies there as before.
+- No migration (`item_step_run.step` is free text, and nothing else reads this key), no wire change,
+  no client change.
+- Acceptance: a `linuxX64Test` on the enqueue decision showing that a season is enqueued when it has an
+  untouched heuristic row and no record. It is not enqueued when it has the record, when all its
+  heuristic rows are locked or confirmed, or when it has only one episode. A second test shows that the
+  record is written when the outro pass finishes and not when it stops for playback.
 
 ### D. Harden the credits heuristic (movies + standalone episodes)
 #### FR-SEG2-4 — Validate the coincidence's position; prefer the credits-like one, not the first
