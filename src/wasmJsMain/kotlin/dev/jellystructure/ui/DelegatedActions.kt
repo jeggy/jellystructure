@@ -109,6 +109,7 @@ private fun installImageFallback(): Unit = js("""(function(){
         p.style.background = img.getAttribute('data-fallback-color') || '';
         var initials = img.getAttribute('data-fallback-initials');
         img.remove();
+        p.classList.remove('has-photo');
         p.insertAdjacentText('beforeend', initials);
     }, true);
 })()""")

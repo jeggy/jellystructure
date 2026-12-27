@@ -1062,7 +1062,7 @@ fun Route.tvRoutes(
                         if (ids.any { dev.jellystructure.music.musicVisible(it, allowed, emptySet(), emptySet(), emptyList()) }) "yes" else "no_access"
                     },
                 ),
-                avatarUrl = RaviloImageUrl.avatar(uid, jfAvatarTags[uid]),
+                avatarUrl = RaviloImageUrl.avatarOrNull(uid, jfAvatarTags[uid]),
                 devices = userDevices.map { d ->
                     val decode = deviceService.decodeCapabilities(d.deviceId, d.jellyfinUserId)
                     val history = deviceService.versionHistory(d.deviceId)   // Phase 259 (FR-259-6)

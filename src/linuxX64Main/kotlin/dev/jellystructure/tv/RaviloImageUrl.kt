@@ -33,6 +33,8 @@ object RaviloImageUrl {
     // avatar's source of truth is Jellyfin's user record, not a jellystructure-managed asset.
     fun avatar(userId: String, tag: String? = null) =
         if (tag != null) "/api/tv/image/user/$userId/avatar?v=$tag" else "/api/tv/image/user/$userId/avatar"
+    /** The admin overview's avatar: null when Jellyfin has no photo, so the admin shows initials. */
+    fun avatarOrNull(userId: String, tag: String?): String? = tag?.let { avatar(userId, it) }
     /** R194 — a season's own poster; 404s when the season has no poster on disk (client falls back to
      *  [poster], the series' own). */
     fun seasonPoster(seriesId: String, season: Int, v: Long? = null) =

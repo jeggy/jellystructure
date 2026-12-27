@@ -24,10 +24,10 @@ private fun usrInitials(name: String): String {
 }
 /** DEB-7902 (FR-11) — the person card's larger chip (`usr-av-lg`). */
 private fun usrAvatarChip(userId: String, username: String, avatarUrl: String?): String {
-    if (avatarUrl != null) {
-        return """<span class="usr-av usr-av-lg has-photo"><img class="av-img" src="${avatarUrl.esc()}" alt=""></span>"""
-    }
     val g = (userId.hashCode().let { if (it < 0) -it else it }) % USR_GRADIENT_COUNT
+    if (avatarUrl != null) {
+        return """<span class="usr-av usr-av-lg has-photo usr-g$g"><img class="av-img" src="${avatarUrl.esc()}" alt="" data-fallback-initials="${usrInitials(username).esc()}"></span>"""
+    }
     return """<span class="usr-av usr-av-lg usr-g$g">${usrInitials(username).esc()}</span>"""
 }
 
