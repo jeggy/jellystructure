@@ -1,5 +1,16 @@
 # The Timeline layout for a collection · REPORT
 
+> **Adopted 2026-12-27 and pruned to this file.** The owner picked TV **A** (a heading per band), **two chips**
+> (Order, Group), and **no phone scrubber**; desktop and admin were adopted as drawn. Promoted by hand:
+> - `design/app/wf.css`: the three Recorded-field rules (`.field .rec-src`, `.rec-err`, `.input.rec-bad`).
+> - `design/ravilo/ravilo.css`: `.tl-*` (TV header, chips, band heading, caption, the list's sample line).
+> - `design/ravilo/mobile/ravilo-phone.css`: `.tlp-*`.
+> - `design/ravilo/desktop-directions.css`: `.tld-*`.
+>
+> Not promoted: B (the spine), the combined button, the year scrubber, and the canvas. The collection editor
+> needed no CSS. The round's sources and 28 PNGs are read from `5298f92e2`. Spec changes made since this
+> report: the list opens on its first row (FR-7), and Group by People (FR-15) is drawn in DEB-11110.
+
 A product-design round: every jellystructure instance ships this. It draws FR-2, FR-5, FR-6, FR-7 and
 FR-9 of `specs/ravilo/requirements/a-collection-can-use-the-timeline-layout.md` on TV, phone, desktop and
 admin. It uses the brief's stand-in data only: one collection, `Home movies`, 17 invented videos, and

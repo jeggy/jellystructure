@@ -1487,3 +1487,37 @@ body.fd-line #chrome { bottom: 122px; }
 .so-opt.cur .so-radio::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--accent); }
 .so-opt.cur { background: rgba(255,255,255,.07); }
 .so-opt.focused { border-color: var(--ring); box-shadow: 0 0 0 3px var(--ring-glow); background: rgba(255,255,255,.09); }
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   DEB-11094 — a collection's Timeline page on the TV (and Samsung, which draws the same page).
+   Spec: specs/ravilo/requirements/a-collection-can-use-the-timeline-layout.md (FR-6, FR-7, FR-9).
+   Round: design/incoming/2026-12-27-timeline-layout/ (5298f92e2; pruned to its REPORT.md). The owner's picks of
+   2026-12-27: A (a heading per band, as on Home) and two chips (Order, Group). Not promoted: B (the spine), the
+   combined button, the canvas.
+
+   Nothing here is a new component. The tile is Home's landscape tile (Tile.kt: 256 × 144 dp, 1.10 in focus, a 3 dp
+   ring, the title fallback); the list is Browse's sort list (.fpop here, SortPopover in the Kotlin) and it opens on
+   its first row (FR-7). Sizes are stage px on the 1920 stage, read from ravilo-ui, not from the older rules above.
+   The Samsung floor holds: no grid, no flex gap, no filter.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+/* the header: the collection's name, then Order and Group — Browse's sort chip with a chevron (it opens a list).
+   Room is left after Group for the People control (DEB-11110). The chip does not grow in focus. */
+.tl-hdr { display: flex; align-items: center; height: 64px; padding: 0 96px; white-space: nowrap; }
+.tl-hdr h1 { font: 700 56px/64px 'Space Grotesk', sans-serif; letter-spacing: -1.2px; margin-right: 40px; }
+.tl-chip { display: flex; align-items: center; height: 64px; padding: 0 24px 0 28px; margin-right: 20px; border-radius: 36px;
+  background: var(--card-2); color: var(--ink-soft); font-size: 28px; }
+.tl-chip svg { width: 28px; height: 28px; margin-left: 10px; }
+.tl-chip.focused { color: var(--ink); box-shadow: 0 0 0 4px var(--ring); }
+/* a band: ContentRow's heading (16 sp Space Grotesk SemiBold) and DEB-3983's count, with the word: `2025–2029 · 3 videos`.
+   The count is --ink-soft, not the shipped 13 sp textDim (4.13 : 1 on the aurora page). With None the one band has
+   no heading; Undated is always the last band. */
+.tl-band-h { display: flex; align-items: baseline; height: 40px; padding: 0 96px; margin-bottom: 20px; white-space: nowrap; }
+.tl-band-h b { font: 600 32px/40px 'Space Grotesk', sans-serif; letter-spacing: -.6px; color: var(--ink); }
+.tl-band-h span { font: 400 26px/40px 'Space Grotesk', sans-serif; color: var(--ink-soft); margin-left: 10px; }
+/* the tile's caption: the recorded date at its own precision, then the runtime (FR-6); On this day says how long
+   ago instead (FR-9). Under the title, 14 sp, --ink-soft. */
+.tl-cap { font-size: 28px; line-height: 36px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the list's second line: the label the newest dated video would get under that choice (2026, 2025–2029, 2020s),
+   hidden when nothing is dated, absent on None (FR-7) */
+.fpop .opt .tl-sample { display: block; font-size: 24px; line-height: 32px; color: var(--ink-soft); }
+.fpop .opt.focused .tl-sample { color: #0a0c13; opacity: .72; }

@@ -340,3 +340,16 @@ a{color:#9d93ff}a:hover{color:#c7c0ff}
 .sw>div.on i{box-shadow:0 0 0 3px var(--accent)}
 .sw>div.on{color:var(--ink);font-weight:600}
 .gtog{margin-left:auto;width:42px;height:24px;border-radius:12px;background:var(--accent);position:relative}.gtog:after{content:"";position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+/* DEB-11094 — a collection's Timeline page on the desktop and web (FR-6, FR-7 of a-collection-can-use-the-timeline-layout.md;
+   round 2026-12-27-timeline-layout, 5298f92e2). Browse's desktop chip; four landscape columns at 1280; each band's heading
+   sticks at the top of the page body while its band scrolls; tiles do not grow (R337). */
+.tld-hdr{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding-top:4px}
+.tld-chips{display:flex;gap:8px}
+.tld-chip{display:inline-flex;align-items:center;height:30px;padding:0 9px 0 13px;border-radius:15px;background:rgba(var(--fg),.07);color:var(--ink-soft);font:600 12.5px 'Sora',sans-serif;white-space:nowrap}
+.tld-chip .cv{width:14px;height:14px;margin-left:4px}
+.tld-band{position:relative}
+.tld-bh{position:sticky;top:0;z-index:4;display:flex;align-items:baseline;gap:8px;padding:22px 0 12px;background:var(--bg)}
+.tld-bh h4{margin:0;font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;letter-spacing:-.01em}
+.tld-bh span{font:400 12.5px 'Space Grotesk',sans-serif;color:var(--ink-soft)}
+.tld-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 18px;padding-bottom:6px}
+.tld-tile .s{font:400 12px 'Sora',sans-serif;margin-top:2px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -317,6 +317,13 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
 .field label { font-size: .76rem; font-weight: 600; letter-spacing: .02em; color: var(--ink-soft); text-transform: uppercase; }
 .field .hint { font-size: .76rem; color: var(--ink-soft); }
+/* DEB-11094 (a-collection-can-use-the-timeline-layout.md FR-2) — a home video's Recorded field. The source word
+   beside the label (set by you / from the file / from Jellyfin / not known) is normal case in --ink-soft, never
+   --ink-dim (2.5 : 1 dark, 1.7 : 1 light). The refusal line takes the light theme's own darker red (6.33 : 1). */
+.field .rec-src { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--ink-soft); margin-left: 6px; }
+.field .rec-err { font-size: .76rem; color: #ff8a7e; white-space: nowrap; }
+[data-theme="light"] .field .rec-err { color: #ad3528; }
+.field .input.rec-bad { border-color: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════════════
    DEB-8240 — Settings saves from anywhere on a phone, and never loses an edit silently.
