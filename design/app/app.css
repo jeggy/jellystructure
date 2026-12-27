@@ -772,6 +772,12 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
 }
 
 /* ══ The artwork studio (DEB-10847; the-admin-makes-a-poster-or-backdrop-from-the-video.md FR-1..FR-3, FR-6, FR-13) — promoted from round 2026-12-26-artwork-studio ══ */
+/* The poster-text faces (FR-4.2): SIL OFL 1.1, licences beside the files, Latin-1 plus Latin Extended-A. They draw the picture only and never style the admin. */
+@font-face { font-family: 'Bebas Neue'; font-weight: 400; font-display: swap; src: url('fonts/bebas-neue.woff2') format('woff2'); }
+@font-face { font-family: 'Archivo Black'; font-weight: 400; font-display: swap; src: url('fonts/archivo-black.woff2') format('woff2'); }
+@font-face { font-family: 'Playfair Display'; font-weight: 400 900; font-display: swap; src: url('fonts/playfair-display.woff2') format('woff2'); }
+@font-face { font-family: 'Caveat'; font-weight: 400 700; font-display: swap; src: url('fonts/caveat.woff2') format('woff2'); }
+
 /* ── the studio surface ─────────────────────────────────────────────────────────────────────── */
 
 /* The stage is dark in BOTH themes: a picture is judged on a neutral dark, as a light page would
