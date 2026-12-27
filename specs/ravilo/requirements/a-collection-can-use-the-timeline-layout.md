@@ -12,6 +12,7 @@ Task: DEB-11072
 Owner's decisions, 2026-12-27, from the Decisions tab:
 - The layout is called **Timeline** (decision `e3369e1e`). The existing layout is called **Rows**.
 - **On this day** ships right after the Timeline page, as its own piece (decision `3988b832`). It is FR-9 below.
+- **On TV, a heading above each band**, as Home's row titles with a count, not a timeline spine (DEB-11094, decision `d87e85b1`).
 - **Two separate chips** in the header, Order and Group, not one combined button (DEB-11094, decision `00ef9fb3`).
 - **No year scrubber** on phone, desktop or web (DEB-11094, decision `02d36764`).
 
@@ -21,6 +22,10 @@ Owner's decisions, 2026-12-27, from the Decisions tab:
 
 That ask is FR-10 to FR-14: **own people**, who are added by hand and have their own photo, and a **People** filter on
 the Timeline page.
+
+> Owner, DEB-11094, 2026-12-27, after picking the round's options: *"Also be able to group by people"*
+
+That ask is FR-15: **People** as a fifth *Group* value.
 
 ## Scope
 
@@ -55,6 +60,7 @@ the Timeline page.
 - **A second design round, for people** (FR-10 to FR-14):
   - the admin's own-people editor and the home video's Cast tab;
   - the People control and its picker on the Timeline page;
+  - the page grouped by People (FR-15);
   - an own person on the detail page and on the person page.
 
   It follows the first round and draws the header with all three controls.
@@ -178,6 +184,7 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 - **5 years** gives bands that start on a year divisible by 5, labelled `2015–2019`.
 - **Decade** gives bands that start on a year divisible by 10, labelled `2010s`.
 - **None** gives one band with no label.
+- **People** gives one band per person (FR-15).
 - A band with no videos is not drawn.
 - Each label carries the band's count (`12 videos`, `1 video`).
 - **Undated** is always the last band, whatever the Order. With *None* too, it is its own labelled band after the
@@ -328,6 +335,29 @@ All additions are optional fields with defaults (R318).
 - **Samsung** draws the same as the TV (FR-8).
 - **New strings** go into every language table: *People*, *Clear*, *No videos with all of them*, and the count `n videos` (already added in FR-6).
 
+### FR-15 — Group by People
+
+- **Where it is.** *People* is a fifth value in the *Group* list, after *Decade* and before *None*. It is offered only
+  when `timeline.people` is not empty (FR-13), so it needs no wire change.
+- **Bands.**
+  - There is one band per person credited on at least one video. Each band holds every video that credits them.
+  - A video with several people is in **each** of their bands. The count on a band counts that band's videos.
+  - Bands follow `timeline.people`'s order: the person in the most videos first, then by name. *Order* does not
+    reorder the bands.
+  - The last band is **No people added**, holding the videos that credit no one. It is not drawn when it is empty.
+- **Inside a band.** Videos follow *Order* by recorded date, and undated videos come last, ordered by title.
+- **The heading.** The person's photo (or their initials) as a small circle, then their name and the count:
+  `Anna · 9 videos`.
+- **With the People filter (FR-14).** The bands are built from the filtered videos. A picked person still gets a band.
+- **Remembered** like any Group value (FR-6). If the remembered value is *People* and the collection has no people
+  any more, the page uses the admin's default.
+- **Viewer only.** The admin's default *Group* (FR-3, FR-5) stays *Year*, *5 years*, *Decade* or *None*, so the rows
+  sent to older apps (FR-4) are unchanged.
+- **TV.** Each person's band is a row, and FR-7's movement holds: Down never skips a band. The same video can be met in
+  two rows.
+- **The Group list's example line** for *People* is the first band's name.
+- **New strings** go into every language table: *People* as a Group value (FR-14's string), and *No people added*.
+
 ## Acceptance
 
 - **`RecordedDateTest`** (`linuxX64Test`) covers each step of FR-1:
@@ -371,6 +401,9 @@ All additions are optional fields with defaults (R318).
   - On this day filtered;
   - Continue watching untouched;
   - the empty result.
+- **`TimelineGroupingTest`** also covers FR-15: one band per person in `timeline.people`'s order, a video with two
+  people in both bands, *No people added* last and dropped when empty, undated videos last inside a band, and the
+  bands built from the People filter's result.
 - **`:ravilo-ui:desktopTest`** gains the People control:
   - it is hidden with no people;
   - picking two people narrows the page;
@@ -404,6 +437,6 @@ people round follows it.
 1. **The recorded date:** FR-1 and FR-2, plus DEB-9243's amendment A-5. Backend, the admin's title page and the Library view. It needs no round: *Recorded* replaces the existing *Year* input, and the Library's no-date view is a chip in the existing chip styling (`k-hv`), with no new CSS.
 2. **Layout and wire:** FR-3, FR-4 and FR-5. Backend and admin; the editor follows the round.
 - **2b. Own people:** FR-10 to FR-13. Backend and admin; the admin follows the people round.
-3. **The Compose Timeline page:** FR-6, FR-7 and FR-14, plus own people on the detail and person pages.
-4. **The Samsung Timeline page:** FR-8 and FR-14, plus own people on the detail and person pages.
+3. **The Compose Timeline page:** FR-6, FR-7, FR-14 and FR-15, plus own people on the detail and person pages.
+4. **The Samsung Timeline page:** FR-8, FR-14 and FR-15, plus own people on the detail and person pages.
 5. **On this day:** FR-9, both client families.
