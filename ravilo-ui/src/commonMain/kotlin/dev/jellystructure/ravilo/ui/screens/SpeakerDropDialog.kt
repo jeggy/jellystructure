@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,6 +151,9 @@ internal fun BoxScope.SpeakerSoundLine(speaker: String, key: String = "sound.spe
     }
 }
 
+/** DEB-11096 (FR-20) — how far under the new player's clock row the speaker's volume readout starts: the clock's line (17 sp) and a gap. */
+internal val CALM_READOUT_BELOW_CLOCK = 36.dp
+
 /** DEB-10281 (FR-8) — how long the speaker's volume readout stays after the last key. */
 internal const val VOLUME_READOUT_MS = 2_500L
 
@@ -159,11 +163,14 @@ internal const val VOLUME_READOUT_MS = 2_500L
  * be turned off, so this is the one that is right.
  */
 @Composable
-internal fun BoxScope.SpeakerVolumeReadout(r: VolumeReadout) {
+internal fun BoxScope.SpeakerVolumeReadout(r: VolumeReadout, underClock: Boolean = false) {
     val colors = RaviloTheme.colors
     val percent = r.volume.percent.coerceIn(0, 100)
     Row(
-        Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 64.dp).width(520.dp)
+        Modifier.align(Alignment.TopEnd)
+            // DEB-11096 (FR-20; DEB-11088 FR-2) — in the new player the clock stands top right, so the readout stands under it, right-aligned to it, inside the gutter.
+            .then(if (underClock) Modifier.padding(top = RaviloDimens.tvSafeV + CALM_READOUT_BELOW_CLOCK, end = RaviloDimens.screenPadH) else Modifier.padding(top = 64.dp, end = 64.dp))
+            .width(520.dp)
             .background(Color(0xDB080A11), RoundedCornerShape(18.dp))
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
             .padding(horizontal = 28.dp, vertical = 22.dp)

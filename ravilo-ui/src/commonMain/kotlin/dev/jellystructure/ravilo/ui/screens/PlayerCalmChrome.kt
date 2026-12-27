@@ -544,13 +544,13 @@ private fun CalmScrubPreview(colors: RaviloColors, frame: ScrubPreviewFrame<Imag
 
 // ─── The top strip (phone, desktop) ───────────────────────────────────────────
 
-/** FR-9, FR-10 — Back on the left (on the Mac after the window buttons, as today), the clock and then *Play on a TV* on the right. [clock] is the one the page grows. */
+/** FR-9, FR-10, DEB-11096 (FR-20; FR-R337-9) — Back on the left (on the Mac after the window buttons, as today), the clock and then *Play on a TV* on the right, where on Linux the clock stands left of the window's close button. [clock] is the one the page grows. */
 @Composable
 private fun BoxScope.CalmTopStrip(
     m: CalmMetrics, shown: PlFocus?, castSlot: (@Composable () -> Unit)?, onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit, clock: @Composable () -> Unit,
 ) {
     Row(
-        Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = m.padH).padding(start = MAC_LIGHTS_PAD).padding(top = m.padTop).height(m.stripHeight),
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = m.padH).padding(start = MAC_LIGHTS_PAD, end = calmStripEndClearance(dev.jellystructure.ravilo.ui.seams.windowControlsWidth(false))).padding(top = m.padTop).height(m.stripHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val reduced = LocalReducedMotion.current
@@ -866,12 +866,21 @@ internal fun DrawScope.drawPipGlyph(c: Color) {
     drawRoundRect(c, Offset(size.width * 0.5f, size.height * 0.46f), Size(size.width * 0.34f, size.height * 0.26f), CornerRadius(1.5.dp.toPx()))
 }
 
-private fun DrawScope.drawFullscreenGlyph(c: Color) {
+/** FR-10 — four corner brackets, outward to enter full screen; DEB-11096 (FR-20) [inward] to leave it, as the shipped handset button draws it. */
+internal fun DrawScope.drawFullscreenGlyph(c: Color, inward: Boolean = false) {
     val w = 1.8.dp.toPx()
     val k = size.width * 0.34f
     val e = w / 2
+    val round = androidx.compose.ui.graphics.StrokeJoin.Round
+    if (inward) {
+        val a = size.width * 0.08f; val b = size.width * 0.38f; val d = size.width * 0.92f; val m = size.width * 0.62f
+        fun corner(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawPath(Path().apply { moveTo(x0, y0); lineTo(x1, y1); lineTo(x2, y2) }, c, style = Stroke(w, cap = StrokeCap.Round, join = round))
+        corner(b, a, b, b, a, b); corner(m, a, m, b, d, b); corner(b, d, b, m, a, m); corner(m, d, m, m, d, m)
+        return
+    }
     for ((x, y, dx, dy) in listOf(listOf(e, e, 1f, 1f), listOf(size.width - e, e, -1f, 1f), listOf(e, size.height - e, 1f, -1f), listOf(size.width - e, size.height - e, -1f, -1f))) {
-        drawPath(Path().apply { moveTo(x, y + dy * k); lineTo(x, y); lineTo(x + dx * k, y) }, c, style = Stroke(w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawPath(Path().apply { moveTo(x, y + dy * k); lineTo(x, y); lineTo(x + dx * k, y) }, c, style = Stroke(w, cap = StrokeCap.Round, join = round))
     }
 }
 

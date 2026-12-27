@@ -49,13 +49,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.i18n.str
+import dev.jellystructure.ravilo.ui.seams.PlayerFullscreen
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
 
 /**
  * DEB-10072 (DEB-9778 FR-9; frame phone-05) — ⋯ on the phone held sideways: a sheet down the right edge that holds what the row has no place for —
- * *Episodes*, *Next*, *Lock* and *Picture in picture* ([calmMoreItems]). Stateless: [PlayerScreenState.calmMore] does what a row says. It rises 12 dp
+ * *Episodes*, *Next*, *Lock*, *Picture in picture*, *Full screen* and *Rotate* ([calmMoreItems], DEB-11096 FR-20). Stateless: [PlayerScreenState.calmMore] does what a row says. It rises 12 dp
  * and fades in like the Audio & Subs sheet, and leaves by fading out; a tap on the picture outside it closes it.
  */
 @Composable
@@ -98,6 +99,8 @@ private fun CalmMoreRow(item: CalmMoreItem, onClick: () -> Unit) {
         CalmMoreItem.NEXT -> str("player.next")
         CalmMoreItem.LOCK -> str("pl.lock")
         CalmMoreItem.PIP -> str("player.pip")
+        CalmMoreItem.FULLSCREEN -> str(if (PlayerFullscreen.active) "desk.exit_fullscreen" else "desk.fullscreen")   // DEB-11096 (FR-20) — the shipped words
+        CalmMoreItem.ROTATE -> str("pl.rotate")
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp).testTag(calmMoreTag(item)),
@@ -109,6 +112,8 @@ private fun CalmMoreRow(item: CalmMoreItem, onClick: () -> Unit) {
                 CalmMoreItem.NEXT -> drawNextGlyph(Color.White)
                 CalmMoreItem.LOCK -> drawLockGlyph(Color.White)
                 CalmMoreItem.PIP -> drawPipGlyph(Color.White)
+                CalmMoreItem.FULLSCREEN -> drawFullscreenGlyph(Color.White, PlayerFullscreen.active)
+                CalmMoreItem.ROTATE -> drawRotateGlyph(Color.White)
             }
         }
         Spacer(Modifier.width(14.dp))
@@ -119,6 +124,12 @@ private fun CalmMoreRow(item: CalmMoreItem, onClick: () -> Unit) {
 private val CalmMorePlate = Color(0xF50E111B)
 internal const val CALM_MORE_MENU_TAG = "player-calm-more-menu"
 internal fun calmMoreTag(item: CalmMoreItem) = "player-calm-more-${item.name.lowercase()}"
+
+/** DEB-11096 (FR-20) — the shipped handset button's glyph: a screen outline, drawn upright or on its side as the phone would turn. */
+private fun DrawScope.drawRotateGlyph(c: Color) {
+    val r = Size(size.width * 0.9f, size.height * 0.6f)
+    drawRoundRect(c, Offset((size.width - r.width) / 2, (size.height - r.height) / 2), r, CornerRadius(3.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+}
 
 private fun DrawScope.drawLockGlyph(c: Color) {
     val w = 1.5.dp.toPx()

@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import androidx.compose.ui.unit.dp
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -142,15 +143,31 @@ internal fun calmTvFit(right: List<CalmRowItem>, room: String?, budget: Float, g
 internal fun calmPreviousEpisode(episodes: List<PlayerEpisodeEntry>?, currentIndex: Int, nothingFollows: Boolean, shuffled: Boolean): PlayerEpisodeEntry? =
     if (nothingFollows || shuffled || episodes == null || currentIndex < 1 || currentIndex > episodes.size) null else episodes[currentIndex - 1]
 
-/** FR-9 — what ⋯ holds on the phone, in the owner's order: *Episodes* (an episode), *Next* (an episode with a next one — by his decision of 2026-12-21), *Lock*, *Picture in picture* (where there is one). */
-internal enum class CalmMoreItem { EPISODES, NEXT, LOCK, PIP }
+/**
+ * FR-9, DEB-11096 (FR-20) — what ⋯ holds on the phone, in the owner's order: *Episodes* (an episode), *Next* (an episode with a next one — by his decision of
+ * 2026-12-21), *Lock*, *Picture in picture* (where there is one), *Full screen* (a handset-sized web tab, where [PlayerFullscreen.available]) and *Rotate* last
+ * (only while the system's rotation is locked).
+ */
+internal enum class CalmMoreItem { EPISODES, NEXT, LOCK, PIP, FULLSCREEN, ROTATE }
 
-internal fun calmMoreItems(isEpisode: Boolean, hasNextEp: Boolean, hasPip: Boolean): List<CalmMoreItem> = buildList {
+internal fun calmMoreItems(isEpisode: Boolean, hasNextEp: Boolean, hasPip: Boolean, hasFullscreen: Boolean = false, hasRotate: Boolean = false): List<CalmMoreItem> = buildList {
     if (isEpisode) add(CalmMoreItem.EPISODES)
     if (isEpisode && hasNextEp) add(CalmMoreItem.NEXT)
     add(CalmMoreItem.LOCK)
     if (hasPip) add(CalmMoreItem.PIP)
+    if (hasFullscreen) add(CalmMoreItem.FULLSCREEN)
+    if (hasRotate) add(CalmMoreItem.ROTATE)
 }
+
+/** DEB-11096 (FR-20; FR-R337-9) — how far the top strip's right end stands in from the window's edge: clear of the buttons the frame draws there (Linux's close button), by 20 dp as the toolbar does. None where there are none. */
+internal fun calmStripEndClearance(controlsWidth: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    if (controlsWidth > androidx.compose.ui.unit.Dp.Hairline) controlsWidth + 20.dp else 0.dp
+
+/**
+ * DEB-11096 (FR-20; FR-R244-10, FR-R329-5) — whether the Subtitles list ends with the S / M / L row: on the phone's sheet and the Mac and Linux panel, where it sits
+ * as *Sound plays on* sits under Audio. The TV has none today and gets none.
+ */
+internal fun calmShowsSubtitleSize(surface: CalmSurface): Boolean = surface != CalmSurface.TV
 
 /**
  * FR-2, FR-3, DEB-10879 (FR-14) — the controls Left and Right walk: [calmRowItems] without the two that no key reaches (the volume, ⋯). On the TV that is Previous,

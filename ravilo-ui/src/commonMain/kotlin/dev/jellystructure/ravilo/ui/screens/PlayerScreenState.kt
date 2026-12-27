@@ -1831,8 +1831,13 @@ internal class PlayerScreenState(
             CalmMoreItem.NEXT -> advanceNext()
             CalmMoreItem.LOCK -> { locked = true; tick(); hideChrome() }
             CalmMoreItem.PIP -> player.togglePictureInPicture()
+            CalmMoreItem.FULLSCREEN -> togglePlayerFullscreen()   // DEB-11096 (FR-20; R376 FR-R376-4b)
+            CalmMoreItem.ROTATE -> rotateHandset()   // DEB-11096 (FR-20; FR-R244-7)
         }
     }
+
+    /** FR-R244-7 — what the shipped *Rotate* button does: turns the player to the other orientation while the system's rotation is locked. */
+    fun rotateHandset() { landscapeForced = !landscapeForced; handsetControls?.setLandscape(landscapeForced); wake() }
 
     /** The handset chrome's side rail. */
     fun handsetRail(item: HandsetRailItem) {

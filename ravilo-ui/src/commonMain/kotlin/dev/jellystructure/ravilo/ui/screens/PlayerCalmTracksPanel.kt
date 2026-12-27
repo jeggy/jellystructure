@@ -102,8 +102,11 @@ internal fun CalmTrackPanel(
     onTapSound: (Int) -> Unit,
     onTapNight: () -> Unit,
     surface: CalmSurface = CalmSurface.TV,
+    subtitleSize: Char = 'M',
+    onSubtitleSize: ((Char) -> Unit)? = null,
 ) {
     val three = pictureGroups.isNotEmpty()
+    val showSize = onSubtitleSize != null && calmShowsSubtitleSize(surface)   // DEB-11096 (FR-20)
     val pm = calmPanelMetrics(surface)
     CompositionLocalProvider(LocalCalmPanelMetrics provides pm) {
     Box(
@@ -137,8 +140,9 @@ internal fun CalmTrackPanel(
                 heading = { CalmHeading(str("player.tab_subtitles"), lit == CALM_LIST_SUBTITLES) },
             ) { alpha ->
                 CalmRows(
-                    list = CALM_LIST_SUBTITLES, groups = subGroups, tailRows = 0, lit = lit, row = row, level = level, versionRow = versionRow,
+                    list = CALM_LIST_SUBTITLES, groups = subGroups, tailRows = if (showSize) 1 else 0, lit = lit, row = row, level = level, versionRow = versionRow,
                     selectedFlat = selectedSub, picked = picked, alpha = alpha, onTapRow = onTapRow, onTapVersion = onTapVersion,
+                    tailContent = { CalmSubtitleSizeFoot(colors, subtitleSize, onSubtitleSize!!) },
                 )
             }
             if (three) {
@@ -498,6 +502,16 @@ private fun CalmVersionRow(group: PickerLanguage, version: PickerVersion, select
         }
     }
 }
+
+/** DEB-11096 (FR-20; FR-R244-10, FR-R329-5) — the Subtitles list's foot row, S / M / L, under a rule as *Sound plays on* sits under Audio. On this device, for this play. */
+@Composable
+private fun CalmSubtitleSizeFoot(colors: RaviloColors, current: Char, onPick: (Char) -> Unit) {
+    Spacer(Modifier.height(4.dp))
+    Box(Modifier.padding(horizontal = 4.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
+    Box(Modifier.padding(horizontal = 4.dp).testTag(CALM_SUB_SIZE_TAG)) { SubtitleSizeRow(colors, current, str("pl.sub_size_note"), onPick) }
+}
+
+internal const val CALM_SUB_SIZE_TAG = "player-calm-sub-size"
 
 /** The Audio list's foot rows: Night sound (today's, DEB-10059), then *Sound plays on · This TV ›*, which ends the list (tv-12). A rule sets them apart from the tracks. */
 @Composable

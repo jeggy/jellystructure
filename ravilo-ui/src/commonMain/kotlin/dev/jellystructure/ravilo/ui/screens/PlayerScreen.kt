@@ -555,7 +555,7 @@ fun PlayerScreen(
         // FR-8 (DEB-10281) — the speaker's level under a volume key, shown with the chrome up or down; the platform's own overlay draws the parked stream's.
         val readout by dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.readout.collectAsState()
         readout?.let { r ->
-            SpeakerVolumeReadout(r)
+            SpeakerVolumeReadout(r, underClock = s.calm)
             // DEB-10445 (am. 2026-12-24) — each key's own 2.5 s: the timer hides the readout it timed, never a later key's. The line is written
             // once the readout's first frame is out, so a test can time the key against the picture.
             LaunchedEffect(r.revision) {
@@ -636,6 +636,7 @@ private fun PlayerScreenEffects(s: PlayerScreenState) {
     // R350 (FR-R350-7) — keyed on the play state as well: a resume by the cast road wakes nothing.
     ChromeHideEffect(s.chromeRevision, s.isPlaying) { s.chromeHideTimer() }
     LaunchedEffect(s.epRailOpen, s.chromeRevision) { s.epRailHideTimer() }
+    DisposableEffect(s.calm) { TvSpeakers.calm = s.calm; onDispose { TvSpeakers.calm = false } }   // DEB-11096 (FR-20) — the Speakers panels take the new player's focus
     KeyScrubLandingEffect(s.keyScrubRevision) { s.keyScrubTimer() }   // DEB-8849 (FR-1)
     CalmPageEffect(s.chromeRevision, s.calmPageEligible) { s.calmPageTimer() }   // DEB-10070 (DEB-9778 FR-6) — the page after 5 s paused with no key
     LaunchedEffect(s.calmHoldRevision) { s.calmHoldTimer() }   // DEB-10069 (DEB-9778 FR-5 rule 4) — the calm panel's 240 ms tick, then it closes
@@ -971,7 +972,7 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
             showRing = skipIntroShowsRing(bk.skipIntroMode),   // R363 (FR-R363-5)
         )
     }
-    if (calm && handset) CalmMoreMenuLayer(calmMoreOpen, calmMoreItems(episodes != null, resolvedNextEpisodeId != null, player.pictureInPictureAvailable()), onPick = { calmMore(it) }, onDismiss = { calmMoreOpen = false; wake() })   // DEB-10072 (FR-9)
+    if (calm && handset) CalmMoreMenuLayer(calmMoreOpen, calmMoreItems(episodes != null, resolvedNextEpisodeId != null, player.pictureInPictureAvailable(), PlayerFullscreen.available, handsetControls?.systemRotationLocked == true), onPick = { calmMore(it) }, onDismiss = { calmMoreOpen = false; wake() })   // DEB-10072 (FR-9)
 }
 
 @Composable
@@ -988,7 +989,7 @@ private fun PlayerHandsetChromeHost(s: PlayerScreenState) = with(s) {
         showRotate = handsetControls?.systemRotationLocked == true, landscapeForced = landscapeForced,
         onBottomBandHeight = { transportBandPx = it },   // DEB-3506 (R251 FR-R251-4)
         onBack = inputs.onBack,
-        onRotate = { landscapeForced = !landscapeForced; handsetControls?.setLandscape(landscapeForced); wake() },
+        onRotate = { rotateHandset() },
         onTitleTap = if (episodes != null) ({ epRailOpen = true; chromeVisible = true }) else null,
         // 2026-10-05 — with no play context a tap on a Ravilo app (a TV, the Mac) in the player's sheet did nothing at all;
         // the film and where it is now go along (a Chromecast keeps its own hand-off).
@@ -1214,7 +1215,7 @@ private fun BoxScope.CalmTrackPanelLayer(s: PlayerScreenState) = with(s) {
         modifier = Modifier.align(if (surface == CalmSurface.PHONE) Alignment.CenterEnd else Alignment.BottomEnd),
     ) {
         CalmTrackPanel(
-            surface = surface, colors = colors, lit = pickerTab, row = pickerIdx, level = pickerLevel, versionRow = pickerVersionIdx,
+            surface = surface, subtitleSize = subtitleSize, onSubtitleSize = { subtitleSize = it; wake() }, colors = colors, lit = pickerTab, row = pickerIdx, level = pickerLevel, versionRow = pickerVersionIdx,
             audioGroups = audioGroups, subGroups = subGroupsWithOff, pictureGroups = pictureGroups,
             selectedAudio = shownAudioNow, selectedSub = shownSubNow, selectedPicture = bk.videoVersions.indexOfFirst { it.current },
             picked = calmPicked, tail = audioTail(), soundRow = soundRow, nightRow = nightRow,
@@ -1272,15 +1273,16 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
     val epList = episodes
     // R244 (FR-R244-11) — the TV's horizontal rail is a vertical season sheet on a handset.
     if (epList != null && handset) {
-        HandsetSheet(visible = epRailOpen, onDismiss = { epRailOpen = false; wake() }) {
+        HandsetSheet(visible = epRailOpen, onDismiss = { epRailOpen = false; wake() }, cut = calm && LocalReducedMotion.current) {
             SeasonSheet(colors, epList, currentEpIndex, onPick = { idx -> focusedEpIdx = idx; chooseEpisode() })
         }
     }
     if (epList != null && !handset) {
         AnimatedVisibility(
             visible = epRailOpen,
-            enter = slideInVertically { it } + fadeIn(tween(300)),
-            exit = slideOutVertically { it } + fadeOut(tween(250)),
+            // DEB-11096 (FR-20; FR-8) — in the new player, reduced motion makes the rail a cut.
+            enter = if (calm && LocalReducedMotion.current) EnterTransition.None else slideInVertically { it } + fadeIn(tween(300)),
+            exit = if (calm && LocalReducedMotion.current) ExitTransition.None else slideOutVertically { it } + fadeOut(tween(250)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             EpisodeRail(

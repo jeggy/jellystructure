@@ -46,6 +46,7 @@ import dev.jellystructure.ravilo.ui.seams.TvSpeakerSound
 import dev.jellystructure.ravilo.ui.seams.volumeRows
 import dev.jellystructure.ravilo.ui.sessions.PlayOnStore
 import dev.jellystructure.ravilo.ui.sessions.SessionRemote
+import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.shared.tv.PlaybackTarget
@@ -65,6 +66,8 @@ object TvSpeakers {
     var available by mutableStateOf(false)
     /** The panel is open over the player. */
     var open by mutableStateOf(false)
+    /** DEB-11096 (FR-20) — the player under the panel is the new one: its panels take FR-4's focus, the white face, with no ring. Set by the player while it is up. */
+    var calm by mutableStateOf(false)
     /** The session the panel is for. */
     var sessionId by mutableStateOf<String?>(null)
     /** DEB-8494 (FR-1) — the speaker a film's sound plays on, or null on *This TV*; kept from the engine's flow so the player recomposes. */
@@ -178,7 +181,7 @@ private fun tvKeyOf(k: Key): TvKey = when (k) {
 fun TvSpeakersPanelHost() {
     // DEB-8494 — a film's sound on a speaker has its own panel (the engine's volume, the Audio delay); the music group's is the server's.
     val film = TvSpeakers.filmPlace
-    if (TvSpeakers.open && film != null) { FilmSoundPanel(film); return }
+    if (TvSpeakers.open && film != null) { FilmSoundPanel(film, calm = TvSpeakers.calm); return }
     val id = TvSpeakers.sessionId
     if (!TvSpeakers.open || id == null) return
     val colors = RaviloTheme.colors
@@ -216,22 +219,29 @@ fun TvSpeakersPanelHost() {
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             d?.let { Text(it.session.rooms.joinToString(" + ") { r -> r.name }.ifEmpty { it.session.target.name }, color = colors.textSecondary, fontSize = 18.sp, fontFamily = Sora) }
             Box(Modifier.height(12.dp))
-            rows.forEachIndexed { i, r -> TvSpeakerRowView(r, focused = i == focus, multi = rows.count { !it.add && !it.candidate } > 1) }
+            rows.forEachIndexed { i, r -> TvSpeakerRowView(r, focused = i == focus, calm = TvSpeakers.calm, multi = rows.count { !it.add && !it.candidate } > 1) }
             Box(Modifier.weight(1f))
             Text(str("tv.speakers_keys"), color = colors.textDim, fontSize = 16.sp, fontFamily = Sora)
         }
     }
 }
 
+/**
+ * DEB-11096 (FR-20; DEB-11088 FR-4) — the colours a Speakers row's words take. In the new player the focused row is the white face and its words turn to the face's dark
+ * ink ([CalmFaceInk]); everywhere else the theme's own are kept.
+ */
+internal fun calmRowColors(colors: RaviloColors, focused: Boolean, calm: Boolean): RaviloColors =
+    if (focused && calm) colors.copy(text = CalmFaceInk, textSecondary = CalmFaceInk.copy(alpha = 0.7f), textDim = CalmFaceInk.copy(alpha = 0.6f)) else colors
+
 @Composable
-private fun TvSpeakerRowView(r: TvSpeakerRow, focused: Boolean, multi: Boolean) {
-    val colors = RaviloTheme.colors
+private fun TvSpeakerRowView(r: TvSpeakerRow, focused: Boolean, multi: Boolean, calm: Boolean = false) {
+    val colors = calmRowColors(RaviloTheme.colors, focused, calm)
     val shape = RoundedCornerShape(12.dp)
     // R350 — focus is never colour alone: the focused row is lit and ringed.
     Column(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .background(if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
-            .focusRing(focused, shape, colors.focusRing, 3.dp)
+            .background(if (focused && calm) CalmFaceWhite else if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
+            .then(if (calm) Modifier else Modifier.focusRing(focused, shape, colors.focusRing, 3.dp))   // DEB-11096 (FR-20; FR-4) — the new player's focus is the white face, with no ring
             .padding(horizontal = 18.dp, vertical = 10.dp)
             .testTag("tv-speaker-${if (r.add) "add" else r.castDeviceId ?: "master"}"),
         verticalArrangement = Arrangement.Center,
@@ -267,7 +277,7 @@ private fun TvSpeakerRowView(r: TvSpeakerRow, focused: Boolean, multi: Boolean) 
  * the remote's volume keys use, FR-8); the delay is kept per speaker on this TV and read by the picture's clock at once.
  */
 @Composable
-internal fun FilmSoundPanel(place: SoundPlace) {
+internal fun FilmSoundPanel(place: SoundPlace, calm: Boolean = false) {
     val colors = RaviloTheme.colors
     val volume by TvSpeakerSound.volume.collectAsState()
     val delay by TvSpeakerSound.delayMs.collectAsState()
@@ -331,7 +341,7 @@ internal fun FilmSoundPanel(place: SoundPlace) {
             }
             leftShown?.let { Text(str("group.left", mapOf("room" to it)), color = colors.textSecondary, fontSize = 16.sp, fontFamily = Sora, modifier = Modifier.testTag("tv-film-sound-left")) }
             Box(Modifier.height(12.dp))
-            rows.forEachIndexed { i, r -> FilmSoundRowView(r, focused = i == focus) }
+            rows.forEachIndexed { i, r -> FilmSoundRowView(r, focused = i == focus, calm = calm) }
             Box(Modifier.weight(1f))
             Text(str(filmSoundHintKey(rows.getOrNull(focus))), color = colors.textDim, fontSize = 16.sp, fontFamily = Sora)
         }
@@ -339,15 +349,15 @@ internal fun FilmSoundPanel(place: SoundPlace) {
 }
 
 @Composable
-private fun FilmSoundRowView(r: FilmSoundRow, focused: Boolean) {
-    val colors = RaviloTheme.colors
+private fun FilmSoundRowView(r: FilmSoundRow, focused: Boolean, calm: Boolean = false) {
+    val colors = calmRowColors(RaviloTheme.colors, focused, calm)
     val shape = RoundedCornerShape(12.dp)
     val enabled = (r as? FilmSoundRow.AddSpeaker)?.enabled ?: (r as? FilmSoundRow.Candidate)?.enabled ?: true
     val alpha = if (enabled) 1f else 0.5f
     Column(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .background(if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
-            .focusRing(focused, shape, colors.focusRing, 3.dp)
+            .background(if (focused && calm) CalmFaceWhite else if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
+            .then(if (calm) Modifier else Modifier.focusRing(focused, shape, colors.focusRing, 3.dp))   // DEB-11096 (FR-20; FR-4) — the new player's focus is the white face, with no ring
             .padding(horizontal = 18.dp, vertical = 10.dp)
             .testTag(when (r) {
                 is FilmSoundRow.Volume -> "tv-film-sound-volume"; is FilmSoundRow.Delay -> "tv-film-sound-delay"; is FilmSoundRow.AddSpeaker -> "tv-film-sound-add"

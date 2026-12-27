@@ -175,9 +175,32 @@ class PlayerCalmSurfacesTest {
                 CalmMoreMenuLayer(open = true, items = calmMoreItems(isEpisode = true, hasNextEp = true, hasPip = true), onPick = { picked += it }, onDismiss = {})
             }
         }
-        for (item in CalmMoreItem.values()) onNodeWithTag(calmMoreTag(item)).assertExists()
+        for (item in CalmMoreItem.values().filter { it != CalmMoreItem.FULLSCREEN && it != CalmMoreItem.ROTATE }) onNodeWithTag(calmMoreTag(item)).assertExists()
         onNodeWithTag(calmMoreTag(CalmMoreItem.LOCK)).performClick()
         assertEquals(listOf(CalmMoreItem.LOCK), picked)
+    }
+
+    @Test fun `the dots menu draws Full screen and Rotate when they are offered, Rotate last, and a row picks`() = runComposeUiTest {
+        val picked = ArrayList<CalmMoreItem>()
+        setContent {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                CalmMoreMenuLayer(open = true, items = calmMoreItems(false, false, hasPip = true, hasFullscreen = true, hasRotate = true), onPick = { picked += it }, onDismiss = {})
+            }
+        }
+        onNodeWithTag(calmMoreTag(CalmMoreItem.FULLSCREEN)).assertExists()
+        onNodeWithTag(calmMoreTag(CalmMoreItem.ROTATE)).performClick()
+        assertEquals(listOf(CalmMoreItem.ROTATE), picked)
+    }
+
+    @Test fun `Rotate in the dots turns the phone to the other orientation and back, as the shipped button does`() {
+        val s = state(CalmSurface.PHONE)
+        assertFalse(s.landscapeForced)
+        s.calmMoreOpen = true
+        s.calmMore(CalmMoreItem.ROTATE)
+        assertTrue(s.landscapeForced)
+        assertFalse(s.calmMoreOpen, "a row closes the menu")
+        s.calmMore(CalmMoreItem.ROTATE)
+        assertFalse(s.landscapeForced)
     }
 
     @Test fun `closed, the dots menu draws nothing`() = runComposeUiTest {

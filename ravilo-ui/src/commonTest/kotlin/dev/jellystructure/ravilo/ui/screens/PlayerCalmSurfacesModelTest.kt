@@ -43,6 +43,35 @@ class PlayerCalmSurfacesModelTest {
     }
 
     @Test
+    fun `Rotate is in the dots only while the system's rotation is locked, and it is last`() {
+        assertFalse(CalmMoreItem.ROTATE in calmMoreItems(isEpisode = true, hasNextEp = true, hasPip = true, hasFullscreen = true))
+        assertEquals(CalmMoreItem.ROTATE, calmMoreItems(isEpisode = true, hasNextEp = true, hasPip = true, hasFullscreen = true, hasRotate = true).last())
+        assertEquals(listOf(CalmMoreItem.LOCK, CalmMoreItem.ROTATE), calmMoreItems(isEpisode = false, hasNextEp = false, hasPip = false, hasRotate = true))
+    }
+
+    @Test
+    fun `Full screen is in the dots only where the host offers it, after Picture in picture and before Rotate`() {
+        assertFalse(CalmMoreItem.FULLSCREEN in calmMoreItems(isEpisode = false, hasNextEp = false, hasPip = true, hasRotate = true))
+        assertEquals(
+            listOf(CalmMoreItem.LOCK, CalmMoreItem.PIP, CalmMoreItem.FULLSCREEN, CalmMoreItem.ROTATE),
+            calmMoreItems(isEpisode = false, hasNextEp = false, hasPip = true, hasFullscreen = true, hasRotate = true),
+        )
+    }
+
+    @Test
+    fun `the S M L row ends the Subtitles list on the phone and the desktop, and the TV has none`() {
+        assertTrue(calmShowsSubtitleSize(CalmSurface.PHONE))
+        assertTrue(calmShowsSubtitleSize(CalmSurface.DESKTOP))
+        assertFalse(calmShowsSubtitleSize(CalmSurface.TV))
+    }
+
+    @Test
+    fun `the top strip clears the close button the frame draws on Linux, and stands at the edge where there is none`() {
+        assertEquals(androidx.compose.ui.unit.Dp(0f), calmStripEndClearance(androidx.compose.ui.unit.Dp(0f)))
+        assertEquals(androidx.compose.ui.unit.Dp(48f + 20f), calmStripEndClearance(androidx.compose.ui.unit.Dp(48f)))
+    }
+
+    @Test
     fun `Lock is always in the dots - the shipped rail always had it`() {
         for (ep in listOf(true, false)) for (next in listOf(true, false)) for (pip in listOf(true, false)) assertTrue(CalmMoreItem.LOCK in calmMoreItems(ep, next, pip))
     }

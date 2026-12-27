@@ -3,6 +3,8 @@ package dev.jellystructure.ravilo.ui.screens
 import androidx.compose.ui.draw.shadow
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -891,7 +893,9 @@ internal object SheetDrag {
 @Composable
 internal fun HandsetSheet(visible: Boolean, onDismiss: () -> Unit, dismissible: Boolean = true,
                           /** R368 (dev review item 13) — on a computer, a popover under the toolbar instead of a dialog. */
-                          popover: Boolean = false, content: @Composable () -> Unit) {
+                          popover: Boolean = false,
+                          /** DEB-11096 (FR-20; FR-8) — the new player's episode rail under reduced motion: the sheet and its scrim come and go as a cut. */
+                          cut: Boolean = false, content: @Composable () -> Unit) {
     // R337 — a computer's window shows the same content as a dialog in its middle: a sheet rising from the foot of a
     // 1200 dp window, across the sidebar, is a phone's gesture. (The phone layout in a narrow window keeps the sheet.)
     if (dev.jellystructure.ravilo.ui.theme.isDesktopLayout) {
@@ -960,7 +964,7 @@ internal fun HandsetSheet(visible: Boolean, onDismiss: () -> Unit, dismissible: 
     }
     val dragState = rememberDraggableState { delta -> dragBy(delta) }
 
-    AnimatedVisibility(visible = visible, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
+    AnimatedVisibility(visible = visible, enter = if (cut) EnterTransition.None else fadeIn(tween(160)), exit = if (cut) ExitTransition.None else fadeOut(tween(160))) {
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer {
@@ -975,8 +979,8 @@ internal fun HandsetSheet(visible: Boolean, onDismiss: () -> Unit, dismissible: 
         val maxH = maxHeight * 0.72f
         AnimatedVisibility(
             visible = visible,
-            enter = slideInVertically { it } + fadeIn(tween(180)),
-            exit = slideOutVertically { it } + fadeOut(tween(160)),
+            enter = if (cut) EnterTransition.None else slideInVertically { it } + fadeIn(tween(180)),
+            exit = if (cut) ExitTransition.None else slideOutVertically { it } + fadeOut(tween(160)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(

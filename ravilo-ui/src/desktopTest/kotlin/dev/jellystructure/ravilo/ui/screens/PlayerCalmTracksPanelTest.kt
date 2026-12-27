@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.runtime.mutableIntStateOf
@@ -191,14 +192,32 @@ class PlayerCalmTracksPanelTest {
 
     // ── Drawn ────────────────────────────────────────────────────────────────────────
 
-    private fun PlayerScreenState.drawn(row: () -> Int, level: () -> Int = { 0 }, lit: () -> Int = { CALM_LIST_SUBTITLES }, surface: CalmSurface = CalmSurface.TV): @androidx.compose.runtime.Composable () -> Unit = {
+    private fun PlayerScreenState.drawn(row: () -> Int, level: () -> Int = { 0 }, lit: () -> Int = { CALM_LIST_SUBTITLES }, surface: CalmSurface = CalmSurface.TV, onSize: ((Char) -> Unit)? = null, size: Char = 'M'): @androidx.compose.runtime.Composable () -> Unit = {
         CalmTrackPanel(
             colors = DaylightColors, lit = lit(), row = row(), level = level(), versionRow = 0,
             audioGroups = audioGroups, subGroups = subGroupsWithOff, pictureGroups = pictureVersionGroups(bk.videoVersions),
             selectedAudio = shownAudioNow, selectedSub = shownSubNow, selectedPicture = bk.videoVersions.indexOfFirst { it.current },
             picked = null, tail = emptyList(), soundRow = null, nightRow = null,
-            onTapRow = { _, _ -> }, onTapVersion = {}, onTapBack = {}, onTapSound = {}, onTapNight = {}, surface = surface,
+            onTapRow = { _, _ -> }, onTapVersion = {}, onTapBack = {}, onTapSound = {}, onTapNight = {}, surface = surface, subtitleSize = size, onSubtitleSize = onSize,
         )
+    }
+
+    @Test fun `the phone's sheet and the desktop's panel end the Subtitles list with S M L, and a tap picks`() = runComposeUiTest {
+        for (surface in listOf(CalmSurface.PHONE, CalmSurface.DESKTOP)) {
+            val s = state()
+            val picked = ArrayList<Char>()
+            setContent { s.drawn({ 0 }, surface = surface, onSize = { picked += it })() }
+            onNodeWithTag(CALM_SUB_SIZE_TAG).assertExists()
+            onNodeWithText("Applies on this phone only.").assertExists()
+            onNodeWithText("Large").performClick()
+            assertEquals(listOf('L'), picked, "$surface")
+        }
+    }
+
+    @Test fun `the TV's panel has no size row, whatever the host passes`() = runComposeUiTest {
+        val s = state()
+        setContent { s.drawn({ 0 }, surface = CalmSurface.TV, onSize = {})() }
+        onNodeWithTag(CALM_SUB_SIZE_TAG).assertDoesNotExist()
     }
 
     @Test fun `two lists for one version, three for more, and a long list draws seven rows that follow the focus`() = runComposeUiTest {
