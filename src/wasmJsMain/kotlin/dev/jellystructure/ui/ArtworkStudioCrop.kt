@@ -173,8 +173,9 @@ internal fun cropPanelHtml(d: StudioDraft): String {
 /** Draws the stage: the picture, and for Crop the dimmed outside, the box and its handles. */
 internal fun paintStage(d: StudioDraft) {
     val stage = document.getElementById("as-stage") as? HTMLElement ?: return
+    if (d.step == 2 && (d.work != null || d.textOnly)) { paintTextStage(d, stage); return }   // the Text step draws its own stage (ArtworkStudioText.kt)
     if (d.step == 0 || d.work == null) return
-    val fitted = if (d.step == 2 || d.fit) renderOutput(d, d.comparing) else null
+    val fitted = if (d.fit) renderOutput(d, d.comparing) else null
     val shown = fitted ?: (if (d.comparing) d.base else d.work) ?: return
     val cw = asDimW(shown); val ch = asDimH(shown)
     val r = asRect(stage.unsafeCast<JsAny>()).split(",").map { it.toDouble() }

@@ -4,6 +4,11 @@ package dev.jellystructure.ui
 
 import dev.jellystructure.media.ArtworkTarget
 import dev.jellystructure.media.CropBox
+import dev.jellystructure.media.TextLayer
+import dev.jellystructure.media.TextLayout
+import dev.jellystructure.media.ArtworkText
+import dev.jellystructure.media.UndoHistory
+import dev.jellystructure.model.MediaItem
 import kotlin.js.JsAny
 import kotlinx.browser.document
 import kotlinx.browser.window
@@ -14,7 +19,7 @@ import org.w3c.dom.HTMLElement
 /**
  * DEB-10847 — the artwork studio's shell (the-admin-makes-a-poster-or-backdrop-from-the-video.md FR-1, FR-6): the overlay, the steps header,
  * *Back*, and the ask-first when it closes with changes. *Pick a picture* is in ArtworkStudioPick.kt, *Crop and fix* in ArtworkStudioCrop.kt
- * and *Save* in ArtworkStudioSave.kt. The Text step is an empty panel until its own piece.
+ * and *Save* in ArtworkStudioSave.kt. The Text step (DEB-10848) is ArtworkStudioText.kt, its styles ArtworkStudioStyles.kt, the season walk ArtworkStudioWalk.kt.
  *
  * FR-7: the draft is input the admin is making, like a form field before *Save*. Nothing is shown as saved before the server answered 200.
  */
@@ -33,9 +38,14 @@ internal class StudioDraft(
     val episodes: List<Pair<String, String>>,   // filename to label
     val hasVideo: Boolean,
     val currentAsset: String?,     // "poster" | "backdrop" when the item has one to start from
+    val year: String?,             // stored data a style's template may use (FR-11.2)
+    val seasonName: String?,
+    val hasLogo: Boolean,          // FR-8.1: the logo tick is on when the item has none
+    val textOnly: Boolean,         // the *Logo* target has no picture and opens on Text (FR-8.3)
+    val walk: StudioWalk?,
     val onSaved: () -> Unit,
 ) {
-    var step = 0                        // 0 Pick a picture, 1 Crop and fix, 2 Text
+    var step = if (textOnly) 2 else 0   // 0 Pick a picture, 1 Crop and fix, 2 Text
     val tiles = mutableListOf<StudioTile>()
     var picked: StudioShot? = null
     var pickedTile = -1
@@ -57,6 +67,28 @@ internal class StudioDraft(
     var saveError: String? = null
     var saving = false
     var dirty = false
+
+    // The Text step (DEB-10848)
+    var layers: List<TextLayer> = emptyList()
+    var layouts: List<TextLayout> = emptyList()
+    var sel = -1
+    val history = UndoHistory<LayerSnap>(50)
+    var pending: LayerSnap? = null      // the layers as they were before the gesture in progress, so one drag is one Undo
+    var textBase: JsAny? = null         // the picture at output size, drawn once for the Text step
+    var logoChoice: Boolean? = null     // null until the admin ticks or unticks it (FR-8.1)
+    var slot = "a"                      // which fill colour a swatch sets
+    var sheetTab = "Layers"
+    var sheetUp = false
+    var stylePop = false
+    var styles: List<StudioStyle> = emptyList()
+    var styleError: String? = null
+    var styleNote: String? = null
+    var dlgOpen = false
+    var dlgName = ""
+    var dlgTpl = "{title}"
+    var dlgErr: String? = null
+    var dlgBusy = false
+    var pictureSaved = false            // the picture answered 200 and only the logo is left (FR-5.5)
 }
 
 internal var studioDraft: StudioDraft? = null
@@ -77,12 +109,24 @@ internal fun openArtworkStudio(
     episodes: List<Pair<String, String>>,
     hasVideo: Boolean,
     currentAsset: String?,
+    year: String? = null,
+    seasonName: String? = null,
+    hasLogo: Boolean = false,
+    walk: StudioWalk? = null,
     onSaved: () -> Unit,
 ) {
-    val spec = ArtworkTarget.of(if (target.startsWith("season")) "poster" else target) ?: return
+    val textOnly = target == "clearlogo"
+    val spec = (if (textOnly) ArtworkTarget.POSTER else ArtworkTarget.of(if (target.startsWith("season")) "poster" else target)) ?: return
     studioScope = scope
-    val d = StudioDraft(itemId, title, target, spec, season, episodes, hasVideo, currentAsset, onSaved)
+    val d = StudioDraft(itemId, title, target, spec, season, episodes, hasVideo, currentAsset, year, seasonName, hasLogo, textOnly, walk, onSaved)
     studioDraft = d
+    // The last style used in a season walk is applied to the next season's draft (FR-11.6).
+    walk?.style?.let { st ->
+        val (layer, missing) = ArtworkText.fromStyle(st, templateValues(d))
+        d.layers = listOf(layer); d.sel = 0
+        d.styleNote = missing.joinToString(" ") { "{$it} has no stored value for this title, so it is left empty." }.ifBlank { null }
+    }
+    asFontsReady { if (studioDraft === d && d.step == 2) studioRender() }
     document.getElementById(OVERLAY_ID)?.remove()
     val host = document.createElement("div") as HTMLElement
     host.id = OVERLAY_ID
@@ -92,12 +136,13 @@ internal fun openArtworkStudio(
     asLockScroll(true)
     asOnResize { if (studioDraft === d) studioRender() }
     studioRender()
-    scope.launch { startPick(d) }
+    if (!textOnly) scope.launch { startPick(d) }
 }
 
 internal fun targetName(d: StudioDraft) = when {
     d.target == "poster" -> "Poster"
     d.target == "backdrop" -> "Backdrop"
+    d.target == "clearlogo" -> "Logo"
     d.season == 0 -> "Specials poster"
     else -> "Season ${d.season} poster"
 }
@@ -105,16 +150,18 @@ internal fun targetName(d: StudioDraft) = when {
 internal fun studioRender() {
     val d = studioDraft ?: return
     val host = document.getElementById(OVERLAY_ID) as? HTMLElement ?: return
-    host.innerHTML = if (isPhone()) phoneHtml(d) else desktopHtml(d)
+    if (d.step != 2 && !d.textOnly) d.textBase = null   // the Text step's picture is drawn again after any change in Crop
+    host.innerHTML = (if (isPhone()) phoneHtml(d) else desktopHtml(d)) + overlaysHtml(d)
     wireShell(d, host)
     wirePick(d, host)
     wireCrop(d, host)
+    wireText(d, host)
     paintStage(d)
 }
 
 private fun stepsHtml(d: StudioDraft): String = STEPS.mapIndexed { i, label ->
     val cls = when { i == d.step -> "on"; i < d.step -> "done"; else -> "" }
-    val enabled = i == 0 || d.picked != null
+    val enabled = if (d.textOnly) i == 2 else i == 0 || d.picked != null
     """<button type="button" class="as-step $cls${if (enabled) "" else " off"}" data-step="$i"${if (enabled) "" else " disabled"}><span class="n">${if (i < d.step) "✓" else "${i + 1}"}</span>$label</button>""" +
         if (i < STEPS.size - 1) """<span class="sep"></span>""" else ""
 }.joinToString("")
@@ -122,18 +169,24 @@ private fun stepsHtml(d: StudioDraft): String = STEPS.mapIndexed { i, label ->
 internal fun primaryHtml(d: StudioDraft): String = when (d.step) {
     0 -> """<button type="button" class="btn primary" data-as="next"${if (d.picked == null) " disabled" else ""}>Crop and fix →</button>"""
     1 -> """<button type="button" class="btn primary" data-as="next">Text →</button>"""
-    else -> """<button type="button" class="btn primary" data-as="save"${if (d.saving) " disabled" else ""}>${if (d.saving) "Saving ${targetName(d).lowercase()}…" else "Save ${targetName(d).lowercase()}"}</button>"""
+    else -> {
+        val what = if (d.pictureSaved) "logo" else targetName(d).lowercase()
+        val next = d.walk?.takeIf { it.hasNext() && !d.pictureSaved }?.let { ", then season ${it.nextSeason()}" } ?: ""
+        """<button type="button" class="btn primary" data-as="save"${if (d.saving) " disabled aria-busy=\"true\"" else ""}>${if (d.saving) "Saving $what…" else "Save $what$next"}</button>"""
+    }
 }
 
 private fun footHtml(d: StudioDraft): String =
     (d.saveError?.let { """<div class="as-alert bad" role="alert"><span class="gl">⚠</span><div>${it.esc()}</div><span></span></div>""" } ?: "") +
-        """<div class="as-footrow">${primaryHtml(d)}</div>"""
+        """<div class="as-footrow">${if (d.step == 2) logoCheckHtml(d) else ""}${primaryHtml(d)}</div>"""
 
 private fun panelHtml(d: StudioDraft): String = when (d.step) {
     1 -> cropPanelHtml(d)
-    2 -> """<div class="as-sec"><h4>Text</h4><div class="tiny muted">The picture as it will be saved.</div></div>"""
+    2 -> textPanelHtml(d)
     else -> ""
 }
+
+private fun stageToolsHtml(d: StudioDraft) = when (d.step) { 1 -> cropToolsHtml(d); 2 -> textToolsHtml(d); else -> "" }
 
 private fun desktopHtml(d: StudioDraft): String = """
   <div class="as-studio">
@@ -141,13 +194,14 @@ private fun desktopHtml(d: StudioDraft): String = """
       <div class="as-title"><b>Make artwork</b><span class="as-what">${targetName(d).esc()} · ${d.title.esc()}</span></div>
       <div class="as-steps">${stepsHtml(d)}</div>
       <div class="as-acts">
-        ${if (d.step > 0) """<button type="button" class="btn sm ghost" data-as="back">Back</button>""" else ""}
+        ${if (d.step > 0 && !d.textOnly) """<button type="button" class="btn sm ghost" data-as="back">Back</button>""" else ""}
         <button type="button" class="btn sm ghost btn-ico" data-as="close" aria-label="Close the studio" title="Close the studio">✕</button>
       </div>
     </div>
+    ${d.walk?.let { walkHtml(it) } ?: "<div></div>"}
     ${if (d.step == 0) """<div class="as-pick">${pickHtml(d)}</div>""" else """<div class="as-body">
       <div class="as-stagecol">
-        <div class="as-tools">${cropToolsHtml(d)}</div>
+        <div class="as-tools">${stageToolsHtml(d)}</div>
         <div class="as-stage" id="as-stage"></div>
         <div></div>
       </div>
@@ -160,17 +214,22 @@ private fun phoneHtml(d: StudioDraft): String = """
     <div class="as-ph-top">
       <button type="button" class="btn ghost btn-ico" data-as="close" aria-label="Close the studio">✕</button>
       <div class="t"><b>Make artwork</b><span>${targetName(d).esc()} · ${d.title.esc()}</span></div>
+      ${if (d.step == 2) """<div class="as-ph-tools" style="padding:0;border:0;background:none">${textToolsHtml(d)}</div>""" else "<span></span>"}
     </div>
+    ${d.walk?.let { walkHtml(it) } ?: ""}
     <div class="as-ph-steps">
       ${STEPS.indices.joinToString("") { """<span class="${if (it == d.step) "on" else if (it < d.step) "done" else ""}"></span>""" }}
       <em>Step ${d.step + 1} of 3 · <b>${STEPS[d.step]}</b></em>
     </div>
-    ${if (d.step == 0) """<div class="as-pick as-ph-main">${pickHtml(d)}</div>""" else """<div class="as-ph-main">
+    ${if (d.step == 0) """<div class="as-pick as-ph-main">${pickHtml(d)}</div>""" else if (d.step == 2) """<div class="as-ph-main" style="grid-template-rows:minmax(0,1fr)">
+      <div class="as-ph-stage" id="as-stage" style="height:${if (d.sheetUp) 26 else 56}%"></div>
+      ${sheetHtml(d)}${d.saveError?.let { """<div class="as-alert bad" role="alert" style="position:absolute;left:12px;right:12px;bottom:8px;z-index:4"><span class="gl">⚠</span><div>${it.esc()}</div><span></span></div>""" } ?: ""}
+    </div>""" else """<div class="as-ph-main">
       <div class="as-ph-stage" id="as-stage"></div>
       <div class="as-ph-ctl"><div class="as-tools" style="padding:0 0 10px;border:0">${cropToolsHtml(d)}</div>${panelHtml(d)}${d.saveError?.let { """<div class="as-alert bad" role="alert"><span class="gl">⚠</span><div>${it.esc()}</div><span></span></div>""" } ?: ""}</div>
     </div>"""}
     <div class="as-bar">
-      ${if (d.step > 0) """<button type="button" class="btn ghost" data-as="back">Back</button>""" else """<button type="button" class="btn ghost" data-as="close">Close</button>"""}
+      ${if (d.step > 0 && !d.textOnly) """<button type="button" class="btn ghost" data-as="back">Back</button>""" else """<button type="button" class="btn ghost" data-as="close">Close</button>"""}
       ${primaryHtml(d)}
     </div>
   </div>"""
@@ -187,6 +246,8 @@ internal fun closeStudio(confirm: Boolean) {
     document.getElementById(OVERLAY_ID)?.remove()
     asLockScroll(false)
     studioDraft = null
+    // The picture was saved and only the logo failed (FR-5.5): closing is the end, so the tab is redrawn from the server.
+    if (d.pictureSaved) d.onSaved()
 }
 
 internal fun goTo(d: StudioDraft, step: Int) {
@@ -201,5 +262,7 @@ private fun wireShell(d: StudioDraft, host: HTMLElement) {
     studioOn(host, "[data-as=back]") { goTo(d, d.step - 1) }
     studioOn(host, "[data-as=next]") { goTo(d, d.step + 1) }
     studioOn(host, "[data-step]") { el -> goTo(d, el.getAttribute("data-step")?.toIntOrNull() ?: return@studioOn) }
-    studioOn(host, "[data-as=save]") { scope.launch { saveDraft(d) } }
+    studioOn(host, "[data-as=save]") { saveDraft(d) }
+    studioOn(host, "[data-w=skip]") { d.walk?.let { w -> closeStudio(confirm = true).also { if (studioDraft == null) w.advance(scope) } } }
+    studioOn(host, "[data-w=stop]") { if (d.dirty && !window.confirm("Stop the walk? Your changes to this season are thrown away.")) return@studioOn; closeStudio(confirm = false); d.walk?.stop() }
 }

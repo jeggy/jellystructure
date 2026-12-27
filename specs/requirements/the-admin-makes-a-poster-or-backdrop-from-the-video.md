@@ -316,6 +316,17 @@ server after every change.
      last style used in this walk applied. *Skip* moves to the next season, and the walk ends after the last.
    - A season poster is saved locked, as a picked season poster is today (Phase 151).
 
+**Detail the build fixed (2026-12-27, DEB-10848).** The Text step, *Save*, the logo, styles and the season walk are `ArtworkStudioText.kt`, `ArtworkStudioStyles.kt`, `ArtworkStudioWalk.kt` and `ArtworkStudioSave.kt`; the maths is `ArtworkText` and `ArtworkContrast` in commonMain.
+- **One drawing function.** The stage's canvas and the saved file are drawn by the same code (`renderWithText`), from the layers' laid-out lines, so the picture the admin sees is the one that is posted. Letter spacing is drawn character by character, because Safari has no `letterSpacing` on a canvas.
+- **A layer's position.** `x` is its anchor (the centre for centred text, the left edge for left, the right edge for right) and `y` the top of its box, both as shares of the picture; `size` is a share of the picture's height. The recipe's `layers` is that list as stored, and a style is the same fields plus `template`.
+- **Snapping** takes the nearest of the horizontal centre and the left and right safe margin on one axis, and the top and bottom margin on the other, within 1.5 % of the picture. The guide shows only while it holds. *Undo* is 50 deep, one drag or one slider gesture being one step.
+- **Missing glyphs.** Every shipped face covers U+0020–007E, U+00A0–017F, the typographic quotes, en and em dash, ellipsis and euro. A character outside that is named under the layer (*This font has no "x"*); it is still drawn, by the browser's fallback, so the admin sees what would be saved.
+- **Apply style** is two buttons on each style: *Add layer* (the template filled from stored data) and *Restyle selected* (the layer's own text kept). A token with no stored value is left empty and the layer names it.
+- **A logo that fails after the picture** keeps the studio open with a line in the save bar, and the primary becomes *Save logo*; closing it then redraws the tab, since the picture is saved. The *Logo* target is the same studio with Back and the first two steps off, over a 1600 × 500 transparent canvas.
+- **The season walk** applies the last style applied or saved in the walk to each next season's draft. *Save, then season n* saves and moves on, *Skip season* moves on without saving, *Stop* ends the walk and redraws the tab.
+- **Not in this piece:** the guides, *Hidden on the TV* and the preview strip (FR-9), *Edit* and *Previous* (FR-14's admin side), and a way to delete a style from the admin (`DELETE /api/artwork/styles/{id}` is there).
+- **Not testable in CI:** the canvas and the pointer, pinch and keyboard behaviour. Both were driven once in headless Chromium at 1440 px and at 412 px with touch, against mocked routes, and go to the QA ticket on a real phone and desktop.
+
 ### FR-12 — *Artwork to make* (suggestion 5)
 
 1. **A page,** `#/artwork-missing`, linked from the Library as **Artwork to make (n)**, the way *Audio to label (n)*

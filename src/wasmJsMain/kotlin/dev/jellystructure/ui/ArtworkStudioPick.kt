@@ -43,7 +43,7 @@ internal val studioJson = Json { ignoreUnknownKeys = true }
 /** What a route answered: the pictures, or the line the grid shows for the tile that failed. */
 internal class StudioCut(val shots: List<StudioShot>, val error: String? = null, val status: Int = 200)
 
-private suspend fun studioPost(url: String, body: String): Pair<Int, String> = try {
+internal suspend fun studioPostJson(url: String, body: String): Pair<Int, String> = try {
     val r = httpClient.post(url) { contentType(ContentType.Application.Json); setBody(body) }
     r.status.value to r.bodyAsText()
 } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Throwable) { 0 to "" }
@@ -59,13 +59,13 @@ internal fun errorLine(status: Int, text: String): String {
 }
 
 internal suspend fun cutMany(itemId: String, body: String): StudioCut {
-    val (status, text) = studioPost("/api/media/$itemId/artwork/snapshots", body)
+    val (status, text) = studioPostJson("/api/media/$itemId/artwork/snapshots", body)
     if (status != 200) return StudioCut(emptyList(), errorLine(status, text), status)
     return StudioCut(runCatching { studioJson.decodeFromString(ListSerializer(StudioShot.serializer()), text) }.getOrDefault(emptyList()))
 }
 
 internal suspend fun cutOne(url: String, body: String): StudioCut {
-    val (status, text) = studioPost(url, body)
+    val (status, text) = studioPostJson(url, body)
     if (status != 200) return StudioCut(emptyList(), errorLine(status, text), status)
     return StudioCut(listOfNotNull(runCatching { studioJson.decodeFromString(StudioShot.serializer(), text) }.getOrNull()))
 }

@@ -4064,6 +4064,7 @@ private fun renderArtRail() {
                 else -> "Item artwork"
             }
             sb.append("""<div class="art-rail-group">$header</div>""")
+            if (t.kind == "season") sb.append("""<button id="art-walk-btn" class="btn sm ghost" style="width:100%;margin-bottom:6px">✦ Make every season poster</button>""")
             lastKind = t.kind
         }
         val dot = if (t.onDisk) "ok" else "bad"
@@ -4100,6 +4101,12 @@ private fun wireArtRail() {
                 btn?.removeAttribute("disabled"); btn?.textContent = "Fetch all missing"
             }
         }
+    }
+    document.getElementById("art-walk-btn")?.addEventListener("click") {
+        val scope = artScope ?: return@addEventListener
+        val item = artItem ?: return@addEventListener
+        val seasons = artTargets.filter { it.kind == "season" }.map { it.season }.sorted()
+        if (seasons.isNotEmpty()) StudioWalk(item, seasons, scope) { artItem?.let { scope.launch { loadArtworkTab(it, scope) } }; Unit }.start()
     }
     document.querySelectorAll("#art-rail .art-rail-row").let { rows ->
         for (i in 0 until rows.length) {
@@ -4289,9 +4296,9 @@ private fun renderArtGallery() {
     // DEB-10847 (studio FR-1, home-video amendment A-2): Make artwork is the tab's first action when there is no TMDB match or on a home video, and
     // sits with Upload and Paste URL otherwise. A home video's tab has Make artwork, Upload and Clear only: no TMDB candidates, no Paste URL.
     val homeVideo = artItem?.kind == MediaKind.HOME_VIDEO
-    val canMake = (t.kind == "asset" && (t.asset == "poster" || t.asset == "backdrop")) || t.kind == "season"
+    val canMake = (t.kind == "asset" && (t.asset == "poster" || t.asset == "backdrop" || t.asset == "clearlogo")) || t.kind == "season"
     val makeFirst = homeVideo || artItem?.tmdbId == null
-    val makeBtn = if (canMake) """<button id="art-make-btn" class="btn sm primary">Make artwork</button>""" else ""
+    val makeBtn = if (canMake) """<button id="art-make-btn" class="btn sm primary">${if (t.kind == "season") "Make season poster" else "Make artwork"}</button>""" else ""
     gallery.innerHTML = """
       <div class="row center" style="margin-bottom:8px;">
         <h4 style="margin:0;">${t.label.esc()} <span class="tiny muted">· ${all.size} TMDB candidate(s)</span></h4>
@@ -4388,14 +4395,17 @@ private fun wireArtGallery() {
     }
     document.getElementById("art-make-btn")?.addEventListener("click") {
         val item = artItem ?: return@addEventListener
-        val target = if (t.kind == "season") "season:${t.season}" else t.asset
-        val episodes = if (t.kind == "season") item.episodes.filter { it.seasonNumber == t.season } else item.episodes
+        val onSaved = { artItem?.let { scope.launch { loadArtworkTab(it, scope) } }; Unit }
+        if (t.kind == "season") { openSeasonStudio(scope, item, t.season, null, onSaved); return@addEventListener }
         openArtworkStudio(
-            scope, item.id, item.title, target, if (t.kind == "season") t.season else null,
-            episodes.map { it.filename to (it.title?.takeIf { n -> n.isNotBlank() } ?: it.filename) }.distinctBy { it.first },
+            scope, item.id, item.title, t.asset, null,
+            item.episodes.map { it.filename to (it.title?.takeIf { n -> n.isNotBlank() } ?: it.filename) }.distinctBy { it.first },
             hasVideo = true,
-            currentAsset = if (t.kind == "asset" && t.onDisk) t.asset else null,
-        ) { artItem?.let { scope.launch { loadArtworkTab(it, scope) } } }
+            currentAsset = if (t.kind == "asset" && t.onDisk && t.asset != "clearlogo") t.asset else null,
+            year = item.year?.toString(),
+            hasLogo = artTargets.any { it.asset == "clearlogo" && it.onDisk },
+            onSaved = onSaved,
+        )
     }
     document.getElementById("art-url-btn")?.addEventListener("click") {
         val url = kotlinx.browser.window.prompt("Image URL (https://…)")?.trim()
