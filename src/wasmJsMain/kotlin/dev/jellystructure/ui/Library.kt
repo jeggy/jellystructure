@@ -65,7 +65,7 @@ private val ISSUE_FILTER_LABELS = mapOf(
     "cascade_mismatch" to "Wrong default audio",
     "multi_default" to "Multiple default audio",
     "language_mix" to "Mixed-language series",
-    "missing_from_source" to "No longer in Jellyfin",
+    "missing_from_source" to "Gone from Jellyfin or disk",
     "missing_still" to "Missing episode image",
     "duplicate" to "Duplicate entries",
     "duplicate_episode" to "Duplicate episode files",

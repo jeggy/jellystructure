@@ -150,7 +150,8 @@ fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, config
                 Logger.error(dev.jellystructure.media.JELLYFIN_READ_FAILED_SENTENCE, "scan")
                 return@post call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to dev.jellystructure.media.JELLYFIN_READ_FAILED_SENTENCE))
             }
-            val flagged = store.flagMissingFromSource(listed.mapNotNull { it.id }.toSet(), nowEpochSec())
+            val fileCheck = dev.jellystructure.media.fileCheckWithWarnings(configStore.current.libraries)   // DEB-11060 (FR-2): the same two reasons
+            val flagged = store.flagMissingFromSource(listed.mapNotNull { it.id }.toSet(), nowEpochSec(), fileGone = fileCheck::of)
             dev.jellystructure.media.LibraryHold.set(null)
             Logger.info("Flagged ${flagged.size} titles missing by hand.", "scan")
             call.respond(HeldBackFlagged(flagged.size))

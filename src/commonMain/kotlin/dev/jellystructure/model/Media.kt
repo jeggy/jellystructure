@@ -298,6 +298,7 @@ data class MediaItem(
     val tmdbGenreIds: List<Int?> = emptyList(),
     val missingFromSource: Boolean = false,  // Phase 95: set when a scan no longer finds this item in Jellyfin. The scanner never deletes — it flags so the item surfaces in Triage for the admin to act on.
     val missingSince: Long? = null,          // Phase 95: epoch-seconds when first detected missing (for the triage subline).
+    val missingReason: String? = null,       // DEB-11060 (FR-3): why [missingFromSource] is set — null = Jellyfin does not list it, "file" = Jellyfin lists it but its file is gone from disk.
     val tags: List<String> = emptyList(),
     val director: String? = null,
     val studio: String? = null,

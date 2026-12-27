@@ -843,24 +843,34 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
 
         <div id="detail-msg" style="display:none;margin-bottom:14px"></div>
         <div id="nfo-perm-banner" style="display:none"></div>
-        ${if (item.missingFromSource) """
-        <div id="missing-banner">
-          <div class="pnote red">
-            <span class="badge bad">⚠ No longer in Jellyfin</span>
-            <div class="t">
-              <b>Jellyfin no longer has this title.</b>
-              <div class="tiny muted" style="margin-top:5px;line-height:1.6;">
-                ${item.missingSince?.let { "Missing since ${tsAgo(it)}. " } ?: ""}It's kept here so you can review
+        ${if (item.missingFromSource) {
+            val fileGone = item.missingReason == "file"   // DEB-11060 (FR-4): Jellyfin still lists it, its file is gone
+            val since = item.missingSince?.let { "Missing since ${tsAgo(it)}. " } ?: ""
+            val badge = if (fileGone) "⚠ File gone from disk" else "⚠ No longer in Jellyfin"
+            val heading = if (fileGone) "Its file is no longer on disk." else "Jellyfin no longer has this title."
+            val text = if (fileGone) """${since}Jellyfin still lists it, but nothing can play it, so it's hidden from Ravilo. If the
+                file was removed on purpose, you can remove it from Jellystructure too. It'll only come back if its file is back
+                on a future scan."""
+            else """${since}It's kept here so you can review
                 it, but it's hidden from Ravilo. If this was intentional — deleted, moved, or reorganized in
                 Jellyfin — you can remove it from Jellystructure too. It'll only come back if Jellyfin has it
-                again on a future scan.
+                again on a future scan."""
+            """
+        <div id="missing-banner">
+          <div class="pnote red">
+            <span class="badge bad">$badge</span>
+            <div class="t">
+              <b>$heading</b>
+              <div class="tiny muted" style="margin-top:5px;line-height:1.6;">
+                $text
               </div>
               <div class="pill-row">
                 <button id="missing-remove-btn" class="btn sm bad">Remove from Jellystructure</button>
               </div>
             </div>
           </div>
-        </div>""" else ""}
+        </div>"""
+        } else ""}
         $coverBannerHtml
         <div id="mkv-banner" style="display:none;margin-bottom:14px"></div>
         <div id="integrity-banner" style="display:none;margin-bottom:14px"></div>
@@ -990,7 +1000,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     document.getElementById("missing-remove-btn")?.addEventListener("click") {
         val ok = kotlinx.browser.window.confirm(
             "Remove \"${item.title}\" from Jellystructure? This can't be undone here — it will only " +
-                "come back if Jellyfin has it again on a future scan.",
+                "come back if ${if (item.missingReason == "file") "its file is back" else "Jellyfin has it again"} on a future scan.",
         )
         if (!ok) return@addEventListener
         scope.launch {

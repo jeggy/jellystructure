@@ -466,18 +466,30 @@ class MediaStore(
      * surfaces in Triage for the admin to act on); items that re-appear have the flag cleared. Local-only
      * items (no jellyfinId) are left untouched. Returns the items NEWLY flagged missing (for logging). [flagNew] false (DEB-5709)
      * still unflags a title that is listed again but flags none.
+     *
+     * DEB-11060 (FR-1, FR-3) — [fileGone] says whether a title's own file is gone (`null` = not checked, see [FileCheck.of]). A title Jellyfin
+     * lists but whose file is gone is flagged too, with `missingReason = "file"`; a flagged title is unflagged only when it is listed and
+     * its file is not known to be gone, and one flagged for its file that was not checked this time stays flagged.
      */
-    suspend fun flagMissingFromSource(presentJellyfinIds: Set<String>, nowSec: Long, flagNew: Boolean = true): List<MediaItem> {
+    suspend fun flagMissingFromSource(
+        presentJellyfinIds: Set<String>, nowSec: Long, flagNew: Boolean = true, fileGone: (MediaItem) -> Boolean? = { null },
+    ): List<MediaItem> {
         val newlyMissing = mutableListOf<MediaItem>()
         for (item in allItems()) {
             val jf = item.jellyfinId ?: continue
-            val missing = jf !in presentJellyfinIds
-            if (missing && !item.missingFromSource) {
-                if (!flagNew) continue
-                addOrUpdate(item.copy(missingFromSource = true, missingSince = nowSec))
-                newlyMissing += item
-            } else if (!missing && item.missingFromSource) {
-                addOrUpdate(item.copy(missingFromSource = false, missingSince = null))
+            val listed = jf in presentJellyfinIds
+            val gone = if (listed) fileGone(item) else null
+            if (!listed || gone == true) {
+                val reason = if (listed) MISSING_REASON_FILE else null
+                if (!item.missingFromSource) {
+                    if (!flagNew) continue
+                    addOrUpdate(item.copy(missingFromSource = true, missingSince = nowSec, missingReason = reason))
+                    newlyMissing += item
+                } else if (item.missingReason != reason) {
+                    addOrUpdate(item.copy(missingReason = reason))
+                }
+            } else if (item.missingFromSource && !(item.missingReason == MISSING_REASON_FILE && gone == null)) {
+                addOrUpdate(item.copy(missingFromSource = false, missingSince = null, missingReason = null))
             }
         }
         return newlyMissing
@@ -485,16 +497,17 @@ class MediaStore(
 
     /**
      * DEB-5709 (FR-3) — [flagMissingFromSource] for a full scan whose read succeeded, behind the more-than-half floor. Of the **held**
-     * titles (a Jellyfin id, not yet flagged) **gone** are those [presentJellyfinIds] does not list. When `gone > held / 2`, or the read
-     * listed nothing while titles are held, a failed read is the likelier story than a mass removal: nothing is flagged, a title that is
-     * listed again still comes back, and the hold is returned for the caller to say and keep. Otherwise it flags exactly as before.
+     * titles (a Jellyfin id, not yet flagged) **gone** are those [presentJellyfinIds] does not list, and (DEB-11060, FR-2) those it lists
+     * whose file [fileGone] says is gone. When `gone > held / 2`, or the read listed nothing while titles are held, a failed read is the
+     * likelier story than a mass removal: nothing is flagged, a title that is listed again still comes back, and the hold is returned for the
+     * caller to say and keep. Otherwise it flags exactly as before.
      */
-    suspend fun reconcileWithSource(presentJellyfinIds: Set<String>, nowSec: Long): SourceReconcile {
+    suspend fun reconcileWithSource(presentJellyfinIds: Set<String>, nowSec: Long, fileGone: (MediaItem) -> Boolean? = { null }): SourceReconcile {
         val held = allItems().filter { it.jellyfinId != null && !it.missingFromSource }
-        val gone = held.count { it.jellyfinId !in presentJellyfinIds }
+        val gone = held.count { it.jellyfinId !in presentJellyfinIds || fileGone(it) == true }
         val implausible = gone > 0 && (presentJellyfinIds.isEmpty() || gone * 2 > held.size)
-        if (!implausible) return SourceReconcile(flagMissingFromSource(presentJellyfinIds, nowSec), null)
-        flagMissingFromSource(presentJellyfinIds, nowSec, flagNew = false)
+        if (!implausible) return SourceReconcile(flagMissingFromSource(presentJellyfinIds, nowSec, fileGone = fileGone), null)
+        flagMissingFromSource(presentJellyfinIds, nowSec, flagNew = false, fileGone = fileGone)
         return SourceReconcile(emptyList(), HeldBack(nowSec, gone, held.size))
     }
 

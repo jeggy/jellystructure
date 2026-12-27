@@ -2752,15 +2752,20 @@ internal suspend fun runScan(
     if (libraryJellyfinId == null) {
         val presentJfIds = jellyfinItems.mapNotNull { it.id }.toSet()
         // DEB-5709 (FR-3, FR-4) — behind the more-than-half floor; a held-back scan keeps the hold for the Library page to show.
-        val reconciled = store.reconcileWithSource(presentJfIds, nowEpochSec())
+        // DEB-11060 (FR-1, FR-2) — and the title's own file, read here in the backend process behind the library-root guard.
+        val fileCheck = dev.jellystructure.media.fileCheckWithWarnings(configStore.current.libraries)
+        val reconciled = store.reconcileWithSource(presentJfIds, nowEpochSec(), fileCheck::of)
         val newlyMissing = reconciled.newlyMissing
         dev.jellystructure.media.LibraryHold.set(reconciled.heldBack)
         reconciled.heldBack?.let { Logger.error(dev.jellystructure.media.heldBackSentence(it.gone, it.held), "scan") }
         for (m in newlyMissing) {
-            Logger.warn("Scan: '${m.title}' is no longer in Jellyfin — kept and flagged for triage (the scanner never deletes)", "scan")
+            if (fileCheck.of(m) == true && m.jellyfinId in presentJfIds)
+                Logger.warn("Scan: '${m.title}' is still listed by Jellyfin but its file is gone from disk — kept and flagged for triage (the scanner never deletes)", "scan")
+            else
+                Logger.warn("Scan: '${m.title}' is no longer in Jellyfin — kept and flagged for triage (the scanner never deletes)", "scan")
         }
         if (newlyMissing.isNotEmpty()) {
-            Logger.warn("Scan: ${newlyMissing.size} item(s) missing from Jellyfin — flagged for triage, none deleted", "scan")
+            Logger.warn("Scan: ${newlyMissing.size} item(s) missing from Jellyfin or from disk — flagged for triage, none deleted", "scan")
         }
     }
 
