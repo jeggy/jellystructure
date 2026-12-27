@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -211,6 +212,7 @@ fun LiveTvGuideScreen(
     onNavSelect: (Int) -> Unit = {},
     onProfile: () -> Unit = {},
     onSearch: () -> Unit = {},
+    now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     val colors = RaviloTheme.colors
     // DEB-10005 (FR-15) — the place a channel was tuned from, when this page is built again on Back from the player.
@@ -283,7 +285,17 @@ fun LiveTvGuideScreen(
                     val visibleChannels = remember(s.channels, selectedCategory) {
                         if (selectedCategory == null) s.channels else s.channels.filter { it.category == selectedCategory }
                     }
-                    val nowMs = remember { Clock.System.now().toEpochMilliseconds() }
+                    // DEB-11042 — "now" moves once a minute, on the minute: the on-now cell, its progress and Right from a
+                    // channel follow it. The timeline's origin and first scroll stay on the moment the guide opened.
+                    val openedMs = remember(s.programs) { now() }
+                    var nowMs by remember { mutableStateOf(openedMs) }
+                    LaunchedEffect(s.programs) {
+                        nowMs = now()
+                        while (true) {
+                            delay(60_000L - nowMs.mod(60_000L))
+                            nowMs = now()
+                        }
+                    }
 
                     // Bug fix history — three rounds, each surfaced by the next: each channel's program row
                     // used to scroll independently (dragging one row left every other row showing whatever
@@ -305,7 +317,7 @@ fun LiveTvGuideScreen(
                     // pixels in different rows. Both are fixed now: every gap is its own spacer cell, and no
                     // cell is ever wider than duration*PX_PER_MINUTE — so PX_PER_MINUTE means the exact same
                     // thing in every row, and the hour ruler below lines up with all of them unconditionally.
-                    val guideOriginMs = remember(s.programs) { s.programs.minOfOrNull { it.startMs } ?: nowMs }
+                    val guideOriginMs = remember(s.programs) { s.programs.minOfOrNull { it.startMs } ?: openedMs }
                     val maxEndMs = remember(s.programs) { s.programs.maxOfOrNull { it.endMs } ?: (guideOriginMs + 3_600_000L) }
                     val density = LocalDensity.current.density
                     val screenWidthPx = LocalWindowInfo.current.containerSize.width
@@ -368,9 +380,9 @@ fun LiveTvGuideScreen(
                     // (e.g. a 3h movie) shouldn't drag the whole guide back that far just because it's still
                     // playing. Falls back to "now" itself if nothing is currently active in the fetched
                     // window (shouldn't normally happen since the guide always spans "now").
-                    val oldestActiveStartMs = remember(s.programs, nowMs) {
-                        val oldest = s.programs.filter { nowMs in it.startMs until it.endMs }.minOfOrNull { it.startMs } ?: nowMs
-                        maxOf(oldest, nowMs - 3_600_000L)
+                    val oldestActiveStartMs = remember(s.programs) {
+                        val oldest = s.programs.filter { openedMs in it.startMs until it.endMs }.minOfOrNull { it.startMs } ?: openedMs
+                        maxOf(oldest, openedMs - 3_600_000L)
                     }
                     LaunchedEffect(guideOriginMs, oldestActiveStartMs) {
                         // DEB-10005 (FR-15) — a return keeps the time the grid was left at; this first run is spent on it.
