@@ -63,7 +63,8 @@ internal fun saveDraft(d: StudioDraft) {
     d.coll?.let { saveCollectionLogo(d, it); return }
     if (d.saving) return
     if (d.pictureSaved) { d.saving = true; d.saveError = null; studioRender(); saveLogo(d); return }
-    val out = renderWithText(d) ?: return
+    // FR-8.3: the Logo target saves the way the text-as-logo does, trimmed to the layers plus 4 % at 800 px or more, never the whole canvas.
+    val out = (if (d.textOnly) renderLogo(d) else renderWithText(d)) ?: return
     val logoToo = logoTickShown(d) && alsoLogo(d)
     d.saving = true; d.saveError = null; studioRender()
     val png = d.textOnly
