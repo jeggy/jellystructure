@@ -163,7 +163,7 @@ class MusicVersionService(private val store: MusicStore, private val history: Me
     // ── the artist doorway (FR-292-14) ──
 
     fun artistCounts(artistId: String): List<MusicVersionCount> {
-        val snap = store.snapshot()
+        val snap = store.snapshot().identity.snapshot   // DEB-10996 — an artist is a person, read through MusicBrainz's credit
         val songs = snap.tracks.values.filter { t ->
             t.missingSince == null && (t.artists.any { it.artistId == artistId } || t.albumId?.let { snap.albums[it] }?.albumArtists?.any { it.artistId == artistId } == true)
         }

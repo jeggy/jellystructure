@@ -132,3 +132,20 @@ album's first artist.
 Two pieces, in this order: **A** FR-1 to FR-6 (backend, `MusicTvService.kt`'s `View`, the snapshot it is built from,
 the artist route, the admin's artist list), then **B** FR-7 (clients). B works against today's data too, since songs
 with a guest already carry two artists, so it may be built beside A.
+
+### Build note — piece A (DEB-10999, 2026-12-27)
+
+FR-1 to FR-6 are `MusicArtistIdentity` (`MusicArtistIdentity.kt`), derived from a `MusicStore.Snapshot` and cached on it as `snapshot.identity`;
+its `snapshot` is the library with credits read through MusicBrainz, and it is what `MusicTvService.View`, the admin's Artists tab
+(`/api/music/browse`) and the admin artist page read. The scan, the stored rows, the NFO writers and the matcher still read the raw snapshot.
+
+- *Name equality* (FR-1) is MusicBrainz's **credit** name as the matcher stored it (`MusicMbCredit.name`), folded for case, accents and a leading *The*.
+  A row that carries the MusicBrainz id wins it first; a row is the person for **one** id only (a second person of the same name gets `mb-{mbid}`).
+- *The 275 amendment's album-artist fallback* (FR-2): the scan leaves no mark on an album whose artist it took from its songs, so an album with no
+  MusicBrainz credit whose stored artist is empty, or is the single credit every song also leads with, takes the artist every song's **resolved** credit
+  leads with. An album tagged with a joined text that no song leads with keeps it (Jellyfin's credit, as FR-2 says).
+- *Retired* (FR-3) is a row that had a stored credit on a live album or song and has none after FR-2. A row nothing ever credited is not retired.
+  The artist NFO step and the tag sync to Jellyfin skip a retired id; its artwork fetch is not changed.
+- *The first artist of a retired id* (FR-4) is the artist most of its albums and songs now lead with, the album/song order of the library on a tie.
+- *An `mb-` artist* has no picture, backdrop or biography until a Jellyfin row of that name exists (it is folderless, phase 277 FR-277-1/1a); the image routes
+  answer 404 for it. Tagging one in the admin answers 404 too — the tag routes read stored rows.

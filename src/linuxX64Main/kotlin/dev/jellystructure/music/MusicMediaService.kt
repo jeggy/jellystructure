@@ -518,7 +518,7 @@ class MusicMediaService(
             else -> Unit
         }
         val artists = snap.artists.values.filter {
-            it.missingSince == null && it.path != null && (it.matchState == MusicMatch.MATCHED || it.biographyEdited != null)
+            it.id !in snap.identity.retired && it.missingSince == null && it.path != null && (it.matchState == MusicMatch.MATCHED || it.biographyEdited != null)
         }
         val writtenArtists = artists.filter { writeArtistNfo(it, overwrite).outcome == MusicNfo.Outcome.WRITTEN }
         refreshInJellyfin(written, writtenArtists)

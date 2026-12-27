@@ -1,0 +1,136 @@
+package dev.jellystructure.music
+
+import dev.jellystructure.model.MusicArt
+import dev.jellystructure.model.MusicArtist
+import dev.jellystructure.model.MusicCredit
+import dev.jellystructure.model.MusicMatch
+import dev.jellystructure.model.MusicMbCredit
+
+/**
+ * DEB-10996 (`one-person-is-one-artist`, FR-1..FR-6) — who an artist is, derived from a snapshot and never stored.
+ *
+ * Jellyfin makes one artist per distinct credit *text*, so one person is several rows. MusicBrainz's credit on an
+ * album or a song (`mbArtists`, already stored by the matcher) names each person by id, so the music view reads
+ * credits through it: one artist per MusicBrainz id ([chosenId], FR-1), an album's and a song's artists in that
+ * credit's order ([snapshot], FR-2). A Jellyfin row that was credited on something and now is credited on nothing is
+ * *retired* ([retired], FR-3): out of every list, page and search, its row, folder and files untouched. An old id
+ * still answers the person ([target], FR-4), and an artist tag on a retired row goes to what it was credited on
+ * (FR-6). Nothing here writes: [snapshot] is a copy, the stored Jellyfin credits stay as the scan wrote them.
+ */
+class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
+    /** A MusicBrainz artist id → the id of the artist it is (FR-1). */
+    val chosenId: Map<String, String>
+
+    /** A retired Jellyfin artist id → the id of the first person it now names (FR-4). */
+    val retired: Map<String, String>
+
+    /** The ids FR-1 made up (`mb-{mbid}`): no Jellyfin row behind them. */
+    val synthetic: Set<String>
+
+    /** [raw] with credits read through MusicBrainz, the synthetic artists added, the retired rows dropped and the retired rows' tags carried. */
+    val snapshot: MusicStore.Snapshot
+
+    /** FR-4 — the artist [id] opens: itself, or the person a retired id now names; null for an id that was never an artist. */
+    fun target(id: String): String? = if (id in snapshot.artists) id else retired[id]
+
+    init {
+        val liveAlbums = raw.albums.values.filter { it.missingSince == null }.sortedBy { it.id }
+        val liveTracks = raw.tracks.values.filter { it.missingSince == null }.sortedBy { it.id }
+        val rows = raw.artists.values.filter { it.missingSince == null }
+
+        // ── FR-1: the MusicBrainz artists the library names, and the artist each one is ──
+        val mbNames = LinkedHashMap<String, String>()
+        val mbLibrary = HashMap<String, String?>()
+        fun note(credits: List<MusicMbCredit>, libraryId: String?) = credits.forEach { c ->
+            if (c.mbid !in mbNames) { mbNames[c.mbid] = c.name; mbLibrary[c.mbid] = libraryId }
+        }
+        liveAlbums.forEach { note(it.mbArtists, it.libraryId) }
+        liveTracks.forEach { note(it.mbArtists, it.libraryId) }
+
+        val byName = rows.groupBy { key(it.name) }
+        val order = compareByDescending<MusicArtist> { it.path != null }.thenBy { it.id }
+        val taken = HashSet<String>()
+        val chosen = LinkedHashMap<String, String>()
+        fun candidates(mbid: String, name: String) = byName[key(name)].orEmpty().filter { (it.mbid == null || it.mbid == mbid) && it.id !in taken }.sortedWith(order)
+        // The row that already carries the id wins it first, so a second person of the same name cannot take it.
+        for ((mbid, name) in mbNames) candidates(mbid, name).firstOrNull { it.mbid == mbid }?.let { chosen[mbid] = it.id; taken += it.id }
+        for ((mbid, name) in mbNames.entries.sortedBy { it.key }) if (mbid !in chosen) {
+            chosen[mbid] = candidates(mbid, name).firstOrNull()?.also { taken += it.id }?.id ?: (SYNTHETIC + mbid)
+        }
+        chosenId = chosen
+        synthetic = chosen.values.filterTo(LinkedHashSet()) { it.startsWith(SYNTHETIC) }
+
+        val artists = HashMap<String, MusicArtist>(raw.artists)
+        for ((mbid, id) in chosen) {
+            val row = raw.artists[id]
+            artists[id] = if (row == null) MusicArtist(
+                id = id, libraryId = mbLibrary[mbid], name = mbNames.getValue(mbid), mbid = mbid, matchState = MusicMatch.MATCHED, imageState = MusicArt.NONE,
+            ) else if (row.mbid == null) row.copy(mbid = mbid, matchState = MusicMatch.MATCHED) else row
+        }
+        fun credit(list: List<MusicMbCredit>): List<MusicCredit> =
+            list.mapNotNull { chosen[it.mbid] }.distinct().map { id -> MusicCredit(id, artists.getValue(id).name) }
+
+        // ── FR-2: an album's and a song's artists ──
+        val tracks = HashMap(raw.tracks)
+        for (t in liveTracks) if (t.mbArtists.isNotEmpty()) credit(t.mbArtists).takeIf { it != t.artists }?.let { tracks[t.id] = t.copy(artists = it) }
+        val liveByAlbum = liveTracks.groupBy { it.albumId }
+        val albums = HashMap(raw.albums)
+        for (a in liveAlbums) {
+            val own = liveByAlbum[a.id].orEmpty()
+            val credited = when {
+                a.mbArtists.isNotEmpty() -> credit(a.mbArtists)
+                // The 2026-12-10 amendment of 275: an album Jellyfin names no artist for takes the one every song credits
+                // first — now read through each song's own credit. A stored single credit every song also leads with is
+                // that same fallback (the scan leaves no mark), so it is read the same way.
+                own.isNotEmpty() && (a.albumArtists.isEmpty() || a.albumArtists.size == 1 && own.all { it.artists.firstOrNull()?.artistId == a.albumArtists[0].artistId }) ->
+                    own.map { tracks.getValue(it.id).artists.firstOrNull() }.let { firsts -> firsts.first()?.takeIf { f -> firsts.all { it?.artistId == f.artistId } }?.let { listOf(it) } ?: a.albumArtists }
+                else -> a.albumArtists
+            }
+            if (credited != a.albumArtists) albums[a.id] = a.copy(albumArtists = credited)
+        }
+
+        // ── FR-3: a row that was credited on something and now is credited on nothing ──
+        val before = HashMap<String, MutableList<Pair<Boolean, String>>>()   // artist id → (is an album, item id), albums first
+        for (a in liveAlbums) a.albumArtists.map { it.artistId }.distinct().forEach { before.getOrPut(it) { ArrayList() } += true to a.id }
+        for (t in liveTracks) t.artists.map { it.artistId }.distinct().forEach { before.getOrPut(it) { ArrayList() } += false to t.id }
+        val after = HashSet<String>()
+        for (a in liveAlbums) albums.getValue(a.id).albumArtists.forEach { after += it.artistId }
+        for (t in liveTracks) tracks.getValue(t.id).artists.forEach { after += it.artistId }
+        val gone = rows.filter { it.id in before && it.id !in after }.map { it.id }.toSet()
+
+        // ── FR-4: the first person a retired id's songs and albums are now credited to (the one most of them lead with) ──
+        val targets = LinkedHashMap<String, String>()
+        for (id in gone) {
+            val leads = before.getValue(id).mapNotNull { (isAlbum, item) ->
+                if (isAlbum) albums.getValue(item).albumArtists.firstOrNull()?.artistId else tracks.getValue(item).artists.firstOrNull()?.artistId
+            }.filter { it !in gone }
+            leads.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key?.let { targets[id] = it }
+        }
+        retired = targets
+
+        // ── FR-6: an artist tag on a retired row, as the same tag on each album and song it was credited on ──
+        val jsTags = HashMap(raw.jsTags)
+        for (id in gone) for (row in raw.jsTags[id].orEmpty().filter { it.kind == MusicJsTagRow.ARTIST }) for ((isAlbum, item) in before.getValue(id)) {
+            val add = MusicJsTagRow(item, if (isAlbum) MusicJsTagRow.ALBUM else MusicJsTagRow.TRACK, row.tag, row.setAt)
+            jsTags[item] = jsTags[item].orEmpty().let { held -> if (held.any { it.tag == add.tag }) held else held + add }
+        }
+
+        snapshot = raw.copy(artists = artists - gone, albums = albums, tracks = tracks, jsTags = jsTags)
+    }
+
+    companion object {
+        /** FR-1 — the id of an artist only MusicBrainz names. Not `mb:` (the song index's own key, MusicSongs.kt) so the two never meet. */
+        const val SYNTHETIC = "mb-"
+
+        private val FOLD: Map<Char, Char> = buildMap {
+            for ((to, from) in listOf('a' to "àáâãäåāăą", 'c' to "çćč", 'd' to "ďđ", 'e' to "èéêëēėęě", 'g' to "ğ", 'i' to "ìíîïīįı", 'l' to "ł", 'n' to "ńňñ",
+                'o' to "òóôõöøōő", 'r' to "ŕř", 's' to "śšş", 't' to "ťţ", 'u' to "ùúûüūůűų", 'y' to "ýÿ", 'z' to "źżž")) from.forEach { put(it, to) }
+        }
+
+        /** A name as FR-1 compares it: case, accents and a leading *The* ignored, only letters and digits kept. */
+        fun key(name: String): String {
+            val folded = name.trim().lowercase().map { FOLD[it] ?: it }.joinToString("")
+            return folded.removePrefix("the ").filter { it.isLetterOrDigit() }
+        }
+    }
+}

@@ -373,7 +373,7 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
             val page = qp["page"]?.toIntOrNull()
             val pageSize = qp["page_size"]?.toIntOrNull()
             val libs = MusicScanner.musicLibraries(cfg)
-            val snap = music.store.snapshot()
+            val snap = music.store.snapshot().identity.snapshot   // DEB-10996 (FR-5) — every artist that is not retired, guests included
             val r = MusicBrowse.browse(snap, view, selected, qp["q"], libs.associate { it.jellyfinId to it.name.ifBlank { it.jellyfinId } }, qp["sort"], dev.jellystructure.music.MusicFlags.roots(cfg), triage,
                 excluded = excluded, artist = artist.takeIf { view == MusicBrowse.SONGS }, everyCopy = qp["copies"] == "all",
                 page = page, pageSize = pageSize, definedTags = jsTagStore?.all()?.associate { it.name to it.scopes }.orEmpty())
@@ -432,8 +432,10 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
 
         get("/artist/{id}/page") {
             val cfg = configStore.current
-            val snap = music.store.snapshot()
-            val r = snap.artists[call.parameters["id"]!!] ?: return@get call.respond(HttpStatusCode.NotFound)
+            // DEB-10996 (FR-4, FR-5) — an artist is a person read through MusicBrainz's credit; a retired id opens the person it now names.
+            val identity = music.store.snapshot().identity
+            val snap = identity.snapshot
+            val r = identity.target(call.parameters["id"]!!)?.let { snap.artists[it] } ?: return@get call.respond(HttpStatusCode.NotFound)
             val mine = snap.albumsByArtist[r.id].orEmpty().filter { it.missingSince == null }
             val browse = MusicBrowse.albumRows(snap, dev.jellystructure.music.MusicFlags.roots(cfg), mine.map { it.id }.toSet())
             val own = mine.filter { a -> a.albumArtists.any { it.artistId == r.id } }.map { it.id }.toSet()

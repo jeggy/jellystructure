@@ -114,7 +114,9 @@ class MusicTvService(
 
     /** What this viewer may see, from one snapshot. */
     inner class View(device: DeviceData) {
-        private val snap = store.snapshot()
+        /** DEB-10996 — the library read through MusicBrainz's credits: one artist per person (FR-1, FR-2). */
+        private val identity = store.snapshot().identity
+        private val snap = identity.snapshot
         private val allowed = device.allowedLibraries
         private val allowedTags = device.allowedTags
         private val blockedTags = device.blockedTags
@@ -136,11 +138,17 @@ class MusicTvService(
             snap.albums.filterValues { it.missingSince == null && granted(it.libraryId) && (held == null || it.id in held) }
         }
         val artists: Map<String, MusicArtist> = run {
-            val credited = if (tagged) HashSet<String>().also { ids ->
+            val credited = HashSet<String>().also { ids ->
                 for (t in tracks.values) { t.artists.forEach { ids += it.artistId }; t.albumId?.let { snap.albums[it] }?.albumArtists?.forEach { ids += it.artistId } }
-            } else null
-            snap.artists.filterValues { it.missingSince == null && granted(it.libraryId) && (credited == null || it.id in credited) }
+            }
+            // An artist only MusicBrainz names has no library of its own: the viewer has it when a song or album they may open credits it.
+            snap.artists.filterValues { it.missingSince == null && (if (it.id in identity.synthetic) it.id in credited else granted(it.libraryId) && (!tagged || it.id in credited)) }
         }
+        /** FR-4 — the artist [id] opens for this viewer: itself, or the person a retired id now names. */
+        fun artistOf(id: String): MusicArtist? = artists[id] ?: identity.target(id)?.let { artists[it] }
+        /** FR-5 — who is credited **first** on a song this viewer may open: with an album of their own, what puts an artist in the list. */
+        private val leads: Set<String> by lazy { tracks.values.mapNotNullTo(HashSet()) { it.artists.firstOrNull()?.artistId } }
+        fun isListed(artistId: String): Boolean = ownAlbums(artistId).isNotEmpty() || artistId in leads
         val tracksByAlbum: Map<String?, List<MusicTrack>> = tracks.values.groupBy { it.albumId }
             .mapValues { (_, l) -> l.sortedWith(compareBy({ it.disc ?: 1 }, { it.position ?: Int.MAX_VALUE }, { it.title.lowercase() })) }
         // Both are looked up once per artist in a sort or a selection, so each is one pass over the library, built on
@@ -306,7 +314,7 @@ class MusicTvService(
     // The browse route's three orders, one copy: the list is drawn from them and R388's selection plays them.
 
     private fun sortedArtists(v: View, u: UserMusic?, sort: String?): List<MusicArtist> {
-        val all = v.artists.values.filter { v.ownAlbums(it.id).isNotEmpty() || v.songsBy(it.id).isNotEmpty() }
+        val all = v.artists.values.filter { v.isListed(it.id) }
         return when (sort) {
             "title" -> all.sortedBy { (it.sortName ?: it.name).lowercase() }
             // DEB-8542 (FR-2, FR-3) — the count the card shows; equal counts A–Z by sort name, as *A–Z* does.
@@ -363,7 +371,7 @@ class MusicTvService(
         }
         if (scope == "artist") {
             // An artist this viewer cannot see answers nothing; `shuffle` is ignored for this scope.
-            val r = v.artists[artistId!!] ?: return MusicSelection(tracks = emptyList(), total = 0, capped = false)
+            val r = v.artistOf(artistId!!) ?: return MusicSelection(tracks = emptyList(), total = 0, capped = false)
             val order = releaseOrder(v, r, newest = sort == "newest")
             return MusicSelection(tracks = order.take(MUSIC_SELECTION_CAP).map { trackItem(v, it, u, folded = true) }, total = order.size, capped = order.size > MUSIC_SELECTION_CAP)
         }
@@ -669,7 +677,7 @@ class MusicTvService(
     /** [lang] — the viewer's language for the biography (`en` · `da` · `fo`), else English, else whatever there is. */
     suspend fun artist(device: DeviceData, id: String, lang: String?): MusicArtistDetail? {
         val v = View(device)
-        val r = v.artists[id] ?: return null
+        val r = v.artistOf(id) ?: return null
         val u = userMusic(device)
         // R373 (FR-R373-7, 305 dev review 2e) — a single or EP living under an album leaves whichever group held it.
         val own = v.ownAlbums(r.id).filter { v.homedUnder(it.id) == null }

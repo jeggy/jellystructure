@@ -73,6 +73,9 @@ class MusicStore(private val db: JellystructureDb) {
             return jsTagsOf(t.id) + (album?.let { jsTagsOf(it.id) + folderArtistOf(it)?.let(::jsTagsOf).orEmpty() }.orEmpty())
         }
 
+        /** DEB-10996 — who an artist is (one per MusicBrainz id), computed once per snapshot; its `snapshot` is what a viewer and the admin's Artists tab read. */
+        val identity: MusicArtistIdentity by lazy { MusicArtistIdentity(this) }
+
         /** Phase 305 — official lists, extras, single homes and B-sides, computed once per snapshot. */
         val editions: MusicEditionsIndex by lazy { MusicEditionsIndex(this) }
 

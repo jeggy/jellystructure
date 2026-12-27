@@ -128,6 +128,7 @@ class MusicTagSync(
         val artist = snap.artists[id]
         if (album == null && track == null && artist == null) return true
         if ((album?.missingSince ?: track?.missingSince ?: artist?.missingSince) != null) return true   // a missing item is not in Jellyfin to tag
+        if (artist != null && id in snap.identity.retired) return true   // DEB-10996 (FR-3) — a retired row is sent nothing
         if (artist != null && artist.path == null) return true   // a credit-only artist has no item in Jellyfin's tree (FR-5)
         if (album != null && media.writeAlbumTagsNfo(id) == MusicNfo.Outcome.WRITTEN)
             return jellyfin.refreshItem(t.url, t.token, id, full = true)   // the film pattern: Jellyfin re-reads the one album, not its songs
