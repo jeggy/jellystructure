@@ -12,6 +12,8 @@ Task: DEB-11072
 Owner's decisions, 2026-12-27, from the Decisions tab:
 - The layout is called **Timeline** (decision `e3369e1e`). The existing layout is called **Rows**.
 - **On this day** ships right after the Timeline page, as its own piece (decision `3988b832`). It is FR-9 below.
+- **Two separate chips** in the header, Order and Group, not one combined button (DEB-11094, decision `00ef9fb3`).
+- **No year scrubber** on phone, desktop or web (DEB-11094, decision `02d36764`).
 
 > Owner, DEB-11072, 2026-12-27, later the same day: *"also something that should come … is to filter by people
 > dynamically in this new layout as well. This also means we need to be able to add "cast" people to our videos and
@@ -228,6 +230,7 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 **Phone, desktop and web:**
 - **Layout.** The bands are drawn as one grid, with a heading for each band that stays at the top while its band scrolls under it. The column count is the browse grid's count for landscape tiles.
 - **The header** scrolls away with the page.
+- **No year scrubber.** The sticky band headings are the only way through the years.
 - **The controls** open the same choice list as Browse's sort control.
 
 ### FR-8 — Samsung draws the same Timeline page
