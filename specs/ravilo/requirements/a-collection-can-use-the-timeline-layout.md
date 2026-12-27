@@ -103,6 +103,7 @@ It is resolved at every scan, in this order:
 1. **Set by the owner** in the admin (FR-2). This always wins, and a scan never changes it.
 2. **From Jellyfin and the file together.** The file's date is read from the container's own tags, which the scan's existing `ffprobe -show_format` already returns. It takes the first of these that parses: `creation_time`, `com.apple.quicktime.creationdate`, `date`.
    - The file's date is ignored when it is a placeholder or impossible: before 1900, the QuickTime or Unix epoch day (`1904-01-01`, `1970-01-01`), or later than the scan's own date.
+   - An ignored tag does not end the search: the next tag in the list is tried, and only when none gives a usable date does the file count as having none (settled in the build, DEB-11095).
    - When Jellyfin has a `ProductionYear` and the file's date falls in that year, the recorded date is the file's date at **day** precision.
    - When Jellyfin has a year and the file's date does not match it, Jellyfin's **year** wins, because a person or an NFO set it. A digitised tape carries the year it was digitised.
    - When Jellyfin has no year, the recorded date is the file's date at **day** precision.
@@ -122,6 +123,7 @@ Further rules:
   - Beside it, one dim word says where the current value came from: *set by you*, *from the file*, *from Jellyfin*, or *not known*.
 - **Saving.** Saving a value records it as the owner's (FR-1, step 1) and sets the year to match in the same edit. A scan keeps both: the edit is a hand edit, as `HandEdits` keeps a hand-edited year today.
 - **Clearing.** Clearing the field removes the owner's value, and the next scan resolves the date from steps 2–4 again.
+  Clearing a date the owner never set (one from the file or from Jellyfin) changes nothing (settled in the build, DEB-11095).
 - **The Library page.** In the *Home videos* view, the owner can show only the videos with **no recorded date**, and the view says how many there are.
 - **Other kinds.** A film's, series' and music video's title page keep their *Year* field as today.
 
