@@ -25,6 +25,9 @@ import kotlin.concurrent.AtomicReference
  *   item update too, and the file stays as it is. A tag on the Jellyfin item that is not one of `js-tags.json`'s names is kept.
  * - **When** (FR-3). [note] is told by [MusicStore.onJsTagsChanged] after every writer's change and sends at once, one update per
  *   item however many tags a bulk change put on it. [afterScan] sends for what the scan made new. Nothing refreshes the library.
+ * - **An `mb-` artist's tag** (one-person-is-one-artist FR-10). Jellyfin has no item for the artist, so what is sent is the same tag on each
+ *   album and song credited to them: [effective] is the record read through the identity view, and a change on an `mb-` artist is
+ *   [expand]ed to those items before it is sent. Nothing is sent for the artist itself.
  * - **Checked** (FR-4). [pass] compares the record with what Jellyfin answers for each tag and repairs a difference the same
  *   way. It runs at most hourly and after each `scan_music`; a send that failed is found there again, never retried in a loop.
  */
@@ -46,6 +49,30 @@ class MusicTagSync(
     /** DEB-7316 — items whose read answered 404 since the last [takeNotFound]. Touched only under [mutex]. */
     private var notFound = 0
     private fun takeNotFound(): Int = notFound.also { notFound = 0 }
+
+    /** FR-10 — the record as Jellyfin should have it: each item's own tags plus those carried (FR-6) and derived from its `mb-` artists. */
+    private fun effective(snap: MusicStore.Snapshot): MusicStore.Snapshot = snap.identity.snapshot
+
+    /**
+     * FR-10 — a change on an `mb-` artist is a change on every album and song credited to them (an album's credit covers its songs). The
+     * artist's own entry goes: Jellyfin has no item for it. Anything else passes through.
+     */
+    private fun expand(items: Map<String, Set<String>>, snap: MusicStore.Snapshot): Map<String, Set<String>> {
+        val mb = items.filterKeys { it.startsWith(MusicArtistIdentity.SYNTHETIC) && snap.artists.containsKey(it) }
+        if (mb.isEmpty()) return items
+        val view = effective(snap)
+        val out = LinkedHashMap<String, Set<String>>()
+        for ((id, removed) in items) if (id !in mb) out[id] = removed
+        fun add(id: String, removed: Set<String>) { out[id] = out[id]?.let { it + removed } ?: removed }
+        for ((artist, removed) in mb) {
+            for (a in view.albums.values) if (a.missingSince == null && a.albumArtists.any { it.artistId == artist }) {
+                add(a.id, removed)
+                view.tracksByAlbum[a.id].orEmpty().forEach { if (it.missingSince == null) add(it.id, removed) }
+            }
+            for (t in view.tracks.values) if (t.missingSince == null && t.artists.any { it.artistId == artist }) add(t.id, removed)
+        }
+        return out
+    }
 
     /** Start listening to the store. */
     fun attach() { store.onJsTagsChanged = ::note }
@@ -99,7 +126,8 @@ class MusicTagSync(
         val snap = store.snapshot()
         val ids = LinkedHashMap<String, Set<String>>()
         takePending().values.forEach { ids[it.subjectId] = it.removed }
-        for (id in newIds) if (id !in ids && snap.jsTagsOf(id).isNotEmpty()) ids[id] = emptySet()
+        val view = effective(snap)
+        for (id in newIds) if (id !in ids && view.jsTagsOf(id).isNotEmpty()) ids[id] = emptySet()
         send(ids)
         runPass()
     }
@@ -110,9 +138,10 @@ class MusicTagSync(
         if (last != null && clock() - last < INTERVAL_MS) 0 else runPass()
     }
 
-    private suspend fun send(items: Map<String, Set<String>>): Int {
-        if (items.isEmpty()) return 0
+    private suspend fun send(queued: Map<String, Set<String>>): Int {
+        if (queued.isEmpty()) return 0
         val t = target() ?: return 0
+        val items = expand(queued, store.snapshot())
         var ok = 0
         for ((id, removed) in items) if (sendOne(t, id, removed)) ok++
         val gone = takeNotFound()
@@ -134,7 +163,7 @@ class MusicTagSync(
             return jellyfin.refreshItem(t.url, t.token, id, full = true)   // the film pattern: Jellyfin re-reads the one album, not its songs
         if (artist != null && media.writeArtistTagsNfo(id) == MusicNfo.Outcome.WRITTEN)
             return jellyfin.refreshItem(t.url, t.token, id, full = true)   // …and the one artist
-        val wanted = snap.jsTagsOf(id)
+        val wanted = effective(snap).jsTagsOf(id)   // FR-10 — an album's or a song's own tags, those carried, and its `mb-` artists'
         val ours = definedTags().toHashSet().also { it += removed; it += wanted }
         val result = jellyfin.updateItemTags(t.url, t.token, t.userId, id) { had -> had.filter { it !in ours } + wanted }
         if (result == ItemTagsResult.NOT_FOUND) notFound++   // counted, said once per pass (DEB-7316); the next pass looks again
@@ -164,7 +193,7 @@ class MusicTagSync(
     /** The present items that carry [tag] in the record, by normalized id. */
     private fun recordOf(snap: MusicStore.Snapshot, present: Map<String, Subject>): Map<String, Set<String>> {
         val record = HashMap<String, MutableSet<String>>()
-        for ((id, rows) in snap.jsTags) {
+        for ((id, rows) in effective(snap).jsTags) {
             val n = normalizeGuid(id).takeIf { it in present } ?: continue
             for (r in rows) record.getOrPut(r.tag) { HashSet() } += n
         }

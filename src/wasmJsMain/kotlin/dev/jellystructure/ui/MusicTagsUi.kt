@@ -70,11 +70,13 @@ internal fun mtAlbumSection(p: MusicAlbumPageDto): String = buildString {
 
 /**
  * DEB-7166 (FR-5) — the artist page's *Jellystructure tags* section, Genres tab: the album page's row, without *Apply to songs* (an
- * artist's tag already reaches everything in their folder). An artist with no folder takes none, and the section says so.
+ * artist's tag already reaches everything in their folder). A Jellyfin artist with no folder takes none, and the section says so.
+ * DEB-11030 (`one-person-is-one-artist` FR-10) — an `mb-` artist has no folder and takes a tag all the same: it is put on every album and song credited to them.
  */
 internal fun mtArtistSection(id: String, tags: List<String>, hasFolder: Boolean): String = buildString {
     append("""<div class="mu-sec">Jellystructure tags</div>""")
-    if (!hasFolder) {
+    val mbOnly = id.startsWith("mb-")
+    if (!hasFolder && !mbOnly) {
         append("""<div class="tiny muted">This artist has no folder of their own in the library, so Jellyfin has no artist item to tag.</div>""")
         return@buildString
     }
@@ -87,7 +89,7 @@ internal fun mtArtistSection(id: String, tags: List<String>, hasFolder: Boolean)
     }
     append(mtAddMenu("artist", id, tags, "＋ Add tag", "chip", "border-style:dashed;cursor:pointer"))
     append("</div>")
-    append(mtHelpLine())
+    append(mtHelpLine(if (mbOnly) "<br>This artist has no folder in Jellyfin, so a tag here is put on every album and song credited to them." else ""))
 }
 
 /**

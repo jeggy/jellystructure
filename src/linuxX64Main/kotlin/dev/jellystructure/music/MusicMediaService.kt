@@ -519,7 +519,7 @@ class MusicMediaService(
 
     private suspend fun writeAlbumNfo(a: MusicAlbum, overwrite: Boolean): MusicNfo.Result {
         val snap = store.snapshot()
-        val xml = MusicNfo.albumXml(a, snap.tracksByAlbum[a.id].orEmpty(), snap.artists, snap.jsTagsOf(a.id))
+        val xml = MusicNfo.albumXml(a, snap.tracksByAlbum[a.id].orEmpty(), snap.artists, snap.identity.snapshot.jsTagsOf(a.id))
         val r = MusicNfo.write(MusicNfo.albumPath(a), xml, a.nfoHash, overwrite)
         val now = nowEpochSec()
         when (r.outcome) {
@@ -612,7 +612,7 @@ class MusicMediaService(
         val onDisk = MusicNfo.read(path) ?: return null
         if (a.nfoHash == null || MusicNfo.hash(onDisk) == a.nfoHash) return null
         val snap = store.snapshot()
-        return MusicNfo.differingFields(onDisk, MusicNfo.albumXml(a, snap.tracksByAlbum[a.id].orEmpty(), snap.artists, snap.jsTagsOf(a.id))).coerceAtLeast(1)
+        return MusicNfo.differingFields(onDisk, MusicNfo.albumXml(a, snap.tracksByAlbum[a.id].orEmpty(), snap.artists, snap.identity.snapshot.jsTagsOf(a.id))).coerceAtLeast(1)
     }
 
     // ── the admin's own picks (FR-277-2) ──

@@ -15,6 +15,7 @@ import dev.jellystructure.model.MusicAlbum
 import dev.jellystructure.model.MusicArtist
 import dev.jellystructure.model.MusicCredit
 import dev.jellystructure.model.MusicMatch
+import dev.jellystructure.model.MusicMbCredit
 import dev.jellystructure.model.MusicTrack
 import dev.jellystructure.tmdb.TmdbClient
 import io.ktor.http.ContentType
@@ -480,6 +481,84 @@ class MusicTagSyncTest {
         withJellyfin(fake) { cfg ->
             val r = rig(cfg, listOf(album("a1")), listOf(track("t1")))
             assertTrue(r.sync.diff("household")!!.all.isEmpty(), "js-tags.json does not name it, so it is not ours to count or take off")
+        }
+    }
+
+    // ── DEB-11030 (one-person-is-one-artist FR-10): an `mb-` artist's tag reaches Jellyfin on everything credited to them ──
+
+    private val bo = MusicMbCredit("m-bo", "Bo Vale")
+    private val ava = MusicMbCredit("m-ava", "Ava North", " & ")
+
+    /** A duo album (and its song) naming Bo, a guest song of Bo's on another album, and a song of that album Bo is not on. Bo has no Jellyfin row, so they are `mb-m-bo`. */
+    private fun withBo(cfg: ConfigStore): Rig {
+        val r = rig(
+            cfg,
+            listOf(album("a-duo").copy(mbArtists = listOf(ava, bo)), album("a-other")),
+            listOf(track("t-duo", "a-duo"), track("t-guest", "a-other").copy(mbArtists = listOf(ava, bo)), track("t-plain", "a-other")),
+        )
+        runBlocking { r.store.syncMusicBrainzArtists(100) }
+        return r
+    }
+
+    private fun boFake() = Jellyfin(hashMapOf("a-duo" to mutableListOf(), "t-duo" to mutableListOf(), "t-guest" to mutableListOf(), "t-plain" to mutableListOf(), "a-other" to mutableListOf()))
+
+    @Test
+    fun a_tag_on_an_mb_artist_is_sent_as_the_same_tag_on_every_album_and_song_credited_to_them_and_on_nothing_else() {
+        val fake = boFake()
+        withJellyfin(fake) { cfg ->
+            val r = withBo(cfg)
+            assertEquals(1, r.service.add(MusicJsTagRow.ARTIST, listOf("mb-m-bo"), "paid"), "an mb- artist takes a tag")
+            assertEquals(3, r.sync.drain())
+            assertEquals(listOf("paid"), fake.tags["a-duo"].orEmpty().toList())
+            assertEquals(listOf("paid"), fake.tags["t-duo"].orEmpty().toList(), "an album's credit covers its songs")
+            assertEquals(listOf("paid"), fake.tags["t-guest"].orEmpty().toList(), "a guest song, though its album is not credited")
+            assertEquals(emptyList(), fake.tags["t-plain"].orEmpty().toList())
+            assertEquals(emptyList(), fake.tags["a-other"].orEmpty().toList())
+            assertTrue(fake.calls.none { it.contains("mb-m-bo") }, "nothing is sent for the artist: ${fake.calls}")
+            assertEquals(listOf("mb-m-bo"), r.store.snapshot().jsTags.keys.toList(), "the record stays one row, on the artist")
+        }
+    }
+
+    @Test
+    fun the_hourly_check_sees_no_drift_after_the_send_and_repairs_a_credited_item_that_lost_the_tag() {
+        val fake = boFake()
+        withJellyfin(fake) { cfg ->
+            val r = withBo(cfg)
+            r.service.add(MusicJsTagRow.ARTIST, listOf("mb-m-bo"), "paid")
+            r.sync.drain(); fake.calls.clear()
+            assertEquals(0, r.sync.pass(), "Jellyfin has the effective tags, so nothing differs")
+            assertTrue(fake.posts.isEmpty(), "${fake.posts}")
+            fake.tags["t-guest"] = mutableListOf()
+            r.now[0] += 2 * 60 * 60_000L
+            assertEquals(1, r.sync.pass())
+            assertEquals(listOf("paid"), fake.tags["t-guest"].orEmpty().toList())
+        }
+    }
+
+    @Test
+    fun removing_the_artists_tag_takes_it_off_everything_credited_to_them_but_not_an_album_that_carries_it_itself() {
+        val fake = boFake()
+        withJellyfin(fake) { cfg ->
+            val r = withBo(cfg)
+            r.service.add(MusicJsTagRow.ALBUM, listOf("a-duo"), "paid")
+            r.service.add(MusicJsTagRow.ARTIST, listOf("mb-m-bo"), "paid")
+            r.sync.drain()
+            r.service.remove(MusicJsTagRow.ARTIST, listOf("mb-m-bo"), listOf("paid"))
+            r.sync.drain()
+            assertEquals(listOf("paid"), fake.tags["a-duo"].orEmpty().toList(), "its own tag stays")
+            assertEquals(emptyList(), fake.tags["t-guest"].orEmpty().toList())
+            assertEquals(emptyList(), fake.tags["t-duo"].orEmpty().toList(), "the song had it only through the artist")
+        }
+    }
+
+    @Test
+    fun an_mb_artist_with_no_tag_changes_nothing() {
+        val fake = boFake()
+        withJellyfin(fake) { cfg ->
+            val r = withBo(cfg)
+            assertEquals(0, r.sync.drain())
+            assertEquals(0, r.sync.pass())
+            assertTrue(fake.posts.isEmpty() && fake.refreshes.isEmpty(), "${fake.calls}")
         }
     }
 }

@@ -15,7 +15,7 @@ import dev.jellystructure.model.MusicMbCredit
  * credit's order ([snapshot], FR-2). A Jellyfin row that was credited on something and now is credited on nothing is
  * *retired* ([retired], FR-3): out of every list, page and search, its row, folder and files untouched. An old id
  * still answers the person ([target], FR-4), and an artist tag on a retired row goes to what it was credited on
- * (FR-6). Nothing here writes: [snapshot] is a copy, the stored Jellyfin credits stay as the scan wrote them.
+ * (FR-6), and a tag on an `mb-` artist goes onto everything credited to them (FR-10). Nothing here writes: [snapshot] is a copy, the stored Jellyfin credits stay as the scan wrote them.
  */
 class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
     /** A MusicBrainz artist id → the id of the artist it is (FR-1). */
@@ -116,6 +116,23 @@ class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
         for (id in gone) for (row in raw.jsTags[id].orEmpty().filter { it.kind == MusicJsTagRow.ARTIST }) for ((isAlbum, item) in before.getValue(id)) {
             val add = MusicJsTagRow(item, if (isAlbum) MusicJsTagRow.ALBUM else MusicJsTagRow.TRACK, row.tag, row.setAt)
             jsTags[item] = jsTags[item].orEmpty().let { held -> if (held.any { it.tag == add.tag }) held else held + add }
+        }
+
+        // ── FR-10: a tag on an `mb-` artist, as the same tag on each album and song credited to them (derived, never stored) ──
+        val mbTags = synthetic.associateWith { id -> raw.jsTags[id].orEmpty().filter { it.kind == MusicJsTagRow.ARTIST } }.filterValues { it.isNotEmpty() }
+        if (mbTags.isNotEmpty()) {
+            fun derive(item: String, kind: String, credited: Collection<String>) {
+                for (id in credited) for (row in mbTags[id].orEmpty()) {
+                    val held = jsTags[item].orEmpty()
+                    if (held.none { it.tag == row.tag }) jsTags[item] = (held + MusicJsTagRow(item, kind, row.tag, row.setAt)).sortedWith(compareBy({ it.setAt }, { it.tag }))
+                }
+            }
+            for (a in liveAlbums) {
+                val credited = albums.getValue(a.id).albumArtists.map { it.artistId }
+                derive(a.id, MusicJsTagRow.ALBUM, credited)
+                for (t in liveByAlbum[a.id].orEmpty()) derive(t.id, MusicJsTagRow.TRACK, credited)   // an album's credit covers all its songs
+            }
+            for (t in liveTracks) derive(t.id, MusicJsTagRow.TRACK, tracks.getValue(t.id).artists.map { it.artistId })
         }
 
         // A stored `mb-` row the view no longer makes is not an artist anywhere (FR-8.2); the next sync marks it missing.

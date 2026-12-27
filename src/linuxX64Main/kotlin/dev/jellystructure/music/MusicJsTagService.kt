@@ -43,8 +43,9 @@ class MusicJsTagService(private val store: MusicStore, private val defined: JsTa
             when (kind) {
                 MusicJsTagRow.ALBUM -> snap.albums[id]?.missingSince == null && snap.albums.containsKey(id)
                 MusicJsTagRow.BOOK -> bookSnap?.books?.get(id)?.let { it.missingSince == null } == true
-                // FR-5 — only an artist with a folder is an item in Jellyfin's tree; a credit-only one takes no tag.
-                MusicJsTagRow.ARTIST -> snap.artists[id]?.let { it.missingSince == null && it.path != null } == true
+                // FR-5 — only an artist with a folder is an item in Jellyfin's tree; a credit-only Jellyfin row takes no tag.
+                // DEB-11030 (one-person-is-one-artist FR-10) — an `mb-` artist takes one: it reaches Jellyfin on everything credited to them.
+                MusicJsTagRow.ARTIST -> snap.artists[id]?.let { it.missingSince == null && (it.path != null || it.id.startsWith(MusicArtistIdentity.SYNTHETIC)) } == true
                 else -> snap.tracks[id]?.missingSince == null && snap.tracks.containsKey(id)
             }
         }
@@ -55,7 +56,7 @@ class MusicJsTagService(private val store: MusicStore, private val defined: JsTa
         check(tag, kind)
         if (kind == MusicJsTagRow.ARTIST) {
             val snap = store.snapshot()
-            ids.distinct().singleOrNull()?.let { id -> snap.artists[id]?.takeIf { it.path == null }?.let { throw MusicJsTagRefused(409, "${it.name} has no folder in the library, so Jellyfin has no artist item to tag") } }
+            ids.distinct().singleOrNull()?.let { id -> snap.artists[id]?.takeIf { it.path == null && !it.id.startsWith(MusicArtistIdentity.SYNTHETIC) }?.let { throw MusicJsTagRefused(409, "${it.name} has no folder in the library, so Jellyfin has no artist item to tag") } }
         }
         val now = nowEpochSec()
         return store.addJsTags(MusicJsTagWriter.ADMIN, subjects(kind, ids).map { MusicJsTagRow(it, kind, tag, now) })

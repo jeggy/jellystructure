@@ -242,4 +242,61 @@ class MusicArtistIdentityTest {
         assertEquals(before.artists, store.health().artists)
         assertEquals(before.artistImagesMissing, store.health().artistImagesMissing)
     }
+
+    // ── DEB-11030, FR-10: an `mb-` artist's tag ──
+
+    private fun tagged(vararg rows: MusicJsTagRow) =
+        MusicStore.Snapshot(artists.associateBy { it.id }, albums.associateBy { it.id }, tracks.associateBy { it.id }, jsTags = rows.groupBy { it.subjectId })
+
+    @Test
+    fun a_tag_on_an_mb_artist_is_on_every_album_and_song_credited_to_them_and_on_none_other() {
+        // Gus is a guest on one song of the solo album; Cy is on the pair album and its song.
+        val gus = tagged(MusicJsTagRow("mb-m-gus", MusicJsTagRow.ARTIST, "private", 1L)).identity.snapshot
+        assertEquals(listOf("private"), gus.jsTagsOf("t-solo2"))
+        for (id in listOf("solo", "t-solo1", "t-duo1", "duo", "pair", "t-pair1", "horns", "t-horns1")) assertTrue(gus.jsTagsOf(id).isEmpty(), id)
+        val cy = tagged(MusicJsTagRow("mb-m-cy", MusicJsTagRow.ARTIST, "private", 1L)).identity.snapshot
+        assertEquals(listOf("private"), cy.jsTagsOf("pair"))
+        assertEquals(listOf("private"), cy.jsTagsOf("t-pair1"))
+        assertTrue(cy.jsTagsOf("t-solo2").isEmpty() && cy.jsTagsOf("duo").isEmpty())
+        // the record is untouched: the derivation lives in the view only
+        assertEquals(listOf("mb-m-cy"), tagged(MusicJsTagRow("mb-m-cy", MusicJsTagRow.ARTIST, "private", 1L)).jsTags.keys.toList())
+    }
+
+    @Test
+    fun an_album_that_carries_the_tag_itself_keeps_one_row_and_an_untagged_mb_artist_changes_nothing() {
+        val snap = tagged(MusicJsTagRow("mb-m-cy", MusicJsTagRow.ARTIST, "private", 1L), MusicJsTagRow("pair", MusicJsTagRow.ALBUM, "private", 5L)).identity.snapshot
+        assertEquals(listOf("private"), snap.jsTagsOf("pair"))
+        assertEquals(5L, snap.jsTags.getValue("pair").single().setAt, "its own row, not a second one")
+        assertEquals(emptyMap(), tagged().identity.snapshot.jsTags)
+    }
+
+    @Test
+    fun a_tag_on_an_mb_row_the_view_no_longer_makes_covers_nothing() {
+        val snap = tagged(MusicJsTagRow("mb-m-nobody", MusicJsTagRow.ARTIST, "private", 1L)).identity.snapshot
+        assertTrue(snap.jsTags.filterKeys { it != "mb-m-nobody" }.isEmpty())
+    }
+
+    @Test
+    fun an_allowed_list_plays_exactly_the_credited_songs_and_a_blocked_list_hides_them() {
+        val snap = tagged(MusicJsTagRow("mb-m-gus", MusicJsTagRow.ARTIST, "private", 1L)).identity.snapshot
+        fun plays(id: String, allowed: Set<String>, blocked: Set<String>) = snap.tracks.getValue(id).let { musicVisible("l", null, allowed, blocked, snap.tagsOfTrack(it)) }
+        assertTrue(plays("t-solo2", setOf("private"), emptySet()))
+        assertFalse(plays("t-solo1", setOf("private"), emptySet()))
+        assertFalse(plays("t-solo2", emptySet(), setOf("private")))
+        assertTrue(plays("t-solo1", emptySet(), setOf("private")))
+    }
+
+    @Test
+    fun the_admin_can_tag_a_stored_mb_artist_and_still_not_a_folderless_jellyfin_row() = runBlocking {
+        store.syncMusicBrainzArtists(100)
+        val defined = dev.jellystructure.media.JsTagStore("$base-tags.json").also { it.create(dev.jellystructure.media.JsTag("private")) }
+        val service = MusicJsTagService(store, defined)
+        assertEquals(1, service.add(MusicJsTagRow.ARTIST, listOf("mb-m-gus"), "private"))
+        assertEquals(listOf("private"), store.snapshot().identity.snapshot.jsTagsOf("t-solo2"))
+        assertEquals(1, service.remove(MusicJsTagRow.ARTIST, listOf("mb-m-gus"), listOf("private")))
+        assertTrue(store.snapshot().identity.snapshot.jsTagsOf("t-solo2").isEmpty())
+        assertEquals(409, runCatching { service.add(MusicJsTagRow.ARTIST, listOf("bo"), "private") }.exceptionOrNull().let { (it as MusicJsTagRefused).status })
+        runCatching { platform.posix.remove("$base-tags.json") }
+        Unit
+    }
 }
