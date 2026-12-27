@@ -4023,6 +4023,7 @@ fun RaviloApp(
             onOpenAlbum = { id -> push(Dest.AlbumDetail(id, destDisplayName(dest))) },
             onPlayingPage = dest is Dest.MusicPlaying,
             onLeavePlaying = { leavePlaying() },
+            resolveAlbumId = { id -> apiClient.getMusicTrack(id)?.albumId },
         )
         val deskSession = barSession
         if (deskSession != null && deskSessionBarShows(dest)) dev.jellystructure.ravilo.ui.music.DesktopSessionBar(

@@ -26,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,8 +88,11 @@ fun DesktopMusicBar(
     onPlayingPage: Boolean = false,
     /** DEB-2305 (FR-R337-6 amendment) — when on the Playing page, the lyrics button calls this to leave. */
     onLeavePlaying: () -> Unit = {},
+    /** DEB-11061 (FR-R337-6) — the album of a track that arrived without its `albumId` (from a speaker or phone). */
+    resolveAlbumId: suspend (trackId: String) -> String? = { null },
 ) {
     val colors = RaviloTheme.colors
+    val scope = rememberCoroutineScope()
     val mac = isMacPlatform
     val st by MusicPlayback.state.collectAsState()
     val t = st.current
@@ -141,8 +146,12 @@ fun DesktopMusicBar(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (mac) 14.dp else 16.dp)) {
                 MusicCover(image, t?.album ?: title, Modifier.size(if (mac) 46.dp else 50.dp).let { if (onPlayingPage) it else it.tap(onOpenPlaying) }, corner = if (mac) 23.dp else 6.dp, requestedWidth = 120, wordmarkSize = 8)
-                val albumId = barTextAlbumId(t?.albumId, b != null)
-                Column(Modifier.tap { if (albumId != null) onOpenAlbum(albumId) else if (!onPlayingPage) onOpenPlaying() }.width(if (tight) 96.dp else if (medium) 130.dp else 190.dp)) {
+                Column(Modifier.tap {
+                    scope.launch {
+                        val a = barTextAlbumTarget(t?.albumId, t?.id, b != null, resolveAlbumId)
+                        if (a != null) onOpenAlbum(a) else if (!onPlayingPage) onOpenPlaying()
+                    }
+                }.width(if (tight) 96.dp else if (medium) 130.dp else 190.dp)) {
                     Text(title, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = SystemUiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(2.dp))
                     Text(sub, color = colors.textSecondary, fontSize = 12.sp, fontFamily = SystemUiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -182,6 +191,14 @@ fun DesktopMusicBar(
 /** FR-R337-6 — whether the desktop music bar shows: music mode always, films mode while music plays or a pause keeps it on this page. Playing is a page like any other. */
 internal fun deskMusicBarVisible(framed: Boolean, musicActive: Boolean, sessionOverMusic: Boolean, inMusic: Boolean, playing: Boolean, keptOnThisPage: Boolean): Boolean =
     framed && musicActive && !sessionOverMusic && (inMusic || playing || keptOnThisPage)
+
+/** DEB-11061 (FR-R337-6) — the album the title/artist open: the track's own id, else the server's for that track id; null = Playing. */
+internal suspend fun barTextAlbumTarget(albumId: String?, trackId: String?, isBook: Boolean, resolve: suspend (String) -> String?): String? {
+    if (isBook) return null
+    barTextAlbumId(albumId, isBook = false)?.let { return it }
+    val id = trackId?.takeIf { it.isNotBlank() } ?: return null
+    return runCatching { resolve(id) }.getOrNull()?.takeIf { it.isNotBlank() }
+}
 
 internal fun barTextAlbumId(albumId: String?, isBook: Boolean): String? = if (isBook) null else albumId?.takeIf { it.isNotBlank() }
 
