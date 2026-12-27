@@ -981,7 +981,8 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
             showRing = skipIntroShowsRing(bk.skipIntroMode),   // R363 (FR-R363-5)
         )
     }
-    if (calm && handset) CalmMoreMenuLayer(calmMoreOpen, calmMoreItems(episodes != null, resolvedNextEpisodeId != null, player.pictureInPictureAvailable(), PlayerFullscreen.available, handsetControls?.systemRotationLocked == true), onPick = { calmMore(it) }, onDismiss = { calmMoreOpen = false; wake() })   // DEB-10072 (FR-9)
+    // DEB-11125 (FR-21 step 3) — the desktop's ⋯ holds what its sideways row has no place for: the phone's list, without Lock.
+    if (calm && (handset || (calmSideways && calmSurface == CalmSurface.DESKTOP))) CalmMoreMenuLayer(calmMoreOpen, calmMoreItems(episodes != null, resolvedNextEpisodeId != null, player.pictureInPictureAvailable(), PlayerFullscreen.available, handsetControls?.systemRotationLocked == true, hasLock = handset), onPick = { calmMore(it) }, onDismiss = { calmMoreOpen = false; wake() })   // DEB-10072 (FR-9)
 }
 
 @Composable
@@ -1071,6 +1072,7 @@ private fun PlayerCalmChromeHost(s: PlayerScreenState) = with(s) {
         onSeekStart = { ms -> beginScrubAt(ms) }, onSeekDrag = { ms -> scrubPos = ms }, onSeekEnd = { commitScrub() },
         onTransportBandHeight = { transportBandPx = it },
         onDropsIcons = { calmDropsIcons = it },   // DEB-11124 (FR-21) — the key walk drops what the row dropped
+        onSideways = { calmSideways = it; if (!it && surface == CalmSurface.DESKTOP) calmMoreOpen = false },   // DEB-11125 (FR-21 step 3) — the desktop's row is the phone's, and ⋯ goes with it
     )
 }
 

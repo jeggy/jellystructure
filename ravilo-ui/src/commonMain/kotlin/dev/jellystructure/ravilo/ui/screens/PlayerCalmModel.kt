@@ -136,6 +136,47 @@ internal fun calmTvFit(right: List<CalmRowItem>, room: String?, budget: Float, g
 }
 
 /**
+ * DEB-11125 (FR-21, the desktop and Ravilo Web) — how the desktop's row gives way, measured. [step] 0 is the whole row; 1 has dropped the words of [wordless] (from the right: *Next*, then
+ * *Episodes*, then *Audio & Subs*; each keeps its glyph in a 44 dp target); 2 has folded the volume to its speaker button ([volumeFolded]) with every word gone; 3 is the phone's sideways row
+ * ([sideways]: −10 · ▶ · +30, *Audio & Subs*, ⋯), where [tracksWordless] is the phone's own rule (FR-21, amendment of 2026-12-27).
+ */
+internal class CalmDesktopFit(val step: Int, val wordless: Set<CalmRowItem>, val volumeFolded: Boolean, val sideways: Boolean, val tracksWordless: Boolean = false) {
+    override fun toString() = "CalmDesktopFit(step=$step, wordless=$wordless, volumeFolded=$volumeFolded, sideways=$sideways, tracksWordless=$tracksWordless)"
+}
+
+/** FR-21 — the order the desktop's worded pills drop their words in: from the right. */
+internal val CalmDesktopWordOrder = listOf(CalmRowItem.NEXT, CalmRowItem.EPISODES, CalmRowItem.TRACKS)
+
+/** FR-9 — the phone's sideways row, which is what step 3 of the desktop's ladder draws. */
+internal val CalmSidewaysItems = listOf(CalmRowItem.SKIP_BACK, CalmRowItem.PLAY, CalmRowItem.SKIP_FWD, CalmRowItem.TRACKS, CalmRowItem.MORE)
+
+/** FR-21 — half of −10 · ▶ · +30 in dp: ▶ over two, the 12 dp between, and a skip button's target (its 6 dp of ring included). The same on the phone and the desktop. */
+internal fun calmCentreHalf(play: Float, target: Float): Float = play / 2f + 12f + (target + 6f)
+
+/**
+ * DEB-11125 (FR-21) — the step the desktop's row lands on. [right] is what stands right of +30 with everything the host offers (*Audio & Subs*, *Episodes*, *Next*, picture in picture, full screen);
+ * [budget] is the room each side of the centre group in dp — half the row, less [calmCentreHalf] and the 16 dp clear gap. The right group ([gap] apart) and the volume ([volumeWide], or
+ * [volumeNarrow] folded) must each fit it. [pillWidth] is a control's width at rest, worded or not. Each step is taken only when the one before it is not enough; with a row that cannot hold
+ * even step 3's group the answer is still step 3, and the tests say so.
+ */
+internal fun calmDesktopFit(
+    right: List<CalmRowItem>, budget: Float, gap: Float, volumeWide: Float, volumeNarrow: Float, pillWidth: (CalmRowItem, Boolean) -> Float, sidewaysTracksWordless: Boolean,
+): CalmDesktopFit {
+    val droppable = CalmDesktopWordOrder.filter { it in right }
+    fun groupFits(wordless: Set<CalmRowItem>): Boolean {
+        val widths = right.map { pillWidth(it, it in wordless) }
+        return widths.isEmpty() || widths.sum() + gap * (widths.size - 1) <= budget
+    }
+    for (k in 0..droppable.size) {
+        val dropped = droppable.take(k).toSet()
+        if (groupFits(dropped) && volumeWide <= budget) return CalmDesktopFit(if (k == 0) 0 else 1, dropped, volumeFolded = false, sideways = false)
+    }
+    val all = droppable.toSet()
+    if (groupFits(all) && volumeNarrow <= budget) return CalmDesktopFit(2, all, volumeFolded = true, sideways = false)
+    return CalmDesktopFit(3, emptySet(), volumeFolded = true, sideways = true, tracksWordless = sidewaysTracksWordless)
+}
+
+/**
  * DEB-10879 (FR-15) — the entry *Previous* plays: the one just before the playing episode in the episode rail's own list, in its order and across seasons.
  * None when the rail's list has none before it (a series' first episode, or no list), on a newest-first series ([nothingFollows], which has no *Next* either) or
  * during a shuffle.
@@ -150,10 +191,10 @@ internal fun calmPreviousEpisode(episodes: List<PlayerEpisodeEntry>?, currentInd
  */
 internal enum class CalmMoreItem { EPISODES, NEXT, LOCK, PIP, FULLSCREEN, ROTATE }
 
-internal fun calmMoreItems(isEpisode: Boolean, hasNextEp: Boolean, hasPip: Boolean, hasFullscreen: Boolean = false, hasRotate: Boolean = false): List<CalmMoreItem> = buildList {
+internal fun calmMoreItems(isEpisode: Boolean, hasNextEp: Boolean, hasPip: Boolean, hasFullscreen: Boolean = false, hasRotate: Boolean = false, hasLock: Boolean = true): List<CalmMoreItem> = buildList {
     if (isEpisode) add(CalmMoreItem.EPISODES)
     if (isEpisode && hasNextEp) add(CalmMoreItem.NEXT)
-    add(CalmMoreItem.LOCK)
+    if (hasLock) add(CalmMoreItem.LOCK)   // DEB-11125 — the desktop's ⋯ (FR-21 step 3) has no lock
     if (hasPip) add(CalmMoreItem.PIP)
     if (hasFullscreen) add(CalmMoreItem.FULLSCREEN)
     if (hasRotate) add(CalmMoreItem.ROTATE)

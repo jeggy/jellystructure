@@ -697,6 +697,24 @@ does.
     16 dp of +30, *Audio & Subs* draws its glyph alone in a 48 dp square, in the pill's own fill. Its screen-reader name stays
     *Audio & Subs*. It comes back when the row is wide enough. The desktop's ladder (DEB-11125) ends on this row, so this
     is also what its step 3 lands on.
+- **Amendment 2026-12-27 (DEB-11125), measured: what the desktop's ladder lands on, and where it stops holding.** The
+  ladder above is built (`calmDesktopFit`, from the laid-out text in the viewer's language on the row's own width). Read
+  from the composed row, an episode, English, the row being the window less 40 dp a side:
+  - **A Mac or Linux window** (full screen is the only icon): step 0 at 1280 dp; step 1 at 960 dp (*Next* and *Episodes*
+    have lost their words, *Audio & Subs* keeps its own) and from 816 to 720 dp (every word gone); step 3 from 600 dp.
+    **Ravilo Web** (picture in picture as well) goes sideways from 720 dp. Danish gives way earlier, its words being longer.
+  - **Step 2 is reached only by a short group**, a film (*Audio & Subs* and full screen) at about 492 to 640 dp. An
+    episode's group with every word gone (206 dp on the Mac) is wider than the 172 dp the volume takes unfolded, so
+    the episode goes sideways before its volume folds. The order is kept; the step simply has nothing to do there.
+  - **Step 3 holds the 16 dp from a 492 dp window**: *Audio & Subs* as its glyph, 10 dp and ⋯ are 98 dp, and each
+    half-row has its half less the centre group's 92 dp and the 16 dp gap, which is 98 dp at a 412 dp row. **Below it
+    nothing can**: at the window's 360 dp minimum the
+    row is 280 dp, each side has 32 dp, and the smallest control is 44 dp. The build lands on step 3 there as well and
+    *Audio & Subs* stands inside +30; the test at 360 dp holds the step and says so, not the gap. **This is open** (a
+    question to Bárður on DEB-11125): the way to close it is a step 4 below 492 dp (the side margin 40 → 16 dp, and
+    *Audio & Subs* into ⋯, which then also holds it) or a higher window minimum, and either changes what a viewer sees.
+  - ⋯ on the desktop holds *Episodes*, *Next*, picture in picture and full screen, in FR-9's order and without *Lock*
+    (the desktop has none) or *Rotate*. The key walk at step 3 is −10, ▶, +30 and *Audio & Subs*: ⋯ is not a stop, as on the phone.
 - **Unchanged by the ladder:**
   - Every control's screen-reader name stays whole: *Speakers · Stue*, *Next*, and so on, whatever is drawn.
   - The key order (FR-14) and the first focus (▶) do not change. Step 1 on the TV drops picture in picture and full

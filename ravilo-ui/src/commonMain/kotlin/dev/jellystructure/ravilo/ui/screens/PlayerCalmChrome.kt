@@ -156,6 +156,8 @@ internal fun PlayerCalmChrome(
     onTransportBandHeight: (Int) -> Unit = {},
     /** DEB-11124 (FR-21) — the TV's row has dropped picture in picture and full screen to keep clear of ▶; the key walk drops them with it. */
     onDropsIcons: (Boolean) -> Unit = {},
+    /** DEB-11125 (FR-21) — the desktop's row has become the phone's sideways row (step 3); the key walk and ⋯ follow it. */
+    onSideways: (Boolean) -> Unit = {},
 ) {
     // The one control drawn as focused: the TV's focus, the desktop's hovered control; none on the phone, nor while a Next-up card holds the keys.
     val shown: PlFocus? = if (focusHidden || surface == CalmSurface.PHONE) null else focus
@@ -296,10 +298,12 @@ internal fun PlayerCalmChrome(
                     // DEB-11124 (FR-21) — the row is measured at its own width; what it decides is the one list it draws and the key walk reads.
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val fit = calmTvFitFor(surface, items, m, maxWidth)
-                        SideEffect { onDropsIcons(fit.dropsIcons) }
+                        val desk = calmDesktopFitFor(surface, items, m, maxWidth)
+                        SideEffect { onDropsIcons(fit.dropsIcons); onSideways(desk.sideways) }
                         CalmRowContent(
-                            m, surface, if (fit.dropsIcons) calmWithoutIcons(items) else items, previousCode, shown, isPlaying, stallActive, volume, muted, onVolume, onMute, onMore,
-                            onControlClick, onControlHover, fit.speakersRoom, fit.tracksWordless,
+                            m, surface, if (desk.sideways) CalmSidewaysItems else if (fit.dropsIcons) calmWithoutIcons(items) else items, previousCode, shown, isPlaying, stallActive,
+                            volume, muted, onVolume, onMute, onMore, onControlClick, onControlHover, fit.speakersRoom, fit.tracksWordless || desk.tracksWordless,
+                            wordless = desk.wordless, volumeFolded = desk.volumeFolded,
                         )
                     }
                 }
@@ -605,9 +609,10 @@ private fun BoxScope.CalmRowContent(
     m: CalmMetrics, surface: CalmSurface, items: List<CalmRowItem>, previousCode: String?, shown: PlFocus?, isPlaying: Boolean, stallActive: Boolean,
     volume: Float, muted: Boolean, onVolume: (Float) -> Unit, onMute: () -> Unit, onMore: () -> Unit,
     onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit, speakersRoom: String? = null, tracksWordless: Boolean = false,
+    wordless: Set<CalmRowItem> = emptySet(), volumeFolded: Boolean = false,
 ) {
     val pointer = surface != CalmSurface.TV
-    if (CalmRowItem.VOLUME in items) CalmVolume(m, volume, muted, onVolume, onMute, Modifier.align(Alignment.CenterStart))
+    if (CalmRowItem.VOLUME in items) CalmVolume(m, volume, muted, onVolume, onMute, Modifier.align(Alignment.CenterStart), folded = volumeFolded)
     Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (pointer) 12.dp else 0.dp)) {
         if (CalmRowItem.SKIP_BACK in items) CalmSkipButton(m, back = true, focused = shown == PlFocus.SKIP_BACK, onClick = { onClick(PlFocus.SKIP_BACK) }, onHover = { onHover(PlFocus.SKIP_BACK) })
         CalmPlayButton(
@@ -632,32 +637,39 @@ private fun BoxScope.CalmRowContent(
             when {
                 item == CalmRowItem.MORE -> CalmMoreButton(m, onMore)
                 f == null || item == CalmRowItem.PLAY || item == CalmRowItem.SKIP_BACK || item == CalmRowItem.SKIP_FWD -> Unit
-                else -> CalmPill(m, f, shown == f, pointer, iconOnly = surface == CalmSurface.DESKTOP && (f == PlFocus.PIP || f == PlFocus.FULLSCREEN), onClick, onHover, previousCode, speakersRoom, wordless = f == PlFocus.TRACKS && tracksWordless)
+                else -> CalmPill(m, f, shown == f, pointer, iconOnly = surface == CalmSurface.DESKTOP && (f == PlFocus.PIP || f == PlFocus.FULLSCREEN), onClick, onHover, previousCode, speakersRoom, wordless = (f == PlFocus.TRACKS && tracksWordless) || item in wordless)
             }
         }
     }
 }
 
-/** DEB-11124 (FR-21) — the TV's right group measured: each control's padding, glyph and laid-out text in the viewer's language, against the row's own width. Other surfaces have no ladder here. */
+/** DEB-11124 (FR-21) — a text's laid-out width in dp, in the viewer's language and the pill's own type. */
 @Composable
-private fun calmTvFitFor(surface: CalmSurface, items: List<CalmRowItem>, m: CalmMetrics, rowWidth: Dp): CalmTvFit {
-    if (surface == CalmSurface.DESKTOP) return CalmTvFit(0, false, null)
+private fun rememberCalmTextWidth(m: CalmMetrics): (String) -> Float {
     val measurer = rememberTextMeasurer(16)
     val density = LocalDensity.current
     val style = LocalTextStyle.current.merge(TextStyle(fontSize = m.pillText, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk))
+    return { text -> with(density) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width.toDp().value } }
+}
+
+/** DEB-11124 (FR-21) — *Audio & Subs*, drawn with its word, would bring it within 16 dp of +30 on the phone's sideways row (*Audio & Subs* · ⋯, 10 dp apart). Also the desktop's step 3. */
+private fun calmSidewaysTracksWordless(m: CalmMetrics, rowWidth: Dp, tracksText: Float): Boolean {
+    val word = 32f + m.glyph.value + 8f + tracksText
+    return word + 10f + m.pillHeight.value > rowWidth.value / 2f - calmCentreHalf(m.play.value, m.target.value) - CALM_PLAY_CLEARANCE_DP
+}
+
+/** DEB-11124 (FR-21) — the TV's right group measured: each control's padding, glyph and laid-out text in the viewer's language, against the row's own width. The desktop has [calmDesktopFitFor]. */
+@Composable
+private fun calmTvFitFor(surface: CalmSurface, items: List<CalmRowItem>, m: CalmMetrics, rowWidth: Dp): CalmTvFit {
+    if (surface == CalmSurface.DESKTOP) return CalmTvFit(0, false, null)
+    val textWidth = rememberCalmTextWidth(m)
     val place = TvSpeakers.filmPlace
     val tracks = str("player.audio_subs")
     val next = str("player.next")
     val speakers = str("tv.speakers")
     val pip = str("player.pip")
     val fullscreen = str(if (PlayerFullscreen.active) "desk.exit_fullscreen" else "desk.fullscreen")
-    fun textWidth(text: String): Float = with(density) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width.toDp().value }
-    if (surface == CalmSurface.PHONE) {
-        // The phone's right group is *Audio & Subs* · ⋯, 10 dp apart; the centre group is −10 · ▶ · +30 with 12 dp between. No focus, so no growth.
-        val word = 32f + m.glyph.value + 8f + textWidth(tracks)
-        val centreHalf = m.play.value / 2f + 12f + (m.target.value + 6f)
-        return CalmTvFit(0, false, null, tracksWordless = word + 10f + m.pillHeight.value > rowWidth.value / 2f - centreHalf - CALM_PLAY_CLEARANCE_DP)
-    }
+    if (surface == CalmSurface.PHONE) return CalmTvFit(0, false, null, tracksWordless = calmSidewaysTracksWordless(m, rowWidth, textWidth(tracks)))
     fun pillWidth(item: CalmRowItem, room: String?): Float {
         val text = when (item) {
             CalmRowItem.TRACKS -> tracks
@@ -671,6 +683,27 @@ private fun calmTvFitFor(surface: CalmSurface, items: List<CalmRowItem>, m: Calm
     }
     val gap = 8f
     return calmTvFit(calmTvRight(items), place?.name, rowWidth.value / 2f - m.play.value / 2f - CALM_PLAY_CLEARANCE_DP, gap, RaviloMotion.CALM_FOCUS_SCALE, ::pillWidth)
+}
+
+/**
+ * DEB-11125 (FR-21) — the desktop's row measured: each pill's padding (16 dp a side), glyph, 8 dp and laid-out text in the viewer's language, against the room either side of −10 · ▶ · +30.
+ * A pointer's pill does not grow, so there is no focused size to add. The volume is its 44 dp speaker and, unfolded, 4 dp and a 124 dp slider.
+ */
+@Composable
+private fun calmDesktopFitFor(surface: CalmSurface, items: List<CalmRowItem>, m: CalmMetrics, rowWidth: Dp): CalmDesktopFit {
+    if (surface != CalmSurface.DESKTOP) return CalmDesktopFit(0, emptySet(), volumeFolded = false, sideways = false)
+    val textWidth = rememberCalmTextWidth(m)
+    val tracks = str("player.audio_subs")
+    val episodes = str("detail.episodes")
+    val next = str("player.next")
+    fun pillWidth(item: CalmRowItem, wordless: Boolean): Float = when {
+        item == CalmRowItem.PIP || item == CalmRowItem.FULLSCREEN -> m.target.value   // the icon-only controls, as drawn today
+        wordless -> m.pillHeight.value
+        else -> 32f + m.glyph.value + 8f + textWidth(when (item) { CalmRowItem.TRACKS -> tracks; CalmRowItem.EPISODES -> episodes; else -> next })
+    }
+    val right = items.dropWhile { it != CalmRowItem.TRACKS }
+    val budget = rowWidth.value / 2f - calmCentreHalf(m.play.value, m.target.value) - CALM_PLAY_CLEARANCE_DP
+    return calmDesktopFit(right, budget, 10f, m.target.value + 4f + 124f, m.target.value, ::pillWidth, calmSidewaysTracksWordless(m, rowWidth, textWidth(tracks)))
 }
 
 private val GLYPHED_ITEMS = setOf(CalmRowItem.PREVIOUS, CalmRowItem.TRACKS, CalmRowItem.EPISODES, CalmRowItem.NEXT, CalmRowItem.SPEAKERS)
@@ -770,15 +803,17 @@ private fun CalmMoreButton(m: CalmMetrics, onClick: () -> Unit) {
     ) { ink -> Canvas(Modifier.size(20.dp)) { drawMoreGlyph(ink) } }
 }
 
-/** FR-10 — the desktop's volume: the speaker (a click mutes), then a 124 × 22 slider that a click or a drag sets. */
+/** FR-10 — the desktop's volume: the speaker (a click mutes), then a 124 × 22 slider that a click or a drag sets ([folded]: the speaker alone, FR-21 step 2). */
 @Composable
-private fun CalmVolume(m: CalmMetrics, volume: Float, muted: Boolean, onVolume: (Float) -> Unit, onMute: () -> Unit, modifier: Modifier) {
+private fun CalmVolume(m: CalmMetrics, volume: Float, muted: Boolean, onVolume: (Float) -> Unit, onMute: () -> Unit, modifier: Modifier, folded: Boolean = false) {
     val level = if (muted) 0f else volume.coerceIn(0f, 1f)
     val desc = str("cast.volume")
     Row(modifier.testTag(CALM_VOLUME_TAG), verticalAlignment = Alignment.CenterVertically) {
         CalmFace(
             false, Color.Transparent, 1f, CircleShape, Modifier.size(m.target).testTag(CALM_MUTE_TAG).semantics { contentDescription = desc }, onMute, {}, pointer = true,
         ) { ink -> Canvas(Modifier.size(18.dp)) { drawSpeakerGlyph(ink); if (muted) drawLine(ink, Offset(size.width * 0.1f, size.height * 0.9f), Offset(size.width * 0.9f, size.height * 0.1f), 1.6.dp.toPx(), StrokeCap.Round) } }
+        // DEB-11125 (FR-21 step 2) — folded, the speaker button stands alone: a click still mutes, and no slider is drawn.
+        if (folded) return@Row
         Spacer(Modifier.width(4.dp))
         fun at(x: Float, w: Int): Float = if (w <= 0) 0f else (x / w).coerceIn(0f, 1f)
         Canvas(
