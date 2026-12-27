@@ -16,9 +16,15 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
@@ -35,6 +41,8 @@ import dev.jellystructure.shared.tv.Episode
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.MediaKind
 import dev.jellystructure.shared.tv.MovieDetail
+import dev.jellystructure.shared.tv.NextAiring
+import dev.jellystructure.shared.tv.Person
 import dev.jellystructure.shared.tv.Season
 import dev.jellystructure.shared.tv.SeriesDetail
 import dev.jellystructure.shared.tv.TvApiError
@@ -56,11 +64,17 @@ class PhoneTitlePageTest {
     private fun ep(s: Int, n: Int, runtime: Int = 40) =
         Episode(id = "s${s}e$n", episodeNumber = n, title = "Episode $n", runtime = runtime, overview = "An invented overview.", stillUrl = null, file = "/f/s${s}e$n.mkv", airDate = "2020-0$s-0$n")
 
-    private fun series(seasons: Int = 2, perSeason: Int = 4, trailer: Boolean = false, startOver: Boolean = false, shuffle: Boolean = false) = SeriesDetail(
+    private fun person(i: Int, name: String = "Invented Person $i", role: String? = "Actor $i") = Person(id = "p$i", name = name, role = role, imageUrl = null)
+
+    private fun series(
+        seasons: Int = 2, perSeason: Int = 4, trailer: Boolean = false, startOver: Boolean = false, shuffle: Boolean = false,
+        cast: List<Person> = emptyList(), related: Int = 0, nextAiring: NextAiring? = null, languages: Boolean = true,
+    ) = SeriesDetail(
         card = card("s1", MediaKind.SERIES), synopsis = "An invented synopsis that is long enough to be cut at two lines of the hero, so Details shows it whole.",
         seasons = (1..seasons).map { s -> Season(index = s, name = "Season $s", episodes = (1..perSeason).map { ep(s, it) }) },
-        genres = listOf("Drama", "Comedy"), audioLanguages = listOf("en", "da"), subtitleLanguages = listOf("en"), cast = emptyList(), related = emptyList(),
-        startOver = startOver, shuffle = shuffle, trailer = if (trailer) TvTrailer("youtube", "abc") else null,
+        genres = listOf("Drama", "Comedy"), audioLanguages = if (languages) listOf("en", "da") else emptyList(), subtitleLanguages = if (languages) listOf("en") else emptyList(),
+        cast = cast, related = (1..related).map { card("r$it", MediaKind.MOVIE) },
+        startOver = startOver, shuffle = shuffle, trailer = if (trailer) TvTrailer("youtube", "abc") else null, nextAiring = nextAiring,
     )
 
     /** S01 watched, S02E01 and E02 watched, S02E03 20 % in (40 min long: 32 min left). */
@@ -74,18 +88,18 @@ class PhoneTitlePageTest {
     private fun allWatched(d: SeriesDetail): Map<String, CardPlayState> =
         d.seasons.flatMap { it.episodes }.associate { it.id to CardPlayState(played = true) } + (d.card.id to CardPlayState())
 
-    private fun film(trailer: Boolean = true) = MovieDetail(
-        card = card("m1", MediaKind.MOVIE), synopsis = "An invented synopsis.", runtime = 100, cast = emptyList(), related = emptyList(),
+    private fun film(trailer: Boolean = true, cast: List<Person> = emptyList(), related: Int = 0) = MovieDetail(
+        card = card("m1", MediaKind.MOVIE), synopsis = "An invented synopsis.", runtime = 100, cast = cast, related = (1..related).map { card("r$it", MediaKind.MOVIE) },
         genres = listOf("Drama"), audioLanguages = listOf("en"), subtitleLanguages = listOf("en"), trailer = if (trailer) TvTrailer("youtube", "abc") else null,
     )
 
-    private fun SkikoComposeUiTest.showSeries(w: Int, h: Int, lang: String, d: SeriesDetail, overlay: Map<String, CardPlayState>, rig: PageRig? = null) = setContent {
+    private fun SkikoComposeUiTest.showSeries(w: Int, h: Int, lang: String, d: SeriesDetail, overlay: Map<String, CardPlayState>, rig: PageRig? = null, onCast: ((Person, String) -> Unit)? = null) = setContent {
         CompositionLocalProvider(LocalCompact provides true, LocalHandset provides true, LocalDownloads provides rig?.controller) {
             WithLocale(lang) {
                 Box(Modifier.size(w.dp, h.dp)) {
                     SeriesDetailLoaded(
                         wireDetail = d, overlay = overlay, onBack = {}, onPlay = {}, onMarkEpisode = { _, _ -> }, onMarkFavorite = {}, onRelatedSelect = {},
-                        onCastSelect = null, onGenreSelect = null, displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null,
+                        onCastSelect = onCast, onGenreSelect = null, displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null,
                     )
                 }
             }
@@ -129,9 +143,9 @@ class PhoneTitlePageTest {
         assertTrue(minutes.top >= play.bottom, "the minutes are under the line")
         val tabs = bounds(PhoneTitleTags.TAB_ROW)
         val season = bounds(PhoneTitleTags.SEASON_LINE)
-        val card = bounds(SeriesDetailTags.card("s2e3"))   // the rail opens on the primary's own episode
+        val card = bounds(SeriesDetailTags.card("s2e1"))   // FR-26 — the list starts at the season's first episode, not at the primary's own
         assertTrue(tabs.bottom <= screen && season.bottom <= screen, "the tab row and the season line are on the first screen")
-        assertTrue(card.top < screen, "the top of the first card is on the first screen: ${card.top} of $screen")
+        assertTrue(card.top < screen, "the top of the first row is on the first screen: ${card.top} of $screen")
         assertTrue(abs(dp(play.height) - 52f) < 0.6f, "the primary is 52 dp tall: ${dp(play.height)}")
         assertTrue(abs(dp(myList.width) - 52f) < 0.6f && abs(dp(myList.height) - 52f) < 0.6f, "an icon button is 52 × 52 dp")
         assertTrue(abs(dp(myList.left - play.right) - 8f) < 0.6f && abs(dp(more.left - myList.right) - 8f) < 0.6f, "the buttons are 8 dp apart")
@@ -139,8 +153,8 @@ class PhoneTitlePageTest {
         assertTrue(!has(TitleTabsTags.STATUS), "no status line on a series in progress")
     }
 
-    @Test fun `a series in progress opens with the hero, the primary line, the tab row, the season line and a card, at 412 dp`() = firstScreen(412, 914)
-    @Test fun `a series in progress opens with the hero, the primary line, the tab row, the season line and a card, at 360 dp`() = firstScreen(360, 800)
+    @Test fun `a series in progress opens with the hero, the primary line, the tab row, the season line and a row, at 412 dp`() = firstScreen(412, 914)
+    @Test fun `a series in progress opens with the hero, the primary line, the tab row, the season line and a row, at 360 dp`() = firstScreen(360, 800)
 
     @Test fun `the hero is about 330 dp and the primary line is under it`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
         val d = series()
@@ -335,16 +349,15 @@ class PhoneTitlePageTest {
         assertEquals(withDownloads, without, "Shuffle is the same icon button with and without downloads")
     }
 
-    @Test fun `with no downloads on the server the season line has the control, the count and Shuffle, and the line under a card holds the toggle alone`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+    @Test fun `with no downloads on the server the season line has the control, the count and Shuffle, and the line under a row holds the toggle alone, at its start`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
         val d = series(perSeason = 9, shuffle = true)
         showSeries(412, 914, "en", d, inProgress(d))
         waitForIdle()
         assertTrue(has(TitleTabsTags.SEASON_CONTROL) && has(PhoneTitleTags.SEASON_COUNT) && has(PhoneTitleTags.SHUFFLE) && !has(PhoneTitleTags.DOWNLOAD_SEASON))
-        val toggle = bounds(SeriesDetailTags.toggle("s2e3"))
-        val cx = (toggle.left + toggle.right) / 2
-        val line = onAllNodes(hasTestTag(PhoneTitleTags.EPISODE_LINE), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.first { cx in it.left..it.right }
-        assertTrue(abs(cx - (line.left + line.right) / 2) < 1.5f, "centred under the card")
-        assertTrue(abs(dp(line.height) - 48f) < 0.6f && abs(dp(line.width) - 320f) < 1.3f, "the line is 320 × 48 dp")
+        val toggle = bounds(SeriesDetailTags.toggle("s2e1"))
+        val line = onAllNodes(hasTestTag(PhoneTitleTags.EPISODE_LINE), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.first { toggle.center.y in it.top..it.bottom }
+        assertTrue(abs(toggle.left - line.left) < 1.5f, "the toggle is at the line's start")
+        assertTrue(abs(dp(line.height) - 48f) < 0.6f && abs(dp(line.width) - (412 - 40).toFloat()) < 1.3f, "the line is the list's width (372 dp) × 48 dp: ${dp(line.width)} × ${dp(line.height)}")
     }
 
     // ── acceptance 17: the tab row sticks, and a short tab does not move the page ──
@@ -378,6 +391,261 @@ class PhoneTitlePageTest {
         onNodeWithTag(TitleTabsTags.seasonRow(0), useUnmergedTree = true).performClick()
         waitForIdle()
         onNodeWithText("Season 1", useUnmergedTree = true).assertExists()
-        assertTrue(has(SeriesDetailTags.card("s1e1")), "Season 1's first card is on the rail")
+        assertTrue(has(SeriesDetailTags.card("s1e1")), "Season 1's first row is in the list")
+    }
+
+    // ── DEB-10872 (DEB-10830) — FR-22: the flags in the hero ──
+
+    @Test fun `the hero has the flags line under the meta line as one sentence, and the tab row stays where it was`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 915 * 2.625f), density = Density(2.625f)) {
+        val withFlags = series()
+        showSeries(412, 915, "en", withFlags, inProgress(withFlags))
+        waitForIdle()
+        assertTrue(has(TitleTabsTags.FLAGS), "the flags line is drawn")
+        val said = onNodeWithTag(TitleTabsTags.FLAGS, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.joinToString(" ")
+        assertEquals("Audio: English, Danish. Subtitles: English.", said)
+        val flags = bounds(TitleTabsTags.FLAGS)
+        assertTrue(dp(flags.bottom) <= PhoneLine.HERO, "the line is inside the 330 dp hero: ${dp(flags.bottom)}")
+        assertTrue(dp(flags.height) in 16f..22f, "one line of 16 dp flags: ${dp(flags.height)}")
+        val tabRowWith = bounds(PhoneTitleTags.TAB_ROW).top
+        assertTrue(dp(bounds(PhoneTitleTags.TAB_ROW).bottom) <= 559f, "the tab row is on the first screen at 465–559 dp: ${dp(tabRowWith)}")
+    }
+
+    @Test fun `a title with no language at all has no flags line, and the tab row is where the line's absence leaves it`() {
+        fun tabTop(languages: Boolean): Float {
+            var top = 0f
+            runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 915 * 2.625f), density = Density(2.625f)) {
+                val d = series(languages = languages)
+                showSeries(412, 915, "en", d, inProgress(d))
+                waitForIdle()
+                assertEquals(languages, has(TitleTabsTags.FLAGS))
+                top = bounds(PhoneTitleTags.TAB_ROW).top
+            }
+            return top
+        }
+        assertEquals(tabTop(languages = true), tabTop(languages = false), "the hero is 330 dp either way, so the line moves the text up, not the tab row down")
+    }
+
+    @Test fun `a film's hero has the flags line too`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(360 * 2.625f, 800 * 2.625f), density = Density(2.625f)) {
+        showFilm(360, 800, "en", film(), emptyMap())
+        waitForIdle()
+        assertTrue(has(TitleTabsTags.FLAGS))
+        assertTrue(bounds(TitleTabsTags.FLAGS).right <= bounds(PhoneTitleTags.TAB_ROW).right, "it fits the line at 360 dp, fewer flags rather than clipped")
+    }
+
+    // ── FR-23: the tab order ──
+
+    @Test fun `a series' tabs read Episodes, Details, Cast and Crew, More Like This and it opens on Episodes`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+        val d = series(cast = listOf(person(1)), related = 3)
+        showSeries(412, 914, "en", d, inProgress(d))
+        waitForIdle()
+        val lefts = listOf(TitleTab.EPISODES, TitleTab.DETAILS, TitleTab.CAST, TitleTab.RELATED).map { bounds(TitleTabsTags.tab(it)).left }
+        assertEquals(lefts.sorted(), lefts, "in that order along the row")
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.EPISODES), useUnmergedTree = true).assertIsSelected()
+        assertTrue(has(PhoneTitleTags.SEASON_LINE), "Episodes is open")
+    }
+
+    @Test fun `a film opens on Details`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+        showFilm(412, 914, "en", film(cast = listOf(person(1)), related = 3), emptyMap())
+        waitForIdle()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.DETAILS), useUnmergedTree = true).assertIsSelected()
+        assertTrue(has(TitleTabsTags.DETAILS), "Details is open")
+        assertTrue(bounds(TitleTabsTags.tab(TitleTab.DETAILS)).left < bounds(TitleTabsTags.tab(TitleTab.CAST)).left && bounds(TitleTabsTags.tab(TitleTab.CAST)).left < bounds(TitleTabsTags.tab(TitleTab.RELATED)).left)
+    }
+
+    // ── FR-26: the episodes are a list ──
+
+    @Test fun `the Episodes tab is a vertical list from the season's first episode, UP NEXT on the resumed row, FR-19's line under each row across the list's width`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 1400 * 2.625f), density = Density(2.625f)) {
+        val d = series()
+        showSeries(412, 1400, "en", d, inProgress(d))
+        waitForIdle()
+        val rows = (1..4).map { bounds(SeriesDetailTags.card("s2e$it")) }
+        rows.zipWithNext().forEach { (a, b) -> assertTrue(b.top >= a.bottom - 1f && abs(a.left - b.left) < 1f, "rows stack downwards at one left edge") }
+        assertTrue(bounds(PhoneTitleTags.SEASON_LINE).bottom <= rows.first().top, "the list starts under the season line, at Season 2's first episode")
+        assertTrue(abs(dp(rows.first().left) - 20f) < 1f, "inside the gutter")
+        val lines = onAllNodes(hasTestTag(PhoneTitleTags.EPISODE_LINE), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+        assertEquals(4, lines.size, "one line under each row")
+        lines.forEach { assertTrue(abs(dp(it.width) - 372f) < 1.3f && abs(dp(it.height) - 48f) < 0.6f, "372 × 48 dp: ${dp(it.width)} × ${dp(it.height)}") }
+        val ribbon = onAllNodesWithText("UP NEXT", useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+        assertEquals(1, ribbon.size, "one UP NEXT")
+        val resumed = bounds(SeriesDetailTags.card("s2e3"))
+        assertTrue(ribbon.single().top >= resumed.top && ribbon.single().bottom <= resumed.bottom, "on the row of S02E03")
+        assertTrue(has(SeriesDetailTags.toggle("s2e3")) && has(SeriesDetailTags.toggle("s2e4")), "each row has its Watched toggle")
+    }
+
+    @Test fun `a row reads S02E03 and its title, the runtime and the air date, and two lines of overview`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 1400 * 2.625f), density = Density(2.625f)) {
+        val d = series()
+        showSeries(412, 1400, "en", d, inProgress(d))
+        waitForIdle()
+        onNodeWithText("S02E03 · Episode 3", useUnmergedTree = true).assertExists()
+        assertTrue(onAllNodesWithText("An invented overview.", useUnmergedTree = true, substring = true).fetchSemanticsNodes().size >= 4, "each row has its overview")
+        assertTrue(onAllNodesWithText("40 min", useUnmergedTree = true, substring = true).fetchSemanticsNodes().isNotEmpty(), "the runtime is on the second line")
+    }
+
+    @Test fun `the Coming row is the list's last, text with no line under it and no tap`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 1400 * 2.625f), density = Density(2.625f)) {
+        val d = series(nextAiring = NextAiring(season = 3, episode = 1, title = "Invented Premiere", airDate = "2099-01-03"))
+        showSeries(412, 1400, "en", d, inProgress(d))
+        waitForIdle()
+        assertTrue(has(TitleTabsTags.COMING), "the Coming row is drawn")
+        val said = onNodeWithTag(TitleTabsTags.COMING, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+        assertTrue(said.startsWith("Coming ") && "S03E01" in said && "Invented Premiere" in said, "read whole: $said")
+        val coming = bounds(TitleTabsTags.COMING)
+        assertTrue(coming.top >= bounds(SeriesDetailTags.card("s2e4")).bottom, "after the last episode")
+        val lines = onAllNodes(hasTestTag(PhoneTitleTags.EPISODE_LINE), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+        assertTrue(lines.none { it.top >= coming.top }, "no line under it")
+        onNodeWithTag(TitleTabsTags.COMING, useUnmergedTree = true).assertHasNoClickAction()
+    }
+
+    // ── FR-24: More Like This three across, Cast & Crew a list ──
+
+    @Test fun `More Like This is posters three across at 412 dp, 116 dp wide`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 1400 * 2.625f), density = Density(2.625f)) {
+        val d = series(related = 7)
+        showSeries(412, 1400, "en", d, inProgress(d))
+        waitForIdle()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.RELATED)).performClick()
+        waitForIdle()
+        val tiles = (1..7).map { bounds(TitleTabsTags.related("r$it")) }
+        assertTrue(abs(tiles[0].top - tiles[1].top) < 1f && abs(tiles[1].top - tiles[2].top) < 1f, "three on the first row")
+        assertTrue(tiles[3].top > tiles[0].bottom - 1f && abs(tiles[3].left - tiles[0].left) < 1f, "the fourth starts the second row")
+        assertTrue(tiles[6].top > tiles[3].bottom - 1f, "the seventh is alone on the third row")
+        assertTrue(tiles[0].left < tiles[1].left && tiles[1].left < tiles[2].left)
+        assertTrue(abs(dp(tiles[0].width) - 116f) < 1.3f, "116 dp wide: ${dp(tiles[0].width)}")
+        assertTrue(dp(tiles[2].right) <= 412f - 20f + 1f, "inside the gutter")
+    }
+
+    @Test fun `at 360 dp More Like This still fits three across inside the gutter`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(360 * 2.625f, 1400 * 2.625f), density = Density(2.625f)) {
+        showFilm(360, 1400, "en", film(related = 4), emptyMap())
+        waitForIdle()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.RELATED)).performClick()
+        waitForIdle()
+        val tiles = (1..3).map { bounds(TitleTabsTags.related("r$it")) }
+        assertTrue(abs(tiles[0].top - tiles[2].top) < 1f, "three on a row")
+        assertTrue(dp(tiles[2].right) <= 360f - 20f + 1f && dp(tiles[0].left) >= 19f, "inside the gutter")
+        assertTrue(bounds(TitleTabsTags.related("r4")).top > tiles[0].bottom - 1f, "the fourth is on the next row")
+    }
+
+    @Test fun `Cast and Crew is a list of 64 dp rows with whole names and roles, and a tap opens the person`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(360 * 2.625f, 1400 * 2.625f), density = Density(2.625f)) {
+        val people = listOf(person(1, "Sunneva Ellefsen", "Cinematographer"), person(2, "Invented Person", "Actor"))
+        val opened = mutableListOf<String>()
+        val d = series(cast = people)
+        showSeries(360, 1400, "en", d, inProgress(d), onCast = { p, _ -> opened += p.id })
+        waitForIdle()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.CAST)).performClick()
+        waitForIdle()
+        val first = bounds(TitleTabsTags.cast("p1"))
+        val second = bounds(TitleTabsTags.cast("p2"))
+        assertTrue(abs(dp(first.height) - 64f) < 0.6f, "a 64 dp row: ${dp(first.height)}")
+        assertTrue(second.top >= first.bottom - 1f && abs(first.left - second.left) < 1f, "rows run downwards")
+        assertTrue(dp(first.width) >= 359f, "the row is the list's width")
+        val name = bounds("Sunneva Ellefsen".let { TitleTabsTags.cast("p1") })
+        onNodeWithText("Sunneva Ellefsen", useUnmergedTree = true).assertExists()
+        onNodeWithText("Cinematographer", useUnmergedTree = true).assertExists()
+        val nameBox = onNodeWithText("Sunneva Ellefsen", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val roleBox = onNodeWithText("Cinematographer", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(nameBox.right <= name.right && roleBox.right <= name.right, "whole, inside the row")
+        assertTrue(roleBox.top >= nameBox.bottom - 1f, "the role is under the name")
+        onNodeWithTag(TitleTabsTags.cast("p2")).performClick()
+        assertEquals(listOf("p2"), opened)
+    }
+
+    // ── FR-26: the sideways swipe ──
+
+    /** Puts a finger on the open tab's content near its top and drags it [fraction] of the width in [steps] steps of [stepMs] ms; [release] lifts it. */
+    private fun SkikoComposeUiTest.drag(fraction: Float, left: Boolean = true, steps: Int = 10, stepMs: Long = 100, release: Boolean = true) {
+        onNodeWithTag(PhoneTitleTags.TAB_BODY).performTouchInput {
+            val w = width.toFloat()
+            val sign = if (left) -1f else 1f
+            down(Offset(if (left) w * 0.9f else w * 0.1f, 160f))
+            repeat(steps) { moveBy(Offset(sign * w * fraction / steps, 0f), delayMillis = stepMs) }
+            if (release) up()
+        }
+        waitForIdle()
+    }
+
+    private fun SkikoComposeUiTest.showThreeTabFilm() {
+        showFilm(412, 914, "en", film(cast = listOf(person(1)), related = 3), emptyMap())
+        waitForIdle()
+    }
+
+    @Test fun `a slow swipe left that lets go at two fifths of the width springs back and Details stays open`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+        showThreeTabFilm()
+        val rest = bounds(TitleTabsTags.DETAILS).left
+        drag(0.4f)
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.DETAILS), useUnmergedTree = true).assertIsSelected()
+        assertTrue(has(TitleTabsTags.DETAILS) && !has(TitleTabsTags.cast("p1")), "Details is open, Cast & Crew was not kept")
+        assertTrue(abs(bounds(TitleTabsTags.DETAILS).left - rest) < 1f, "the content is back at rest")
+    }
+
+    @Test fun `a slow swipe left past half opens Cast and Crew`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+        showThreeTabFilm()
+        drag(0.7f)
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.CAST), useUnmergedTree = true).assertIsSelected()
+        assertTrue(has(TitleTabsTags.cast("p1")) && !has(TitleTabsTags.DETAILS), "Cast & Crew is open, Details is gone")
+        assertTrue(abs(bounds(TitleTabsTags.cast("p1")).left) < 1f, "and at rest, with no second move under it")
+    }
+
+    @Test fun `a short fast swipe is a fling and finishes`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+        showThreeTabFilm()
+        drag(0.3f, steps = 3, stepMs = 15)
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.CAST), useUnmergedTree = true).assertIsSelected()
+    }
+
+    @Test fun `a swipe right goes back a tab`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+        showThreeTabFilm()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.CAST)).performClick()
+        waitForIdle()
+        drag(0.7f, left = false)
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.DETAILS), useUnmergedTree = true).assertIsSelected()
+    }
+
+    @Test fun `the content follows the finger 1 to 1 with the neighbour beside it, and nothing fades`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+        showThreeTabFilm()
+        fun x(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x   // not clipped to the screen, as boundsInRoot is
+        val before = x(TitleTabsTags.DETAILS)
+        drag(0.5f, release = false)
+        val shift = x(TitleTabsTags.DETAILS) - before
+        val w = 412f * density.density
+        assertTrue(has(TitleTabsTags.cast("p1")), "Cast & Crew is beside it")
+        assertTrue(shift < -0.3f * w && shift > -0.55f * w, "the content moved with the finger, less its touch slop: ${shift / w} of the width")
+        assertTrue(abs(x(TitleTabsTags.cast("p1")) - (w + shift)) < 2f, "the neighbour sits one width to the right of the open content")
+        onRoot().performTouchInput { up() }
+    }
+
+    @Test fun `from the first tab rightwards and the last tab leftwards the tab does not change`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+        showThreeTabFilm()
+        val rest = bounds(TitleTabsTags.DETAILS).left
+        drag(0.9f, left = false)   // Details is the first tab of a film
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.DETAILS), useUnmergedTree = true).assertIsSelected()
+        assertTrue(abs(bounds(TitleTabsTags.DETAILS).left - rest) < 1f, "it sprang back")
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.RELATED)).performClick()
+        waitForIdle()
+        drag(0.9f, left = true, steps = 3, stepMs = 15)   // even a fling
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.RELATED), useUnmergedTree = true).assertIsSelected()
+        assertTrue(has(TitleTabsTags.related("r1")))
+    }
+
+    @Test fun `a mostly vertical drag scrolls the page and does not change tab`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 700 * 2.625f), density = Density(2.625f)) {
+        val d = series(related = 3)
+        showSeries(412, 700, "en", d, inProgress(d))
+        waitForIdle()
+        val rest = bounds(PhoneTitleTags.TAB_ROW).top
+        onNodeWithTag(PhoneTitleTags.TAB_BODY).performTouchInput {
+            down(Offset(width * 0.5f, 300f))
+            repeat(6) { moveBy(Offset(-6f, -160f), delayMillis = 20) }
+            up()
+        }
+        waitForIdle()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.EPISODES), useUnmergedTree = true).assertIsSelected()
+        assertTrue(bounds(PhoneTitleTags.TAB_ROW).top < rest, "the page scrolled")
+    }
+
+    @Test fun `a tap on a word still opens its tab, and a tab row swipe does not change tab`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
+        showThreeTabFilm()
+        onNodeWithTag(PhoneTitleTags.TAB_ROW).performTouchInput { swipeLeft() }
+        waitForIdle()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.DETAILS), useUnmergedTree = true).assertIsSelected()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.RELATED)).performClick()
+        waitForIdle()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.RELATED), useUnmergedTree = true).assertIsSelected()
+        assertTrue(has(TitleTabsTags.related("r1")))
     }
 }

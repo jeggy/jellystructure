@@ -32,6 +32,14 @@ internal const val TAB_BAR_MS = 176
 internal const val TAB_OUT_SHIFT_DP = 24f
 internal const val TAB_IN_SHIFT_DP = 60f
 
+/** FR-25 — how far the outgoing content moves and how far out the incoming one starts; the phone's are 19 dp and 48 dp. */
+internal data class TabShift(val outDp: Float, val inDp: Float) {
+    companion object {
+        val Wide = TabShift(TAB_OUT_SHIFT_DP, TAB_IN_SHIFT_DP)
+        val Phone = TabShift(19f, 48f)
+    }
+}
+
 /** One tab's content as it is drawn at an instant: [offsetDp] along x, [alpha] 0..1. */
 internal data class TabLayer(val tab: TitleTab, val offsetDp: Float, val alpha: Float)
 
@@ -56,6 +64,7 @@ internal data class TabMove(
     val startMs: Long,
     val inFromOffset: Float,
     val inFromAlpha: Float,
+    val shift: TabShift = TabShift.Wide,
 ) {
     /** Milliseconds from the start at which the target is built: at once when it is already on screen, else [TAB_BUILD_AFTER_MS]. */
     val buildAtMs: Long get() = if (inFromAlpha > 0f) 0L else TAB_BUILD_AFTER_MS
@@ -67,9 +76,9 @@ internal data class TabMove(
         val tab = outgoing ?: return null
         val elapsed = (nowMs - startMs).coerceAtLeast(0L)
         if (elapsed >= TAB_OUT_FADE_MS || outFromAlpha <= 0f) return null
-        val shift = easeOut(elapsed.toFloat() / TAB_MOVE_MS)
-        val rest = -side * TAB_OUT_SHIFT_DP
-        return TabLayer(tab, outFromOffset + (rest - outFromOffset) * shift, outFromAlpha * (1f - elapsed.toFloat() / TAB_OUT_FADE_MS))
+        val eased = easeOut(elapsed.toFloat() / TAB_MOVE_MS)
+        val rest = -side * shift.outDp
+        return TabLayer(tab, outFromOffset + (rest - outFromOffset) * eased, outFromAlpha * (1f - elapsed.toFloat() / TAB_OUT_FADE_MS))
     }
 
     /** The incoming layer at [nowMs], or null while the target is not built yet. */
@@ -79,7 +88,7 @@ internal data class TabMove(
         if (elapsed >= TAB_MOVE_MS) return TabLayer(target, 0f, 1f)
         val begin = maxOf(TAB_IN_START_MS, buildAtMs)
         val p = easeOut((elapsed - begin).coerceAtLeast(0L).toFloat() / (TAB_MOVE_MS - begin))
-        val fromOffset = if (inFromAlpha > 0f) inFromOffset else side * TAB_IN_SHIFT_DP
+        val fromOffset = if (inFromAlpha > 0f) inFromOffset else side * shift.inDp
         return TabLayer(target, fromOffset * (1f - p), inFromAlpha + (1f - inFromAlpha) * p)
     }
 
@@ -106,15 +115,15 @@ internal data class TabMove(
          * drawn in. When [previous] is still moving, the layer drawn most strongly at [nowMs] becomes the outgoing one from its drawn offset
          * and alpha, so only one move is ever on screen; a layer that was never built is not drawn.
          */
-        fun restart(previous: TabMove?, tabs: List<TitleTab>, shown: TitleTab, to: TitleTab, nowMs: Long): TabMove {
+        fun restart(previous: TabMove?, tabs: List<TitleTab>, shown: TitleTab, to: TitleTab, nowMs: Long, shift: TabShift = TabShift.Wide): TabMove {
             val side = if (tabs.indexOf(to) >= tabs.indexOf(shown)) 1 else -1
             val moving = previous?.takeIf { !it.settled(nowMs) }
             val drawn = moving?.layers(nowMs)?.filter { it.alpha > 0f }?.maxByOrNull { it.alpha }
             return when {
-                moving == null -> TabMove(shown, 0f, 1f, to, side, nowMs, 0f, 0f)   // nothing was moving: the shown tab is on screen, whole
-                drawn == null -> TabMove(null, 0f, 0f, to, side, nowMs, 0f, 0f)     // a move with nothing on screen yet: a tab never built is not drawn
-                drawn.tab == to -> TabMove(null, 0f, 0f, to, side, nowMs, drawn.offsetDp, drawn.alpha)
-                else -> TabMove(drawn.tab, drawn.offsetDp, drawn.alpha, to, side, nowMs, 0f, 0f)
+                moving == null -> TabMove(shown, 0f, 1f, to, side, nowMs, 0f, 0f, shift)   // nothing was moving: the shown tab is on screen, whole
+                drawn == null -> TabMove(null, 0f, 0f, to, side, nowMs, 0f, 0f, shift)     // a move with nothing on screen yet: a tab never built is not drawn
+                drawn.tab == to -> TabMove(null, 0f, 0f, to, side, nowMs, drawn.offsetDp, drawn.alpha, shift)
+                else -> TabMove(drawn.tab, drawn.offsetDp, drawn.alpha, to, side, nowMs, 0f, 0f, shift)
             }
         }
     }

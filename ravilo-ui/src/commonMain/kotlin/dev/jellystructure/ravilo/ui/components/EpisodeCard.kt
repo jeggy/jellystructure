@@ -326,7 +326,7 @@ private val EP_AIR_MONTH_KEYS = arrayOf(
  * how English writes a date and not how Danish or Faroese do.
  */
 @Composable
-private fun formatAirDate(iso: String): String? {
+internal fun formatAirDate(iso: String): String? {
     val p = iso.trim().split("-")
     if (p.size != 3) return null
     val y = p[0].toIntOrNull() ?: return null

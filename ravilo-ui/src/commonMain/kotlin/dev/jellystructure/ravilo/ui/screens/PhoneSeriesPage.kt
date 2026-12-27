@@ -3,18 +3,14 @@ package dev.jellystructure.ravilo.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,14 +24,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.components.AppBar
-import dev.jellystructure.ravilo.ui.components.ArrowRow
 import dev.jellystructure.ravilo.ui.components.ButtonStyle
-import dev.jellystructure.ravilo.ui.components.CastCircle
-import dev.jellystructure.ravilo.ui.components.EpisodeCard
-import dev.jellystructure.ravilo.ui.components.MultiEpisodeCard
 import dev.jellystructure.ravilo.ui.components.RaviloButton
-import dev.jellystructure.ravilo.ui.components.Tile
 import dev.jellystructure.ravilo.ui.components.TitleLogoOrText
+import dev.jellystructure.ravilo.ui.components.TitleFlagsLine
+import dev.jellystructure.ravilo.ui.components.FlagsLineSizes
 import dev.jellystructure.ravilo.ui.components.TrailerOverlay
 import dev.jellystructure.ravilo.ui.components.castConnectedDeviceName
 import dev.jellystructure.ravilo.ui.components.continueMoreItem
@@ -44,17 +37,17 @@ import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
-import dev.jellystructure.ravilo.ui.theme.raviloItemSpacing
 import dev.jellystructure.shared.tv.CardPlayState
 import dev.jellystructure.shared.tv.Episode
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.SeriesDetail
 
 /**
- * DEB-9839 (DEB-10127, FR-18 to FR-20) — the series page on the phone: a hero of about 330 dp, the primary line (Play, then My List · More as
- * icon buttons with no word, the minutes left under it), the tab row, and the Episodes tab with its season line (*Season 2 ▾ · 3 of 10 watched*,
- * then *Download season* and *Shuffle* as round buttons) over the episode rail, each card with the line under it. The season control opens a
- * sheet. Server-pushed state only: the playstate overlay and the detail.
+ * DEB-9839 (DEB-10127, FR-18 to FR-20) — the series page on the phone: a hero of about 330 dp (its flags line under the meta line, FR-22), the primary
+ * line (Play, then My List · More as icon buttons with no word, the minutes left under it), the tab row (*Episodes · Details · Cast & Crew · More Like
+ * This*, FR-23), and the Episodes tab with its season line (*Season 2 ▾ · 3 of 10 watched*, then *Download season* and *Shuffle* as round buttons)
+ * over the episodes as a vertical list, each row with FR-19's line under it (DEB-10872, FR-26). The season control opens a sheet. A sideways swipe on
+ * the open tab changes tab ([PhoneTabPager]). Server-pushed state only: the playstate overlay and the detail.
  */
 @Composable
 internal fun SeriesPhoneLoaded(
@@ -124,14 +117,13 @@ internal fun SeriesPhoneLoaded(
             onShuffle(plan)
         }
     }
+    fun here() = ListScroll(0, scroll.value)
     val playCard: (cardId: String, ctx: EpisodePlayContext) -> Unit = { cardId, ctx ->
-        returnTarget?.remember(SeriesReturnFocus.Episode(selectedSeasonIdx, cardId))
+        returnTarget?.remember(SeriesReturnFocus.Episode(selectedSeasonIdx, cardId, here()))
         onPlay(ctx)
     }
 
-    // ── the episode rail's opening (R350 FR-3) ──
-    val returnCardId = (returnFocus as? SeriesReturnFocus.Episode)?.cardId
-    val epRowState = rememberLazyListState()
+    // ── the list (FR-26): it starts at the season's first episode, so the page is not scrolled away from its hero to the UP NEXT row ──
     val railGroups = remember(episodes) { episodeGroups(episodes) }
     val newRibbon = nf && newestState(detail, overlay) == NewestState.NEW_EPISODE
     val coming: ComingCard? = remember(detail, finished) {
@@ -142,28 +134,7 @@ internal fun SeriesPhoneLoaded(
     val comingSeasonIdx = remember(detail) { detail.nextAiring?.let { comingCardSeasonIndex(detail.seasons, it.season) } }
     val comingHere = coming != null && comingSeasonIdx == selectedSeasonIdx && !finished
     val comingLeads = comingHere && nf
-    LaunchedEffect(selectedSeasonIdx, overlayLoaded, railGroups) {
-        if (!overlayLoaded) return@LaunchedEffect
-        epRowState.requestScrollToItem(railOpeningIndex(railGroups, overlay, resumeEpId, returnCardId, nf) + if (comingLeads) 1 else 0)
-    }
 
-    // ── the rows' own scroll (DEB-9984) and the page's, so Back lands where it was ──
-    val rowsBack = remember(detail.card.id) {
-        returnTarget?.rows()?.let { back ->
-            RowPlaces(back.cast?.takeIf { p -> detail.cast.any { it.id == p.tileId } }, back.related?.takeIf { p -> detail.related.any { it.id == p.tileId } })
-        }
-    }
-    val rowsLeft = remember(detail.card.id) { RowsLeft(rowsBack) }
-    val castRowState = rememberLazyListState(rowsBack?.cast?.scroll?.index ?: 0, rowsBack?.cast?.scroll?.offset ?: 0)
-    val relatedRowState = rememberLazyListState(rowsBack?.related?.scroll?.index ?: 0, rowsBack?.related?.scroll?.offset ?: 0)
-    DisposableEffect(returnTarget, rowsLeft) {
-        onDispose {
-            returnTarget?.leaveRows(rowsLeft.places(
-                ListScroll(castRowState.firstVisibleItemIndex, castRowState.firstVisibleItemScrollOffset),
-                ListScroll(relatedRowState.firstVisibleItemIndex, relatedRowState.firstVisibleItemScrollOffset),
-            ))
-        }
-    }
     LaunchedEffect(Unit) {
         if (anotherEntryFocus && onAnother != null && returnFocus == null) onAnotherFocused()   // a touch screen has no focus to keep: the mark is spent
         val at = when (returnFocus) {
@@ -171,17 +142,17 @@ internal fun SeriesPhoneLoaded(
             is SeriesReturnFocus.Related -> returnFocus.scroll
             is SeriesReturnFocus.Genre -> returnFocus.scroll
             is SeriesReturnFocus.Play -> returnFocus.scroll
+            is SeriesReturnFocus.Episode -> returnFocus.scroll   // FR-26 — the page where its list was left
             else -> null
         }
         at?.takeIf { it.offset > 0 }?.let { runCatching { scroll.scrollTo(it.offset) } }
     }
-    fun here() = ListScroll(0, scroll.value)
 
     // ── the tabs (FR-5) ──
     val flagsAny = detail.audioLanguages.isNotEmpty() || detail.subtitleLanguages.isNotEmpty()
     val aboutAny = detail.about?.let { dev.jellystructure.ravilo.ui.components.aboutRows(it, true).isNotEmpty() } == true
     var synopsisCut by remember(detail.card.id) { mutableStateOf(false) }
-    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut, phone = true)
+    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut)
     var openTabState by remember(detail.card.id) {
         mutableStateOf(
             when (returnFocus) {
@@ -256,6 +227,8 @@ internal fun SeriesPhoneLoaded(
             TitleLogoOrText(logoUrl = detail.logoUrl, logoInk = detail.logoInk, title = detail.card.title, logoModifier = Modifier.height(64.dp).widthIn(max = 300.dp))
             Spacer(Modifier.height(8.dp))
             TitleMeta(detail.card.year, detail.ratingBadge, detail.imdbRating, seasonCountLabel(detail.seasons.count { it.index >= 1 }), detail.card.qualityBadge)
+            // FR-22 — the flags line, directly under the meta line and above the status line.
+            if (flagsAny) TitleFlagsLine(detail.audioLanguages, detail.subtitleLanguages, Modifier.padding(top = 10.dp).testTag(TitleTabsTags.FLAGS), FlagsLineSizes.Phone)
             // FR-3 — the status line, only when it has something to say.
             if (finished || nf) {
                 Spacer(Modifier.height(8.dp))
@@ -299,8 +272,8 @@ internal fun SeriesPhoneLoaded(
             }
         },
         tabs = tabs, open = openTab, onOpen = { openTabState = it },
-        content = {
-            when (openTab) {
+        content = { tab ->
+            when (tab) {
                 TitleTab.EPISODES -> Column {
                     PhoneSeasonLine(
                         season = if (hasSeasonControl) str("detail.season_n", mapOf("n" to (currentSeason?.index ?: 1).toString())) else null,
@@ -312,94 +285,46 @@ internal fun SeriesPhoneLoaded(
                     Spacer(Modifier.height(8.dp))
                     if (episodes.isEmpty()) Text(str("detail.no_episodes"), color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = raviloHPad))
                     else androidx.compose.runtime.key(selectedSeasonIdx) {
-                        LazyRow(
-                            state = epRowState, modifier = Modifier.testTag(SeriesDetailTags.RAIL),
-                            contentPadding = PaddingValues(horizontal = raviloHPad), horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            if (comingLeads) item(key = "coming", contentType = "coming") { ComingCardView(coming!!) }
-                            items(railGroups.size, key = { i -> railGroups[i].first().id }, contentType = { "tile" }) { i ->
-                                val group = railGroups[i]
-                                val first = group.first()
-                                val dl = episodeRail?.takeIf { !group.all { it.isCatalogOnly() } }   // DEB-5501 — a row with no Jellyfin item has nothing to download
-                                val word = dev.jellystructure.ravilo.ui.downloads.rememberCardWord(if (dl != null) downloads else null, first.id)
-                                val control: (@Composable () -> Unit)? = dl?.let { rail -> {
+                        Column(Modifier.testTag(SeriesDetailTags.RAIL)) {
+                            if (comingLeads) PhoneComingRow(coming!!)
+                            railGroups.forEach { group ->
+                                androidx.compose.runtime.key(group.first().id) {
+                                    val first = group.first()
+                                    val dl = episodeRail?.takeIf { !group.all { it.isCatalogOnly() } }   // DEB-5501 — a row with no Jellyfin item has nothing to download
                                     val target = if (group.size > 1) groupEntryPoint(group, overlay) else first
-                                    rail.Control(episodeDownloadRef(group, detail.card.id, detail.card.title, currentSeason) {
-                                        playCard(first.id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, target.id, overlay, lang))
-                                    })
-                                } }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    if (group.size > 1) {
-                                        val targetEp = groupEntryPoint(group, overlay)
-                                        val groupWatched = group.all { overlay[it.id]?.played == true }
-                                        Box(Modifier.testTag(SeriesDetailTags.card(first.id))) {
-                                            MultiEpisodeCard(
-                                                episodes = group, focusRequester = null,
-                                                isResumeGroup = overlayLoaded && !nf && group.any { it.id == resumeEpId },
-                                                newRibbon = newRibbon && group.any { it.id == newest?.id },
-                                                playstateOverlay = overlay, seasonNumber = currentSeason?.index,
-                                                downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(first.id),
-                                                bodyMinHeight = if (episodeRail != null) EPISODE_BODY_MIN_DP.dp else 0.dp,
-                                                wordLine = word?.let { str(it.key) }, wordFailed = word?.failed == true,
-                                                onSelect = { playCard(first.id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, targetEp.id, overlay, lang)) },
-                                            )
-                                        }
-                                        PhoneEpisodeLine(
-                                            toggle = { PhoneWatchToggle(groupWatched, SeriesDetailTags.toggle(first.id)) { markGroup(group, targetEp, !groupWatched, onMarkGroup) } },
-                                            control = control,
-                                        )
-                                    } else {
-                                        val epWatched = overlay[first.id]?.played == true
-                                        Box(Modifier.testTag(SeriesDetailTags.card(first.id))) {
-                                            EpisodeCard(
-                                                episode = first, focusRequester = null,
-                                                isResumeEpisode = overlayLoaded && !nf && first.id == resumeEpId,
-                                                airLabel = if (nf) airWhenLabel(first) else null,
-                                                newRibbon = newRibbon && first.id == newest?.id,
-                                                downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(first.id),
-                                                playstateOverride = overlay[first.id], seasonNumber = currentSeason?.index,
-                                                bodyMinHeight = if (episodeRail != null) EPISODE_BODY_MIN_DP.dp else 0.dp,
-                                                wordLine = word?.let { str(it.key) }, wordFailed = word?.failed == true,
-                                                onSelect = { playCard(first.id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, first.id, overlay, lang)) },
-                                            )
-                                        }
-                                        PhoneEpisodeLine(
-                                            toggle = { PhoneWatchToggle(epWatched, SeriesDetailTags.toggle(first.id)) { onMarkEpisode(first.id, !epWatched) } },
-                                            control = control,
-                                        )
-                                    }
+                                    val control: (@Composable () -> Unit)? = dl?.let { rail -> {
+                                        rail.Control(episodeDownloadRef(group, detail.card.id, detail.card.title, currentSeason) {
+                                            playCard(first.id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, target.id, overlay, lang))
+                                        })
+                                    } }
+                                    val watched = if (group.size > 1) group.all { overlay[it.id]?.played == true } else overlay[first.id]?.played == true
+                                    PhoneEpisodeRow(
+                                        group = group, seasonNumber = currentSeason?.index, overlay = overlay,
+                                        isResume = overlayLoaded && !nf && group.any { it.id == resumeEpId },
+                                        newRibbon = newRibbon && group.any { it.id == newest?.id },
+                                        downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(first.id),
+                                        airLabel = if (nf && group.size == 1) airWhenLabel(first) else null,
+                                        toggle = {
+                                            PhoneWatchToggle(watched, SeriesDetailTags.toggle(first.id)) {
+                                                if (group.size > 1) markGroup(group, target, !watched, onMarkGroup) else onMarkEpisode(first.id, !watched)
+                                            }
+                                        },
+                                        control = control, cardTag = SeriesDetailTags.card(first.id),
+                                        onSelect = { playCard(first.id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, target.id, overlay, lang)) },
+                                    )
                                 }
                             }
-                            if (comingHere && !comingLeads) item(key = "coming", contentType = "coming") { ComingCardView(coming!!) }
+                            if (comingHere && !comingLeads) PhoneComingRow(coming!!)
                         }
                     }
                 }
-                TitleTab.RELATED -> ArrowRow(
-                    state = relatedRowState, contentPadding = PaddingValues(horizontal = raviloHPad), horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
-                ) {
-                    items(detail.related.size, key = { i -> detail.related[i].id }, contentType = { "tile" }) { i ->
-                        val card = detail.related[i]
-                        Tile(
-                            title = card.title, posterUrl = card.posterUrl, watched = card.watched, upcomingLabel = card.upcomingEpisode,
-                            upcomingAirUtc = card.upcomingAirUtc, qualityBadge = card.qualityBadge,
-                            downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(card.id),
-                            onFocused = { rowsLeft.related = card.id },
-                            onSelect = { returnTarget?.remember(SeriesReturnFocus.Related(selectedSeasonIdx, card.id, here())); onRelatedSelect(card) },
-                        )
-                    }
+                TitleTab.RELATED -> PhoneRelatedGrid(detail.related) { card ->
+                    returnTarget?.remember(SeriesReturnFocus.Related(selectedSeasonIdx, card.id, here())); onRelatedSelect(card)
                 }
-                TitleTab.CAST -> ArrowRow(
-                    state = castRowState, contentPadding = PaddingValues(horizontal = raviloHPad), horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
-                ) {
-                    val castShown = detail.cast.distinctPeople()
-                    items(castShown.size, key = { i -> castShown[i].id }, contentType = { "tile" }) { i ->
-                        val person = castShown[i]
-                        CastCircle(
-                            person = person, onFocused = { rowsLeft.cast = person.id },
-                            onSelect = onCastSelect?.let { { returnTarget?.remember(SeriesReturnFocus.Cast(selectedSeasonIdx, person.id, here())); it(person, detail.card.title) } },
-                        )
-                    }
-                }
+                TitleTab.CAST -> PhoneCastList(
+                    detail.cast.distinctPeople(),
+                    onCastSelect?.let { cb -> { person -> returnTarget?.remember(SeriesReturnFocus.Cast(selectedSeasonIdx, person.id, here())); cb(person, detail.card.title) } },
+                )
                 TitleTab.DETAILS -> PhoneDetailsTab(
                     synopsis = detail.synopsis.takeIf { synopsisCut },
                     genres = detail.genres, audio = detail.audioLanguages, subtitles = dev.jellystructure.shared.tv.subtitleEntriesOf(detail.subtitleVariants, detail.subtitleLanguages),

@@ -228,25 +228,40 @@ internal fun PhoneSubline(text: String, tag: String, modifier: Modifier = Modifi
 
 /**
  * FR-18 item 4 — the tab row: words on an underline, 48 dp tall, one tap opens a tab, a 3 dp accent bar under the open tab. It scrolls
- * sideways when the tabs don't fit. Opaque, so nothing under it reads through once it sticks.
+ * sideways when the tabs don't fit. Opaque, so nothing under it reads through once it sticks. FR-25, FR-26 — the bar is one bar that travels
+ * between two words: [barPosition] is its place as a (fractional) tab index, read when it is drawn, so a finger on the content moves it in step.
  */
 @Composable
-internal fun PhoneTabRow(tabs: List<TitleTab>, open: TitleTab, onOpen: (TitleTab) -> Unit, modifier: Modifier = Modifier) {
+internal fun PhoneTabRow(tabs: List<TitleTab>, open: TitleTab, onOpen: (TitleTab) -> Unit, modifier: Modifier = Modifier, barPosition: () -> Float = { tabs.indexOf(open).toFloat() }) {
     val colors = RaviloTheme.colors
     val line = colors.fg.copy(alpha = 0.12f)
+    val accent = colors.accent
+    val placed = remember { androidx.compose.runtime.mutableStateMapOf<Int, Pair<Float, Float>>() }   // each word's left and width, px, in the row's own coordinates
     Box(
         modifier.testTag(PhoneTitleTags.TAB_ROW).fillMaxWidth().height(PhoneLine.TAB_ROW.dp).background(colors.background)
             .drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) },
     ) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
-            tabs.forEach { tab ->
+        Row(
+            Modifier.horizontalScroll(rememberScrollState())
+                .drawBehind {
+                    val p = barPosition().coerceIn(0f, (tabs.size - 1).coerceAtLeast(0).toFloat())
+                    val i = p.toInt()
+                    val from = placed[i] ?: return@drawBehind
+                    val to = placed[(i + 1).coerceAtMost(tabs.size - 1)] ?: from
+                    val f = p - i
+                    val left = from.first + (to.first - from.first) * f
+                    val width = from.second + (to.second - from.second) * f
+                    drawRoundRect(accent, Offset(left + 14.dp.toPx(), size.height - 3.dp.toPx()), Size(width - 28.dp.toPx(), 3.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                }
+                .padding(horizontal = 6.dp),
+        ) {
+            tabs.forEachIndexed { index, tab ->
                 val isOpen = tab == open
                 val name = str(tab.labelKey)
-                val accent = colors.accent
                 Box(
                     Modifier.testTag(TitleTabsTags.tab(tab)).height(PhoneLine.TAB_ROW.dp)
+                        .onGloballyPositioned { placed[index] = it.positionInParent().x to it.size.width.toFloat() }
                         .semantics { selected = isOpen; contentDescription = name }.clickable(role = Role.Tab) { onOpen(tab) }
-                        .drawBehind { if (isOpen) drawRoundRect(accent, Offset(14.dp.toPx(), size.height - 3.dp.toPx()), Size(size.width - 28.dp.toPx(), 3.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())) }
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -395,17 +410,16 @@ internal fun PhoneDetailsTab(
     }
 }
 
-/** FR-19 — the line under an episode card: 320 × 48 dp, the Watched toggle at its start and the download control at its end; alone, the toggle is centred. */
+/**
+ * FR-19, FR-26 — the line under an episode row, across the list's full width and 48 dp tall: the Watched toggle at its start and the download control
+ * (58 × 44 dp) at its end. With no downloads the line has the toggle alone, at its start.
+ */
 @Composable
 internal fun PhoneEpisodeLine(toggle: @Composable () -> Unit, control: (@Composable () -> Unit)?) {
-    if (control == null) {
-        Box(Modifier.testTag(PhoneTitleTags.EPISODE_LINE).width(320.dp).height(PhoneLine.HIT.dp), contentAlignment = Alignment.Center) { toggle() }
-        return
-    }
-    Row(Modifier.testTag(PhoneTitleTags.EPISODE_LINE).width(320.dp).height(PhoneLine.HIT.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.testTag(PhoneTitleTags.EPISODE_LINE).fillMaxWidth().height(PhoneLine.HIT.dp), verticalAlignment = Alignment.CenterVertically) {
         toggle()
         Spacer(Modifier.weight(1f))
-        control()
+        control?.invoke()
     }
 }
 
@@ -441,7 +455,7 @@ internal fun PhoneTitlePage(
     tabs: List<TitleTab>,
     open: TitleTab?,
     onOpen: (TitleTab) -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable (TitleTab) -> Unit,
     overlays: @Composable BoxScope.() -> Unit,
 ) {
     val colors = RaviloTheme.colors
@@ -449,6 +463,7 @@ internal fun PhoneTitlePage(
     val textBlock = remember { HeroTextBlock() }
     var barPx by remember { mutableIntStateOf(with(density) { RaviloDimens.appBarHeight.roundToPx() }) }
     var rowTopPx by remember { mutableIntStateOf(Int.MAX_VALUE / 2) }
+    val pager = remember { PhoneTabPagerState(open ?: TitleTab.DETAILS, tabs.indexOf(open)) }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
         val viewportDp = maxHeight.value
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
@@ -464,10 +479,15 @@ internal fun PhoneTitlePage(
             if (open != null) {
                 PhoneTabRow(
                     tabs, open, onOpen,
-                    Modifier.padding(top = 10.dp).zIndex(1f).onGloballyPositioned { rowTopPx = it.positionInParent().y.toInt() }
+                    barPosition = { pager.barPosition(tabs, open) },
+                    modifier = Modifier.padding(top = 10.dp).zIndex(1f).onGloballyPositioned { rowTopPx = it.positionInParent().y.toInt() }
                         .graphicsLayer { translationY = stickyOffsetPx(scroll.value.toFloat(), rowTopPx.toFloat(), barPx.toFloat()) },
                 )
-                Box(Modifier.testTag(PhoneTitleTags.TAB_BODY).fillMaxWidth().heightIn(min = phoneTabBodyMinDp(viewportDp, with(density) { barPx.toDp().value }).dp).padding(top = 14.dp, bottom = 40.dp)) { content() }
+                PhoneTabPager(
+                    pager, open, tabs, onOpen,
+                    Modifier.testTag(PhoneTitleTags.TAB_BODY).fillMaxWidth().heightIn(min = phoneTabBodyMinDp(viewportDp, with(density) { barPx.toDp().value }).dp).padding(top = 14.dp, bottom = 40.dp),
+                    content,
+                )
             } else Spacer(Modifier.height(40.dp))
         }
         Box(Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(2f).onSizeChanged { barPx = it.height }) { appBar(scroll.value > 0) }

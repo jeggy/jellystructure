@@ -134,20 +134,13 @@ internal fun titlePageIsTenFoot(family: LayoutFamily, isWeb: Boolean): Boolean =
 
 /**
  * FR-5, FR-23 — a tab with nothing in it is not drawn; *Episodes* is always drawn on a series, and a film with no tab has no row. The order is
- * *Episodes · Details · Cast & Crew · More Like This* (a film starts at *Details*). [phone] keeps FR-5's old order until the phone's own row (FR-23
- * on the phone) is built.
+ * *Episodes · Details · Cast & Crew · More Like This* (a film starts at *Details*), on the phone too.
  */
-internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean, phone: Boolean = false): List<TitleTab> = buildList {
+internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean): List<TitleTab> = buildList {
     if (series) add(TitleTab.EPISODES)
-    if (phone) {
-        if (hasRelated) add(TitleTab.RELATED)
-        if (hasCast) add(TitleTab.CAST)
-        if (hasDetails) add(TitleTab.DETAILS)
-    } else {
-        if (hasDetails) add(TitleTab.DETAILS)
-        if (hasCast) add(TitleTab.CAST)
-        if (hasRelated) add(TitleTab.RELATED)
-    }
+    if (hasDetails) add(TitleTab.DETAILS)
+    if (hasCast) add(TitleTab.CAST)
+    if (hasRelated) add(TitleTab.RELATED)
 }
 
 /** FR-4 — the minutes left: the runtime × (1 − progress), rounded up; null when there is no runtime on the wire or nothing is left. */
@@ -450,7 +443,7 @@ internal fun TitleTabSlide(open: TitleTab, tabs: List<TitleTab>, content: @Compo
 
 /** The state of [TitleTabSlide]: which tabs are built, and the clock the draw phase reads. Only [built] and [clock] are snapshot state. */
 @Stable
-internal class TabSlide(first: TitleTab) {
+internal class TabSlide(first: TitleTab, private val shift: TabShift = TabShift.Wide) {
     var built by mutableStateOf(listOf(first))
         private set
     private var clock by mutableLongStateOf(0L)
@@ -464,12 +457,15 @@ internal class TabSlide(first: TitleTab) {
         return m.layers(now).firstOrNull { it.tab == tab } ?: TabLayer(tab, 0f, 0f)
     }
 
+    /** FR-26 — a swipe has finished into [tab] on its own: nothing moves again when the page's open tab follows. */
+    fun snapTo(tab: TitleTab) { move = null; shown = tab; if (built != listOf(tab)) built = listOf(tab) }
+
     suspend fun follow(target: TitleTab, tabs: () -> List<TitleTab>, reduced: Boolean) {
         if (reduced) { move = null; shown = target; if (built != listOf(target)) built = listOf(target); return }
         if (target != shown) {
             val t = withFrameMillis { it }
             clock = t
-            move = TabMove.restart(move, tabs(), shown, target, t)
+            move = TabMove.restart(move, tabs(), shown, target, t, shift)
             shown = target
         }
         val m = move ?: run { if (built != listOf(target)) built = listOf(target); return }

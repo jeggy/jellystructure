@@ -25,13 +25,6 @@ class TitlePageTabsRulesTest {
         assertEquals(TitleTab.DETAILS, tabs.first())
     }
 
-    @Test fun `the phone keeps FR-5's old order until its own row`() {
-        assertEquals(
-            listOf(TitleTab.EPISODES, TitleTab.RELATED, TitleTab.CAST, TitleTab.DETAILS),
-            titleTabs(series = true, hasRelated = true, hasCast = true, hasDetails = true, phone = true),
-        )
-    }
-
     @Test fun `a film draws only the tabs that have something, and no tab at all when none does`() {
         assertEquals(emptyList(), titleTabs(series = false, hasRelated = false, hasCast = false, hasDetails = false))
         assertEquals(listOf(TitleTab.RELATED), titleTabs(series = false, hasRelated = true, hasCast = false, hasDetails = false))

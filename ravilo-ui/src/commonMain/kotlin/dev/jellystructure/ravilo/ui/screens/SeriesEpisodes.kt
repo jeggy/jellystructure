@@ -122,8 +122,8 @@ internal sealed class SeriesReturnFocus {
     /** R350 (FR-R350-2, amended 2026-10-02) — the page's scroll when Play was pressed, so Back lands where it was. */
     data class Play(override val seasonIdx: Int, val scroll: ListScroll? = null) : SeriesReturnFocus()
     data class Shuffle(override val seasonIdx: Int) : SeriesReturnFocus()
-    /** [cardId] is the rail slot's first episode id (a multi-episode file's card counts as one). */
-    data class Episode(override val seasonIdx: Int, val cardId: String) : SeriesReturnFocus()
+    /** [cardId] is the rail slot's first episode id (a multi-episode file's card counts as one). [scroll] is the phone's page, where its list was left (DEB-10872, FR-26). */
+    data class Episode(override val seasonIdx: Int, val cardId: String, val scroll: ListScroll? = null) : SeriesReturnFocus()
     /** R365 (FR-R365-9) — the episode the player moved on to (next-up card, *Next*, the rail); the page resolves it to
      *  its season and card with [returnFocusFor] when it is composed again. */
     data class EpisodeId(val episodeId: String, override val seasonIdx: Int = -1) : SeriesReturnFocus()

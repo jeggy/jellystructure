@@ -830,6 +830,14 @@ click, a tap or the end of a swipe (FR-26), its content slides in from the side 
 - **Replaces:** FR-18 item 5's *Episodes: … the line under each card*, and FR-19's *Under each episode card … 320 × 48
   dp*. The line now runs under each row at the list's width. Its states, colours and taps are unchanged.
 
+- **Build note (DEB-10872, 2026-12-27):** what the build settled where FR-26 left a choice. None changes what it promises.
+  - **A fling is 600 dp/s or more along the drag**, and it finishes whatever the distance; a finger that turns back at speed is not a fling. Past half is *more than* half of the content's width. The edge's resistance is 35 % of the finger's travel.
+  - **A finish lands over what is left of the move**, never longer than FR-25's 220 ms and no shorter than 60 ms, on FR-25's ease-out; the open tab changes only when it has landed, so nothing moves twice. A tap on a word moves as FR-25 does with the phone's 19 dp out and 48 dp in; the bar travels between the words over 176 ms on that tap, and with the finger on a swipe.
+  - **A row has no download word on its second line.** The 58 × 44 dp control at the line's end already shows the percent, the wait and the retry (acceptance 27), so the card's *word line* is not carried over. A file of several episodes is one row, as it was one card: *Episodes 3–4* over *2 episodes · 1 file · 80 min*, and up to three *S02E03 · title* lines in the overview's place.
+  - **The Coming row reads the date plainly** (*Coming 3 January*, `detail.coming_on` over the viewer's date text), as this FR says. The TV's Coming card puts `sonarr.airs` into the date, so it reads *Coming airs 3 January*; that is a separate fix on the TV.
+  - **Coming back from a person or a related title** opens the same tab with the page's scroll where it was left (the rows' own scroll of FR-24's old rows is gone, with the rows).
+  - **More Like This's poster is 116 dp at 412 dp and narrower (98 dp at 360 dp) when three with their 12 dp gaps would not fit**, always 2 : 3.
+
 **FR-27 — The season control is the first tab** (every layout but the phone; round 5's B, decision `e7dc6381`). Replaces
 FR-8's pill and FR-7 item 1's season control.
 
