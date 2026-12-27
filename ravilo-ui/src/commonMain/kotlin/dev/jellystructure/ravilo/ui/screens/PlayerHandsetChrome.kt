@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -1067,8 +1069,14 @@ private fun DeskDialog(visible: Boolean, onDismiss: () -> Unit, dismissible: Boo
 @Composable
 internal fun SubtitleSizeRow(colors: RaviloColors, current: Char, note: String, onPick: (Char) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(str("pl.sub_size"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, modifier = Modifier.weight(1f))
+        // DEB-11195 — the label keeps one line; when the three pills leave it too little width the pills wrap under it
+        // (it was weight(1f) beside them and broke into four lines on a phone held sideways in the calm player's panel).
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(str("pl.sub_size"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf('S' to "pl.size_s", 'M' to "pl.size_m", 'L' to "pl.size_l").forEach { (c, key) ->
                     val on = c == current

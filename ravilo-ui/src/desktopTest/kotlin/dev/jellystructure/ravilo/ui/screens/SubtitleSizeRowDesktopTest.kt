@@ -1,7 +1,11 @@
 package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import dev.jellystructure.ravilo.ui.theme.DaylightColors
@@ -37,5 +41,18 @@ class SubtitleSizeRowDesktopTest {
         val buttons = onAllNodes(hasClickAction())
         buttons[0].performClick(); buttons[1].performClick(); buttons[2].performClick()
         assertEquals(listOf('S', 'M', 'L'), picked)
+    }
+
+    /** DEB-11195 — in a narrow panel the label stays on one line and the pills wrap under it. */
+    @Test fun `the label keeps one line in a narrow panel and the pills wrap under it`() = runComposeUiTest {
+        var label = ""
+        setContent {
+            label = dev.jellystructure.ravilo.ui.i18n.str("pl.sub_size")
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(150.dp)) { SubtitleSizeRow(DaylightColors, 'M', "note") {} }
+        }
+        val text = onNodeWithText(label).fetchSemanticsNode()
+        val pill = onAllNodes(hasClickAction())[0].fetchSemanticsNode()
+        assertTrue(text.size.height < pill.size.height * 2, "label ${text.size.height} px is one line beside a ${pill.size.height} px pill")
+        assertTrue(pill.positionInRoot.y >= text.positionInRoot.y + text.size.height, "the pills sit under the label")
     }
 }
