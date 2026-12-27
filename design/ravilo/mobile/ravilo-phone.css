@@ -798,3 +798,36 @@
   .tlp-pop .lb b{ display:block; font-size:15px; line-height:20px; font-weight:400; }
   .tlp-pop .opt.on b{ font-weight:600; }
   .tlp-pop .lb small{ display:block; font-size:13px; line-height:17px; color:var(--ink-soft); }
+
+  /* ══════════════════════════════════════════════════════════════════════════════════════════════
+     DEB-11110 — own people and the People filter on the phone (FR-14, FR-15 of
+     a-collection-can-use-the-timeline-layout.md). Round 2026-12-27-own-people (90872942f), the owner's pick: A,
+     a People chip after Order and Group that opens the shared bottom sheet (.psheet.tlp-sheet); a tap toggles and
+     the page updates at once. The face strip (B) is not promoted. A face with no photo is the first letter, as the
+     phone's Cast list draws it. Additions only.
+     ══════════════════════════════════════════════════════════════════════════════════════════════ */
+  .tlp-face { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%;
+    font: normal 700 13px 'Space Grotesk', sans-serif; color: var(--ink-soft); background: var(--card-2); }
+  .tlp-face.ini { box-shadow: inset 0 0 0 1px var(--line-2); }
+  .tlp-face svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  .tlp-chip.picked { color: var(--ink); padding-left: 5px; }
+  .tlp-chip .tlp-faces { display: flex; margin-right: 6px; }
+  .tlp-chip .tlp-faces .tlp-face { width: 24px; height: 24px; font-size: 12px; box-shadow: 0 0 0 2px var(--card-2); }
+  .tlp-chip .tlp-faces .tlp-face.ini { background: rgba(var(--fg), .12); color: var(--ink); }
+  .tlp-chip .tlp-faces .tlp-face + .tlp-face { margin-left: -6px; }
+  .tlp-chip .tlp-faces .tlp-face:nth-child(1) { z-index: 4; } .tlp-chip .tlp-faces .tlp-face:nth-child(2) { z-index: 3; }
+  .tlp-chip .tlp-faces .tlp-face:nth-child(3) { z-index: 2; } .tlp-chip .tlp-faces .tlp-face:nth-child(4) { z-index: 1; }
+  .tlp-clear { padding: 0 14px 0 10px; color: var(--ink); }
+  .tlp-clear svg { width: 15px; height: 15px; margin: 0 5px 0 0; }
+  .tlp-nomatch { margin: 0; padding: 24px 20px 32px; font-size: 15px; line-height: 22px; color: var(--ink-soft); }
+  .tlp-sheet h4 { font: 700 17px 'Space Grotesk', sans-serif; color: var(--ink); padding: 0 18px 6px; margin: 0; }
+  .tlp-prow { display: flex; align-items: center; width: 100%; min-height: 64px; padding: 0 18px; border: 0; background: none; color: var(--ink); text-align: left; font-family: 'Sora', sans-serif; }
+  .tlp-prow .tlp-face { width: 40px; height: 40px; font-size: 17px; }
+  .tlp-prow .tx { flex: 1; min-width: 0; margin-left: 14px; }
+  .tlp-prow .tx b { display: block; font-size: 15px; line-height: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tlp-prow.on .tx b { font-weight: 600; }
+  .tlp-prow .tx small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-soft); }
+  .tlp-prow .box { flex: none; width: 24px; height: 24px; border-radius: 7px; box-shadow: inset 0 0 0 2px rgba(var(--fg), .3); display: flex; align-items: center; justify-content: center; }
+  .tlp-prow.on .box { background: var(--accent); box-shadow: none; color: var(--accent-ink); }   /* the house ink per fill: dark on aurora (white is 3.94 : 1), white in daylight */
+  .tlp-prow .box svg { width: 15px; height: 15px; }
+  .tlp-bh .tlp-face { width: 22px; height: 22px; font-size: 12px; margin-right: 8px; align-self: center; }

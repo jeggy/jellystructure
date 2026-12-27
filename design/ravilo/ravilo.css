@@ -1521,3 +1521,50 @@ body.fd-line #chrome { bottom: 122px; }
    hidden when nothing is dated, absent on None (FR-7) */
 .fpop .opt .tl-sample { display: block; font-size: 24px; line-height: 32px; color: var(--ink-soft); }
 .fpop .opt.focused .tl-sample { color: #0a0c13; opacity: .72; }
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   DEB-11110 — own people and the People filter on the Timeline page (TV, and Samsung, which draws the same page).
+   Spec: a-collection-can-use-the-timeline-layout.md FR-14, FR-15. Round design/incoming/2026-12-27-own-people/
+   (90872942f; pruned to its REPORT.md). The owner's pick of 2026-12-27: A, a People control after Order and Group.
+   OK on People opens the picker (.tl-pick); OK toggles a person, Back applies; with people picked, Clear is the next
+   control to the right. Counts in the picker are whole-collection totals and do not narrow. Additions only.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+/* a person's circle: their photo, or (.ini) their first letter. An <i>, never a <span>: `.tl-band-h span` above
+   is the count's rule and would give a face in a band heading its margin and its font. */
+.tl-face { position: relative; flex: none; font-style: normal; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: #fff; letter-spacing: -.02em; }
+.tl-face svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+/* no photo: the first letter, as CastCircle draws it — surfaceVariant and textSecondary. On a surface that
+   is already surfaceVariant (a chip, a list) the circle takes the chip tint so it still reads as a circle. */
+.tl-face.ini { background: var(--card-2); color: var(--ink-soft); }
+.tl-chip .tl-face.ini, .tl-pick .tl-face.ini { background: var(--chip); color: var(--ink); }
+.tl-pick .tl-pick-row.focused .tl-face.ini { background: rgba(10,12,19,.12); color: var(--bg); }
+/* the People control: the word, or the picked faces (overlapping by a third) and their names */
+.tl-chip .tl-faces { display: flex; align-items: center; margin-right: 14px; }
+.tl-chip .tl-faces .tl-face { width: 44px; height: 44px; font-size: 21px; box-shadow: 0 0 0 3px var(--card-2); }
+.tl-chip .tl-faces .tl-face + .tl-face { margin-left: -10px; }
+/* the first picked person is drawn on top, so the first face is the whole one */
+.tl-chip .tl-faces .tl-face:nth-child(1) { z-index: 4; } .tl-chip .tl-faces .tl-face:nth-child(2) { z-index: 3; }
+.tl-chip .tl-faces .tl-face:nth-child(3) { z-index: 2; } .tl-chip .tl-faces .tl-face:nth-child(4) { z-index: 1; }
+.tl-chip.focused .tl-faces .tl-face { box-shadow: 0 0 0 3px var(--card-2); }
+.tl-chip.picked { color: var(--ink); padding-left: 12px; }
+/* Clear: the next control to the right of People once someone is picked. A chip with no chevron. */
+.tl-clear { padding: 0 28px 0 22px; }
+.tl-clear svg { width: 26px; height: 26px; margin: 0 10px 0 0; }
+/* FR-14: nothing matches — one line in place of the bands, where the first band's heading would be */
+.tl-nomatch { padding: 0 96px; font: 400 32px/44px 'Sora', sans-serif; color: var(--ink-soft); white-space: nowrap; }
+/* the People picker: Browse's sort list (SortPopover) with a face, a name and a count per row. A ✓ marks
+   a picked person; the focused row is the white face with the page's ink, as in every list. */
+.tl-pick { position: absolute; z-index: 40; width: 600px; padding: 24px; border-radius: 24px; background: var(--card-2); box-shadow: 0 40px 80px -20px rgba(0,0,0,.85); }
+.tl-pick .tl-pick-row { display: flex; align-items: center; height: 88px; padding: 0 20px; border-radius: 16px; color: var(--ink); }
+.tl-pick .tl-pick-row .mk { width: 44px; flex: none; color: var(--accent); }
+.tl-pick .tl-pick-row .mk svg { width: 30px; height: 30px; }
+.tl-pick .tl-pick-row .tl-face { width: 64px; height: 64px; font-size: 30px; margin-right: 20px; }
+.tl-pick .tl-pick-row b { flex: 1; font-size: 30px; line-height: 38px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-pick .tl-pick-row.on b { font-weight: 600; }
+.tl-pick .tl-pick-row small { font-size: 24px; line-height: 32px; color: var(--ink-soft); margin-left: 20px; white-space: nowrap; }
+.tl-pick .tl-pick-row.focused { background: var(--ink); color: var(--bg); }
+.tl-pick .tl-pick-row.focused .mk { color: var(--bg); }
+.tl-pick .tl-pick-row.focused small { color: var(--bg); opacity: .72; }
+/* FR-15: a person's band heading leads with their face, 20 dp */
+.tl-band-h .tl-face { width: 40px; height: 40px; font-size: 20px; margin-right: 14px; align-self: center; }

@@ -1,5 +1,42 @@
 # Own people and the People filter on the Timeline page · REPORT
 
+> **Adopted 2026-12-27 and pruned to this file.** The owner picked **A** on the phone (decision `7c8d8462`): a People
+> chip after Order and Group that opens a sheet. TV and admin had no alternative and go as drawn. Promoted by hand,
+> additions only:
+> - `design/ravilo/ravilo.css`: `.tl-face`, `.tl-chip .tl-faces`, `.tl-chip.picked`, `.tl-clear`, `.tl-nomatch`,
+>   `.tl-pick*`, `.tl-band-h .tl-face`.
+> - `design/ravilo/mobile/ravilo-phone.css`: `.tlp-face`, `.tlp-chip .tlp-faces`, `.tlp-chip.picked`, `.tlp-clear`,
+>   `.tlp-nomatch`, `.tlp-sheet`, `.tlp-prow`, `.tlp-bh .tlp-face`.
+> - `design/app/wf.css`, after the cast and crew block: the round's `op-*` rules under the name `ownp-*`
+>   (`.ownp-face`, `.ownp-sec`, `.ownp-res`, `.ownp-pn`, `.ownp-plus`, `.ownp-new`, `.ownp-opt`, `.ownp-crop`,
+>   `.ownp-src`, `.ownp-prev`, `.ownp-prev-c`, `.ownp-list`, `.ownp-row`, `.ownp-col`, `.ownp-name`). The canvas-only
+>   hover state became `.ownp-res:hover, .ownp-res.active`. The crop now wraps and its source keeps 5 : 3 at
+>   `max-width: 100%`, so it fits a phone-width admin.
+>
+> **Not promoted:** B (the face strip, `.tlp-strip` / `.tlp-sf`) and the canvas. The sources and 31 PNGs are read
+> from `90872942f`.
+>
+> **Copy fix (Bárður's review, FR-11):** the New person line reads *A name and, if you like, a photo. They stay on
+> this server and never go to TMDB.* The drawn line, *Only you and this server ever see them*, was wrong: every
+> viewer who can see one of the person's videos sees them (FR-12).
+>
+> **For the builder of piece 2b:**
+> - **Nothing inside `.tl-band-h` may be a `span`.** Its count's rule would give it a margin and the count's font.
+> - **Add these lines to `scripts/check-mobile-css.sh`** for the hand-authored `wf.css` rules:
+>   ```
+>   check "$WF" "Own people: a person's round face (.ownp-face)" ".ownp-face {"
+>   check "$WF" "Own people: Add person's section label (.ownp-sec)" ".ownp-sec {"
+>   check "$WF" "Own people: Add person's result row (.ownp-res)" ".ownp-res {"
+>   check "$WF" "Own people: the New person row's plus (.ownp-plus)" ".ownp-plus {"
+>   check "$WF" "Own people: the optional word beside a label (.ownp-opt)" ".ownp-opt {"
+>   check "$WF" "Own people: the square crop wrapper (.ownp-crop)" ".ownp-crop {"
+>   check "$WF" "Own people: the crop source (.ownp-src)" ".ownp-src {"
+>   check "$WF" "Own people: the round crop preview (.ownp-prev-c)" ".ownp-prev-c {"
+>   check "$WF" "Own people: Metadata > People rows (.ownp-row)" ".ownp-row {"
+>   ```
+> - The answers to the round's eight questions are in the spec (FR-11, FR-12, FR-14). One example: with nothing typed,
+>   Add person lists every own person, and the two-letter minimum applies to TMDB only.
+
 A product-design round: every jellystructure instance ships this. It draws FR-11, FR-12, FR-14 and FR-15 of
 `specs/ravilo/requirements/a-collection-can-use-the-timeline-layout.md` on TV, phone and admin, on top of the
 Timeline round the owner picked from: two chips (Order, Group), a heading per band on TV, and no phone scrubber.
@@ -216,7 +253,7 @@ A mismatch would paint a red bar on every frame.
   - `n videos` from the Timeline round.
 - **The admin strings are English only**, matching the admin:
   - *Add person* (today *Search person*), *Search your people and TMDB…*, *Your people*, *TMDB*;
-  - *New person* and its line: *A name and, if you like, a photo. Only you and this server ever see them.*;
+  - *New person* and its line: *A name and, if you like, a photo. They stay on this server and never go to TMDB.* (corrected at adoption);
   - *Name*, *Photo*, *optional*, *Choose another*, the file and drag line;
   - *JPEG, PNG or WebP, up to 5 MB. Saved as a 512 px square.*;
   - *Add and credit*, *Own person*, *n home videos*;
