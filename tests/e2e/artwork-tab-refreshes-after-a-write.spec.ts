@@ -28,8 +28,8 @@ test("the Artwork tab shows the new picture, Edit and Previous after an upload a
   let recipes = ["poster"];
   let history = [{ id: "h1", at: 1_700_000_000_000, ext: "jpg", size: 10, manual: false, hasRecipe: true }];
   const media = JSON.stringify({
-    id: ID, title: "A Home Video", year: 2020, kind: "HOME_VIDEO", path: "/fixture/video", jellyfinId: ID, tmdbId: null, tracks: [], episodes: [],
-    issueCount: 0, scannedAt: 0,
+    id: ID, title: "A Home Video", year: 2020, kind: "HOME_VIDEO", path: "/fixture/video", jellyfinId: ID, tmdbId: null, originalLanguage: null, posterPath: null, overview: null,
+    tracks: [], episodes: [], issueCount: 0, scannedAt: 0,
   });
   const json = (body: unknown) => (r: any) => r.fulfill({ contentType: "application/json", body: typeof body === "function" ? JSON.stringify(body()) : JSON.stringify(body) });
   await login(page);
