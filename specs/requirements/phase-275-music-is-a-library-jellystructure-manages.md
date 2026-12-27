@@ -61,6 +61,12 @@ R322 FR-R322-9). A track gone from Jellyfin is kept and flagged, as films (the *
 > page without an update. Proof: a `MusicIngestTest` case for each branch (Jellyfin's own wins; all songs agree;
 > songs disagree; no songs).
 
+> **Amendment, 2026-12-27 (DEB-10996).** Jellyfin makes one artist of each distinct credit *text*, so a person
+> credited alone, in a duo and with a family member was several artists (one was six rows on prod). Who an artist is
+> now comes from MusicBrainz's artist credit, by id, and a row only a joined text produced is retired:
+> [`one-person-is-one-artist.md`](one-person-is-one-artist.md) FR-1 to FR-4. The stored Jellyfin credits and the
+> tables above are unchanged; the view built from them reads through that spec.
+
 **FR-275-3 — The library row.** *Refresh from Jellyfin* adds a `[[libraries]]` row with
 `collection_type = "music"`. Its Settings card (278 FR-278-9) has **no fallback language** (music has no
 language cascade). The *Music videos* library keeps its own card and its `MUSIC_VIDEO` items (phase 168).

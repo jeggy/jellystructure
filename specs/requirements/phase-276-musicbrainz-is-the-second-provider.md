@@ -42,6 +42,10 @@ A failed lookup **never blanks a good match** (131/183's rule). A **locked** alb
 retries only unmatched, unlocked albums. Artists are matched through their albums' album-artist credits, with
 `inc=genres+url-rels+aliases`.
 
+> **Amendment, 2026-12-27 (DEB-10996).** A credit text that joins several people (*A & B*, *A, B*) is no longer
+> matched as a whole to its first name: each person in MusicBrainz's credit is one artist, by id
+> ([`one-person-is-one-artist.md`](one-person-is-one-artist.md) FR-1).
+
 **FR-276-4 — Find match… (the album page's panel).** A side panel with:
 
 - **The query** — artist · album · year, pre-filled from the folder and editable. A MusicBrainz release-group URL
