@@ -217,6 +217,7 @@ fun renderLibrary(container: Element, scope: CoroutineScope, query: Map<String, 
           <button id="f-all" class="chip">All</button>
           <button id="f-attention" class="chip">Needs attention</button>
           <button id="f-artwork" class="chip">Missing artwork</button>
+          <button id="f-undated" class="chip" style="display:none">No recorded date</button>
           <button id="lib-clear" class="chip" style="display:none">✕ Clear filters</button>
           <a id="lib-collections" class="chip" href="#/jellyfin-collections" title="Hand-made collections, kept in Jellyfin">Jellyfin collections →</a>
           <a id="lib-audio-versions" class="chip" href="#/audio-versions" title="Films and episodes with two audio tracks in one language that nothing tells apart">Audio to label</a>
@@ -311,13 +312,15 @@ private fun syncFilterUiToState(scope: CoroutineScope) {
     val filterActive = when (libFilter) {
         "attention" -> "f-attention"
         "missing_artwork" -> "f-artwork"
+        "no_recorded" -> "f-undated"
         in ISSUE_FILTER_LABELS.keys -> null  // Phase 117: shown as its own removable "Issue: …" chip instead
         else -> "f-all"
     }
-    listOf("f-all", "f-attention", "f-artwork").forEach { id ->
+    listOf("f-all", "f-attention", "f-artwork", "f-undated").forEach { id ->
         (document.getElementById(id) as? HTMLElement)?.className =
             if (id == filterActive) "chip active-chip" else "chip"
     }
+    syncUndatedChip(scope)
     val kindActive = when (libKind) { MediaKind.MOVIE -> "k-movie"; MediaKind.TV_SHOW -> "k-tv"; MediaKind.MUSIC_VIDEO -> "k-mv"; MediaKind.HOME_VIDEO -> "k-hv"; else -> "k-all" }
     listOf("k-all", "k-movie", "k-tv", "k-mv", "k-hv").forEach { id ->
         (document.getElementById(id) as? HTMLElement)?.className = if (id == kindActive) "on" else ""
@@ -325,6 +328,17 @@ private fun syncFilterUiToState(scope: CoroutineScope) {
     (document.getElementById("lib-search") as? HTMLInputElement)?.value = libSearch ?: ""
     (document.getElementById("lib-sort") as? HTMLSelectElement)?.value = libSort ?: ""
     updateActiveChips(scope)
+}
+
+/** DEB-11095 (DEB-11072 FR-2) — the Home videos view's *No recorded date* chip: shown in that view only, with the server's count. */
+private fun syncUndatedChip(scope: CoroutineScope) {
+    val chip = document.getElementById("f-undated") as? HTMLElement ?: return
+    if (libKind != MediaKind.HOME_VIDEO) { chip.style.display = "none"; return }
+    chip.style.display = ""
+    scope.launch {
+        val total = MediaApi.list(MediaKind.HOME_VIDEO, "no_recorded", null, null, 1, 1)?.total ?: return@launch
+        chip.textContent = "No recorded date ($total)"
+    }
 }
 
 // -- Event wiring ---------------------------------------------------------
@@ -369,10 +383,11 @@ private fun attachLibraryListeners(scope: CoroutineScope) {
         "f-all"       to { libFilter = null },
         "f-attention" to { libFilter = "attention" },
         "f-artwork"   to { libFilter = "missing_artwork" },
+        "f-undated"   to { libFilter = "no_recorded" },
     ).forEach { (id, setter) ->
         document.getElementById(id)?.addEventListener("click") {
             setter()
-            listOf("f-all", "f-attention", "f-artwork").forEach { chipId ->
+            listOf("f-all", "f-attention", "f-artwork", "f-undated").forEach { chipId ->
                 (document.getElementById(chipId) as? HTMLElement)?.className =
                     if (chipId == id) "chip active-chip" else "chip"
             }
@@ -389,9 +404,12 @@ private fun attachLibraryListeners(scope: CoroutineScope) {
     ).forEach { (id, setter) ->
         document.getElementById(id)?.addEventListener("click") {
             setter()
+            // The No recorded date filter is the Home videos view's alone.
+            if (libKind != MediaKind.HOME_VIDEO && libFilter == "no_recorded") libFilter = null
             listOf("k-all", "k-movie", "k-tv", "k-mv", "k-hv").forEach { btnId ->
                 (document.getElementById(btnId) as? HTMLElement)?.className = if (btnId == id) "on" else ""
             }
+            syncFilterUiToState(scope)
             reload()
         }
     }

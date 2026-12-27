@@ -38,8 +38,12 @@ class ProbeIo(
     val nowSec: () -> Long = { platform.posix.time(null) },
 )
 
-/** What ffprobe answered: the tracks (sidecar subtitles included) and whether it failed outright (no output, or output that did not parse). */
-class ProbedTracks(val tracks: List<Track>, val failed: Boolean)
+/** What ffprobe answered: the tracks (sidecar subtitles included), whether it failed outright (no output, or output that did not parse), and the container's tags. */
+class ProbedTracks(
+    val tracks: List<Track>, val failed: Boolean,
+    /** DEB-11095 (FR-1) — the container's own tags (`format.tags`), which the same `-show_format` output already holds. */
+    val formatTags: Map<String, String> = emptyMap(),
+)
 
 /**
  * One probe of one file. [stamp] was taken before the probe started (FR-1); [held] is false when the file's stamp had moved by the time

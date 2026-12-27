@@ -2,6 +2,8 @@ package dev.jellystructure.media
 
 import dev.jellystructure.model.Episode
 import dev.jellystructure.model.MediaItem
+import dev.jellystructure.model.MediaKind
+import dev.jellystructure.model.RecordedSource
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -11,7 +13,9 @@ import kotlinx.serialization.json.Json
  * [key] is the name a new `metadata_edit` row stores in its snapshot's `changed` list (DEB-8901 FR-2.1).
  */
 enum class HandField(val key: String) {
-    TITLE("title"), OVERVIEW("overview"), YEAR("year"), ORIGINAL_TITLE("originalTitle"), DIRECTOR("director"), STUDIO("studio"), NETWORK("network"), GENRES("genres");
+    TITLE("title"), OVERVIEW("overview"), YEAR("year"), ORIGINAL_TITLE("originalTitle"), DIRECTOR("director"), STUDIO("studio"), NETWORK("network"), GENRES("genres"),
+    /** DEB-11095 (DEB-11072 FR-2) — a home video's recorded date and, with it, its year. Kept only while the stored date is the owner's: clearing it hands the next scan the resolution again. */
+    RECORDED("recorded");
     companion object { fun ofKey(key: String): HandField? = entries.firstOrNull { it.key == key } }
 }
 
@@ -30,6 +34,7 @@ private data class EditSnap(
     val title: String = "", val overview: String? = null, val year: Int? = null, val originalTitle: String? = null,
     val director: String? = null, val studio: String? = null, val network: String? = null,
     val tags: List<String> = emptyList(), val genres: List<String> = emptyList(),
+    val recorded: String? = null, val recordedSource: String? = null,   // DEB-11095: a home video's; null on every other kind and on a row from before
     val changed: List<String>? = null,
 ) {
     fun differsFrom(o: EditSnap): Set<HandField> = buildSet {
@@ -41,10 +46,11 @@ private data class EditSnap(
         if (studio != o.studio) add(HandField.STUDIO)
         if (network != o.network) add(HandField.NETWORK)
         if (genres != o.genres) add(HandField.GENRES)
+        if (recorded != o.recorded || recordedSource != o.recordedSource) add(HandField.RECORDED)
     }
 
     companion object {
-        fun of(i: MediaItem) = EditSnap(i.title, i.overview, i.year, i.originalTitle, i.director, i.studio, i.network, i.tags, i.genres)
+        fun of(i: MediaItem) = EditSnap(i.title, i.overview, i.year, i.originalTitle, i.director, i.studio, i.network, i.tags, i.genres, i.recorded, i.recordedSource)
     }
 }
 
@@ -65,12 +71,17 @@ class KeepEdits(private val was: MediaItem, val fields: Set<HandField>, val epis
         for (f in fields) out = when (f) {
             HandField.TITLE -> out.copy(title = was.title)
             HandField.OVERVIEW -> out.copy(overview = was.overview)
-            HandField.YEAR -> out.copy(year = was.year)
+            // A home video's year is its recorded year (DEB-11095), so RECORDED owns it.
+            HandField.YEAR -> if (out.kind == MediaKind.HOME_VIDEO) out else out.copy(year = was.year)
             HandField.ORIGINAL_TITLE -> out.copy(originalTitle = was.originalTitle)
             HandField.DIRECTOR -> out.copy(director = was.director)
             HandField.STUDIO -> out.copy(studio = was.studio)
             HandField.NETWORK -> out.copy(network = was.network)
             HandField.GENRES -> out.copy(genres = was.genres)
+            HandField.RECORDED ->
+                if (out.kind == MediaKind.HOME_VIDEO && was.recordedSource == RecordedSource.OWNER.key && was.recorded != null)
+                    out.copy(recorded = was.recorded, recordedSource = was.recordedSource, year = was.recorded.take(4).toInt())
+                else out
         }
         if (episodes.isNotEmpty()) out = out.copy(episodes = out.episodes.map { ep ->
             val kept = episodes[ep.filename] ?: return@map ep
@@ -99,6 +110,7 @@ class KeepEdits(private val was: MediaItem, val fields: Set<HandField>, val epis
     private fun fieldOf(f: HandField, i: MediaItem): Any? = when (f) {
         HandField.TITLE -> i.title; HandField.OVERVIEW -> i.overview; HandField.YEAR -> i.year; HandField.ORIGINAL_TITLE -> i.originalTitle
         HandField.DIRECTOR -> i.director; HandField.STUDIO -> i.studio; HandField.NETWORK -> i.network; HandField.GENRES -> i.genres
+        HandField.RECORDED -> i.recorded to i.recordedSource
     }
 }
 

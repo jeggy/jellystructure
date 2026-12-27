@@ -411,6 +411,10 @@ data class MediaItem(
      *  decides, on every read, whether it applies. */
     val ageSetHere: AgeSetHere? = null,
     /** Phase 269 (FR-269-3) — TMDB's keywords (themes: *heist*, *time travel*), id and name. `null` =
+    /** DEB-11095 (DEB-11072 FR-1) — a home video's recorded date: `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; null = Undated. Home videos only.
+     *  [year] is its year. [recordedSource] is [RecordedSource.key]: `owner` (kept by the `RECORDED` hand edit), `file` or `jellyfin`. */
+    val recorded: String? = null,
+    val recordedSource: String? = null,
      *  never fetched (the backfill trigger, dev review item 3); empty = TMDB has none. */
     val keywords: List<Keyword>? = null,
     /** Phase 269 (FR-269-3) — TMDB's own recommendations for this title, pages 1–3 in TMDB's order, as

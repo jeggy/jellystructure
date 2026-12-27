@@ -21,6 +21,8 @@ import dev.jellystructure.api.TmdbMatchResult
 import dev.jellystructure.model.Episode
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.model.RecordedDate
+import dev.jellystructure.model.RecordedSource
 import dev.jellystructure.model.NfoFileNode
 import dev.jellystructure.model.NfoFileTree
 import dev.jellystructure.model.Person
@@ -660,10 +662,14 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
                     <label>Title <button class="diff-trigger" id="diff-edit-title">≠</button></label>
                     <input id="edit-title" class="input" value="${item.title.esc()}" style="width:100%;">
                   </div>
-                  <div class="field" style="width:110px;">
+                  ${if (item.kind == MediaKind.HOME_VIDEO) """<div class="field" style="width:150px;">
+                    <label>Recorded <span class="tiny muted" id="recorded-source">${recordedSourceWord(item.recordedSource)}</span></label>
+                    <input id="edit-recorded" class="input" value="${(item.recorded ?: "").esc()}" placeholder="YYYY-MM-DD" style="width:100%;">
+                    <div class="tiny" id="recorded-hint" style="color:var(--bad);"></div>
+                  </div>""" else """<div class="field" style="width:110px;">
                     <label>Year <button class="diff-trigger" id="diff-edit-year">≠</button></label>
                     <input id="edit-year" class="input" type="number" value="${item.year ?: ""}" placeholder="—" style="width:100%;">
-                  </div>
+                  </div>"""}
                 </div>
                 <div class="field">
                   <label>Original title <button class="diff-trigger" id="diff-edit-original-title">≠</button></label>
@@ -1232,7 +1238,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     injectTrackEditorStyles()
 
     // Inline metadata editing — per-field dirty indicators + diff triggers
-    val editableIds = listOf("edit-title", "edit-year", "edit-original-title", "edit-overview", "edit-director", "edit-studio")
+    val editableIds = listOf("edit-title", "edit-year", "edit-recorded", "edit-original-title", "edit-overview", "edit-director", "edit-studio")
     val origGenres = item.genres
 
     fun currentTagSet(): Set<String> {
@@ -1264,10 +1270,22 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         val studioVal = (document.getElementById("edit-studio") as? HTMLInputElement)?.value?.trim()
         val tagsVal = currentTagSet().toList()
         val genresVal = currentGenreList()
+    var recordedSaved: String? = item.recorded   // what the server last answered, so only a change is sent
         scope.launch {
             metaMsg?.textContent = "Saving…"
             val updated = MediaApi.editMetadata(
                 id = item.id, title = title, overview = overview, year = year,
+        // DEB-11095 (FR-2): a home video's Recorded. Sent only when it changed and is valid; a blank one clears the owner's value.
+        val recordedField = document.getElementById("edit-recorded") as? HTMLInputElement
+        val recordedText = recordedField?.value?.trim()
+        val recordedOut = when {
+            recordedText == null || recordedText == (recordedSaved ?: "") -> null
+            recordedText.isEmpty() -> ""
+            RecordedDate.parse(recordedText) != null -> recordedText
+            else -> null
+        }
+        (document.getElementById("recorded-hint") as? HTMLElement)?.textContent =
+            if (!recordedText.isNullOrEmpty() && RecordedDate.parse(recordedText) == null) "Use YYYY, YYYY-MM or YYYY-MM-DD." else ""
                 originalTitle = originalTitle, tags = tagsVal, genres = genresVal,
                 director = if (item.kind != MediaKind.TV_SHOW) directorVal else null,
                 studio = studioVal,
@@ -1282,7 +1300,15 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
                 for (i in 0 until chips.length) {
                     val rm = chips.item(i) as? HTMLElement ?: continue
                     val t = rm.getAttribute("data-tag") ?: continue
+                recorded = recordedOut,
                     val jt = jsTagMap[t]
+            if (updated != null && recordedField != null) {
+                recordedSaved = updated.recorded
+                document.getElementById("recorded-source")?.textContent = recordedSourceWord(updated.recordedSource)
+                // A date the owner did not set is not theirs to clear: the field shows what is stored.
+                val stored = updated.recorded
+                if (recordedField.value.isBlank() && stored != null) recordedField.value = stored
+            }
                     if (t !in stored && jt != null && !TagScope.applies(jt.scopes, itemGroup)) rm.parentElement?.remove()
                 }
             }
@@ -5689,4 +5715,12 @@ private fun showPersonSearchModal(scope: CoroutineScope, isCrew: Boolean, onSele
             }
         }
     }
+}
+
+/** DEB-11095 (DEB-11072 FR-2) — the one dim word beside a home video's Recorded field: where its value came from. */
+private fun recordedSourceWord(source: String?): String = when (RecordedSource.ofKey(source)) {
+    RecordedSource.OWNER -> "set by you"
+    RecordedSource.FILE -> "from the file"
+    RecordedSource.JELLYFIN -> "from Jellyfin"
+    null -> "not known"
 }

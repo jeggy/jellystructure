@@ -12,11 +12,13 @@ import dev.jellystructure.model.MediaKind
 import dev.jellystructure.model.fileDurationMs
 import dev.jellystructure.model.MediaTrailer
 import dev.jellystructure.model.Person
+import dev.jellystructure.model.RecordedDate
 import dev.jellystructure.model.TrackKind
 import dev.jellystructure.resolver.LanguageResolver
 import dev.jellystructure.tmdb.Localized
 import dev.jellystructure.tmdb.TmdbClient
 import dev.jellystructure.tmdb.TmdbMovieDetails
+import dev.jellystructure.util.epochTicksToIso
 import dev.jellystructure.util.isoToEpochSeconds
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.async
@@ -505,13 +507,18 @@ class Scanner(
         }
         Logger.info("Scanning home video: ${jItem.id}", "scan")   // an id, never the title (the repository is public)
         val probeStamp = FileProbe.stampBefore(localPath)
-        val tracks = FfprobeRunner.probe(localPath)
+        val probed = FfprobeRunner.probeChecked(localPath)
+        val tracks = probed.tracks
         val audioLangs = tracks.filter { it.kind == TrackKind.AUDIO }.map { it.language }
         val issueCount = tracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
+        // DEB-11095 (DEB-11072 FR-1) — the owner's own value is not known here: MediaStore's hand-edit guard puts it back over this (RECORDED).
+        val recorded = RecordedDate.resolve(null, RecordedDate.fileDay(probed.formatTags, epochTicksToIso(epochSeconds() * 10_000_000L).take(10)), jItem.year)
         return MediaItem(
             id = itemId(jItem.name, jItem.year, jItem.id),
             title = jItem.name,
-            year = jItem.year,
+            year = recorded?.year,   // a home video's year is its recorded year
+            recorded = recorded?.value,
+            recordedSource = recorded?.source?.key,
             kind = MediaKind.HOME_VIDEO,
             path = localPath,
             fileSizeBytes = fileSize(localPath),

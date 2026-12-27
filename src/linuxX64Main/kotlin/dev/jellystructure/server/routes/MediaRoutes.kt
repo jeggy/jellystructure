@@ -61,6 +61,8 @@ import dev.jellystructure.model.TagScope
 import dev.jellystructure.model.NfoFileNode
 import dev.jellystructure.model.NfoFileTree
 import dev.jellystructure.model.Person
+import dev.jellystructure.model.RecordedDate
+import dev.jellystructure.model.RecordedSource
 import dev.jellystructure.model.TrackKind
 import dev.jellystructure.resolver.LanguageResolver
 import dev.jellystructure.resolver.primaryAudioLanguage
@@ -509,10 +511,11 @@ fun Route.mediaRoutes(
                         item.copy(tmdbId = snap.tmdbId)
                     }
                     "metadata_edit" -> {
-                        @Serializable data class MetaSnap(val title: String, val overview: String? = null, val year: Int? = null, val originalTitle: String? = null, val director: String? = null, val studio: String? = null, val network: String? = null, val tags: List<String> = emptyList(), val genres: List<String> = emptyList())
+                        @Serializable data class MetaSnap(val title: String, val overview: String? = null, val year: Int? = null, val originalTitle: String? = null, val director: String? = null, val studio: String? = null, val network: String? = null, val tags: List<String> = emptyList(), val genres: List<String> = emptyList(), val homeVideo: Boolean = false, val recorded: String? = null, val recordedSource: String? = null)
                         val snap = runCatching { json.decodeFromString<MetaSnap>(entry.beforeSnapshot) }.getOrNull()
                             ?: return@post call.respond(HttpStatusCode.UnprocessableEntity, mapOf("error" to "corrupt snapshot"))
                         item.copy(title = snap.title, overview = snap.overview, year = snap.year, originalTitle = snap.originalTitle, director = snap.director, studio = snap.studio, network = snap.network, tags = snap.tags, genres = snap.genres.ifEmpty { item.genres })
+                            .let { if (snap.homeVideo && item.kind == MediaKind.HOME_VIDEO) it.copy(recorded = snap.recorded, recordedSource = snap.recordedSource) else it }   // DEB-11095
                     }
                     // DEB-8901 (FR-4.2): the episode's title and overview back from the snapshot, the episode found by filename.
                     "episode_meta_edit" -> {
@@ -1509,8 +1512,28 @@ fun Route.mediaRoutes(
                 val director: String? = null,
                 val studio: String? = null,
                 val network: String? = null,
+                /** DEB-11095 (DEB-11072 FR-2) — a home video's recorded date, `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. Absent leaves it; blank clears the owner's value. */
+                val recorded: String? = null,
             )
             val req = call.receive<MetadataEditReq>()
+            val homeVideo = item.kind == MediaKind.HOME_VIDEO
+            if (req.recorded != null && !homeVideo) {
+                return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "recorded is for a home video only"))
+            }
+            // A home video's year is its recorded year, so the route never takes `year` for one: Recorded sets both, in the one edit. Saving a
+            // value is the owner's; clearing removes the owner's value only, and the next scan resolves the date again (FR-1).
+            var recorded = item.recorded
+            var recordedSource = item.recordedSource
+            var newYear = if (homeVideo) item.year else req.year
+            if (homeVideo && req.recorded != null) {
+                if (req.recorded.isBlank()) {
+                    if (item.recordedSource == RecordedSource.OWNER.key) { recorded = null; recordedSource = null; newYear = null }
+                } else {
+                    val value = RecordedDate.parse(req.recorded)
+                        ?: return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "recorded must be YYYY, YYYY-MM or YYYY-MM-DD"))
+                    recorded = value; recordedSource = RecordedSource.OWNER.key; newYear = value.take(4).toInt()
+                }
+            }
             // DEB-3701 FR-3: the whole tag list arrives, so only a jellystructure tag that is NEW in it is checked against
             // its scope. A tag the item already had, or a removal, is never refused.
             if (req.tags != null && jsTagStore != null) {
@@ -1532,7 +1555,9 @@ fun Route.mediaRoutes(
                 // "cleared on purpose" from "not sent", so the field could never be cleared at all.
                 // `year` (unlike `director`/`studio`/`network`) has no kind-conditional "not applicable"
                 // case that needs the old preserve-if-null behavior.
-                year = req.year,
+                year = newYear,
+                recorded = recorded,
+                recordedSource = recordedSource,
                 originalTitle = if (req.originalTitle != null) req.originalTitle.ifBlank { null } else item.originalTitle,
                 tags = req.tags ?: item.tags,
                 genres = req.genres ?: item.genres,
@@ -1542,8 +1567,8 @@ fun Route.mediaRoutes(
                 titlesByLang = updatedTitlesByLang,
             )
             // DEB-8901 (FR-2.1): `changed` has no default so it is always written, an empty list included — a row without the key is an old row.
-            @Serializable data class MetaSnap(val title: String, val overview: String?, val year: Int?, val originalTitle: String?, val director: String?, val studio: String?, val network: String?, val tags: List<String>, val genres: List<String> = emptyList(), val changed: List<String>)
-            val snap = MetaSnap(item.title, item.overview, item.year, item.originalTitle, item.director, item.studio, item.network, item.tags, item.genres, HandEdits.changedKeys(item, updated))
+            @Serializable data class MetaSnap(val title: String, val overview: String?, val year: Int?, val originalTitle: String?, val director: String?, val studio: String?, val network: String?, val tags: List<String>, val genres: List<String> = emptyList(), val changed: List<String>, val homeVideo: Boolean = false, val recorded: String? = null, val recordedSource: String? = null)
+            val snap = MetaSnap(item.title, item.overview, item.year, item.originalTitle, item.director, item.studio, item.network, item.tags, item.genres, HandEdits.changedKeys(item, updated), homeVideo, item.recorded, item.recordedSource)
             // Phase 199 (FR-199-3): this is the one route that can deliberately REMOVE a JS tag — the
             // guard would otherwise re-add it right back on the same write.
             // DEB-8901 (FR-6.2): the edit writes its own values, so the hand-edit guard stands down for it.

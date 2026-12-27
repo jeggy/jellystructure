@@ -66,6 +66,8 @@ private data class FfprobeFormat(
     // Phase 222 (FR-222-3) — the file's length, a JSON string of seconds ("2612.480000"); already in
     // every probe's output since `-show_format` landed for phase 185, just never read until now.
     val duration: String? = null,
+    // DEB-11095 (FR-1) — the container's tags (`creation_time`, `com.apple.quicktime.creationdate`, `date`), in the same output.
+    val tags: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -144,8 +146,10 @@ object FfprobeRunner {
             Logger.warn("ffprobe returned no output for: $filePath")
             return ProbedTracks(emptyList(), failed = true)
         }
+        var formatTags = emptyMap<String, String>()
         val result = runCatching {
             val probe = json.decodeFromString(FfprobeOutput.serializer(), output)
+            formatTags = probe.format.tags
             val typeCounters = mutableMapOf<String, Int>()
             probe.streams.map { stream ->
                 val typeChar = when (stream.codecType) {
@@ -206,7 +210,7 @@ object FfprobeRunner {
         val sidecars = runCatching {
             SidecarSubtitleScanner.discover(filePath, startStreamIndex = (embeddedTracks.maxOfOrNull { it.streamIndex } ?: -1) + 1)
         }.getOrDefault(emptyList())
-        return ProbedTracks(embeddedTracks + sidecars, failed)
+        return ProbedTracks(embeddedTracks + sidecars, failed, formatTags)
     }
 
     /**

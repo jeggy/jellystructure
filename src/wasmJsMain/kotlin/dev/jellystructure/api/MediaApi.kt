@@ -745,6 +745,7 @@ object MediaApi {
         director: String? = null,
         studio: String? = null,
         network: String? = null,
+        recorded: String? = null,   // DEB-11095: a home video's date; "" clears the owner's value
     ): MediaItem? = runCatching {
         val parts = buildList {
             if (title != null) add(""""title":"${title.replace("\"", "\\\"").replace("\n", "")}"""")
@@ -760,6 +761,7 @@ object MediaApi {
             if (director != null) add(""""director":"${director.replace("\"", "\\\"")}"""")
             if (studio != null) add(""""studio":"${studio.replace("\"", "\\\"")}"""")
             if (network != null) add(""""network":"${network.replace("\"", "\\\"")}"""")
+            if (recorded != null) add(""""recorded":"${recorded.replace("\"", "")}"""")
         }
         val response = httpClient.patch("/api/media/$id/metadata") {
             setBody("{${parts.joinToString(",")}}")
