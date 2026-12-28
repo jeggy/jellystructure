@@ -3,6 +3,9 @@ package dev.jellystructure.ravilo.ui.components
 import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.focus.notEnteredByRight
 import androidx.compose.runtime.withFrameNanos
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
@@ -359,19 +362,17 @@ fun AppBar(
                     label = "navText$i",
                 )
 
-                Text(
-                    text = label,
-                    color = textColor,
-                    fontSize = g.navType,                               // R52: compacter (was 16)
-                    fontWeight = if (isFocused || isActive) FontWeight.SemiBold else FontWeight.Normal,
-                    fontFamily = sora,
-                    modifier = Modifier
+                // DEB-11328 (FR-3) — on the TV a tab is FR-1's white face: the open one is the `text` SemiBold word with a 3 dp `accent` bar, and in focus the
+                // word and the bar are `faceInk`, grown 1.05 with nothing outside the face.
+                val tv = LocalLayoutFamily.current == LayoutFamily.TV
+                val tabFace = rememberFocusFace(tv && isFocused, RoundedCornerShape(g.navCorner), Color.Transparent, colors.text, GROW_CONTROL)
+                val tabFocus = Modifier
                         .onFocusChanged { state ->
                             focusedIdx = if (state.isFocused) i
                                          else if (focusedIdx == i) -1
                                          else focusedIdx
                         }
-                        .background(bgColor, RoundedCornerShape(g.navCorner))
+                        .then(if (tv) Modifier else Modifier.background(bgColor, RoundedCornerShape(g.navCorner)))
                         .padding(horizontal = g.navPadH, vertical = g.navPadV)  // R52: compacter (was 14×6)
                         .dpadFocusable(
                             focusRequester = allFRs[i],
@@ -388,7 +389,15 @@ fun AppBar(
                             onDown     = onDown,
                             onSelect   = { onNavSelect(i) },
                         )
-                        .testTag(appBarTabTag(i)),
+                        .testTag(appBarTabTag(i))
+                if (tv) Box(tabFace.modifier.then(tabFocus)) { TabFaceContent(tabFace, label, isActive, colors, g.navType, sora, if (isActive) APP_BAR_TAB_BAR_TAG else null, FontWeight.Normal) }
+                else Text(
+                    text = label,
+                    color = textColor,
+                    fontSize = g.navType,                               // R52: compacter (was 16)
+                    fontWeight = if (isFocused || isActive) FontWeight.SemiBold else FontWeight.Normal,
+                    fontFamily = sora,
+                    modifier = tabFocus,
                 )
             }
 
@@ -695,11 +704,16 @@ private fun SearchIcon(
     val colors = RaviloTheme.colors
     val g = LocalAppBarGeometry.current
     var focused by rememberFocusVisual()
+    // DEB-11328 (FR-3) — on the TV the round Search button is FR-1's white disc with its glyph `faceInk`, nothing outside the circle. The outset ring
+    // (DEB-3967) and the accent disc are the other layouts'.
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    val face = rememberFocusFace(tv && focused, CircleShape, Color.Transparent, colors.text, GROW_CONTROL)
     Box(
         modifier = Modifier
             .size(g.circle)
-            .background(if (focused) colors.accent else Color.Transparent, CircleShape)
-            .focusRing(focused, CircleShape, colors.focusRing, 2.dp, outset = BAR_RING_OUTSET, over = false)
+            .then(if (tv) face.modifier else Modifier
+                .background(if (focused) colors.accent else Color.Transparent, CircleShape)
+                .focusRing(focused, CircleShape, colors.focusRing, 2.dp, outset = BAR_RING_OUTSET, over = false))
             .dpadFocusable(
                 focusRequester = focusRequester,
                 onFocused = { focused = true },
@@ -712,8 +726,8 @@ private fun SearchIcon(
             .testTag(APP_BAR_SEARCH_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        val glyph = if (focused) colors.onAccent else colors.text
-        Canvas(modifier = Modifier.size(g.searchGlyph)) {
+        val glyph = if (tv) colors.text else if (focused) colors.onAccent else colors.text
+        Canvas(modifier = Modifier.size(g.searchGlyph).then(if (tv) face.inkedBy(colors.text, colors.faceInk) else Modifier)) {
             val s = size.minDimension / 24f          // glyph authored in a 24×24 viewBox
             drawCircle(
                 color = glyph,
@@ -772,6 +786,9 @@ const val APP_BAR_AVATAR_TAG = "app-bar-avatar"
 
 /** DEB-9825 — the bar's Search circle and its section tabs by tag: the start-up profile's journey steers the bar by them. */
 const val APP_BAR_SEARCH_TAG = "app-bar-search"
+
+/** DEB-11328 (FR-3) — the TV's open tab's 3 dp bar. */
+const val APP_BAR_TAB_BAR_TAG = "app-bar-tab-bar"
 fun appBarTabTag(index: Int) = "app-bar-tab-$index"
 
 /**

@@ -2,7 +2,8 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.focus.gutterOriginX
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
-import dev.jellystructure.ravilo.ui.focus.chipFocusRing
+import dev.jellystructure.ravilo.ui.components.ChipLabel
+import dev.jellystructure.ravilo.ui.components.rememberChipLook
 import dev.jellystructure.ravilo.ui.components.EmptyAction
 import dev.jellystructure.ravilo.ui.components.EmptyState
 import dev.jellystructure.ravilo.ui.components.PageTitle
@@ -457,14 +458,11 @@ private fun GenreChips(
             val label = chips[i] ?: str("browse.all")
             val isActive = chips[i] == activeGenre
             var focused by rememberFocusVisual()
+            val look = rememberChipLook(focused, isActive, chipShape, colors, if (isActive) colors.accent else colors.surfaceVariant, originX = if (i == 0) 0f else 0.5f)
 
             Box(
                 modifier = Modifier
-                    .background(
-                        if (isActive) colors.accent else colors.surfaceVariant,
-                        chipShape,
-                    )
-                    .chipFocusRing(focused, isActive, chipShape, colors)
+                    .then(look.surface)
                     .dpadFocusable(
                         focusRequester = if (i == 0) firstChipFR else null,
                         onFocused = { focused = true },
@@ -476,15 +474,8 @@ private fun GenreChips(
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = label,
-                    color = if (isActive) colors.onAccent else if (focused) colors.text else colors.textSecondary,
-                    fontSize = 14.sp,
-                    fontFamily = sora,
-                    fontWeight = if (isActive || focused) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                ChipLabel(look, label, if (isActive) colors.onAccent else if (focused) colors.text else colors.textSecondary,
+                    if (isActive || focused) FontWeight.SemiBold else FontWeight.Normal, 14.sp, sora)
             }
         }
     }

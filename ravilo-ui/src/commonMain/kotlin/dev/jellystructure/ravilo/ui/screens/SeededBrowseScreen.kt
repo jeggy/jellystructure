@@ -2,7 +2,8 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.focus.gutterOriginX
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
-import dev.jellystructure.ravilo.ui.focus.chipFocusRing
+import dev.jellystructure.ravilo.ui.components.ChipLabel
+import dev.jellystructure.ravilo.ui.components.rememberChipLook
 import dev.jellystructure.ravilo.ui.components.EmptyAction
 import dev.jellystructure.ravilo.ui.components.EmptyState
 import dev.jellystructure.ravilo.ui.focus.focusRing
@@ -993,11 +994,12 @@ internal fun FacetBar(
             // R187 fix — was an instant color snap; a short tween reads as one more small, restrained
             // bit of polish rather than a jarring toggle (same idiom as AppBar's own scrolled-bg tween).
             val chipBg by animateColorAsState(if (active) (if (desk) colors.text else colors.accent) else chipIdle, tween(150), label = "facetChipBg")
+            val look = rememberChipLook(focused, active, chipShape, colors, chipBg, originX = if (i == 0) 0f else 0.5f)
             Box(
                 Modifier
-                    .background(chipBg, chipShape)
-                    .chipFocusRing(focused, active, chipShape, colors)
+                    // Outside the face's layer: the 1.05 growth is drawn only, so the chip's place the strip scrolls by does not move with focus.
                     .onGloballyPositioned { store.chipX[key.name] = it.positionInRoot().x }
+                    .then(look.surface)
                     // DEB-10024 (R187 FR-RV-BROWSE1-4a) — the label is semi-bold with focus, so the chip is wider a frame
                     // after focus asked for its place; it asks again, or the last chip rests inside the right gutter.
                     // DEB-10680 (FR-3) — also while its popover is open: picking a value adds it to the label, and the chip that grew under the
@@ -1019,13 +1021,9 @@ internal fun FacetBar(
                     .padding(chipPad),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    if (badge != null) "$label ($badge)" else label,
-                    color = if (active) (if (desk) colors.background else colors.onAccent) else if (focused) colors.text else colors.textSecondary,
-                    fontSize = chipFont, fontFamily = Sora,
-                    fontWeight = if (active || focused || desk) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                ChipLabel(look, if (badge != null) "$label ($badge)" else label,
+                    if (active) (if (desk) colors.background else colors.onAccent) else if (focused) colors.text else colors.textSecondary,
+                    if (active || focused || desk) FontWeight.SemiBold else FontWeight.Normal, chipFont, Sora)
             }
         }
         item(key = "reset") {

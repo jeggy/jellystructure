@@ -1025,6 +1025,12 @@ if grep -qF "var(--surface, #1a1d27)" src/wasmJsMain/kotlin/dev/jellystructure/u
   fail=1
 fi
 
+# DEB-11328 (2026-12-28, DEB-11324 FR-1..FR-3; design/PROCESS.md promotion gate item 2) — Rannvá's round DEB-9945 ("one focus look on the TV")
+# is promoted into design/ravilo/ravilo.css as one block scoped to #stage (bf020ba80, fd90c6a5f). Its first rule is the secondary
+# button's resting fill, the soft text-at-14% with no edge; a design sync that replaces the file takes the whole block with it.
+check "$RAVCSS" "DEB-11324 the TV's one focus look block (a secondary button rests on --rest-soft, no edge)" \
+  "#stage .btn, #stage .btn.ghost { background: var(--rest-soft)"
+
 if [ "$fail" -eq 0 ]; then
   echo "OK — every design-sync-fragile CSS rule tracked here is present."
 else

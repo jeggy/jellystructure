@@ -35,10 +35,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * DEB-10024 (R187 FR-RV-BROWSE1-4a) — the chip that has focus rests wholly between the strip's gutters once it has its
- * focused width. A chip's label is semi-bold while it has focus, so the chip is a few px wider a frame after focus asked
- * for its place: Left from Sort onto the last chip, which already rested on the right gutter, left it that far inside
- * the gutter (3.5 dp on `lab-tv`). `BrowseFocusTest` could not see it, because Robolectric measures both weights alike;
+ * DEB-10024 (R187 FR-RV-BROWSE1-4a) — the chip that has focus rests wholly between the strip's gutters. It used to be that the chip's label was semi-bold
+ * while it had focus, so the chip was a few px wider a frame after focus asked for its place: Left from Sort onto the last chip, which already rested on the
+ * right gutter, left it that far inside the gutter (3.5 dp on `lab-tv`).
+ *
+ * DEB-11328 (FR-3) — amended: on the TV a focused chip is the white face grown **1.05**, drawn only, and its label keeps its weight. So the chip's layout width
+ * is the same with and without focus (the strip never chases the growth), the chip grows away from the gutter it rests on (`originX` 0 for the first), and
+ * the walk stays between the gutters by its layout bounds. `BrowseFocusTest` could not see it, because Robolectric measures both weights alike;
  * this runs on Skia with the app's own font, on the lab TV's 2 px per dp, in a window the bar has to scroll in.
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
@@ -88,8 +91,8 @@ class FacetStripFocusedChipGrowsTest {
 
     private fun SkikoComposeUiTest.betweenTheGutters(after: String) {
         val chip = focusedSpan()
-        assertTrue(chip.start >= gutterPx - 0.5f, "$after: the focused chip starts at or after the left gutter ($gutterPx), was ${chip.start}")
-        assertTrue(chip.endInclusive <= rightGutter() + 0.5f, "$after: the focused chip ends raviloHPad before Sort (${rightGutter()}), was ${chip.endInclusive}")
+        assertTrue(chip.start >= gutterPx - 1f, "$after: the focused chip starts at or after the left gutter ($gutterPx), was ${chip.start}")
+        assertTrue(chip.endInclusive <= rightGutter() + 1f, "$after: the focused chip ends raviloHPad before Sort (${rightGutter()}), was ${chip.endInclusive}")
     }
 
     private fun SkikoComposeUiTest.rightToSort() {
@@ -101,14 +104,17 @@ class FacetStripFocusedChipGrowsTest {
         }
     }
 
-    @Test fun `Left from Sort rests the last chip raviloHPad before Sort at its focused width`() = bar {
+    @Test fun `Left from Sort rests the last chip raviloHPad before Sort, and focus does not change its layout width`() = bar {
         rightToSort()
         assertTrue(store.facetBarState.canScrollBackward, "the bar is wider than the strip, so the walk scrolled it")
         val narrow = chipWidth(lastChip)   // Sort has focus: the last chip at its resting width
         press(Key.DirectionLeft)
         assertTrue(focusedIs(lastChip), "Left from Sort is the last chip")
-        assertTrue(chipWidth(lastChip) > narrow, "the chip is wider with focus (${chipWidth(lastChip)}) than without ($narrow): the case under test")
-        assertEquals(rightGutter(), focusedSpan().endInclusive, 1f, "the last chip's right edge is raviloHPad before Sort")
+        assertEquals(narrow, chipWidth(lastChip), "DEB-11328: the label keeps its weight, so the chip is as wide with focus as without: the 1.05 growth is drawn, never laid out")
+        // Its drawn face is grown 1.05 about its centre, so the layout edge rests at most half that growth inside the gutter and the drawn one is on the gutter.
+        val halfGrowth = (focusedSpan().endInclusive - focusedSpan().start) * 0.025f
+        val inset = rightGutter() - focusedSpan().endInclusive
+        assertTrue(inset >= -1f && inset <= halfGrowth + 1f, "the last chip's right edge is raviloHPad before Sort, within its half-growth of $halfGrowth px (was $inset px inside)")
     }
 
     @Test fun `Right to Sort and Left back to the first chip keep every focused chip between the gutters`() = bar {

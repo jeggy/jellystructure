@@ -38,7 +38,7 @@ import kotlin.test.fail
 /**
  * DEB-9909 — Coming Soon on the TV: the filter chips and the date strip are whole or not drawn wherever the remote
  * leaves the page (FR-1), a walk along the dates and back ends on the first date, whole on the page's edge (FR-2), and
- * the focused date draws the focus ring on an unchanged fill (FR-3).
+ * the focused date is the white face (FR-3, amended by DEB-11328: it drew a ring on an unchanged fill).
  *
  * The TV's window (960 × 540 dp at density 2) with real text metrics, so the block and the rows have the heights the
  * set draws. Four weeks of stand-in days, six stand-in titles each: more dates than the strip shows at once.
@@ -218,7 +218,9 @@ class ComingSoonControlsTest {
 
     private fun near(a: Color, b: Color) = abs(a.red - b.red) < 0.02f && abs(a.green - b.green) < 0.02f && abs(a.blue - b.blue) < 0.02f
 
-    @Test fun `the focused date draws the focus ring and keeps the fill of the dates beside it`() {
+    // DEB-11328 (FR-3, supersedes DEB-9909 FR-3's ring) — the focused date is FR-1's white face: its fill turns `text`, there is no ring at its edge, and the
+    // date beside it keeps its `surfaceVariant`.
+    @Test fun `the focused date is a white face with no ring and the dates beside it keep their fill`() {
         render()
         press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
         press(Key.DirectionRight)   // date 2: a date on each side
@@ -226,12 +228,11 @@ class ComingSoonControlsTest {
         assertEquals("2", focused.texts()[1])
         val beside = dateNodes().first { it.texts()[1] == "3" }
         val pixels = capture().toPixelMap()
-        // The ring is a 2 dp (4 px) stroke inside the cell: the second pixel in from the left edge, at mid height, is on
-        // it. The fill is read in the cell's 8 dp top padding, clear of the text and of the ring.
+        // The fill is read in the cell's 8 dp top padding, clear of the text; the edge one pixel in from the left, at mid height.
         fun edge(n: SemanticsNode) = n.unclipped().let { pixels[it.left.toInt() + 1, it.center.y.toInt()] }
         fun fill(n: SemanticsNode) = n.unclipped().let { pixels[it.center.x.toInt(), it.top.toInt() + (5 * density).toInt()] }
-        assertTrue(near(edge(focused), colors.focusRing), "the focused date's edge is the focus ring (${colors.focusRing}), is ${edge(focused)}")
-        assertTrue(!near(edge(beside), colors.focusRing), "a date without the highlight has no ring, its edge is ${edge(beside)}")
-        assertEquals(fill(beside), fill(focused), "the focused date's fill is the fill of the date beside it")
+        assertTrue(near(fill(focused), colors.text), "the focused date's face is white (${colors.text}), is ${fill(focused)}")
+        assertTrue(near(edge(focused), colors.text), "no ring at the focused date's edge: it is the face (${colors.text}), is ${edge(focused)}")
+        assertTrue(near(fill(beside), colors.surfaceVariant), "the date beside it keeps its fill (${colors.surfaceVariant}), is ${fill(beside)}")
     }
 }

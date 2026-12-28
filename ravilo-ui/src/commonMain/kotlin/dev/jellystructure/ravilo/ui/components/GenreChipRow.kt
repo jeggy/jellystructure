@@ -27,6 +27,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -166,9 +175,16 @@ internal fun GenreChip(
     }
     val weight = if (lead) FontWeight.SemiBold else FontWeight.Medium
 
+    // DEB-11328 (FR-3) — on the TV a chip that leads somewhere is FR-1's white face: `text` at 6 %, the lead chip `accent` at 22 % with its 1 dp edge, which is
+    // gone in focus so there is never more than one edge; the label eases to `faceInk` with the face, and so does the ›, which fades in on focus.
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    val face = rememberFocusFace(tv && focused, shape, restingBg, colors.text, GROW_CONTROL)
+    val restInk = if (lead) colors.text else colors.textSecondary
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
+            .then(if (tv) face.modifier else Modifier)
             .dpadFocusable(
                 focusRequester = focusRequester,
                 onFocused = { focused = true },
@@ -177,16 +193,28 @@ internal fun GenreChip(
                 onDown = onDown,
                 onSelect = onSelect,
             )
-            .clip(shape)
-            .focusRing(focused, shape, colors.accent, 1.dp, resting = restingBorder, fillFocused = colors.accent, fillResting = restingBg)
+            .then(
+                if (tv) Modifier.drawBehind {
+                    // The lead chip's edge, drawn inside the face and faded out as the face turns white.
+                    val a = restingBorder.alpha * (1f - face.fraction())
+                    if (a > 0f) {
+                        val w = 1.dp.toPx()
+                        drawRoundRect(restingBorder.copy(alpha = a), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(size.height / 2), Stroke(w))
+                    }
+                } else Modifier
+                    .clip(shape)
+                    .focusRing(focused, shape, colors.accent, 1.dp, resting = restingBorder, fillFocused = colors.accent, fillResting = restingBg),
+            )
             .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
-        Text(text = text, color = ink, fontSize = 14.sp, fontWeight = weight, fontFamily = sora)
-        // DEB-2204 (FR-3) — the arrow's fade is read in the draw phase; only whether it is there at all is read here, so the chip
-        // recomposes when the fade starts and when it ends, not on the frames between.
-        if (arrowShown) {
-            Spacer(Modifier.width(6.dp))
-            Text(text = "›", color = ink, fontSize = 13.sp, fontFamily = sora, modifier = Modifier.graphicsLayer { alpha = arrowAlpha })
+        Row(if (tv) face.inkedBy(restInk, colors.faceInk) else Modifier, verticalAlignment = Alignment.CenterVertically) {
+            Text(text = text, color = if (tv) restInk else ink, fontSize = 14.sp, fontWeight = weight, fontFamily = sora)
+            // DEB-2204 (FR-3) — the arrow's fade is read in the draw phase; only whether it is there at all is read here, so the chip
+            // recomposes when the fade starts and when it ends, not on the frames between.
+            if (arrowShown) {
+                Spacer(Modifier.width(6.dp))
+                Text(text = "›", color = if (tv) restInk else ink, fontSize = 13.sp, fontFamily = sora, modifier = Modifier.graphicsLayer { alpha = arrowAlpha })
+            }
         }
     }
 }

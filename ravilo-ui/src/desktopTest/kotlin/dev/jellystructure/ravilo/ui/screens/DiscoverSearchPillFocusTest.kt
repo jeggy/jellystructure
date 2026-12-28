@@ -88,7 +88,8 @@ class DiscoverSearchPillFocusTest {
     }
 
     private fun ComposeUiTest.focus(text: String) {
-        onNode(hasText(text) and hasClickAction(), useUnmergedTree = true).performSemanticsAction(SemanticsActions.RequestFocus)
+        // DEB-11328 — a TV segment is a face with the word inside it, so the click and the word are one merged node.
+        onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
         waitForIdle()
     }
 

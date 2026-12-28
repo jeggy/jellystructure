@@ -4,7 +4,8 @@ import dev.jellystructure.ravilo.ui.components.WaitIndicator
 import dev.jellystructure.ravilo.ui.components.WaitSize
 import dev.jellystructure.shared.tv.weekdayKey
 import dev.jellystructure.shared.tv.monthKey
-import dev.jellystructure.ravilo.ui.focus.chipFocusRing
+import dev.jellystructure.ravilo.ui.components.ChipLabel
+import dev.jellystructure.ravilo.ui.components.rememberChipLook
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
@@ -339,14 +340,10 @@ private fun FilterChips(active: UpcomingFilter, onFilterChange: (UpcomingFilter)
         chips.forEachIndexed { i, (kind, labelKey) ->
             val isActive = active == kind
             var focused by rememberFocusVisual()
+            val look = rememberChipLook(focused, isActive, RoundedCornerShape(20.dp), colors, if (isActive) colors.accent else colors.surfaceVariant, originX = if (i == 0) 0f else 0.5f)
             Box(
                 modifier = Modifier
-                    .background(if (isActive) colors.accent else colors.surfaceVariant, RoundedCornerShape(20.dp))
-                    .then(if (focused && !isActive) Modifier.background(colors.surfaceVariant, RoundedCornerShape(20.dp)) else Modifier)
-                    // Bug fix: the active chip's solid accent background hid focus entirely (only the
-                    // inactive branch above got a focus treatment) — a border shows regardless of active
-                    // state, so you can always tell which chip has D-pad focus.
-                    .chipFocusRing(focused, isActive, RoundedCornerShape(20.dp), colors)
+                    .then(look.surface)
                     .dpadFocusable(
                         focusRequester = frs[i],
                         onFocused = { focused = true },
@@ -357,12 +354,8 @@ private fun FilterChips(active: UpcomingFilter, onFilterChange: (UpcomingFilter)
                     )
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Text(
-                    str(labelKey),
-                    color = if (isActive) colors.onAccent else colors.textSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                )
+                ChipLabel(look, str(labelKey), if (isActive) colors.onAccent else colors.textSecondary,
+                    if (isActive) FontWeight.SemiBold else FontWeight.Normal, 13.sp)
             }
         }
     }
@@ -407,11 +400,12 @@ private fun DateRail(days: List<String>, grouped: Map<String, List<UpcomingItem>
                 val day = days[i]
                 val date = remember(day) { runCatching { LocalDate.parse(day) }.getOrNull() }
                 var focused by rememberFocusVisual()
+                // DEB-11328 (FR-3) — on the TV a date is the filter chip's white face, and every line of it goes dark in focus, the count too.
+                val look = rememberChipLook(focused, false, RoundedCornerShape(10.dp), colors, colors.surfaceVariant, originX = if (i == 0) 0f else 0.5f)
                 Column(
                     modifier = Modifier
-                        .background(colors.surfaceVariant, RoundedCornerShape(10.dp))
                         // DEB-9909 (FR-3) — the ring the filter chips above draw; the 25 % accent tint it replaces read as a mark on a day.
-                        .chipFocusRing(focused, selected = false, RoundedCornerShape(10.dp), colors)
+                        .then(look.surface)
                         .dpadFocusable(
                             focusRequester = frs[i],
                             onFocused = { focused = true },
@@ -423,6 +417,7 @@ private fun DateRail(days: List<String>, grouped: Map<String, List<UpcomingItem>
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                  Column(look.inkOver(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         date?.let { weekdayAbbrev(it.dayOfWeek).uppercase() } ?: "",
                         color = colors.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
@@ -440,6 +435,7 @@ private fun DateRail(days: List<String>, grouped: Map<String, List<UpcomingItem>
                         "${grouped[day]?.size ?: 0}",
                         color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                     )
+                  }
                 }
             }
         }

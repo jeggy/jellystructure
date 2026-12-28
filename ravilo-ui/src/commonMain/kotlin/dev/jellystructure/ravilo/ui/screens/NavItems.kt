@@ -30,7 +30,15 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import dev.jellystructure.ravilo.ui.components.TabFaceContent
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
@@ -246,20 +254,14 @@ fun DiscoverSegmentBar(
             var focused by rememberFocusVisual()
             val isCur = seg == active
             val scope = rememberCoroutineScope()
-            Text(
-                text = discoverSegmentLabel(seg),
-                color = if (focused) colors.background else if (isCur) colors.text else colors.textSecondary,
-                fontSize = 14.sp,
-                fontWeight = if (isCur || focused) FontWeight.SemiBold else FontWeight.Medium,
-                fontFamily = Sora,
-                // FR-R268-5 — a chip is never shrunk, truncated or ellipsised to make five fit. The
-                // strip gets longer, not denser: the 13 sp floor and the 46 dp target win over fitting
-                // everything on screen at once.
-                maxLines = 1,
-                modifier = Modifier
-                    .background(if (focused) colors.text else Color.Transparent, RoundedCornerShape(12.dp))
-                    // Measured against the scroller's own content, so the bounds are scroll-independent.
-                    .onPlaced { chipBounds[seg] = it.positionInParent().x.toInt()..(it.positionInParent().x.toInt() + it.size.width) }
+            // DEB-11328 (FR-3) — on the TV a segment is FR-1's white face; the open one is the `text` SemiBold word with a 3 dp `accent` bar, both `faceInk` in focus.
+            val tv = LocalLayoutFamily.current == LayoutFamily.TV
+            val face = rememberFocusFace(tv && focused, RoundedCornerShape(12.dp), Color.Transparent, colors.text, GROW_CONTROL)
+            val label = discoverSegmentLabel(seg)
+            // Measured against the scroller's own content, so the bounds are scroll-independent. Outside the face's layer: its 1.05 growth is drawn only, and a
+            // bound that followed it would change with focus and re-run the entry effect above.
+            val placed = Modifier.onPlaced { chipBounds[seg] = it.positionInParent().x.toInt()..(it.positionInParent().x.toInt() + it.size.width) }
+            val target = Modifier
                     .dpadFocusable(
                         focusRequester = if (isCur) activeFR else null,
                         onFocused = {
@@ -273,8 +275,30 @@ fun DiscoverSegmentBar(
                         onRight = if (seg == segments.last()) onRightFromLast else null,
                         onSelect = { if (!isCur) onSelect(seg) },
                     )
+            if (tv) Box(
+                placed.then(face.modifier).then(target).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp).testTag(DiscoverSegmentTags.tab(seg)),
+            ) { TabFaceContent(face, label, isCur, colors, 14.sp, Sora, if (isCur) DiscoverSegmentTags.BAR else null) }
+            else Text(
+                text = label,
+                color = if (focused) colors.background else if (isCur) colors.text else colors.textSecondary,
+                fontSize = 14.sp,
+                fontWeight = if (isCur || focused) FontWeight.SemiBold else FontWeight.Medium,
+                fontFamily = Sora,
+                // FR-R268-5 — a chip is never shrunk, truncated or ellipsised to make five fit. The
+                // strip gets longer, not denser: the 13 sp floor and the 46 dp target win over fitting
+                // everything on screen at once.
+                maxLines = 1,
+                modifier = Modifier
+                    .background(if (focused) colors.text else Color.Transparent, RoundedCornerShape(12.dp))
+                    .then(placed).then(target)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
     }
+}
+
+/** DEB-11328 (FR-3) — the TV's Discover segments by tag: the tab, and the open one's 3 dp bar. */
+object DiscoverSegmentTags {
+    const val BAR = "discover-segment-bar"
+    fun tab(seg: DiscoverSegment) = "discover-segment-${seg.name}"
 }

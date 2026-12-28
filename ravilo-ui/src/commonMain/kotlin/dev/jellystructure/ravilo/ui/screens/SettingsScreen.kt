@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.screens
 
-import dev.jellystructure.ravilo.ui.focus.chipFocusRing
+import dev.jellystructure.ravilo.ui.components.ChipLabel
+import dev.jellystructure.ravilo.ui.components.rememberChipLook
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.keepsFocusInside
 import dev.jellystructure.ravilo.ui.components.PageTitle
@@ -1275,13 +1276,10 @@ private fun SettingsContent(
                 val isActive = config.effectiveSkin() == skin
                 var focused by rememberFocusVisual()
 
+                val look = rememberChipLook(focused, isActive, RoundedCornerShape(10.dp), colors, if (isActive) colors.accent else colors.surfaceVariant, originX = if (i == 0) 0f else 0.5f)
                 Box(
                     modifier = Modifier
-                        .background(
-                            if (isActive) colors.accent else colors.surfaceVariant,
-                            RoundedCornerShape(10.dp),
-                        )
-                        .chipFocusRing(focused, isActive, RoundedCornerShape(10.dp), colors)
+                        .then(look.surface)
                         .dpadFocusable(
                             focusRequester = skinFRs!![i],
                             onFocused = { focused = true },
@@ -1298,12 +1296,8 @@ private fun SettingsContent(
                         .padding(horizontal = 24.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = skin.name.lowercase().replaceFirstChar { it.uppercaseChar() },
-                        color = if (isActive) colors.onAccent else if (focused) colors.text else colors.textSecondary,
-                        fontSize = 14.sp,
-                        fontWeight = if (isActive || focused) FontWeight.SemiBold else FontWeight.Normal,
-                    )
+                    ChipLabel(look, skin.name.lowercase().replaceFirstChar { it.uppercaseChar() }, if (isActive) colors.onAccent else if (focused) colors.text else colors.textSecondary,
+                        if (isActive || focused) FontWeight.SemiBold else FontWeight.Normal, 14.sp)
                 }
             }
         }
@@ -1318,10 +1312,10 @@ private fun SettingsContent(
         UI_LANGUAGES.forEachIndexed { i, (code, label) ->
             val isActive = config.uiLanguage == code
             var focused by rememberFocusVisual()
+            val look = rememberChipLook(focused, isActive, RoundedCornerShape(10.dp), colors, if (isActive) colors.accent else colors.surfaceVariant, originX = if (i == 0) 0f else 0.5f)
             Box(
                 modifier = Modifier
-                    .background(if (isActive) colors.accent else colors.surfaceVariant, RoundedCornerShape(10.dp))
-                    .chipFocusRing(focused, isActive, RoundedCornerShape(10.dp), colors)
+                    .then(look.surface)
                     .dpadFocusable(
                         focusRequester = langFRs[i],
                         onFocused = { focused = true },
@@ -1336,12 +1330,8 @@ private fun SettingsContent(
                     .padding(horizontal = 24.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = label,
-                    color = if (isActive) colors.onAccent else if (focused) colors.text else colors.textSecondary,
-                    fontSize = 14.sp,
-                    fontWeight = if (isActive || focused) FontWeight.SemiBold else FontWeight.Normal,
-                )
+                ChipLabel(look, label, if (isActive) colors.onAccent else if (focused) colors.text else colors.textSecondary,
+                    if (isActive || focused) FontWeight.SemiBold else FontWeight.Normal, 14.sp)
             }
         }
     }
@@ -1900,13 +1890,12 @@ private fun ThemePill(
     val colors = RaviloTheme.colors
     val swatch = (dev.jellystructure.ravilo.ui.theme.ThemeId.of(id) ?: dev.jellystructure.ravilo.ui.theme.ThemeId.AURORA).colors()
     var focused by rememberFocusVisual()
+    // DEB-11328 (FR-3, FR-4) — a choice of pills: each is the filter chip, with the ✓ when chosen. The look is always in the chain (R338): a modifier that
+    // comes and goes ahead of the focus target re-creates it (bedroom TV, 2026-09-30).
+    val look = rememberChipLook(focused, active, RoundedCornerShape(10.dp), colors, if (active) colors.accent else colors.surfaceVariant)
     Row(
         modifier = Modifier
-            .background(if (active) colors.accent else colors.surfaceVariant, RoundedCornerShape(10.dp))
-            // Always a border, clear when there is no ring to draw. A modifier that comes and goes ahead of the focus
-            // target re-creates it: the pill a D-pad had just picked became the active one, lost its ring's modifier
-            // and with it the focus — no ring anywhere on the TV until the next key press (bedroom TV, 2026-09-30).
-            .chipFocusRing(focused, active, RoundedCornerShape(10.dp), colors)
+            .then(look.surface)
             .dpadFocusable(
                 focusRequester = focusRequester,
                 onFocused = { focused = true },
@@ -1925,12 +1914,8 @@ private fun ThemePill(
             Box(Modifier.weight(1f).fillMaxHeight().background(swatch.background))
             Box(Modifier.weight(1f).fillMaxHeight().background(swatch.accent))
         }
-        Text(
-            text = str("theme.$id"),
-            color = if (active) colors.onAccent else if (focused) colors.text else colors.textSecondary,
-            fontSize = 14.sp,
-            fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Normal,
-        )
+        ChipLabel(look, str("theme.$id"), if (active) colors.onAccent else if (focused) colors.text else colors.textSecondary,
+            if (active || focused) FontWeight.SemiBold else FontWeight.Normal, 14.sp)
     }
 }
 

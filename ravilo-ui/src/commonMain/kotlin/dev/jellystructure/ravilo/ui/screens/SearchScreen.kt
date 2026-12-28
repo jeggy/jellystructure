@@ -21,7 +21,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -806,15 +810,18 @@ fun SearchScreen(
                 // leaves the composition once the query is empty) and then clears; Left or Down go back to the field.
                 var clearFocused by rememberFocusVisual()
                 val backToField: () -> Unit = { focusInput(false) }
+                // DEB-11328 (FR-3) — on the TV layout Clear is the white face behind the word (8 × 4 dp, radius 8 dp), the word `faceInk`, no ring and no underline.
+                val clearTv = !handset && LocalLayoutFamily.current == LayoutFamily.TV
+                val clearFace = rememberFocusFace(clearTv && clearFocused, RoundedCornerShape(8.dp), androidx.compose.ui.graphics.Color.Transparent, colors.text, GROW_CONTROL)
                 Text(
                     str("search.clear"),
                     color = colors.accent,
                     fontSize = 16.sp,
                     fontFamily = sora,
-                    textDecoration = if (clearFocused) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+                    textDecoration = if (clearFocused && !clearTv) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                     modifier = if (!handset) Modifier
                         .testTag(SearchTags.CLEAR)
-                        .focusRing(clearFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
+                        .then(if (clearTv) clearFace.modifier else Modifier.focusRing(clearFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp))
                         .dpadFocusable(
                             focusRequester = clearFR,
                             onFocused = { clearFocused = true }, onBlurred = { clearFocused = false },
@@ -824,6 +831,7 @@ fun SearchScreen(
                             onUp = { if (tvBarShown) barSearchFR.tryRequestFocus() },
                         )
                         .padding(vertical = 4.dp, horizontal = 8.dp)
+                        .then(if (clearTv) clearFace.inkedBy(colors.accent, colors.faceInk) else Modifier)
                     else Modifier
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },

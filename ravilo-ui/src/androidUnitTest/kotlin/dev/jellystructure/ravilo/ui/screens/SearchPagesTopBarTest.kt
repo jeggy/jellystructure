@@ -10,6 +10,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -64,7 +65,8 @@ class SearchPagesTopBarTest {
     private val field get() = rule.onNodeWithTag(SearchTags.FIELD)
     private fun brandDrawn() = rule.onAllNodes(hasText("Ravilo"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun tabFocused(label: String) =
-        rule.onNode(isFocused() and hasText(label), useUnmergedTree = true).assertExists()   // the tab's Text is its focus node
+        // DEB-11328 — on the TV a tab is a face with the word inside it, so the focus node is the face and the word is its child.
+        rule.onNode(isFocused() and (hasText(label) or hasAnyDescendant(hasText(label))), useUnmergedTree = true).assertExists()
 
     private val libraryStore get() = SearchStore { q -> SearchResults(q, emptyList()) }
 
