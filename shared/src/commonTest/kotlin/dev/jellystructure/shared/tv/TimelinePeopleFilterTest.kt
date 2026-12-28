@@ -45,7 +45,7 @@ class TimelinePeopleFilterTest {
         assertEquals("Anna, Ben +1", TimelinePeople.summary(listOf("Anna", "Ben", "Clara")))
     }
 
-    @Test fun `people bands follow the people list, a video sits in each band, No people added is last`() {
+    @Test fun `people bands follow the people list and a video sits in each band with No people added last`() {
         val b = TimelinePeople.bands(cards, listOf(ben, anna, clara), TimelineOrder.NEWEST)
         assertEquals(listOf("p-2", "p-1", "p-3", "nopeople"), b.map { it.id })
         assertEquals(listOf("beach", "party", "snow"), b[0].cards.map { it.id })
@@ -55,7 +55,7 @@ class TimelinePeopleFilterTest {
         assertNull(b[3].person)
     }
 
-    @Test fun `oldest first reverses inside a band but not the bands, undated stay last`() {
+    @Test fun `oldest first reverses inside a band but not the bands and undated stay last`() {
         val b = TimelinePeople.bands(cards, listOf(anna, clara), TimelineOrder.OLDEST)
         assertEquals(listOf("p-1", "p-3", "nopeople"), b.map { it.id })
         assertEquals(listOf("snow", "steps", "beach"), b[0].cards.map { it.id })
