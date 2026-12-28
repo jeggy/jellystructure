@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A feature's own page &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders.
+
+      ?w=1440 | 412      the frame width AND the viewport it is rendered in
+
+  The viewport is the parameter that matters: 980 px (sidebar → top bar) and 640 px (the house
+  narrow breakpoint) are media queries, and a media query reads the viewport, not the element. So
+  each width is its own render-design.sh run at the matching viewport, and ?w= picks which frames
+  exist. Theme is per frame (`data-theme` on the frame).
+
+  PNG NAMES: the element id IS the file name (render-design.sh --all .fpr-frame):
+      feature-page-<direction>-<state>
+  directions: column · panes (the page) · both (412 px, where the two are one page) ·
+              doors (Now, Schedule, the dock) · drawer (option B, the comparison)
+
+  LINKED, NOT COPIED: ../../app/wf.css, app.css, dashboard.css and processing.css. The round's
+  stylesheet loads last.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/dashboard.css">
+<link rel="stylesheet" href="../../app/processing.css">
+<link rel="stylesheet" href="fp-round.css">
+</head>
+<body class="fpr-body">
+<div class="fpr-strip" id="frames"></div>
+
+<script src="fp-data.js"></script>
+<script src="fp-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var W = parseInt(new URLSearchParams(location.search).get('w') || '1440', 10);
+  var K = window.FPKit;
+  var DESK = W > 980;
+  var root = document.getElementById('frames');
+  /* a frame as wide as the viewport starts at x = 0: with the canvas's 22 px gutter its right edge sat
+     outside the viewport and the bottom row drew the scrollbar's black. */
+  document.body.style.padding = '18px 0 50px';
+
+  function add(dir, state, theme, cap, main, o) {
+    o = o || {};
+    var id = 'feature-page-' + dir + '-' + state;
+    var hold = document.createElement('div');
+    hold.className = 'fpr-hold';
+    hold.innerHTML = '<div class="fpr-cap">' + id + '.png &mdash; ' + cap + '</div>';
+    var inner = K.shell(main, DESK, o.nav, o.after);
+    hold.appendChild(K.frame(id, theme, W, inner, (DESK ? '' : 'fpr-coarse') + (o.cls ? ' ' + o.cls : '')));
+    root.appendChild(hold);
+  }
+
+  var STATES = [
+    ['music', 'music', {}, '<i>Music</i> running inside a scan started 12 min ago: one part done, one matching album 212 of 640, four waiting, <i>Write tags</i> skipped, three failed. No ETA line — the server has none for Music.'],
+    ['intro', 'intro', {}, '<i>Intro &amp; credits</i> reading queued work: one part, so no Parts block. 37 waiting in four groups, two failed with Retry, about 14 min left.'],
+    ['holding', 'health', {}, '<i>File health</i> holding for <i>Living-room TV</i>: no bar, <i>Run anyway</i> as on the run card, 1 204 waiting.'],
+    ['idle', 'recs', {}, '<i>Recommendations &amp; suggestions</i> with nothing running: what an idle page reduces to.'],
+    ['off', 'books', {}, '<i>Audiobooks</i> with no audiobook library mapped: one sentence saying what to do.'],
+    ['offline', 'intro', { offline: true, popRetry: true }, '<i>Intro &amp; credits</i> with the socket down: as of 40 s ago, every control disabled with <i>Reconnecting…</i> (the first Retry&rsquo;s reason open).']
+  ];
+
+  if (DESK) {
+    ['column', 'panes'].forEach(function (dir) {
+      var lead = dir === 'column' ? 'Column — ' : 'Panes — ';
+      STATES.forEach(function (s) {
+        add(dir, s[0], 'dark', lead + s[3], K.featurePage(s[1], dir, s[2]));
+      });
+      add(dir, 'intro-light', 'light', lead + 'the <i>Intro &amp; credits</i> page in the light theme.', K.featurePage('intro', dir, {}));
+    });
+    add('doors', 'now-doors', 'dark', 'Activity ▸ Now with an <i>Open ›</i> on every line of the run card and of Queued work. Nothing else on Now changes.', K.nowPage({ doors: true }));
+    add('doors', 'sched-doors', 'dark', 'Activity ▸ Schedule with an <i>Open ›</i> on each row.', K.schedPage());
+    add('doors', 'dock-feature', 'dark', 'The dock while <i>Intro &amp; credits</i> runs after <i>Find new &amp; changed</i> has finished: it names the feature, and <i>open ↗</i> goes to its page.',
+      K.dashPage(), { nav: 'Dashboard', after: K.dock('feature'), cls: 'fpr-dockroom' });
+    add('drawer', 'b-drawer', 'dark', 'Rejected, drawn for comparison: option B, the <i>Intro &amp; credits</i> line on Now expanded in place. Every other line grows a ⌄, and the drawer pushes Pacing and Playback quality a screen down.', K.nowPage({ drawer: true }));
+  } else {
+    add('both', 'music-phone', 'dark', '412 px — <i>Music</i>. The two directions are one page at this width: the blocks stack in the column order.', K.featurePage('music', 'column', { phone: true }));
+    add('both', 'intro-phone', 'dark', '412 px — <i>Intro &amp; credits</i>, with the disabled <i>Run now</i>&rsquo;s reason open as a line under its row (FR-11).', K.featurePage('intro', 'column', { phone: true, whyLine: true }));
+    add('both', 'music-phone-light', 'light', '412 px — <i>Music</i> in the light theme.', K.featurePage('music', 'column', { phone: true }));
+    add('doors', 'now-doors-phone', 'dark', '412 px — Activity ▸ Now with the doors.', K.nowPage({ doors: true, phone: true }));
+    add('drawer', 'b-drawer-phone', 'dark', '412 px — option B at phone width, for comparison.', K.nowPage({ drawer: true, phone: true }));
+  }
+
+  /* whole-pixel frames, measured AFTER the woff2 have loaded: measured before, the sidebar is in
+     the fallback face, shorter, and the real face then overflows the frame. A fractional height
+     leaves a one-pixel line of the canvas under the frame. */
+  document.fonts.ready.then(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.fpr-frame'), function (f) {
+      f.style.height = Math.ceil(f.getBoundingClientRect().height) + 'px';
+    });
+  });
+}());
+</script>
+</body>
+</html>

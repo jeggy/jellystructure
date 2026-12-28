@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A feature's own page &mdash; directions</title>
+<link rel="stylesheet" href="../../app/wf.css">
+<style>
+  body { margin: 0; background: #eceef2; color: #12141b; font-family: 'Sora', system-ui, sans-serif; padding: 34px 40px 80px; line-height: 1.6; }
+  main { max-width: 1040px; }
+  h1 { font-family: 'Space Grotesk', sans-serif; font-size: 2rem; margin: 0 0 .3em; }
+  h2 { font-family: 'Space Grotesk', sans-serif; font-size: 1.3rem; margin: 2.2em 0 .5em; }
+  p, li { color: #262a35; font-size: .95rem; }
+  code { font-family: 'JetBrains Mono', monospace; font-size: .84em; color: #12141b; }
+  table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: .6em 0 1em; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-top: 1px solid #c9ccd6; color: #12141b; }
+  th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #262a35; border-top: 0; }
+  .rec { border-left: 4px solid #12141b; padding-left: 14px; }
+  a { color: #12141b; }
+</style>
+</head>
+<body>
+<main>
+<h1>A feature’s own page</h1>
+<p>Round <code>2026-12-28-feature-page</code>. Admin frontend only, drawn over the shipped
+  <code>wf.css</code>, <code>app.css</code>, <code>dashboard.css</code> and <code>processing.css</code>.
+  The frames are in <a href="frames.html?w=1440">frames.html?w=1440</a> and
+  <a href="frames.html?w=412">frames.html?w=412</a>. Every value comes from <code>fp-data.js</code>,
+  and every new class is in <code>fp-round.css</code> § 2.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li>Activity ▸ Now keeps its shape. The only thing added to it is an <i>Open ›</i> on each feature line.</li>
+  <li>The page lives at <code>#/activity?feature={id}</code>, and Activity stays lit in the sidebar.</li>
+  <li>One template for all nine features, with five blocks: Header, Now, Parts, Waiting and failed, and Log.
+    A block with nothing to say is not drawn.</li>
+  <li>Every sentence, count, speed and ETA comes from the server. The one exception is the age of the last push while offline.</li>
+</ul>
+
+<h2>The directions</h2>
+<table>
+  <tr><th>Direction</th><th>What it gives</th><th>What it costs</th></tr>
+  <tr><td class="rec"><b>Column</b> (recommended)</td>
+    <td>The five blocks in reading order, 980 px wide, with the header held to the same width.
+      It is the same page at 412 px, so desktop and phone read alike. Pages with little to show (one part, idle, off) stay compact and never leave a hole.</td>
+    <td>On a busy feature like Music, the log sits two screens down at 1440.</td></tr>
+  <tr><td><b>Panes</b></td>
+    <td>Now and Parts on the left, Waiting/failed and Log on the right. Music fits on one screen at 1440.</td>
+    <td>For a one-part feature (Intro &amp; credits) the left pane is one short card above a hole about 550 px deep.
+      The reading order changes at 640 px. The disabled control's reason covers the next row in the narrower pane.</td></tr>
+  <tr><td><b>Drawer</b> (option B, rejected)</td>
+    <td>No new page.</td>
+    <td>Every Queued work line grows a ⌄. One open drawer pushes Pacing and Playback quality about 740 px down at 1440, and about 1 100 px at 412.
+      Music runs inside the run and is not on Queued work, so the drawer cannot reach one of the two features the owner named.
+      There is no URL to keep open.</td></tr>
+</table>
+
+<h2>States the recommended direction holds</h2>
+<table>
+  <tr><th>Frame</th><th>State</th></tr>
+  <tr><td><code>column-music</code></td><td>Running inside a scan. Seven parts: one done, one running, four waiting and one skipped. Three failed, then the next five albums and <i>and 423 more albums</i>. No ETA line.</td></tr>
+  <tr><td><code>column-intro</code></td><td>One part, so there is no Parts block. Four waiting groups, each with Cancel. Two failed, each with Retry. ETA shown.</td></tr>
+  <tr><td><code>column-holding</code></td><td>Holding for a TV. No bar. <i>Run anyway</i> takes Run now’s place.</td></tr>
+  <tr><td><code>column-idle</code></td><td>Three facts, the last run’s parts, and a link to its log on History.</td></tr>
+  <tr><td><code>column-off</code></td><td>No library mapped. The name recedes and one sentence says what to do.</td></tr>
+  <tr><td><code>column-offline</code></td><td>Offline: <i>as of 40 s ago</i>, every control disabled with <i>Reconnecting…</i></td></tr>
+  <tr><td><code>column-intro-light</code>, <code>both-music-phone-light</code></td><td>The light theme.</td></tr>
+  <tr><td><code>both-music-phone</code>, <code>both-intro-phone</code></td><td>412 px. Each list shows three rows, then <i>Show all</i>. The log shows its last four lines. A disabled control’s reason opens as a line under its row.</td></tr>
+  <tr><td><code>doors-now-doors</code>, <code>-phone</code>, <code>doors-sched-doors</code>, <code>doors-dock-feature</code></td><td>The doors.</td></tr>
+</table>
+
+<h2>New strings (English)</h2>
+<table>
+  <tr><th>Where</th><th>String</th></tr>
+  <tr><td>Door</td><td>Open ›</td></tr>
+  <tr><td>Back</td><td>← Activity</td></tr>
+  <tr><td>Block headings</td><td>Now · {part} — Parts — Failed · {n} — Waiting · {n} — Next to match · {n} albums — This run’s log</td></tr>
+  <tr><td>Part states</td><td>Waiting — {n} of {m} — the part’s closing sentence — the reason it was skipped</td></tr>
+  <tr><td>Lists</td><td>and {n} more {albums|files} — Show all — Retry — Cancel</td></tr>
+  <tr><td>Idle</td><td>Last ran · Next · Waiting — Last run · {age} — The last run’s log is on History →</td></tr>
+  <tr><td>Dock</td><td>open ↗ (the shipped dock says <i>open console ↗</i>)</td></tr>
+  <tr><td>Chips</td><td>Running · Holding · Waiting · Idle · Off · last seen {state}</td></tr>
+</table>
+</main>
+</body>
+</html>
