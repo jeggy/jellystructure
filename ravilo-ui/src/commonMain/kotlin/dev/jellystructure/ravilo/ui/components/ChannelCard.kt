@@ -217,26 +217,30 @@ fun ChannelCard(
                     .drawWithContent { drawRect(cardGradient, alpha = 1f - face.fraction()); drawContent() },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.matchParentSize().then(face.inkedOver(colors.faceInk)), contentAlignment = Alignment.Center) {
+                // DEB-11472 (FR-5, am.) — the face re-inks the lines of text, and a logo only when it is a mark on a transparent ground; an opaque tile keeps its colours.
+                val ink = face.inkedOver(colors.faceInk)
+                var logoIsMark by remember(logoUrl) { mutableStateOf(false) }
+                Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = name.take(ChannelButtonSpec.WATERMARK_TAKE_CHARS).uppercase(),
                         color = watermarkInk,
                         fontSize = ChannelButtonSpec.WATERMARK_SIZE_SP.sp, fontWeight = FontWeight.Bold, fontFamily = spaceGrotesk,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = ChannelButtonSpec.WATERMARK_PAD_START_DP.dp, bottom = ChannelButtonSpec.WATERMARK_PAD_BOT_DP.dp),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = ChannelButtonSpec.WATERMARK_PAD_START_DP.dp, bottom = ChannelButtonSpec.WATERMARK_PAD_BOT_DP.dp).then(ink),
                     )
                     val tvName = @Composable {
                         Text(
                             text = name, color = colors.text, fontSize = ChannelButtonSpec.TEXT_SIZE_SP.sp, fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(ChannelButtonSpec.TEXT_PAD_DP.dp),
+                            modifier = Modifier.padding(ChannelButtonSpec.TEXT_PAD_DP.dp).then(ink),
                         )
                     }
                     if (logoUrl != null) {
                         RemoteImage(
                             url = logoUrl, contentDescription = name, contentScale = ContentScale.Fit,
-                            modifier = if (logoPadding != null) Modifier.fillMaxSize().padding(start = logoPadding.left.dp, top = logoPadding.top.dp, end = logoPadding.right.dp, bottom = logoPadding.bottom.dp)
-                            else Modifier.fillMaxSize(),
+                            modifier = (if (logoPadding != null) Modifier.fillMaxSize().padding(start = logoPadding.left.dp, top = logoPadding.top.dp, end = logoPadding.right.dp, bottom = logoPadding.bottom.dp)
+                            else Modifier.fillMaxSize()).then(if (logoIsMark) ink else Modifier),
                             onFailed = tvName,
+                            onLogoKind = { logoIsMark = it },
                         )
                     } else tvName()
                 }

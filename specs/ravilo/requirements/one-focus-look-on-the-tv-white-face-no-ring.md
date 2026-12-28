@@ -157,6 +157,15 @@ white face. Until the picture has loaded it is not inked. This also settles the 
 name and category are `faceInk` as written, and its logo follows this rule. The probe lives in one place and is
 the only decision: no per-channel flag and nothing on the wire.
 
+**Amended 2026-12-28 (DEB-11472).** *A re-inked logo is a logo with a transparent ground; an opaque one keeps its
+colour.* A tint over an opaque logo fills its whole box, so a red tile became a plain `faceInk` square on the white face
+(found on Stue TV, the guide's channel column; the Channel card has the same defect). Both places now probe the loaded
+picture: drawn small, if **30 % or more of it is transparent** (alpha under half) it is a wordmark or a mark and is
+re-inked in `faceInk` as above; otherwise (a tile, a badge, a disc with its corners) it keeps its own colours on the
+white face. Until the picture has loaded it is not inked. This also settles the **guide's channel cell**: its number,
+name and category are `faceInk` as written, and its logo follows this rule. The probe lives in one place and is
+the only decision: no per-channel flag and nothing on the wire.
+
 ### FR-6 — Noir's label on the dim accent is white
 
 `NoirColors.onAccentDim` becomes white. It is `onAccent` today (`#08070a`), which is 3.20 : 1 on noir's `#7a5b1f`, so

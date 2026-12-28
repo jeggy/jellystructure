@@ -719,8 +719,7 @@ private fun GuideChannelRow(
                         else if (programs.isEmpty() && channel.isRadio) liveFR.tryRequestFocus()
                     },
                 )
-                .padding(start = if (tv) edgeDp.dp else 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp)
-                .then(chLook.ink()),
+                .padding(start = if (tv) edgeDp.dp else 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // User request: channel logos alongside the name.
@@ -730,15 +729,18 @@ private fun GuideChannelRow(
                 // Bug fix: a fixed square slot squashed a wide wordmark logo (e.g. a 3.2:1
                 // horizontal lockup) down to an illegible sliver — height-constrained, width
                 // follows the image's own aspect ratio (capped to protect this row's layout).
+                // DEB-11472 (DEB-11330 FR-5, am.) — only a mark on a transparent ground is re-inked; an opaque tile keeps its colours on the face.
+                var logoIsMark by remember(logoUrl) { mutableStateOf(false) }
                 RemoteImage(
                     url = logoUrl,
                     contentDescription = channel.name,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.height(32.dp).widthIn(max = 96.dp),
+                    modifier = Modifier.height(32.dp).widthIn(max = 96.dp).then(if (logoIsMark) chLook.ink() else Modifier),
+                    onLogoKind = { logoIsMark = it },
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            Column(verticalArrangement = Arrangement.Center) {
+            Column(verticalArrangement = Arrangement.Center, modifier = chLook.ink()) {
                 Text("${channel.number}", color = colors.textSecondary, fontSize = if (tv) 12.sp else 11.sp)
                 GuideChannelName(channel.name, channel.isRadio)
                 // DEB-2658 (DEB-2628 FR-7) — a station carries the radio mark on the category line UNDER the name, never after it: the

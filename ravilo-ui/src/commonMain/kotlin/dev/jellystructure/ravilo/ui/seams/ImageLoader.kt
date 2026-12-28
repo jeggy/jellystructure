@@ -25,6 +25,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import dev.jellystructure.ravilo.ui.LocalServerBaseUrl
+import dev.jellystructure.ravilo.ui.components.LogoInk
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import kotlinx.coroutines.CancellationException
@@ -56,6 +57,8 @@ fun RemoteImage(
     /** DEB-5837 (FR-6) — drawn over the placeholder colour while a load has failed and waits for its retry;
      *  a retry that succeeds crossfades the image over it. Null = today's placeholder. */
     onFailed: (@Composable () -> Unit)? = null,
+    /** DEB-11472 — told once the picture has loaded whether it is a mark on a transparent ground ([LogoInk.isMark]); null = not probed. */
+    onLogoKind: ((isMark: Boolean) -> Unit)? = null,
 ) {
     // R85: relative paths (e.g. /api/tv/image/{id}/poster) are resolved against the server base URL.
     // Absolute TMDB/Jellyfin URLs (https://…) pass through unchanged.
@@ -126,7 +129,10 @@ fun RemoteImage(
                     }
                 }
             },
-            onSuccess = { failures = 0; retryNudged = false; showFailed = false },
+            onSuccess = { s ->
+                failures = 0; retryNudged = false; showFailed = false
+                onLogoKind?.invoke(LogoInk.isMark(s.painter))
+            },
         )
     }
     if (onFailed == null) {
