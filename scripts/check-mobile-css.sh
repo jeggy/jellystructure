@@ -977,8 +977,8 @@ check "$WF" "Own people: the square crop wrapper (.ownp-crop)" ".ownp-crop {"
 check "$WF" "Own people: the crop source (.ownp-src)" ".ownp-src {"
 check "$WF" "Own people: the round crop preview (.ownp-prev-c)" ".ownp-prev-c {"
 check "$WF" "Own people: Metadata > People rows (.ownp-row)" ".ownp-row {"
-check "$WF" "Own people: the People row wraps on a phone-width admin so its buttons stay on screen (.ownp-row, DEB-11383)" \
-  "  .ownp-row { flex-wrap: wrap; }"
+check "$WF" "Own people: the People row wraps at every width so its buttons stay inside the card (.ownp-row, DEB-11383, DEB-11483)" \
+  ".ownp-row { display: flex; flex-wrap: wrap; align-items: center;"
 check "$PROCCSS" "quiet choice: the label is the soft ink, not a second part name (.qv .pn)" \
   ".pfx .qv .pn { font-size: .82rem; font-weight: 600; color: var(--ink-soft); }"
 check "$PROCCSS" "Scan dialog: the summary is a band above the foot, not a line inside it (.sd-sum)" \

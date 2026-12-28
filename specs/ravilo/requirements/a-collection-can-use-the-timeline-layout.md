@@ -314,6 +314,8 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 
 **Amendment 2026-12-28 (DEB-11383).** The People tab fits a phone-width admin: at 390 px the page does not scroll sideways (`scrollWidth` equals the window) and every row action (Rename, Add/Change photo, Remove photo, Delete) is reachable. Under the admin's `max-width: 640px` tier the row wraps, so the buttons flow onto the lines below the face, name and chip. CSS only (`.ownp-row` in `design/app/wf.css`); no wire or DOM change. Proof: `check-mobile-css.sh` fences the rule; the layout itself was measured in headless Chromium at 390 px (761 px before, 390 after), and the retest goes to QA.
 
+**Amendment 2026-12-28 (DEB-11483).** The 640 px tier was not enough: above it, a person with a photo (Rename, Change photo, Remove photo, Delete) still ran past the card (`scrollWidth` 816 at 641–760 px and 1084 at 1000 px on prod; 808 at 641–760 px on a static page of the same markup). The row now wraps at every width, so the buttons drop to the line below as soon as they do not fit and none leaves the card; the phone tier only adds the shrinking name column. On the static page `scrollWidth` equals the window at 390, 641, 700, 760, 820, 1000 and 1400 px and every button's right edge is inside the card. CSS only; no wire or DOM change. Proof: `check-mobile-css.sh` fences the rule; the layout retest goes to QA.
+
 ### FR-12 — An own person's photo and page are seen only by viewers who can see one of their videos
 
 - **Who gets the photo.** An own person's photo reaches an app only through a **signed URL**, `/api/tv/image/own-person/<id>?exp=…&sig=…`. The signature is an HMAC with a server secret, and the URL expires 7 days after it is issued.
