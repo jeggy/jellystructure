@@ -130,7 +130,9 @@ fun main(): Unit = runBlocking {
     // Phase 271 — genre labels into memory BEFORE the store loads, so every write from here on derives
     // its genre ids against what is already known.
     dev.jellystructure.media.GenreCatalog.attach(db)
-    val mediaStore = MediaStore(db, jsTagStore, configStore)
+    val ownPeople = dev.jellystructure.media.OwnPeopleStore("$dataDir/own-people.json", "$dataDir/artwork/own-people")   // DEB-11111 (DEB-11072 FR-10)
+    ownPeople.load()
+    val mediaStore = MediaStore(db, jsTagStore, configStore, ownPeople = ownPeople)
     mediaStore.load()
     // Phase 163 (Intro & credits editor) — one row per (item, episode, kind), replacing the old flat
     // SegmentMarkers blob field. Backfilled from mediaStore's already-loaded items just below.

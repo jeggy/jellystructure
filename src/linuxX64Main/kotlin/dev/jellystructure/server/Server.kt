@@ -16,6 +16,7 @@ import dev.jellystructure.media.MediaHistory
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.Scanner
 import dev.jellystructure.media.ScanTracker
+import dev.jellystructure.server.routes.ownPeopleRoutes
 import dev.jellystructure.server.routes.artworkSnapshotRoutes
 import dev.jellystructure.server.routes.artworkMissingRoutes
 import dev.jellystructure.server.routes.artworkStudioRoutes
@@ -748,6 +749,7 @@ fun startServer(
                 segmentRoutes(mediaStore, mediaSegmentStore, configStore, fingerprintService, appScope, jellyfinClient, mediaJobQueue, mediaHistory)
                 metadataRoutes(mediaStore, jsTagStore, logoDownloader, seedingSnapshot, configStore, musicPipeline?.let { dev.jellystructure.music.MusicJsTagService(it.store, jsTagStore, it.audiobooks?.store) }, imageProxyService,
                     lidarrTags = musicPipeline?.let { mp -> dev.jellystructure.music.MusicLidarrTags(mp.store, configStore, jsTagStore, read = { url, key -> lidarrClient?.trackFilePaths(url, key) }) })
+                ownPeopleRoutes(mediaStore)   // DEB-11111 (DEB-11072 FR-11)
                 trackRoutes(mediaStore, configStore, jellyfinClient, mediaHistory, seedingGuard, arrRescan, appScope, broadcaster, mediaJobQueue)
                 containerConversionRoutes(mediaStore, mediaJobQueue, mediaHistory)   // DEB-2051 — FR-4, FR-6
                 jobsRoutes(mediaJobQueue)

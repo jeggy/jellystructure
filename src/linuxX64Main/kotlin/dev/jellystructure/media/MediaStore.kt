@@ -88,6 +88,8 @@ class MediaStore(
     // Pins the whole-second clock of the `createdAt`/`updatedAt` insert stamp; a test sets it so titles seeded in a loop
     // tie on recency. Null (prod) reads the wall clock.
     private val pinnedNowSec: (() -> Long)? = null,
+    /** DEB-11111 (DEB-11072 FR-10) — the owner's own people. A store with no file keeps them in memory (tests); Main passes the real one. */
+    val ownPeople: OwnPeopleStore = OwnPeopleStore(),
 ) {
     private fun nowSec(): Long = pinnedNowSec?.invoke() ?: (nowMs() / 1000)
     private val json = Json { ignoreUnknownKeys = true }
@@ -991,6 +993,7 @@ class MediaStore(
         // without this guard every scan would write that over whatever was really recorded.
         merged = preserveJellyfinLockState(merged, old)
         merged = preserveHandEdits(merged, old, scan = true)  // DEB-8901 (FR-6.1)
+        merged = preserveHomeVideoCredits(merged, old)  // DEB-11111 (DEB-11072 FR-10)
         if (existing != null && !becomesHomeVideo && existing.titlesByLang.isNotEmpty()) {
             merged = merged.copy(titlesByLang = existing.titlesByLang + item.titlesByLang)
         }
@@ -1017,6 +1020,43 @@ class MediaStore(
         // every user's Home feed; `changed` is the same content-signature comparison stampTimestamps
         // already made above.
         if (changed) feedVersionAtomic.incrementAndGet()
+    }
+
+    /**
+     * DEB-11111 (DEB-11072 FR-10) — a home video's cast and crew are the owner's own credits: the scan never writes any (DEB-9243 FR-4), so
+     * the lists the row already held are carried forward unchanged. This is what makes a hand-made credit last. Only a row that already was a
+     * home video carries them: a film or music video the scan now reads as a home video keeps nothing of TMDB's.
+     */
+    private fun preserveHomeVideoCredits(merged: MediaItem, old: MediaItem?): MediaItem =
+        if (merged.kind == MediaKind.HOME_VIDEO && old?.kind == MediaKind.HOME_VIDEO) merged.copy(cast = old.cast, crew = old.crew) else merged
+
+    /** DEB-11111 (FR-12) — an own person's photo or existence changed with no title written: readers' feeds carry signed photo URLs, so they rebuild. */
+    fun noteOwnPeopleChanged() { feedVersionAtomic.incrementAndGet() }
+
+    /** DEB-11111 (FR-10, FR-11) — the home videos that credit own person [id], for the count the admin shows and the confirm that names them. */
+    suspend fun homeVideosCrediting(id: Int): List<MediaItem> =
+        allItems().filter { it.kind == MediaKind.HOME_VIDEO && (it.cast.any { p -> p.tmdbId == id } || it.crew.any { p -> p.tmdbId == id }) }
+
+    /** DEB-11111 (DEB-11072 FR-12) — [device] can see at least one home video that credits own person [id]. The one test behind an own person's
+     *  signed photo URL, their profile and anything else about them a viewer is shown. */
+    suspend fun ownPersonVisibleTo(device: DeviceData, id: Int): Boolean =
+        homeVideosCrediting(id).any { it.visibleTo(device) }
+
+    /** DEB-11111 (FR-10) — renaming an own person updates the name on every credit. Returns how many videos changed. */
+    suspend fun renameOwnCredits(id: Int, name: String): Int {
+        val hits = homeVideosCrediting(id)
+        for (item in hits) updateOne(item.copy(
+            cast = item.cast.map { if (it.tmdbId == id) it.copy(name = name) else it },
+            crew = item.crew.map { if (it.tmdbId == id) it.copy(name = name) else it },
+        ))
+        return hits.size
+    }
+
+    /** DEB-11111 (FR-10) — deleting an own person removes their credit from every home video. Returns how many videos changed. */
+    suspend fun removeOwnCredits(id: Int): Int {
+        val hits = homeVideosCrediting(id)
+        for (item in hits) updateOne(item.copy(cast = item.cast.filter { it.tmdbId != id }, crew = item.crew.filter { it.tmdbId != id }))
+        return hits.size
     }
 
     // DEB-8901 (FR-6) — the titles with a hand edit on record. Loaded once, on the first write that asks; the two edit routes add to it

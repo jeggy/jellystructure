@@ -617,8 +617,34 @@ class HomeFeedService(
             val cont = visibleContinueList(device).filter { it.mediaItem.matchesChannel(channelCfg, ctx) }.capped()
             if (cont.cards.isNotEmpty()) rows.add(Row("continue", "Continue Watching", RowKind.CONTINUE, cont.cards, seedTotalCount = cont.total))
         }
-        val cards = filtered.mapNotNull { item -> item.toMediaCardOrNull()?.copy(recorded = item.timelineRecorded(), runtimeSeconds = item.runtimeSeconds()) }.distinctBy { it.id }
-        return ChannelContent(emptyList(), rows, TimelineFeed(channelCfg.timeline.order, channelCfg.timeline.group, cards))
+        val shown = filtered.mapNotNull { item -> item.toMediaCardOrNull()?.let { card -> item to card } }.distinctBy { it.second.id }
+        val cards = shown.map { (item, card) -> card.copy(recorded = item.timelineRecorded(), runtimeSeconds = item.runtimeSeconds(), people = timelineCredits(item).map { it.tmdbId.toString() }) }
+        return ChannelContent(emptyList(), rows, TimelineFeed(channelCfg.timeline.order, channelCfg.timeline.group, cards, timelinePeople(shown.map { it.first })))
+    }
+
+    /** DEB-11111 (DEB-11072 FR-13) — who is credited on [item]: cast in billing order, then crew, each person once, with a name. */
+    private fun timelineCredits(item: MediaItem): List<dev.jellystructure.model.Person> =
+        (item.cast.sortedBy { it.order } + item.crew).filter { it.tmdbId != 0 && it.name.isNotBlank() }.distinctBy { it.tmdbId }
+
+    /**
+     * DEB-11111 (DEB-11072 FR-13) — everyone credited on at least one of [items] (the viewer's own visible titles), by how many of them credit them, then by name.
+     * An own person's photo is a signed URL (FR-12): the viewer can see a title that credits them, since [items] is what they can see.
+     */
+    private fun timelinePeople(items: List<MediaItem>): List<dev.jellystructure.shared.tv.Person> {
+        class Acc(val name: String, val profilePath: String?, var count: Int = 0)
+        val byId = LinkedHashMap<Int, Acc>()
+        for (item in items) for (p in timelineCredits(item)) {
+            val a = byId.getOrPut(p.tmdbId) { Acc(p.name, p.profilePath) }
+            a.count++
+        }
+        return byId.entries
+            .sortedWith(compareByDescending<Map.Entry<Int, Acc>> { it.value.count }.thenBy { it.value.name.lowercase() }.thenBy { it.key })
+            .map { (id, a) ->
+                dev.jellystructure.shared.tv.Person(
+                    id = id.toString(), name = a.name, role = null,
+                    imageUrl = if (id < 0) mediaStore.ownPeople.signedPhotoUrl(id) else a.profilePath?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w185$it" },
+                )
+            }
     }
 
     /**

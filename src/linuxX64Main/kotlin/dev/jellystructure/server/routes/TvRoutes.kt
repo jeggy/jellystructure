@@ -554,21 +554,25 @@ fun Route.tvRoutes(
     get("/tv/browse/person/{tmdbId}/seerr-overflow") {
         val device = call.attributes[DeviceKey]
         val tmdbId = call.parameters["tmdbId"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
+        if (tmdbId < 0) return@get call.respond(emptyList<dev.jellystructure.shared.tv.DiscoverEntry>())   // DEB-11111 (DEB-11072 FR-12): an own person is on no request site
         call.respond(seerrDiscoverService?.getPersonOverflow(tmdbId, device) ?: emptyList())
     }
 
     // DEB-8694 (DEB-8652 FR-3) — who a person is: TMDB's /person/{id} in the viewer's app language, else English, kept 7 days.
     // DEB-9863 (FR-3 amended) — the app language is the one the app names on the request, else the viewer's own.
     // 404 when TMDB fails and nothing is kept; an older client reads that as "draw the page from what it carried in".
-    personProfileService?.let { svc ->
-        get("/tv/browse/person/{tmdbId}/profile") {
-            val device = call.attributes[DeviceKey]
-            val tmdbId = call.parameters["tmdbId"]?.toIntOrNull()?.takeIf { it > 0 } ?: return@get call.respond(HttpStatusCode.BadRequest)
-            val lang = raviloConfigService.appLanguage(device)
-            val profile = svc.profile(tmdbId, lang)
-                ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "no profile for this person"))
-            call.respond(profile)
-        }
+    //
+    // DEB-11111 (DEB-11072 FR-12, the person page's A-1) — a negative id is an own person, answered from the server's own file and never from TMDB:
+    // the name and a signed photo, every other fact null, and 404 to a viewer who can see no home video that credits them.
+    get("/tv/browse/person/{tmdbId}/profile") {
+        val device = call.attributes[DeviceKey]
+        val id = call.parameters["tmdbId"]?.toIntOrNull()?.takeIf { it != 0 } ?: return@get call.respond(HttpStatusCode.BadRequest)
+        if (id < 0) return@get respondOwnPersonProfile(call, mediaStore, device, id)
+        val svc = personProfileService ?: return@get call.respond(HttpStatusCode.NotFound)
+        val lang = raviloConfigService.appLanguage(device)
+        val profile = svc.profile(id, lang)
+            ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "no profile for this person"))
+        call.respond(profile)
     }
 
     get("/tv/search") {
@@ -1574,6 +1578,7 @@ fun Route.tvRoutes(
         }
     }
 
+    ownPersonImageRoute(mediaStore)   // DEB-11111 (DEB-11072 FR-12)
     get("/tv/image/{itemId}/{type}") {
         val itemId = call.parameters["itemId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
         val type   = call.parameters["type"]   ?: return@get call.respond(HttpStatusCode.BadRequest)

@@ -32,6 +32,9 @@ import dev.jellystructure.media.HandEdits
 import dev.jellystructure.media.ProbeDiagnosis
 import dev.jellystructure.media.LogoDownloader
 import dev.jellystructure.media.MediaHistory
+import dev.jellystructure.media.OwnCredits
+import dev.jellystructure.media.checkCredits
+import dev.jellystructure.media.isOwnPersonId
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.MkvpropeditRunner
 import dev.jellystructure.media.PipelineDeps
@@ -1988,7 +1991,12 @@ fun Route.mediaRoutes(
             val cast = runCatching { call.receive<List<Person>>() }.getOrElse {
                 return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "invalid cast payload"))
             }
-            val updated = item.copy(cast = cast)
+            // DEB-11111 (DEB-11072 FR-10) — an own person (a negative id) is credited on a home video only, and only one the store knows.
+            val checked = when (val r = store.ownPeople.checkCredits(item, cast)) {
+                is OwnCredits.Refused -> return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to r.reason))
+                is OwnCredits.Ok -> r.credits
+            }
+            val updated = item.copy(cast = checked)
             store.updateOne(updated)
             broadcaster.broadcast(JobEvent.ItemScanned("cast-edit-$id", updated))
             call.respond(updated)
@@ -2001,6 +2009,7 @@ fun Route.mediaRoutes(
             val crew = runCatching { call.receive<List<Person>>() }.getOrElse {
                 return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "invalid crew payload"))
             }
+            if (crew.any { isOwnPersonId(it.tmdbId) }) return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "own people are credited as cast, not crew"))   // DEB-11111 (FR-10)
             val updated = item.copy(crew = crew)
             store.updateOne(updated)
             broadcaster.broadcast(JobEvent.ItemScanned("crew-edit-$id", updated))
@@ -2032,6 +2041,7 @@ fun Route.mediaRoutes(
             val guests = runCatching { call.receive<List<Person>>() }.getOrElse {
                 return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "invalid cast payload"))
             }
+            if (guests.any { isOwnPersonId(it.tmdbId) }) return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "own people can be credited on home videos only"))   // DEB-11111 (FR-10)
             val updated = item.copy(episodes = item.episodes.map { ep ->
                 if (ep.filename == filename) ep.copy(guestStars = guests) else ep
             })
@@ -2048,6 +2058,7 @@ fun Route.mediaRoutes(
             val crew = runCatching { call.receive<List<Person>>() }.getOrElse {
                 return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "invalid crew payload"))
             }
+            if (crew.any { isOwnPersonId(it.tmdbId) }) return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "own people are credited as cast, not crew"))   // DEB-11111 (FR-10)
             val updated = item.copy(episodes = item.episodes.map { ep ->
                 if (ep.filename == filename) ep.copy(crew = crew) else ep
             })
@@ -2091,6 +2102,8 @@ fun Route.mediaRoutes(
         get("/{tmdbId}/image") {
             val tmdbId = call.parameters["tmdbId"]?.toIntOrNull()
                 ?: return@get call.respond(HttpStatusCode.BadRequest)
+            // DEB-11111 (DEB-11072 FR-11) — an own person (a negative id) is read from the server's own file and never goes to TMDB.
+            if (isOwnPersonId(tmdbId)) return@get respondOwnPersonAdminImage(call, store, tmdbId)
             // Serve from cache if present
             val cached = logoDownloader.servePersonImage(tmdbId)
             if (cached != null) {

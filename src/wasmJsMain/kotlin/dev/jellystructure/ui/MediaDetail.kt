@@ -5357,7 +5357,9 @@ private fun renderPersonCardHtml(p: Person, showEpBadge: Boolean = false, inheri
     val colorIndex = p.name.fold(0) { acc, c -> acc + c.code } % pal.size
     val color = pal[colorIndex]
     val initials = p.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercaseChar().toString() }
-    val imgSrc = if (!p.profilePath.isNullOrBlank()) "/api/people/${p.tmdbId}/image" else ""
+    // DEB-11111 (DEB-11072 FR-11) — an own person (a negative id) has no profilePath on the credit; the server holds the photo, and the image error handler falls back to initials when there is none.
+    val own = p.tmdbId < 0
+    val imgSrc = if (!p.profilePath.isNullOrBlank() || own) "/api/people/${p.tmdbId}/image" else ""
     val inh = if (inherited) " inh" else ""
     val drag = if (!inherited && !guest) """ draggable="true"""" else ""
     // Phase 79: lower-left photo overlays (episode count / inherited tag) live INSIDE .ph so
@@ -5377,7 +5379,9 @@ private fun renderPersonCardHtml(p: Person, showEpBadge: Boolean = false, inheri
         append("""<div class="ph" style="background:$color;color:#fff;">$phBadges$initials</div>""")
     }
     val charOrRole = (p.character ?: p.role)?.takeIf { it.isNotBlank() } ?: ""
-    append("""<div class="pbody"><div class="pname">${p.name.esc()}</div><div class="prole">${charOrRole.esc().ifEmpty { """<span class="muted">＋ role</span>""" }}</div></div>""")
+    // An own person has no character (FR-10): the role line says what they are, in place of the "＋ role" prompt.
+    val roleLine = if (own) """<span class="muted">Own person</span>""" else charOrRole.esc().ifEmpty { """<span class="muted">＋ role</span>""" }
+    append("""<div class="pbody"><div class="pname">${p.name.esc()}</div><div class="prole">$roleLine</div></div>""")
     append("""</div>""")
 }
 
@@ -5461,12 +5465,23 @@ private fun wireMovieCastTab(item: MediaItem, mutableCast: MutableList<Person>, 
         }
     }
     document.getElementById("add-cast-btn")?.addEventListener("click") {
-        showPersonSearchModal(scope, isCrew = false) { result ->
+        // DEB-11111 (DEB-11072 FR-11) — a home video's Add person offers the owner's own people first. Its credits are saved at once and the grid is drawn from what the server answers.
+        val home = item.kind == MediaKind.HOME_VIDEO
+        showPersonSearchModal(scope, isCrew = false, ownCredited = if (home) mutableCast.map { it.tmdbId }.toSet() else null) { result ->
             if (mutableCast.none { it.tmdbId == result.tmdbId }) {
                 mutableCast.add(Person(tmdbId = result.tmdbId, name = result.name, profilePath = result.profilePath, order = mutableCast.size, type = "Actor"))
-                scope.launch { MediaApi.patchCast(item.id, mutableCast) }
-                document.getElementById("cast-grid")?.innerHTML = renderCastGridHtml(mutableCast, fromTmdb = item.kind != MediaKind.HOME_VIDEO)
-                wireCastRemove()
+                if (home) {
+                    scope.launch {
+                        val saved = MediaApi.patchCast(item.id, mutableCast)
+                        if (saved != null) { mutableCast.clear(); mutableCast.addAll(saved.cast) }
+                        document.getElementById("cast-grid")?.innerHTML = renderCastGridHtml(mutableCast, fromTmdb = false)
+                        wireCastRemove()
+                    }
+                } else {
+                    scope.launch { MediaApi.patchCast(item.id, mutableCast) }
+                    document.getElementById("cast-grid")?.innerHTML = renderCastGridHtml(mutableCast, fromTmdb = item.kind != MediaKind.HOME_VIDEO)
+                    wireCastRemove()
+                }
             }
         }
     }
@@ -5675,21 +5690,26 @@ private fun wireSeriesCastTab(item: MediaItem, mutableCast: MutableList<Person>,
     refreshBody()
 }
 
-private fun showPersonSearchModal(scope: CoroutineScope, isCrew: Boolean, onSelect: (PersonSearchResult) -> Unit) {
+/**
+ * The Add person / Add crew search. [ownCredited] non-null (a home video's cast, DEB-11111 FR-11) turns it into *Add person* with the owner's own people
+ * first: every own person not yet on this video is listed with nothing typed, then **New person**, then TMDB below. Null is the modal as it always was.
+ */
+private fun showPersonSearchModal(scope: CoroutineScope, isCrew: Boolean, ownCredited: Set<Int>? = null, onSelect: (PersonSearchResult) -> Unit) {
     val existing = document.getElementById("person-modal-overlay")
     existing?.remove()
     val overlay = document.createElement("div") as? HTMLElement ?: return
     overlay.id = "person-modal-overlay"
     overlay.className = "diff-modal-overlay"
+    val withOwn = ownCredited != null
     overlay.innerHTML = """
         <div class="diff-modal" style="max-width:480px;">
           <div class="row center" style="margin-bottom:14px;">
-            <h4 style="margin:0;">Search person</h4>
+            <h4 style="margin:0;">${if (withOwn) "Add person" else "Search person"}</h4>
             <span class="spacer"></span>
             <button id="person-modal-close" class="btn sm ghost btn-ico">✕</button>
           </div>
-          <input id="person-search-input" class="input" type="text" placeholder="Search TMDB for a person…" style="width:100%;margin-bottom:10px;">
-          <div id="person-search-results" style="max-height:320px;overflow:auto;"></div>
+          <input id="person-search-input" class="input" type="text" placeholder="${if (withOwn) "Search your people and TMDB…" else "Search TMDB for a person…"}" style="width:100%;margin-bottom:10px;">
+          <div id="person-search-results" style="max-height:${if (withOwn) "none" else "320px"};overflow:auto;"></div>
         </div>"""
     document.body?.appendChild(overlay)
     overlay.addEventListener("click") { e ->
@@ -5698,30 +5718,63 @@ private fun showPersonSearchModal(scope: CoroutineScope, isCrew: Boolean, onSele
     document.getElementById("person-modal-close")?.addEventListener("click") { overlay.remove() }
     val searchInput = document.getElementById("person-search-input") as? HTMLInputElement
     searchInput?.focus()
-    searchInput?.addEventListener("input") {
-        val q = searchInput.value.trim()
-        if (q.length < 2) return@addEventListener
-        scope.launch {
-            val results = MediaApi.searchPeople(q)
-            val resultsEl = document.getElementById("person-search-results") as? HTMLElement ?: return@launch
-            resultsEl.innerHTML = results.joinToString("") { r ->
-                val dept = if (r.knownForDepartment.isNotBlank()) " · ${r.knownForDepartment.esc()}" else ""
-                """<div class="menu-item person-result" data-tmdb-id="${r.tmdbId}" style="cursor:pointer;padding:8px 10px;border-radius:7px;">
-                     ${r.name.esc()}$dept
-                   </div>"""
+
+    var own: List<dev.jellystructure.model.OwnPersonEntry> = emptyList()
+    var tmdb: List<PersonSearchResult> = emptyList()
+    fun paint() {
+        val resultsEl = document.getElementById("person-search-results") as? HTMLElement ?: return
+        val q = searchInput?.value?.trim().orEmpty()
+        val tmdbRows = tmdb.joinToString("") { r ->
+            val dept = if (r.knownForDepartment.isNotBlank()) " · ${r.knownForDepartment.esc()}" else ""
+            """<div class="menu-item person-result" data-tmdb-id="${r.tmdbId}" style="cursor:pointer;padding:8px 10px;border-radius:7px;">
+                 ${r.name.esc()}$dept
+               </div>"""
+        }
+        resultsEl.innerHTML = if (!withOwn) tmdbRows else buildString {
+            val mine = own.filter { it.id !in ownCredited.orEmpty() && it.name.lowercase().contains(q.lowercase()) }
+            if (mine.isNotEmpty()) {
+                append("""<div class="ownp-sec">Your people</div>""")
+                for (p in mine) append("""<div class="menu-item ownp-res" data-own-id="${p.id}" style="cursor:pointer;padding:8px 10px;border-radius:7px;">${ownpFaceHtml(p.id, p.name, p.photo, 32)}<span class="ownp-pn">${p.name.esc()}<span class="mi-sub">${p.videos.size} home video${if (p.videos.size == 1) "" else "s"}</span></span></div>""")
             }
-            resultsEl.querySelectorAll(".person-result").let { items ->
-                for (i in 0 until items.length) {
-                    val el = items.item(i) as? HTMLElement ?: continue
-                    val tmdbId = el.getAttribute("data-tmdb-id")?.toIntOrNull() ?: continue
-                    el.addEventListener("click") {
-                        val r = results.firstOrNull { it.tmdbId == tmdbId } ?: return@addEventListener
-                        overlay.remove()
-                        onSelect(r)
-                    }
+            append("""<div class="menu-item ownp-res ownp-new" data-new="1" style="cursor:pointer;padding:8px 10px;border-radius:7px;"><span class="ownp-face ownp-plus" style="width:32px;height:32px">＋</span><span class="ownp-pn">New person<span class="mi-sub">A name and, if you like, a photo. They stay on this server and never go to TMDB.</span></span></div>""")
+            if (tmdb.isNotEmpty()) { append("""<div class="ownp-sec">TMDB</div>"""); append(tmdbRows) }
+        }
+        resultsEl.querySelectorAll("[data-tmdb-id]").let { items ->
+            for (i in 0 until items.length) {
+                val el = items.item(i) as? HTMLElement ?: continue
+                val tmdbId = el.getAttribute("data-tmdb-id")?.toIntOrNull() ?: continue
+                el.addEventListener("click") {
+                    val r = tmdb.firstOrNull { it.tmdbId == tmdbId } ?: return@addEventListener
+                    overlay.remove()
+                    onSelect(r)
                 }
             }
         }
+        resultsEl.querySelectorAll("[data-own-id]").let { items ->
+            for (i in 0 until items.length) {
+                val el = items.item(i) as? HTMLElement ?: continue
+                val id = el.getAttribute("data-own-id")?.toIntOrNull() ?: continue
+                el.addEventListener("click") {
+                    val p = own.firstOrNull { it.id == id } ?: return@addEventListener
+                    overlay.remove()
+                    onSelect(PersonSearchResult(tmdbId = p.id, name = p.name))
+                }
+            }
+        }
+        resultsEl.querySelector("[data-new]")?.addEventListener("click") {
+            overlay.remove()
+            showNewOwnPerson(scope, q, onBack = { showPersonSearchModal(scope, isCrew, ownCredited, onSelect) }) { id, name -> onSelect(PersonSearchResult(tmdbId = id, name = name)) }
+        }
+    }
+    if (withOwn) scope.launch { own = dev.jellystructure.api.OwnPeopleApi.list().orEmpty(); paint() }   // few and local: listed with nothing typed (FR-11)
+    searchInput?.addEventListener("input") {
+        val q = searchInput.value.trim()
+        if (q.length < 2) { tmdb = emptyList(); if (withOwn) paint(); return@addEventListener }   // the two-letter minimum is TMDB's only
+        scope.launch {
+            tmdb = MediaApi.searchPeople(q)
+            paint()
+        }
+        if (withOwn) paint()
     }
 }
 

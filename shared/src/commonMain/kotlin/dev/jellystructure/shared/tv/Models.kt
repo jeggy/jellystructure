@@ -638,6 +638,9 @@ data class MediaCard(
     val recorded: String? = null,
     /** DEB-11097 (DEB-11072 FR-4) — the title's length in seconds, null when unknown. Filled on the cards in [TimelineFeed.items], elsewhere null. */
     @SerialName("runtime_seconds") val runtimeSeconds: Int? = null,
+    /** DEB-11111 (DEB-11072 FR-13) — the ids of the people credited on this title, as strings matching [Person.id] (an own person's is negative), in billing order.
+     *  Filled on the cards in [TimelineFeed.items], elsewhere empty. An app that predates it ignores it. */
+    val people: List<String> = emptyList(),
 )
 
 /**
@@ -802,6 +805,9 @@ data class TimelineFeed(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS) val order: TimelineOrder = TimelineOrder.NEWEST,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS) val group: TimelineGroup = TimelineGroup.FIVE_YEARS,
     val items: List<MediaCard> = emptyList(),
+    /** DEB-11111 (DEB-11072 FR-13) — everyone credited on at least one title in [items], own people and TMDB people alike, by how many of those titles credit them, then by name.
+     *  An own person's [Person.imageUrl] is signed (FR-12). An app that predates it ignores it. */
+    val people: List<Person> = emptyList(),
 )
 
 @Serializable

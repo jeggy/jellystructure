@@ -12,6 +12,7 @@ import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.SegmentKind
 import dev.jellystructure.media.SeasonNameSource
 import dev.jellystructure.media.seasonNameFor
+import dev.jellystructure.media.isOwnPersonId
 import dev.jellystructure.media.visibleTo
 import dev.jellystructure.model.Episode
 import dev.jellystructure.model.MediaItem
@@ -131,7 +132,7 @@ class DetailService(
             card               = item.toMediaCard(lang, withTitle = true),
             synopsis           = item.overview,
             runtime            = item.runtime ?: 0,
-            cast               = castFrom(item),
+            cast               = castFrom(item, mediaStore.ownPeople),
             related            = hydrateRelated(device, mediaStore.relatedByGenre(item, RELATED_LIMIT).filter { it.visibleTo(device) }.map { it.toMediaCard(lang) }.distinctBy { it.id }),
             playback           = null,  // R83: hydrated by /api/tv/playstate (R84 overlays it)
             audioLanguages     = movieAudioLangs,
@@ -259,7 +260,7 @@ class DetailService(
             card              = item.toMediaCard(lang, withTitle = true),
             synopsis          = item.overview,
             seasons           = seasons,
-            cast              = castFrom(item),
+            cast              = castFrom(item, mediaStore.ownPeople),
             related           = hydrateRelated(device, mediaStore.relatedByGenre(item, RELATED_LIMIT).filter { it.visibleTo(device) }.map { it.toMediaCard(lang) }.distinctBy { it.id }),
             progress          = null,  // R83: hydrated by /api/tv/playstate (R84 overlays it)
             audioLanguages    = seriesAudioLangs,
@@ -445,12 +446,15 @@ internal fun countedEpisodes(episodes: List<Episode>): Int =
  * from the TMDB CDN, not Jellyfin. Cast first (TMDB billing order, already sorted on the item),
  * then crew; deduped by TMDB id (a person credited as both keeps their cast entry); capped.
  */
-private fun castFrom(item: MediaItem): List<Person> =
+private fun castFrom(item: MediaItem, ownPeople: dev.jellystructure.media.OwnPeopleStore): List<Person> =
     (item.cast + item.crew)
         .filter { it.name.isNotBlank() }
         .distinctBy { it.tmdbId }
         .take(CAST_LIMIT)
         .map { p ->
+            // DEB-11111 (DEB-11072 FR-10, FR-12) — an own person (a negative id) has no role, and their photo is a signed URL: the caller has
+            // already passed [item] through visibleTo, so this viewer can see a title crediting them.
+            if (isOwnPersonId(p.tmdbId)) return@map Person(id = p.tmdbId.toString(), name = p.name, role = null, imageUrl = ownPeople.signedPhotoUrl(p.tmdbId))
             Person(
                 id = p.tmdbId.toString(),
                 name = p.name,

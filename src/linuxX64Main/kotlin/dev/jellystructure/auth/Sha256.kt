@@ -34,8 +34,12 @@ private val K = uintArrayOf(
 private fun UInt.rotr(n: Int): UInt = (this shr n) or (this shl (32 - n))
 
 /** Returns the SHA-256 digest of [input] (UTF-8) as a lowercase hex string. */
-fun sha256Hex(input: String): String {
-    val msg = input.encodeToByteArray()
+fun sha256Hex(input: String): String = sha256Bytes(input.encodeToByteArray()).toHex()
+
+internal fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+/** The SHA-256 digest of [msg], 32 bytes. */
+fun sha256Bytes(msg: ByteArray): ByteArray {
     val bitLen = msg.size.toULong() * 8u
 
     // Pad: 0x80, then zeros until length ≡ 56 mod 64, then the 8-byte big-endian bit length.
@@ -83,5 +87,9 @@ fun sha256Hex(input: String): String {
         offset += 64
     }
 
-    return listOf(h0, h1, h2, h3, h4, h5, h6, h7).joinToString("") { it.toString(16).padStart(8, '0') }
+    val out = ByteArray(32)
+    listOf(h0, h1, h2, h3, h4, h5, h6, h7).forEachIndexed { i, h ->
+        for (b in 0 until 4) out[i * 4 + b] = (h shr (24 - 8 * b)).toByte()
+    }
+    return out
 }

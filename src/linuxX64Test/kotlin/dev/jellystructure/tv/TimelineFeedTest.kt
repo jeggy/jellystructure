@@ -216,7 +216,7 @@ class TimelineFeedTest {
         val f = feed("rows")
         assertNull(f.timeline)
         val json = encode(f)
-        for (key in listOf("\"timeline\"", "\"recorded\"", "\"runtime_seconds\"")) assertFalse(key in json, "$key must not appear in a Rows collection's feed: $json")
+        for (key in listOf("\"timeline\"", "\"recorded\"", "\"runtime_seconds\"", "\"people\"")) assertFalse(key in json, "$key must not appear in a Rows collection's feed: $json")
         // The one addition on the wire a Rows collection carries is its own `"layout":"ROWS"` on the rail.
         assertEquals(json, encode(f.copy(timeline = null)))
     }

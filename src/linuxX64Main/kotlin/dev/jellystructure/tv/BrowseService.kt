@@ -297,7 +297,10 @@ class BrowseService(
             // Not capped here: FR-3 needs to know whether exactly one person is named by the whole name.
             mediaStore.peopleIndex().match(SearchQuery(query), { all.mapTo(HashSet(all.size * 2)) { it.id } }, limit = Int.MAX_VALUE)
         }
-        val peopleHits = peopleMatches.take(PeopleIndex.PEOPLE_LIMIT).map { it.toHit() }
+        val peopleHits = peopleMatches.take(PeopleIndex.PEOPLE_LIMIT).map { m ->
+            // DEB-11111 (DEB-11072 FR-12) — an own person's photo is a signed URL; the match only holds titles this viewer can see, so they can see one that credits them.
+            m.toHit().let { hit -> if (m.entry.id < 0) hit.copy(imageUrl = mediaStore.ownPeople.signedPhotoUrl(m.entry.id)) else hit }
+        }
         // DEB-5842 (FR-3) — a full name brings that person's titles in after the title matches, newest first.
         val withPerson = personTitles(SearchQuery(query), peopleMatches)?.let { ids ->
             val have = cards.mapTo(HashSet()) { it.id }

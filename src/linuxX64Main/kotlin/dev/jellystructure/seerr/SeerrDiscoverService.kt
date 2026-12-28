@@ -165,6 +165,7 @@ class SeerrDiscoverService(
      * not a mixed library+request grid.
      */
     suspend fun getPersonOverflow(personTmdbId: Int, device: DeviceData? = null): List<DiscoverEntry> {
+        if (personTmdbId <= 0) return emptyList()   // DEB-11111 (DEB-11072 FR-12): an own person (a negative id) is on no request site, and is never sent to one
         val seerr = seerr() ?: return emptyList()
         val credits = seerrClient.personCombinedCredits(seerr.url, seerr.apiKey, personTmdbId) ?: return emptyList()
         val lib = library(device)

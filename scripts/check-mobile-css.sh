@@ -968,6 +968,15 @@ check "$WF" "Settings save bar: the dock rises by the bar's measured height (--s
   "body.set-has-bar #dock-stack { bottom: calc(24px + var(--set-bar-h, 0px) + 12px); }"
 check "$WF" "Settings: the refusal hint has a light ink that reads on a card (.set-hint-bad)" \
   '[data-theme="light"] .set-hint-bad { color: #ad3528; }'
+check "$WF" "Own people: a person's round face (.ownp-face)" ".ownp-face {"
+check "$WF" "Own people: Add person's section label (.ownp-sec)" ".ownp-sec {"
+check "$WF" "Own people: Add person's result row (.ownp-res)" ".ownp-res {"
+check "$WF" "Own people: the New person row's plus (.ownp-plus)" ".ownp-plus {"
+check "$WF" "Own people: the optional word beside a label (.ownp-opt)" ".ownp-opt {"
+check "$WF" "Own people: the square crop wrapper (.ownp-crop)" ".ownp-crop {"
+check "$WF" "Own people: the crop source (.ownp-src)" ".ownp-src {"
+check "$WF" "Own people: the round crop preview (.ownp-prev-c)" ".ownp-prev-c {"
+check "$WF" "Own people: Metadata > People rows (.ownp-row)" ".ownp-row {"
 check "$PROCCSS" "quiet choice: the label is the soft ink, not a second part name (.qv .pn)" \
   ".pfx .qv .pn { font-size: .82rem; font-weight: 600; color: var(--ink-soft); }"
 check "$PROCCSS" "Scan dialog: the summary is a band above the foot, not a line inside it (.sd-sum)" \

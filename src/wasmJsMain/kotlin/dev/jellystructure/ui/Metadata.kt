@@ -22,7 +22,7 @@ import org.w3c.dom.HTMLTextAreaElement
 // Phase 155 — "ages" slots in after "tags" per the spec (FR-AGE1-3).
 // Phase 278 (FR-278-13, H3's lean) — "musicgenres", its own tab beside Genres: MusicBrainz's genres never merge with TMDB's.
 // Phase 292 (FR-292-13) — "versions" after "musicgenres": the ten version types, their colour and meaning.
-private val TAB_LABELS = listOf("studios", "networks", "genres", "musicgenres", "versions", "tags", "ages", "trackers")
+private val TAB_LABELS = listOf("studios", "networks", "genres", "musicgenres", "versions", "tags", "people", "ages", "trackers")   // DEB-11111 (DEB-11072 FR-11): "people" after "tags"
 
 fun renderMetadata(container: Element, scope: CoroutineScope, initialTab: String = "studios") {
     val activeTab = if (initialTab in TAB_LABELS) initialTab else "studios"
@@ -35,7 +35,7 @@ fun renderMetadata(container: Element, scope: CoroutineScope, initialTab: String
 
 private fun buildMetadataShell(activeTab: String): String {
     val tabs = TAB_LABELS.joinToString("") { tab ->
-        val label = when (tab) { "ages" -> "Age ratings"; "musicgenres" -> "Music genres"; "versions" -> "Versions"; else -> tab.replaceFirstChar { it.uppercase() } }
+        val label = when (tab) { "ages" -> "Age ratings"; "musicgenres" -> "Music genres"; "versions" -> "Versions"; "people" -> "People"; else -> tab.replaceFirstChar { it.uppercase() } }
         val active = if (tab == activeTab) " on" else ""
         """<span class="$active" data-tab="$tab">$label</span>"""
     }
@@ -149,6 +149,7 @@ private fun loadTab(container: Element, scope: CoroutineScope, tab: String, sort
                 content.innerHTML = if (tags == null) errorHtml() else renderTagsTab(tags)
                 if (tags != null) wireTagsTab(content, scope)
             }
+            "people" -> loadOwnPeopleTab(content, scope)   // DEB-11111 (DEB-11072 FR-11)
             "ages" -> {
                 val data = MetadataApi.getAgeRatings()
                 content.innerHTML = if (data == null) errorHtml() else renderAgeRatingsTab(data)
