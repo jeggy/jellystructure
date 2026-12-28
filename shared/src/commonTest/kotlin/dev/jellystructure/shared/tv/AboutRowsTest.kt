@@ -58,4 +58,14 @@ class AboutRowsTest {
         assertEquals("United States", none["about.country"])
         assertEquals("English", none["about.original_language"])
     }
+
+    /** DEB-11437 (FR-9) — the one lookup *Details* uses: the viewer's key, else the English table, else nothing. */
+    @Test fun `languageNameIn names a code in the viewer's language and falls back to the English table and to null`() {
+        val da: AboutStr = { key, _ -> mapOf("langname.en" to "Engelsk")[key] ?: key }
+        assertEquals("Engelsk", languageNameIn("en", da))
+        assertEquals("Engelsk", languageNameIn("eng", da))
+        assertEquals("Danish", languageNameIn("da", da))
+        assertEquals("English", languageNameIn("en", echo))
+        assertEquals(null, languageNameIn("xx", da))
+    }
 }

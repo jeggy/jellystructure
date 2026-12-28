@@ -670,6 +670,7 @@ internal fun LanguageNames(codes: List<String>) = LanguageEntries(codes.map { de
 @Composable
 internal fun LanguageEntries(entries: List<dev.jellystructure.shared.tv.SubtitleVariant>) {
     val colors = RaviloTheme.colors
+    val lang = dev.jellystructure.ravilo.ui.i18n.LocalLang.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         entries.forEach { entry ->
             val code = entry.language
@@ -683,7 +684,7 @@ internal fun LanguageEntries(entries: List<dev.jellystructure.shared.tv.Subtitle
                         modifier = Modifier.size(width = 26.dp, height = 18.dp).clip(RoundedCornerShape(3.dp)).border(0.5.dp, colors.fg.copy(alpha = 0.18f), RoundedCornerShape(3.dp)),
                     )
                 }
-                Text(dev.jellystructure.ravilo.ui.seams.languageName(code) ?: code.uppercase(), color = colors.text, fontSize = 14.sp, fontFamily = Sora)
+                Text(dev.jellystructure.shared.tv.languageNameIn(code) { key, vars -> dev.jellystructure.ravilo.ui.i18n.t(key, lang, vars) } ?: code.uppercase(), color = colors.text, fontSize = 14.sp, fontFamily = Sora)
                 if (entry.sdh) Text(
                     str("player.badge_sdh"), color = colors.text, fontSize = 14.sp, fontFamily = Sora, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag(TitleTabsTags.SDH_BADGE).clip(RoundedCornerShape(4.dp)).background(colors.fg.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp),

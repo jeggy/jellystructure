@@ -21,7 +21,7 @@ fun aboutRows(a: AboutFacts, series: Boolean, str: AboutStr): List<Pair<String, 
             ?: a.creator?.takeIf { it.isNotBlank() }?.let { add(s("about.creator") to it) }
         a.studioOrNetwork?.takeIf { it.isNotBlank() }?.let { add((if (series) s("about.network") else s("about.studio")) to it) }
         a.country?.takeIf { it.isNotBlank() }?.let { add(s("about.country") to (translatedName("countryname", it.trim().uppercase(), str) ?: countryName(it) ?: it)) }
-        a.originalLanguage?.takeIf { it.isNotBlank() }?.let { add(s("about.original_language") to (canonicalLanguage(it)?.let { c -> translatedName("langname", c, str) } ?: languageName(it) ?: it)) }
+        a.originalLanguage?.takeIf { it.isNotBlank() }?.let { add(s("about.original_language") to (languageNameIn(it, str) ?: it)) }
         if (series && a.seasons != null && a.episodes != null) {
             add(s("about.seasons") to s("about.seasons_value", mapOf("seasons" to a.seasons.toString(), "episodes" to a.episodes.toString())))
         }
@@ -39,6 +39,13 @@ fun translatedName(prefix: String, code: String, str: AboutStr): String? {
     val key = "$prefix.$code"
     return str(key, emptyMap()).takeIf { it.isNotBlank() && it != key }
 }
+
+/**
+ * DEB-11437 (FR-9) — the name of [code] in the viewer's language (`langname.<code>`), the English table when that language has no key,
+ * null when no table knows the code. One lookup for *About*'s original language and *Details*' audio and subtitle languages.
+ */
+fun languageNameIn(code: String, str: AboutStr): String? =
+    canonicalLanguage(code)?.let { c -> translatedName("langname", c, str) } ?: languageName(code)
 
 /** `2024-03-08` → `8 March 2024` in the viewer's language (`about.month.N`); a partial date is shown as it is. */
 fun aboutDate(iso: String, str: AboutStr): String {
