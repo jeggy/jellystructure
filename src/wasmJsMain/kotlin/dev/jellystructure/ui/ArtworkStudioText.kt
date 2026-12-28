@@ -530,22 +530,38 @@ private fun moveBoxPublic(d: StudioDraft, base: JsAny) = moveBox(d, d.sel, asDim
 private fun finishPanelGesture(d: StudioDraft, afterPointer: Boolean = false) {
     val p = d.pending; d.pending = null
     if (p != null && p.layers != d.layers) d.history.record(p)
-    if (afterPointer && pointerHeld) renderWhenPointerLifts() else studioRender()
+    if (afterPointer && (pointerHeld || pointerJustLifted())) renderWhenPointerLifts(pointerHeld) else studioRender()
 }
 
 private var pointerHeld = false
 private var pointerWatched = false
 
-/** The text box's `change` fires on the mousedown that takes focus away; redrawing the panel then replaces the control under the pointer, so the click never lands. Wait for the pointer to lift and the click to run. */
-private fun renderWhenPointerLifts() = onceAfterPointerUp { studioRender() }
+/**
+ * The text box's `change` fires on the mousedown that takes focus away; redrawing the panel then replaces the control under the
+ * pointer, so the click never lands. With a mouse the pointer is still down then, so wait for `pointerup`. On a touch `pointerup`
+ * has already fired at `touchend`, before the compatibility mousedown, so the tap is still in flight for a moment after the lift:
+ * wait for its `click` instead, with a timeout for a tap that lands on nothing.
+ */
+private fun renderWhenPointerLifts(held: Boolean) = if (held) onceAfterPointerUp { studioRender() } else onceAfterClick { studioRender() }
 
 private fun onceAfterPointerUp(run: () -> Unit): Unit = js("""{
     window.addEventListener('pointerup', () => setTimeout(() => run(), 0), { capture: true, once: true });
 }""")
 
+private fun onceAfterClick(run: () -> Unit): Unit = js("""{
+    let done = false;
+    const go = () => { if (done) return; done = true; window.removeEventListener('click', onClick, true); run(); };
+    const onClick = () => setTimeout(go, 0);
+    window.addEventListener('click', onClick, true);
+    setTimeout(go, 600);
+}""")
+
+/** True for the 500 ms after a pointer lifted: the window in which a touch's compatibility mouse events (and the blur they cause) still arrive. */
+private fun pointerJustLifted(): Boolean = js("(window.__asPointerUpAt !== undefined && performance.now() - window.__asPointerUpAt < 500)")
+
 private fun pointerState(set: (Boolean) -> Unit): Unit = js("""{
     window.addEventListener('pointerdown', () => set(true), true);
-    window.addEventListener('pointerup', () => set(false), true);
+    window.addEventListener('pointerup', () => { window.__asPointerUpAt = performance.now(); set(false); }, true);
     window.addEventListener('pointercancel', () => set(false), true);
 }""")
 

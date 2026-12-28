@@ -232,6 +232,14 @@ change, a fix or a layer.
    - a logo that failed after the picture saved (FR-5.5) is a line in the save bar;
    - a missing template token (FR-11.2) is a line under the layer, in the warning ink of *Hard to read here*.
 
+7. **A text box keeps focus when the keyboard opens** (amendment 2026-12-28, DEB-11283). On a phone the soft keyboard
+   fires `window` `resize` events (the height changes, the width does not). The studio redraws on a resize because
+   the picture and the panel are sized from the window, but a redraw replaces the text box under the viewer's
+   finger, so focus is lost and the keyboard closes. While a text box, text area or select inside the studio has
+   focus, a `resize` that leaves the window's **width** as it was does not redraw. A change of width (a turned
+   phone, a resized desktop window) redraws as before, and so does any `resize` when nothing is being typed in.
+   Measured on a Pixel 9 Pro, Chrome 158, prod `v1.87-0-g6ac8fa6df` (DEB-11155).
+
 ### FR-7 — What the admin draws
 
 The studio's draft (the chosen picture, the crop, the layers) is input the admin is making, like a form field before
@@ -482,6 +490,7 @@ server after every change.
   - a missing file gives `502`, and no video file gives `404`;
   - frames are written under the data directory and deleted on expiry;
   - a series' six come from more than one episode when it has more than one.
+- `StudioResizeTest` (`linuxX64Test`): a `resize` redraws unless a field has focus and the width is unchanged (FR-6.7).
 - `ArtworkCropTest` (`commonTest` or `wasmJsTest`): the crop maths (largest box, clamped moves, output size, never
   above source size) and *Fit*'s band sizes for 16:9 into 2:3.
 - `ArtworkTextLayerTest`:
@@ -509,6 +518,13 @@ server after every change.
   click on *Save poster*, *Guides* or the logo tick did nothing. The redraw now waits for the pointer to lift and the
   click to run, and the selected layer's row in *Layers* follows the text as it is typed. It restores FR-4's promise
   that a control does what it says on one press; QA proves it by typing a title and pressing *Save poster* once.
+- **One tap after typing, on a touch (DEB-11282, 2026-12-28).** DEB-11153's wait was for the pointer to lift, and QA
+  (DEB-11155, Pixel 9 Pro, Chrome 158) measured that it covers a mouse and not a touch: a touch fires `pointerup` at
+  `touchend`, before the compatibility `mousedown` that blurs the text box, so the pointer was no longer held when
+  `change` fired and the panel was redrawn before `mouseup` and `click`. A text box's `change` that arrives within
+  500 ms of a pointer lifting now waits for the next `click` (or 600 ms, for a tap that lands on nothing) before the
+  redraw. Not browser-testable in the Playwright stack for the reason above; it restores FR-4's one-press promise and
+  QA proves it on a phone with touch.
 - **QA, on a phone and a desktop browser:**
   - make a poster for an unmatched item from a snapshot, with a title in a chosen font, fill and edge, and save its
     text as the logo;
