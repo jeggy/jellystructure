@@ -150,6 +150,24 @@ Tests: `MpvPlayerTest` — a film's and a song's player both set the option. On-
 device plays an episode for 30 s, Escape returns to the series page and the app stays open (QA); whether the abort is gone is
 decided there, not by the unit test.
 
+**Amendment 2026-12-28 (DEB-11349) — FR-R335-13 — Leaving the player never destroys libmpv under a read.**
+The retest of DEB-11308 (QA row DEB-11310) showed the abort is not about a missing sound device: with a silent PipeWire sink
+present, Escape out of an episode still ended the process with `queue_dtor: Assertion '!queue->lock_requests' failed`. That
+assertion is mpv's own dispatch queue being freed while a client call is still queued on it. The cause is ours: the player store
+polls the engine from `Dispatchers.Default` (the failure watch, the position, the stall reads — each an `mpv_get_property`)
+while `PlayerScreen`'s dispose runs `store.close()` and then `player.release()` on the UI thread, and `mpv_terminate_destroy`
+ran under a poll that was still queued. What this adds, superseding the premise above that no device was the trigger:
+1. **`MpvPlayer` guards its handle with a read/write lock.** Every call that uses the handle (state, tracks, load, seek, rate,
+   volume, subtitles, the frame) holds it for reading; creating and releasing hold it for writing. `release()` therefore waits
+   for the reads in flight, and a read that comes after sees no handle and answers as an unloaded player does — nothing reaches
+   libmpv once its handle is destroyed.
+2. `audio-fallback-to-null` (DEB-11308) stays: it is right for a machine with no device, and it was never the whole cause.
+Tests: `MpvPlayerTest` — with a fake libmpv that counts property reads in flight, a poll on another thread during `release()` is
+never in flight when the handle is destroyed and never calls libmpv after it. On-device: in `fedora-desktop`, with and without the
+silent sink, a fresh process plays an episode for 30 s, Escape returns to the series page with no `queue_dtor` line, and a second
+play and leave in the same process does the same (QA). The second symptom of DEB-11349 — a second play in one process ignoring
+Escape — is not explained by this and is decided by that retest; if it persists it is its own finding.
+
 ## Out of scope
 
 The Inhibit portal and MPRIS (**R336**) · AirPlay/Cast from Linux beyond what R330's JmDNS path already gives · HDR

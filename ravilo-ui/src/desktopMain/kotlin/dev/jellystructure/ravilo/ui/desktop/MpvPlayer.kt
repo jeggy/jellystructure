@@ -18,6 +18,9 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import kotlin.math.roundToInt
 
 /**
@@ -26,12 +29,17 @@ import kotlin.math.roundToInt
  * frame, at the size of the surface, into a three-buffer ring Skia wraps without copying (R329's discipline).
  * Decoding is `hwdec=auto-copy-safe` — on the GPU where there is one, the frame copied back for the renderer.
  *
- * Every call comes from Compose's thread except the event loop, which runs on its own daemon thread and only writes
- * the few flags [state] reads. mpv's own property reads are thread-safe.
+ * Calls come from Compose's thread, from the player store's polls (`Dispatchers.Default`: the failure watch, the position
+ * and the stall reads) and from the event loop, which runs on its own daemon thread and only writes the few flags [state]
+ * reads. mpv's own property reads are thread-safe, but destroying the handle under one is not (DEB-11349: `queue_dtor:
+ * Assertion '!queue->lock_requests' failed` when the viewer left the player, a poll still queued on the core's dispatch):
+ * every call that uses the handle holds [lock] for reading, and [create]/[release] hold it for writing.
  */
 internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib? = Mpv.lib) : DesktopEngine {
-    private var handle: Pointer? = null
-    private var render: Pointer? = null
+    @Volatile private var handle: Pointer? = null
+    @Volatile private var render: Pointer? = null
+    private val lock = ReentrantReadWriteLock()
+    private val stateLock = Any()
     /** Path (b), FR-R335-4: the X11 window mpv draws into itself (`vo=gpu-next`); 0 = path (a), the ring. */
     private var windowId = 0L
     private var events: Thread? = null
@@ -138,14 +146,20 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
 
     override fun load(url: String, mime: String, startMs: Long) {
         val l = lib ?: return
-        val h = handle ?: create()?.also { handle = it } ?: return failToStart()
-        startFailed = false
-        item = 0; firstFrame = false; lastError = null; lastErrorCode = 0; stalls = 0; wasStalled = false
-        l.mpv_set_property_string(h, "start", if (startMs > 0) "%.3f".format(java.util.Locale.ROOT, startMs / 1000.0) else "none")
-        l.mpv_set_property_string(h, "pause", "no")
-        l.mpv_command(h, StringArray(arrayOf("loadfile", url, "replace")))
-        readAtNs = 0L
+        ensureHandle() ?: return failToStart()
+        lock.read {
+            val h = handle ?: return failToStart()
+            startFailed = false
+            item = 0; firstFrame = false; lastError = null; lastErrorCode = 0; stalls = 0; wasStalled = false
+            l.mpv_set_property_string(h, "start", if (startMs > 0) "%.3f".format(java.util.Locale.ROOT, startMs / 1000.0) else "none")
+            l.mpv_set_property_string(h, "pause", "no")
+            l.mpv_command(h, StringArray(arrayOf("loadfile", url, "replace")))
+            readAtNs = 0L
+        }
     }
+
+    /** The handle, made on first use; the write lock keeps a [release] and a create from overlapping. */
+    private fun ensureHandle(): Pointer? = handle ?: lock.write { handle ?: create()?.also { handle = it } }
 
     /** DEB-5764 (FR-R335-12) — no player could be made: the log says why, once per try, and the item is failed so the caller's sheet shows. */
     private fun failToStart() {
@@ -155,49 +169,56 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
     }
 
     override fun setHlsBitrate(bps: Long?) {
-        val h = handle ?: create()?.also { handle = it } ?: return
-        lib?.mpv_set_property_string(h, "hls-bitrate", bps?.toString() ?: "max")
+        ensureHandle() ?: return
+        lock.read { handle?.let { lib?.mpv_set_property_string(it, "hls-bitrate", bps?.toString() ?: "max") } }
     }
 
     override fun demuxedBytes(): Long? {
         val l = lib ?: return null
-        val h = handle ?: return null
-        val json = Mpv.getString(l, h, "demuxer-cache-state") ?: return null
+        val json = lock.read { handle?.let { Mpv.getString(l, it, "demuxer-cache-state") } } ?: return null
         return runCatching { Json.parseToJsonElement(json).jsonObject["total-bytes"]?.jsonPrimitive?.longOrNull }.getOrNull()
     }
 
-    override fun play() { handle?.let { lib?.mpv_set_property_string(it, "pause", "no") }; readAtNs = 0L }
-    override fun pause() { handle?.let { lib?.mpv_set_property_string(it, "pause", "yes") }; readAtNs = 0L }
+    override fun play() { lock.read { handle?.let { lib?.mpv_set_property_string(it, "pause", "no") } }; readAtNs = 0L }
+    override fun pause() { lock.read { handle?.let { lib?.mpv_set_property_string(it, "pause", "yes") } }; readAtNs = 0L }
 
     override fun seekTo(ms: Long) {
-        val h = handle ?: return
-        lib?.mpv_command(h, StringArray(arrayOf("seek", "%.3f".format(java.util.Locale.ROOT, ms.coerceAtLeast(0L) / 1000.0), "absolute")))
+        lock.read {
+            val h = handle ?: return
+            lib?.mpv_command(h, StringArray(arrayOf("seek", "%.3f".format(java.util.Locale.ROOT, ms.coerceAtLeast(0L) / 1000.0), "absolute")))
+        }
         readAtNs = 0L
     }
 
-    override fun setRate(rate: Float) { handle?.let { lib?.mpv_set_property_string(it, "speed", "%.3f".format(java.util.Locale.ROOT, rate.coerceIn(0.25f, 4f))) } }
-    override fun setVolume(volume: Float) { handle?.let { lib?.mpv_set_property_string(it, "volume", "${(volume.coerceIn(0f, 1f) * 100).roundToInt()}") } }
+    override fun setRate(rate: Float) { lock.read { handle?.let { lib?.mpv_set_property_string(it, "speed", "%.3f".format(java.util.Locale.ROOT, rate.coerceIn(0.25f, 4f))) } } }
+    override fun setVolume(volume: Float) { lock.read { handle?.let { lib?.mpv_set_property_string(it, "volume", "${(volume.coerceIn(0f, 1f) * 100).roundToInt()}") } } }
 
     override fun selectAudio(index: Int) {
-        val h = handle ?: return
-        val id = audioTracks()?.getOrNull(index)?.id ?: (index + 1)
-        lib?.mpv_set_property_string(h, "aid", "$id")
+        lock.read {
+            val h = handle ?: return
+            val id = audioTracks()?.getOrNull(index)?.id ?: (index + 1)
+            lib?.mpv_set_property_string(h, "aid", "$id")
+        }
     }
 
     override fun selectSubtitle(index: Int) {
-        val h = handle ?: return
-        val id = if (index < 0) null else subtitleTracks()?.getOrNull(index)?.id
-        lib?.mpv_set_property_string(h, "sid", id?.toString() ?: "no")
+        lock.read {
+            val h = handle ?: return
+            val id = if (index < 0) null else subtitleTracks()?.getOrNull(index)?.id
+            lib?.mpv_set_property_string(h, "sid", id?.toString() ?: "no")
+        }
     }
 
     override fun addSubtitle(url: String, title: String?, language: String?) {
-        val h = handle ?: return
-        lib?.mpv_command(h, StringArray(arrayOf("sub-add", url, "auto", title ?: "", language ?: "")))
+        lock.read {
+            val h = handle ?: return
+            lib?.mpv_command(h, StringArray(arrayOf("sub-add", url, "auto", title ?: "", language ?: "")))
+        }
     }
 
     override fun setSubtitleScale(scale: Float) {
         subScale = scale
-        handle?.let { lib?.mpv_set_property_string(it, "sub-scale", "%.2f".format(java.util.Locale.ROOT, scale)) }
+        lock.read { handle?.let { lib?.mpv_set_property_string(it, "sub-scale", "%.2f".format(java.util.Locale.ROOT, scale)) } }
     }
 
     override fun surfaceHint(width: Int, height: Int) { hintW = width; hintH = height }
@@ -213,14 +234,13 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
     }
 
     /** The bench reads a property or two straight from mpv (MpvBench). */
-    internal fun handleForBench(): Pointer = handle ?: Pointer.NULL
+    internal fun handleForBench(): Pointer = handle ?: Pointer.NULL   // the bench is single-threaded
 
     // ── the tracks (FR-R335-5/6): mpv's `track-list`, read as JSON ──
 
     private fun trackList(): List<Typed> {
         val l = lib ?: return emptyList()
-        val h = handle ?: return emptyList()
-        val json = Mpv.getString(l, h, "track-list") ?: return emptyList()
+        val json = lock.read { handle?.let { Mpv.getString(l, it, "track-list") } } ?: return emptyList()
         return parseTrackList(json)
     }
 
@@ -232,44 +252,49 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
     override val state: MacPlayerState
         get() {
             val l = lib ?: return MacPlayerState.EMPTY
-            val h = handle ?: return if (startFailed) MacPlayerState.EMPTY.copy(item = 2) else MacPlayerState.EMPTY
-            val now = System.nanoTime()
-            if (now - readAtNs < STATE_TTL_NS) return cached
-            readAtNs = now
-            val pause = Mpv.getFlag(l, h, "pause") ?: true
-            val forCache = Mpv.getFlag(l, h, "paused-for-cache") ?: false
-            val coreIdle = Mpv.getFlag(l, h, "core-idle") ?: true
-            val eof = Mpv.getFlag(l, h, "eof-reached") ?: false
-            val seeking = Mpv.getFlag(l, h, "seeking") ?: false
-            val pos = Mpv.getDouble(l, h, "time-pos") ?: 0.0
-            val dur = Mpv.getDouble(l, h, "duration")
-            val cacheEnd = Mpv.getDouble(l, h, "demuxer-cache-time")
-            val w = Mpv.getLong(l, h, "video-params/w")?.toInt() ?: 0
-            val hh = Mpv.getLong(l, h, "video-params/h")?.toInt() ?: 0
-            val drops = Mpv.getLong(l, h, "frame-drop-count") ?: 0L
-            val bitrate = Mpv.getLong(l, h, "video-bitrate") ?: 0L
-            if (forCache && !wasStalled) stalls++
-            wasStalled = forCache
-            val timeControl = when {
-                pause -> 0
-                eof -> 0
-                forCache || (coreIdle && item != 2) -> 1
-                else -> 2
-            }
-            cached = MacPlayerState(
-                positionMs = (pos * 1000).toLong().coerceAtLeast(0L),
-                durationMs = dur?.let { (it * 1000).toLong() } ?: -1L,
-                bufferedMs = cacheEnd?.let { (it * 1000).toLong() } ?: 0L,
-                timeControl = timeControl,
-                item = item,
-                ended = eof && item != 2,
-                firstFrame = firstFrame,
-                width = w, height = hh,
-                droppedFrames = drops, stalls = stalls, seeking = seeking,
-                observedBitrate = bitrate, wantsPlay = !pause,
-            )
-            return cached
+            // Read-locked, so a release waits for this read; one reader at a time, for the cache and the stall count it keeps.
+            return lock.read { synchronized(stateLock) { readState(l) } }
         }
+
+    private fun readState(l: MpvLib): MacPlayerState {
+        val h = handle ?: return if (startFailed) MacPlayerState.EMPTY.copy(item = 2) else MacPlayerState.EMPTY
+        val now = System.nanoTime()
+        if (now - readAtNs < STATE_TTL_NS) return cached
+        readAtNs = now
+        val pause = Mpv.getFlag(l, h, "pause") ?: true
+        val forCache = Mpv.getFlag(l, h, "paused-for-cache") ?: false
+        val coreIdle = Mpv.getFlag(l, h, "core-idle") ?: true
+        val eof = Mpv.getFlag(l, h, "eof-reached") ?: false
+        val seeking = Mpv.getFlag(l, h, "seeking") ?: false
+        val pos = Mpv.getDouble(l, h, "time-pos") ?: 0.0
+        val dur = Mpv.getDouble(l, h, "duration")
+        val cacheEnd = Mpv.getDouble(l, h, "demuxer-cache-time")
+        val w = Mpv.getLong(l, h, "video-params/w")?.toInt() ?: 0
+        val hh = Mpv.getLong(l, h, "video-params/h")?.toInt() ?: 0
+        val drops = Mpv.getLong(l, h, "frame-drop-count") ?: 0L
+        val bitrate = Mpv.getLong(l, h, "video-bitrate") ?: 0L
+        if (forCache && !wasStalled) stalls++
+        wasStalled = forCache
+        val timeControl = when {
+            pause -> 0
+            eof -> 0
+            forCache || (coreIdle && item != 2) -> 1
+            else -> 2
+        }
+        cached = MacPlayerState(
+            positionMs = (pos * 1000).toLong().coerceAtLeast(0L),
+            durationMs = dur?.let { (it * 1000).toLong() } ?: -1L,
+            bufferedMs = cacheEnd?.let { (it * 1000).toLong() } ?: 0L,
+            timeControl = timeControl,
+            item = item,
+            ended = eof && item != 2,
+            firstFrame = firstFrame,
+            width = w, height = hh,
+            droppedFrames = drops, stalls = stalls, seeking = seeking,
+            observedBitrate = bitrate, wantsPlay = !pause,
+        )
+        return cached
+    }
 
     override fun error(): String? = lastError
 
@@ -278,6 +303,10 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
 
     override fun debug(): String {
         val l = lib ?: return "mpv: ${Mpv.loadError}"
+        return lock.read { debugLine(l) }
+    }
+
+    private fun debugLine(l: MpvLib): String {
         val h = handle ?: return "mpv: no player"
         val codec = Mpv.getString(l, h, "video-codec") ?: Mpv.getString(l, h, "audio-codec-name") ?: "?"
         val hw = Mpv.getString(l, h, "hwdec-current") ?: "no"
@@ -302,6 +331,10 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
 
     override fun takeFrame(): Image? {
         val l = lib ?: return null
+        return lock.read { renderFrame(l) }
+    }
+
+    private fun renderFrame(l: MpvLib): Image? {
         val ctx = render ?: return null
         if (handle == null || audioOnly) return null
         if (l.mpv_render_context_update(ctx) and Mpv.RENDER_UPDATE_FRAME == 0L) return null
@@ -334,17 +367,23 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
 
     override fun release() {
         startFailed = false
-        frames.close()   // DEB-10156: the ring's memory goes now, not at the next GC
-        val l = lib ?: return
-        val h = handle ?: return
-        running.set(false)
-        l.mpv_wakeup(h)
-        events?.join(1_000); events = null
-        render?.let { l.mpv_render_context_free(it) }; render = null
-        l.mpv_terminate_destroy(h)
-        handle = null
-        item = 0; firstFrame = false
-        readAtNs = 0L; cached = MacPlayerState.EMPTY
+        val l = lib
+        if (l == null) { frames.close(); return }
+        // DEB-11349: the write lock waits for every read in flight (the store's polls run on a pool thread) and holds the next
+        // ones off until the handle is gone, so nothing is queued on mpv's dispatch when it is destroyed.
+        lock.write {
+            frames.close()   // DEB-10156: the ring's memory goes now, not at the next GC
+            val h = handle ?: return
+            handle = null
+            running.set(false)
+            l.mpv_wakeup(h)
+            events?.join(1_000); events = null
+            val ctx = render; render = null
+            ctx?.let { l.mpv_render_context_free(it) }
+            l.mpv_terminate_destroy(h)
+            item = 0; firstFrame = false
+            readAtNs = 0L; cached = MacPlayerState.EMPTY
+        }
     }
 
     /** One entry of `track-list` with its type, before the type is dropped. */

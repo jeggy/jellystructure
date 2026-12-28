@@ -148,4 +148,58 @@ class MpvPlayerTest {
             assertTrue("audio-fallback-to-null" to "yes" in options, "audioOnly=$audioOnly: $options")
         }
     }
+
+    /**
+     * DEB-11349 — a libmpv that counts the property reads in flight and notes how many there were when the handle was destroyed
+     * (the real one aborts with `queue_dtor: Assertion '!queue->lock_requests' failed`), and any call that comes after.
+     */
+    private class WatchedLibmpv {
+        val inFlight = java.util.concurrent.atomic.AtomicInteger()
+        @Volatile var inFlightAtDestroy = -1
+        @Volatile var destroyed = false
+        val callsAfterDestroy = java.util.concurrent.atomic.AtomicInteger()
+        val reading = java.util.concurrent.CountDownLatch(1)
+        private val event = com.sun.jna.Memory(64).also { it.clear() }
+
+        val lib: MpvLib = Proxy.newProxyInstance(MpvLib::class.java.classLoader, arrayOf(MpvLib::class.java)) { _, m, args ->
+            if (destroyed && m.name != "mpv_wakeup") callsAfterDestroy.incrementAndGet()
+            when (m.name) {
+                "mpv_create" -> com.sun.jna.Pointer(1)
+                "mpv_wait_event" -> { Thread.sleep(20); event }
+                "mpv_get_property", "mpv_get_property_string" -> {
+                    inFlight.incrementAndGet(); reading.countDown()
+                    try { Thread.sleep(5) } finally { inFlight.decrementAndGet() }
+                    if (m.returnType == Integer.TYPE) -1 else null
+                }
+                "mpv_terminate_destroy" -> { inFlightAtDestroy = inFlight.get(); destroyed = true; null }
+                else -> when (m.returnType) {
+                    java.lang.Long.TYPE -> 0L
+                    Integer.TYPE -> 0
+                    java.lang.Double.TYPE -> 0.0
+                    java.lang.Boolean.TYPE -> false
+                    else -> null
+                }
+            }
+        } as MpvLib
+    }
+
+    @Test
+    fun `leaving the player waits for a store poll on another thread and never reads a destroyed handle`() {
+        val watched = WatchedLibmpv()
+        val p = MpvPlayer(audioOnly = true, lib = watched.lib)
+        p.load("https://example.invalid/song.mp3")
+        val polling = java.util.concurrent.atomic.AtomicBoolean(true)
+        val poll = Thread {
+            while (polling.get()) { p.state; p.audioTracks(); p.demuxedBytes(); Thread.sleep(1) }
+        }.apply { isDaemon = true; start() }
+        try {
+            assertTrue(watched.reading.await(5, java.util.concurrent.TimeUnit.SECONDS), "the poll reached libmpv")
+            p.release()
+            assertTrue(watched.destroyed)
+            assertEquals(0, watched.inFlightAtDestroy, "a property read was still in flight when the handle was destroyed")
+            Thread.sleep(200)   // the poll keeps going after the release: a null handle is its answer, never a call
+            assertEquals(0, watched.callsAfterDestroy.get(), "libmpv was called after its handle was destroyed")
+            assertEquals(MacPlayerState.EMPTY, p.state)
+        } finally { polling.set(false); poll.join(2_000) }
+    }
 }
