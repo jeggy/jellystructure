@@ -1568,3 +1568,80 @@ body.fd-line #chrome { bottom: 122px; }
 .tl-pick .tl-pick-row.focused small { color: var(--bg); opacity: .72; }
 /* FR-15: a person's band heading leads with their face, 20 dp */
 .tl-band-h .tl-face { width: 40px; height: 40px; font-size: 20px; margin-right: 14px; align-self: center; }
+
+/* ================================================================================================
+   ONE FOCUS LOOK ON THE TV — promoted from the 2026-12-22 round (white face, no ring) and its
+   2026-12-28 addendum (a secondary button has no edge at rest). The rule is
+   specs/ravilo/requirements/one-focus-look-on-the-tv-white-face-no-ring.md; the round's REPORT.md (kept
+   under design/incoming/2026-12-22-tv-focus-one-look/) has the per-kind table and every number.
+
+   In focus a control's face turns white (var(--ink)) and its label dark (#0a0c13); nothing is drawn
+   round it and nothing glows. Controls grow 1.05; rows, cells and fields not at all. No control is
+   white at rest, and selected is a ✓, a bar or the shipped radio as well as a fill.
+
+   Scoped to #stage, the element Ravilo TV.html mounts the app in, so it wins over every rule above
+   whatever their order, and the directions pages that link this file keep the looks they argued.
+   NOT HERE: the picture answer (tiles, episode stills, cast faces, profile avatars, the top-bar avatar)
+   is the owner's open pick — b · white caption, recommended, or a · white edge — so those keep the
+   rules above until it is answered.
+   ================================================================================================ */
+#stage { --face: var(--ink); --face-ink: #0a0c13; --face-soft: rgba(10,12,19,.72);
+  --accent-dim: #3c2c8a; --on-accent-dim: #fff; --rest-soft: rgba(243,244,251,.14); --plate-rest: #7e818c; }
+[data-skin="midnight"] #stage { --accent-dim: #0a3d38; --rest-soft: rgba(234,252,255,.14); }
+/* noir's label on the dim accent is white: the shipped dark ink is 3.20 : 1 on #7a5b1f, white 6.28 */
+[data-skin="noir"] #stage { --accent-dim: #7a5b1f; --rest-soft: rgba(247,243,234,.14); }
+
+/* ---- resting looks the rule forces ------------------------------------------------------------- */
+/* the primary rests on the dim accent, not white: white means "the remote is here" */
+#stage .btn.primary { background: var(--accent-dim); color: var(--on-accent-dim); }
+/* the secondary rests on a soft fill, text at 14 %, NO EDGE; its label in text (the owner: "ugly bordering") */
+#stage .btn, #stage .btn.ghost { background: var(--rest-soft); border-color: transparent; color: var(--ink); }
+#stage .btn.danger { background: #e0393a; border-color: transparent; color: #fff; }
+#stage .btn.danger .ic { color: #fff; }
+/* selected chips and pills rest on the dim accent with a ✓; the inset accent edge goes (two strokes can never be drawn) */
+#stage .gchip.cur, #stage .facet.active, #stage .srcchip.cur { background: var(--accent-dim); color: var(--on-accent-dim); box-shadow: none; }
+#stage .gchip.cur::before, #stage .facet.active::before { content: '\2713'; margin-right: 8px; font-weight: 700; }
+/* a season is a place, like a tab: the dim accent and a 3 dp bar under the word (a ✓ on a season means watched) */
+#stage .spill.cur { background: var(--accent-dim); color: var(--on-accent-dim); box-shadow: none; }
+#stage .spill.cur::after { content: ''; position: absolute; left: 26px; right: 26px; bottom: 5px; height: 3px; border-radius: 2px; background: currentColor; }
+/* a tab or a Discover segment where you are: SemiBold and a 3 dp accent bar */
+#stage .navitem.cur, #stage .discseg .dseg.cur { position: relative; }
+#stage .navitem.cur::after, #stage .discseg .dseg.cur::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--accent); }
+/* the Studios / Networks logo plate rests at #7e818c, not near-white: a wall of near-white plates was a wall of things that look focused */
+#stage .taxo:not(.genre) .taxo-card, #stage .taxo-card:has(.taxo-logo) { background: var(--plate-rest); }
+
+/* ---- FOCUS: the white face ----------------------------------------------------------------------- */
+#stage .navitem.focused, #stage .search-ic.focused, #stage .profmenu .foc.focused, #stage .profmenu .pm-switch.focused,
+#stage .discseg .dseg.focused, #stage .dsearch.focused, #stage .rv-tr-close.focused, #stage .gchip2.focused,
+#stage .btn.focused, #stage .btn.primary.focused, #stage .btn.ghost.focused, #stage .btn.fetching.focused, #stage .btn.danger.focused,
+#stage .spill.focused, #stage .rs-chip.focused, #stage .ep-done.focused, #stage .dtab.focused, #stage .dpill.focused, #stage .ep-tog.focused,
+#stage .gchip.focused, #stage .bhmore.focused, #stage .ppview-close.focused, #stage .facet.focused, #stage .fsort.focused,
+#stage .key.focused, #stage .srcchip.focused, #stage .upchip.focused, #stage .up-missjump.focused, #stage .up-day.focused,
+#stage .studio.focused, #stage .tl-chip.focused, #stage .tile.seeall.focused .art {
+  background: var(--face); color: var(--face-ink); border-color: transparent; box-shadow: none; transform: scale(1.05); }
+/* rows, cells and fields fill a column or a grid: the face, and no growth (a settings row grown 5 % would move 32 dp) */
+#stage .dprow.focused, #stage .fpop .opt.focused, #stage .dgi.focused, #stage .rv-lang-opt.focused, #stage .tl-pick .tl-pick-row.focused,
+#stage .signin-field .inp.focused, #stage .hero-syn.dsyn.focused {
+  background: var(--face); color: var(--face-ink); border-color: transparent; box-shadow: none; transform: none; }
+/* the hero's buttons stand on a picture: the face carries the one shadow a face gets. The hero itself draws nothing (R374). */
+#stage .hero-body .btn.focused, #stage .dhero-body .btn.focused, #stage .ddt-hero .btn.focused { box-shadow: 0 24px 48px -12px rgba(0,0,0,.6); }
+/* every part of a face follows its label; a selected mark turns the face's ink */
+#stage .btn.focused .ic, #stage .btn.focused svg, #stage .ep-tog.focused svg, #stage .search-ic.focused svg, #stage .dsearch.focused svg,
+#stage .dprow.focused .sub, #stage .fpop .opt.focused .cnt-side, #stage .fpop .opt.focused .rar,
+#stage .dgi.focused .pt, #stage .dgi.focused .pn, #stage .dgi.focused .pr, #stage .fsort.focused .lb, #stage .tl-pick .tl-pick-row.focused .mk { color: var(--face-ink); }
+#stage .tl-pick .tl-pick-row.focused small { color: var(--face-soft); opacity: 1; }
+#stage .spill.focused .spill-prog { background: var(--face-ink); }
+#stage .facet.focused .cnt { background: var(--face-ink); color: var(--face); }
+#stage .navitem.cur.focused::after, #stage .discseg .dseg.cur.focused::after, #stage .spill.cur.focused::after, #stage .dtab.cur.focused::after { background: var(--face-ink); }
+/* the logo plate turns white; its logo is already dark ink */
+#stage .taxo.focused .taxo-card { background: var(--face); border-color: transparent; box-shadow: none; transform: scale(1.05); }
+#stage .taxo.genre.focused .taxo-card .taxo-wm, #stage .taxo.focused .taxo-wm { color: var(--face-ink); }
+/* the armed reset chip keeps its warning in the label, not in a ring */
+#stage .rs-chip.armed.focused { box-shadow: none; }
+/* the keyboard has no hover; its keys are controls */
+#stage .key.focused { transform: scale(1.05); }
+
+/* motion: 150 ms on the arrive curve, colour, fill and scale together; no spring. Reduced: jumps to its end value. */
+#stage .btn, #stage .gchip, #stage .facet, #stage .spill, #stage .key, #stage .srcchip, #stage .dtab, #stage .dpill, #stage .navitem, #stage .dseg {
+  transition: background-color .15s var(--ease), color .15s var(--ease), box-shadow .15s var(--ease), transform .15s var(--ease); }
+@media (prefers-reduced-motion: reduce) { #stage .focused { transition: none; } }

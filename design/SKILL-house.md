@@ -78,10 +78,15 @@ tracking. Do not introduce a fourth family, and do not swap a role.
   `noir`, plus `graphite`/`daylight` on the phone — `[data-skin]` on the root. A direction that only
   works in aurora is not done; noir in particular inverts the accent to amber.
 - **Focus is a class, not a pseudo-class.** Everything focusable gets `.focused`, driven by the app's
-  own focus engine, because a D-pad has no hover and no `:focus-visible` to lean on. The ring tokens
-  are `--ring` / `--ring-glow`; the established treatments are a 4 px ring plus `scale(1.05–1.07)` on
-  tiles and cards, and an **inverted fill** (`background: var(--ink); color: var(--bg)`) on chips,
-  nav items and pills. Reuse one of those two; a third treatment needs a reason in the report.
+  own focus engine, because a D-pad has no hover and no `:focus-visible` to lean on. **There is one
+  focus look on the TV: the face turns white (`var(--ink)`) and its label dark (`#0a0c13`); nothing is
+  drawn round it and nothing glows.** A button has no edge at rest — a secondary rests on a soft fill,
+  `text` at 14 % — so focus turns one fill into another and two strokes are never drawn. Controls grow
+  1.05, anything in a row of pictures 1.10, rows, cells and fields not at all; whatever rests on the
+  gutter grows away from it. A picture has no face: [its label becomes the white plate · or: it takes
+  one 3 dp white line flush inside its edge — whichever the owner picks]. No control is white at rest,
+  and selected is a ✓, a bar or a radio as well as a fill. A third treatment needs a reason in the
+  report. A computer and the web keep their 2 dp keyboard ring (R337) until a round draws them.
 - **Hover is not available on a TV and not reliable on a phone.** Any affordance that only appears on
   hover must have a focus and a touch equivalent drawn.
 - **Safe area.** TV panels and focused items stay inside the horizontal gutter (`raviloHPad`); no text
@@ -146,7 +151,7 @@ TV: `aurora`, `midnight`, `noir`. Phone: all five. Admin: light and dark.
   `--ink-soft` clears 6.9 everywhere. The admin's `--ink-dim` is ≈ 2.5 : 1 dark, 1.7 : 1 light.
 - **A label on an accent fill picks its ink per fill.** White on noir's amber `#f5b542` is 1.81,
   on midnight's teal `#19d6c6` 1.83, on daylight's `#e3e0fb` 1.29.
-- **The focus ring or the inverted fill reads ≥ 3 : 1 against both the tile and the page.**
+- **The focused face reads ≥ 3 : 1 against its own resting look and against the page.**
 - **State is never colour alone** — the `.badge` rule, widened to everything: selected, watched,
   error, offline and live carry text, a glyph or a shape as well.
 
@@ -161,7 +166,7 @@ off, `prefers-reduced-motion: reduce` on web and admin.
 
 - **Every motion a round draws names its reduced variant in the report**, one of three: *jumps to its
   end value*, *becomes a cut*, or *does not run*.
-- Focus keeps its end state — the ring and the `scale(1.05–1.07)` — and loses the travel.
+- Focus keeps its end state — the white face and its growth — and loses the travel.
 - Sheets and pushed pages appear as a cut; player chrome shows and hides as a cut; a skeleton shows
   and does not sweep; loaded content shows without a fade; the hero holds (no auto-advance, no
   Ken Burns, a slide change is a cut); row-open falls back to the one-line detail.
@@ -188,7 +193,7 @@ names live in shared `ravilo-ui`, so a round draws them anyway. The admin is rea
 
 | Surface | Text | Target |
 |---|---|---|
-| TV, 1920 stage at 100 % | 20 px (10 sp) for badges and captions only; 24 px for anything read to act | the 4 px ring stays |
+| TV, 1920 stage at 100 % | 20 px (10 sp) for badges and captions only; 24 px for anything read to act | the white face stays |
 | Phone | 13 sp; 11.5 sp for bottom-bar labels only | 48 × 48 dp hit, centred on what is drawn, which keeps its size |
 | Admin, `pointer: coarse` | fields 16 px | 44 px tall (`min-height`), icon-only 44 × 44, chips 36 to see / 44 to hit, 8 px between neighbours |
 | Mouse (desktop, web, admin) | as the page | the drawn size is the target |

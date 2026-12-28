@@ -1,5 +1,14 @@
 # TV focus — one look · REPORT
 
+> **Adopted and pruned to this file, 2026-12-28.** The rule is
+> `specs/ravilo/requirements/one-focus-look-on-the-tv-white-face-no-ring.md`. It is promoted into the TV
+> reference as the *ONE FOCUS LOOK ON THE TV* block at the foot of `design/ravilo/ravilo.css` (scoped to
+> `#stage`), with the 2026-12-28 addendum below (a secondary button rests on `text` at 14 %, no edge), and
+> into `design/SKILL-house.md`'s focus paragraph. **The picture answer is not promoted**: it is the owner's
+> open pick (b · white caption, recommended; a · white edge), and the tiles, stills, faces and avatars in
+> `ravilo.css` keep their old rules until it is answered. Every source, frame and PNG this report cites —
+> both picture answers included — is read from `39e484864`.
+
 A product-design round. It takes the owner's pick on DEB-9778, **white face, no ring**, from the player
 (the second pass) to every other screen of the TV app. It is not a pick-a-direction round: the look is
 decided. What it adds is the rule for each kind of focus stop, the rule on the real screens, and the one
