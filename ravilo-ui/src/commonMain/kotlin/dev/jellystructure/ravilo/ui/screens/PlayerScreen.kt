@@ -804,7 +804,7 @@ private fun BoxScope.PlayerStatusLayer(s: PlayerScreenState) = with(s) {
     // before a session is ready.
     if (handset) {
         HandsetGestureLayer(
-            enabled = !locked && !pickerOpen && !epRailOpen && !nextUpVisible && !calmMoreOpen && sessionState is PlayerSessionState.Ready,
+            enabled = !locked && !pickerOpen && !epRailOpen && !nextUpHoldsControls(calm, nextUpVisible) && !calmMoreOpen && sessionState is PlayerSessionState.Ready,
             brightness = handsetControls?.brightness, setBrightness = handsetControls?.setBrightness,
             volume = handsetControls?.volume, setVolume = handsetControls?.setVolume,
             fill = fillMode,

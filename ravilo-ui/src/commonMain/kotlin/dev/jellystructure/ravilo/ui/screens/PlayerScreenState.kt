@@ -1404,7 +1404,7 @@ internal class PlayerScreenState(
         // R350 (FR-R350-7) — the TV keeps its chrome while paused (and while scrubbing) too; the film going from
         // paused to playing re-arms the hide by any road (ChromeHideEffect keys on isPlaying as well as the wake).
         val hold = scrubbing || locked || !isPlaying
-        if (!pickerOpen && !nextUpVisible && !epRailOpen && !calmMoreOpen && !hold) hideChrome()
+        if (!pickerOpen && !nextUpHoldsControls(calm, nextUpVisible) && !epRailOpen && !calmMoreOpen && !hold) hideChrome()   // DEB-11209 (FR-23) — the calm player's card does not hold the controls
     }
 
     // R208 — auto-close the episode rail after inactivity. chromeRevision bumps on every D-pad input via wake(), so this

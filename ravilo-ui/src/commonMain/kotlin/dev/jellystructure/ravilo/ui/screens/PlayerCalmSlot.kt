@@ -105,6 +105,13 @@ internal fun calmSlotBottom(surface: CalmSurface): Dp {
 }
 
 /**
+ * DEB-11209 (DEB-11168 FR-23) — whether a Next-up card up keeps the controls up. The shipped player holds them (the card is the whole screen's business). The calm
+ * player's card shares the screen with the controls (FR-7) and the slot travels with them, so the controls hide on their own timer and the card goes back
+ * down; a tap on a handset's picture also hides them. Used by the hide timer and by the handset gesture layer.
+ */
+internal fun nextUpHoldsControls(calm: Boolean, nextUpVisible: Boolean): Boolean = !calm && nextUpVisible
+
+/**
  * DEB-11169 (DEB-11168 FR-23) — where the slot's foot stands: one gap above the bar while the controls are up ([calmSlotBottom]), on the chrome's own
  * foot while they are hidden — the line the row's bottom edge stands on, each surface's `padBottom`.
  */
