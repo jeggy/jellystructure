@@ -342,6 +342,8 @@ All additions are optional fields with defaults (R318).
 - **Samsung** draws the same as the TV (FR-8).
 - **New strings** go into every language table: *People*, *Clear*, *No videos with all of them*, and the count `n videos` (already added in FR-6).
 
+**Amendment 2026-12-28 (DEB-11098, Compose build).** On a phone, a computer and the web, the People control opens the same list the TV opens, drawn as an overlay under the header, not as a bottom sheet: one component serves every Compose platform, with the same rows, face and count. A tap toggles a person, Back (or a tap away from the list) closes it and the page has already updated. The sheet shape drawn in the people round (`.tlp-sheet`) is left for the Samsung build's own markup and for a later pass on the Compose phone if the owner wants it.
+
 ### FR-15 — Group by People
 
 - **Where it is.** *People* is a fifth value in the *Group* list, after *Decade* and before *None*. It is offered only

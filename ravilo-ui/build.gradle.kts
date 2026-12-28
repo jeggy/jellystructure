@@ -185,3 +185,8 @@ if (!desktopOnly) {
         systemProperty("robolectric.dependency.dir", robolectricAndroidAllDir.get().asFile.absolutePath)
     }
 }
+
+// DEB-11098 — a desktop test that writes a preference (TimelinePrefs) writes it here, never to the developer's own Ravilo data.
+tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+    systemProperty("ravilo.data.dir", layout.buildDirectory.dir("desktop-test-data").get().asFile.absolutePath)
+}

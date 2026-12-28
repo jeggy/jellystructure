@@ -1171,7 +1171,7 @@ internal fun popoverRowInk(colors: RaviloColors, focus: Float): PopoverRowInk = 
 
 /** The fill change follows the focus ring's FR-1 timing (DEB-2204): 200 ms on [RaviloMotion.EASE], a jump under reduced motion. */
 @Composable
-private fun rememberPopoverRowInk(focused: Boolean): PopoverRowInk {
+internal fun rememberPopoverRowInk(focused: Boolean): PopoverRowInk {
     val focus by animateFloatAsState(
         if (focused) 1f else 0f,
         if (LocalReducedMotion.current) snap() else tween(RaviloMotion.FOCUS_RING_MS, easing = RaviloMotion.EASE),

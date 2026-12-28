@@ -61,6 +61,7 @@ import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.shared.tv.Channel
+import dev.jellystructure.shared.tv.ChannelLayout
 import dev.jellystructure.shared.tv.HomeFeed
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.RowKind
@@ -124,7 +125,8 @@ class ChannelStore(private val apiClient: TvApiClient) {
             WatchedBus.patches.collect { patch ->
                 val s = _state.value as? HomeState.Loaded ?: return@collect
                 _state.value = HomeState.Loaded(s.feed.copy(
-                    rows = s.feed.rows.map { r -> r.copy(items = r.items.map { it.applyWatchedPatch(patch) }.distinctBy { it.id }) }
+                    rows = s.feed.rows.map { r -> r.copy(items = r.items.map { it.applyWatchedPatch(patch) }.distinctBy { it.id }) },
+                    timeline = s.feed.timeline?.let { t -> t.copy(items = t.items.map { it.applyWatchedPatch(patch) }) },   // DEB-11098
                 ))
             }
         }
@@ -195,6 +197,7 @@ fun ChannelScreen(
     val firstTileFR  = remember { FocusRequester() }
     // DEB-10006 (FR-R280-3) — the failure card's first button, so Down from the bar has the card to go back to.
     val failureFR    = remember { FocusRequester() }
+    val timelineHeaderFR = remember { FocusRequester() }   // DEB-11098 — a Timeline page's first header control
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val barScrolled by remember { derivedStateOf {
         listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
@@ -238,7 +241,16 @@ fun ChannelScreen(
                 is HomeState.Loaded -> {
                     val hasHero = s.feed.heroes.isNotEmpty()
                     val nonEmpty = s.feed.rows.filter { it.items.isNotEmpty() }
-                    if (!hasHero && nonEmpty.isEmpty()) {
+                    // DEB-11098 (DEB-11072 FR-6) — a Timeline collection whose feed carries `timeline` is drawn as the Timeline page;
+                    // an older server's feed has none, and the page is Rows.
+                    val timeline = if (channel.layout == ChannelLayout.TIMELINE) s.feed.timeline else null
+                    if (timeline != null && timeline.items.isNotEmpty()) {
+                        TimelineBody(
+                            channel = channel, feed = s.feed, timeline = timeline, store = store, listState = listState,
+                            firstTileFR = firstTileFR, headerFR = timelineHeaderFR, barFR = channelBarFR,
+                            onItemSelect = onItemSelect, onSeeAll = onSeeAll,
+                        )
+                    } else if (!hasHero && nonEmpty.isEmpty() || timeline != null) {
                         // DEB-9888 (FR-2) — nothing here can take focus, so the bar keeps it: the loading bar that held it
                         // has just left the composition, and this page's own bar is the only thing a key can reach.
                         LaunchedEffect(Unit) { channelBarFR.requestFocusAwaiting(maxFrames = 5) }
@@ -384,7 +396,9 @@ fun ChannelScreen(
                             // Same root cause + fix as HomeScreen's identical AppBar.onDown bridge. Scroll to
                             // the top first (same idiom as this screen's own backToTopOnBack above) so the hero
                             // is back in composition before focusing it.
-                            if (hasHero) {
+                            if (channel.layout == ChannelLayout.TIMELINE && s.feed.timeline != null) {
+                                runCatching { timelineHeaderFR.requestFocus() }   // DEB-11098 (FR-7) — Down from the bar is the header's controls
+                            } else if (hasHero) {
                                 scope.launch {
                                     runCatching { listState.scrollToItem(0) }
                                     runCatching { heroFR.requestFocus() }
