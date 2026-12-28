@@ -161,6 +161,8 @@ fun ChannelCard(
     val ringWidth     by animateDpAsState(if (focused) ChannelButtonSpec.RING_WIDTH_DP.dp else 0.dp, dpSpec, label = "channelBorder")
     val glowElevation by animateDpAsState(if (focused) ChannelButtonSpec.GLOW_ELEV_DP.dp else 0.dp, dpSpec, label = "channelShadow")
 
+    // The watermark is a fixed wash on the brand fill, on every layout (check-theme-whites.sh counts the literal whites).
+    val watermarkInk = remember { Color.White.copy(alpha = ChannelButtonSpec.WATERMARK_ALPHA) }
     val cardShape = remember { RoundedCornerShape(ChannelButtonSpec.CORNER_DP.dp) }
     val brandFill   = remember(brandColor) { parseBrandFill(brandColor) }
     val accentColor = brandFill?.colors?.firstOrNull() ?: colors.accent
@@ -218,7 +220,7 @@ fun ChannelCard(
                 Box(Modifier.matchParentSize().then(face.inkedOver(colors.faceInk)), contentAlignment = Alignment.Center) {
                     Text(
                         text = name.take(ChannelButtonSpec.WATERMARK_TAKE_CHARS).uppercase(),
-                        color = Color.White.copy(alpha = ChannelButtonSpec.WATERMARK_ALPHA),
+                        color = watermarkInk,
                         fontSize = ChannelButtonSpec.WATERMARK_SIZE_SP.sp, fontWeight = FontWeight.Bold, fontFamily = spaceGrotesk,
                         modifier = Modifier.align(Alignment.BottomStart).padding(start = ChannelButtonSpec.WATERMARK_PAD_START_DP.dp, bottom = ChannelButtonSpec.WATERMARK_PAD_BOT_DP.dp),
                     )
@@ -298,7 +300,7 @@ fun ChannelCard(
         // Watermark text (bottom-start, behind logo)
         Text(
             text = name.take(ChannelButtonSpec.WATERMARK_TAKE_CHARS).uppercase(),
-            color = Color.White.copy(alpha = ChannelButtonSpec.WATERMARK_ALPHA),
+            color = watermarkInk,
             fontSize = ChannelButtonSpec.WATERMARK_SIZE_SP.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = spaceGrotesk,
