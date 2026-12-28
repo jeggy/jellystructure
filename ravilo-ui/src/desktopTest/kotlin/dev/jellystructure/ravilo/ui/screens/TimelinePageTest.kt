@@ -150,6 +150,27 @@ class TimelinePageTest {
         }
     }
 
+    @Test fun `a People pick narrows On this day`() {
+        val t = TimelineOnThisDay.today()
+        fun on(y: Int) = "%04d-%02d-%02d".format(y, t.month, if (t.month == 2 && t.day == 29) 28 else t.day)
+        val dated = listOf(card("Echo walk", on(t.year - 3), 600, "-1"), card("Echo swim", on(t.year - 9), 600, "-2"))
+        page(f = feed().let { it.copy(timeline = it.timeline!!.copy(items = dated)) }) {
+            fun pick(name: String) {
+                onNodeWithTag(TIMELINE_PEOPLE_TAG, useUnmergedTree = true).performClick(); waitForIdle()
+                onNode(hasText(name) and hasAnyAncestor(hasTestTag("timeline-list")), useUnmergedTree = true).performClick(); waitForIdle()
+                onRoot().performKeyInput { pressKey(Key.Back) }; waitForIdle()
+            }
+            assertTrue(text("On this day · 2 videos"), "both before any pick")
+            pick("Anna")
+            assertTrue(text("On this day · 1 video") && text("Echo walk") && !text("Echo swim"), "Anna's video only")
+            onNodeWithTag(TIMELINE_CLEAR_TAG, useUnmergedTree = true).performClick(); waitForIdle()
+            assertTrue(text("On this day · 2 videos"), "Clear restores both")
+            pick("Anna"); pick("Ben")
+            assertTrue(!text("On this day"), "no video credits both")
+            assertTrue(text("No videos with all of them"))
+        }
+    }
+
     @Test fun `a feed with no timeline is drawn as rows`() = runSkikoComposeUiTest(size = Size(1100f, 800f), density = Density(1f)) {
         val rowsFeed = HomeFeed(heroes = emptyList(), channels = emptyList(), rows = listOf(dev.jellystructure.shared.tv.Row(id = "r1", title = "Shelf", items = videos.take(2))), autoAdvanceSeconds = 0)
         val api = fakeTvApiClient { if (it.startsWith("/api/tv/channel/")) RaviloWireJson.encodeToString(HomeFeed.serializer(), rowsFeed) else null }
