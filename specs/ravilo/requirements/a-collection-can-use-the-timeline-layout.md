@@ -351,6 +351,18 @@ All additions are optional fields with defaults (R318).
 
 **Amendment 2026-12-28 (DEB-11098, Compose build).** On a phone, a computer and the web, the People control opens the same list the TV opens, drawn as an overlay under the header, not as a bottom sheet: one component serves every Compose platform, with the same rows, face and count. A tap toggles a person, Back (or a tap away from the list) closes it and the page has already updated. The sheet shape drawn in the people round (`.tlp-sheet`) is left for the Samsung build's own markup and for a later pass on the Compose phone if the owner wants it.
 
+**Amendment 2026-12-28 (Bárður, on the amendment above).** That amendment holds for a **computer and the web**, where
+no sheet was drawn. It does not hold for the **phone**. The owner chose the phone's People control on the round's
+pictures (decision `7c8d8462`), and those pictures open it as a bottom sheet (`phone-A-02-picker-sheet`). A change a
+viewer would notice to a picture the owner picked is the owner's to make, not the build's. So, on a phone (portrait,
+handset), the People control opens the shipped handset sheet (`HandsetSheet`, the component behind the season and More
+sheets):
+- the sheet's title is *People*, with one row per person: face or initials, the name, `n videos`, and a check when picked;
+- a tap toggles that person, and the page behind the sheet updates at once;
+- dismissing the sheet (a swipe down, a tap outside it, or Back) keeps the picks.
+
+The overlay stays the interim on the phone until that follow-up lands (DEB-11072).
+
 ### FR-15 — Group by People
 
 - **Where it is.** *People* is a fifth value in the *Group* list, after *Decade* and before *None*. It is offered only
