@@ -4,6 +4,7 @@ package dev.jellystructure.ui
 
 import dev.jellystructure.media.ArtworkTarget
 import dev.jellystructure.media.CropBox
+import dev.jellystructure.media.StudioResize
 import dev.jellystructure.media.TextLayer
 import dev.jellystructure.media.TextLayout
 import dev.jellystructure.media.ArtworkText
@@ -146,7 +147,13 @@ internal fun openArtworkStudio(
     host.setAttribute("role", "dialog"); host.setAttribute("aria-modal", "true")
     document.body?.appendChild(host)
     asLockScroll(true)
-    asOnResize { if (studioDraft === d) studioRender() }
+    var lastWidth = window.innerWidth
+    asOnResize {
+        val w = window.innerWidth
+        // The phone keyboard fires resize with the width unchanged; a redraw would replace the box being typed in (FR-6.7).
+        if (studioDraft === d && StudioResize.shouldRedraw(asFieldFocused(OVERLAY_ID), lastWidth, w)) studioRender()
+        lastWidth = w
+    }
     studioRender()
     if (restore != null && d.picked != null && !textOnly) loadRecipePicture(d)
     else if (!textOnly) scope.launch { startPick(d) }

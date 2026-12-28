@@ -99,3 +99,4 @@ internal fun asPointer(el: JsAny, cb: (String, Double, Double, Double) -> Unit):
 internal fun asRect(el: JsAny): String = js("{ const r = el.getBoundingClientRect(); return r.left + ',' + r.top + ',' + r.width + ',' + r.height; }")
 internal fun asLockScroll(on: Boolean): Unit = js("{ document.body.style.overflow = on ? 'hidden' : ''; }")
 internal fun asOnResize(cb: () -> Unit): Unit = js("window.addEventListener('resize', cb)")
+internal fun asFieldFocused(rootId: String): Boolean = js("{ const a = document.activeElement, r = document.getElementById(rootId); return !!(a && r && r.contains(a) && /^(INPUT|TEXTAREA|SELECT)\$/.test(a.tagName)); }")
