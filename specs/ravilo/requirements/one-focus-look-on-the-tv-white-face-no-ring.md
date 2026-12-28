@@ -128,6 +128,11 @@ None of these grows. Each takes FR-1's face across its whole row in focus.
 - **A dialog** opens over 200 ms (scrim and card fade in, the card rises 12 dp), a cut under reduced motion, and focus
   lands on the safe button already white.
 
+  **Amended 2026-12-28 (DEB-11470).** "The safe button" is for a dialog that is only buttons (*Cancel* · confirm). The
+  **sign-out choice** is the exception, because R340 FR-R340-3 gives it a default: focus lands on the chosen radio row,
+  *Only {name}*, already white, and not on *Cancel*. That is safe as well as the default: OK on the row only chooses it
+  and signs nobody out, and the confirm button is a separate press. Back still cancels (FR-R340-5 is unchanged).
+
 ### FR-5 — Cards and cells that are not pictures
 
 - **Channel card:** `accent` at 28 % over `card`, logo and name in `text`. In focus a white face, with the name, the
@@ -142,6 +147,15 @@ None of these grows. Each takes FR-1's face across its whole row in focus.
 - **Synopsis block** (where it is still a focus stop): text `textSecondary`, no face at rest. The face's padding is
   reserved, so nothing moves. In focus a white face behind the block, the text `faceInk`, and *More* `faceInk`
   SemiBold. Does not grow.
+
+**Amended 2026-12-28 (DEB-11472).** *A re-inked logo is a logo with a transparent ground; an opaque one keeps its
+colour.* A tint over an opaque logo fills its whole box, so a red tile became a plain `faceInk` square on the white face
+(found on Stue TV, the guide's channel column; the Channel card has the same defect). Both places now probe the loaded
+picture: drawn small, if **30 % or more of it is transparent** (alpha under half) it is a wordmark or a mark and is
+re-inked in `faceInk` as above; otherwise (a tile, a badge, a disc with its corners) it keeps its own colours on the
+white face. Until the picture has loaded it is not inked. This also settles the **guide's channel cell**: its number,
+name and category are `faceInk` as written, and its logo follows this rule. The probe lives in one place and is
+the only decision: no per-channel flag and nothing on the wire.
 
 ### FR-6 — Noir's label on the dim accent is white
 
