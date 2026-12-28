@@ -79,7 +79,7 @@ class TvRowFaceTest {
         assertTrue(near(centre(SIGN_OUT_RADIO_DOT), ink), "focused the dot is faceInk, was ${centre(SIGN_OUT_RADIO_DOT)}")
     }
 
-    @Test fun `the switch's On is a filled pill with the knob right, Off an outlined one, and both are faceInk in focus`() = runComposeUiTest {
+    @Test fun `the switch's On is a filled pill with the knob right, Off an outlined one, and in focus On is a faceInk pill with a face-coloured knob and Off stays faceInk`() = runComposeUiTest {
         val fr = FocusRequester()
         tv { Box(Modifier.width(600.dp)) { ToggleRow("Autoplay", checked = true, focusRequester = fr, onToggle = {}) } }
         waitForIdle()
@@ -89,7 +89,8 @@ class TvRowFaceTest {
         assertTrue(knob.positionInRoot.x + knob.size.width >= pill.positionInRoot.x + pill.size.width - 20f, "On has its knob on the right")
         runOnIdle { fr.requestFocus() }
         waitForIdle()
-        assertTrue(near(centre(TV_SWITCH_KNOB_ON), ink), "focused On's knob is faceInk")
+        assertTrue(near(extremes(TV_SWITCH_ON).first, ink), "focused On's pill is faceInk")
+        assertTrue(!near(centre(TV_SWITCH_KNOB_ON), ink) && near(centre(TV_SWITCH_KNOB_ON), AuroraColors.text), "focused On's knob is the face colour so it reads on the pill, was ${centre(TV_SWITCH_KNOB_ON)}")
     }
 
     @Test fun `the switch's Off is an outlined pill with the knob left, and its knob is faceInk in focus`() = runComposeUiTest {

@@ -1947,29 +1947,33 @@ private fun SectionHeader(title: String) {
 
 /**
  * DEB-11330 (FR-4) — the TV's switch: a pill with the word and a knob. On is `accentDim` with the word on the left of a knob on the right; Off is outlined with
- * the knob on the left and the word on the right, so On and Off differ by fill, position and word. The row's ink turns every line `faceInk` in focus, so On
- * stays a filled pill and Off an outlined one.
+ * the knob on the left and the word on the right, so On and Off differ by fill, position and word. In focus the switch is redrawn in `faceInk` — On a filled pill
+ * whose word and knob are the face's own colour (`text`) so they read on it, Off an outlined pill with word and knob `faceInk`. The row's ink does not reach the
+ * switch (DEB-11468): a `SrcIn` over a filled pill would turn the pill, the word and the knob one colour.
  */
 @Composable
-internal fun TvSwitch(checked: Boolean) {
+internal fun TvSwitch(checked: Boolean, focused: Boolean) {
     val colors = RaviloTheme.colors
     val shape = RoundedCornerShape(50)
+    val fill = if (focused) colors.faceInk else colors.accentDim
+    val onInk = if (focused) colors.text else colors.onAccentDim
+    val offInk = if (focused) colors.faceInk else colors.textSecondary
     val knob: @Composable () -> Unit = {
-        Box(Modifier.size(14.dp).background(if (checked) colors.onAccentDim else colors.textSecondary, CircleShape).testTag(if (checked) TV_SWITCH_KNOB_ON else TV_SWITCH_KNOB_OFF))
+        Box(Modifier.size(14.dp).background(if (checked) onInk else offInk, CircleShape).testTag(if (checked) TV_SWITCH_KNOB_ON else TV_SWITCH_KNOB_OFF))
     }
     Row(
         Modifier.testTag(if (checked) TV_SWITCH_ON else TV_SWITCH_OFF)
-            .then(if (checked) Modifier.background(colors.accentDim, shape) else Modifier.border(1.5.dp, colors.textSecondary, shape))
+            .then(if (checked) Modifier.background(fill, shape) else Modifier.border(1.5.dp, offInk, shape))
             .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (checked) {
-            Text(str("on"), color = colors.onAccentDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(str("on"), color = onInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             knob()
         } else {
             knob()
-            Text(str("off"), color = colors.textSecondary, fontSize = 12.sp)
+            Text(str("off"), color = offInk, fontSize = 12.sp)
         }
     }
 }
@@ -2013,8 +2017,7 @@ internal fun ToggleRow(
                 onUp = onUp,
                 onDown = onDown,
             )
-            .padding(horizontal = if (deskLayout) 14.dp else 20.dp, vertical = if (deskLayout) 11.dp else 16.dp)
-            .then(look.ink()),
+            .padding(horizontal = if (deskLayout) 14.dp else 20.dp, vertical = if (deskLayout) 11.dp else 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2023,7 +2026,7 @@ internal fun ToggleRow(
         // measured, squeezing the pill to near-zero width and wrapping its text one letter per line.
         // weight(1f) reserves the pill's own natural size first and lets the label wrap into the
         // remainder instead, on any screen width.
-        Row(Modifier.weight(1f).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).padding(end = 12.dp).then(look.ink()), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 label,
                 color = if (focused || deskLayout) colors.text else colors.textSecondary,
@@ -2038,7 +2041,7 @@ internal fun ToggleRow(
             }
         }
         if (deskLayout) DeskSwitch(checked)
-        else if (look.tv) TvSwitch(checked)
+        else if (look.tv) TvSwitch(checked, focused)
         else Box(
             modifier = Modifier
                 .background(if (checked) colors.accent else colors.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(50))
