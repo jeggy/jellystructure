@@ -168,8 +168,9 @@ proof is Playwright and the emulator, not a JVM or linuxX64 test.
 
 This spec matches Samsung to Android TV. Android TV's focus changes ([`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md)), so:
 
-- **FR-3:** a tile still scales 1.10, over 0.15 s, by `opacity` and `transform` only. The 6 px ring and the glow go,
-  and the tile takes the picture answer the owner picks (that spec's FR-7).
+- **FR-3:** a tile still scales 1.10, over 0.15 s, by `opacity` and `transform` only. **The glow goes.** The 6 px
+  ring inside the edge in `#8e82ff` stays, because it is already the owner's picture answer of 2026-12-28 at 2 px per dp:
+  one 3 dp line in the theme's ring colour (that spec's FR-7).
 - **FR-4:** *nav items, settings choices and buttons keep their own focus look* is replaced. They take the white face
   (`#fff`, label `#0a0c13`), as on Android TV, and nothing is drawn outside them. A primary button rests on the dim
   accent and turns white in focus, not the accent. A secondary button is the soft fill with no edge.

@@ -35,9 +35,9 @@ rule for every kind of TV focus stop. This spec adopts that rule, with one chang
 - **Still holds, unamended:** R350 FR-R350-8 (every focus stop shows focus, now by the face), R374 FR-R374-1 (the hero
   draws nothing), R223 FR-R223-1 (a focused season pill is visibly focused whether selected or not), R298 FR-R298-1,
   `focus-rings-and-loaded-content-fade-in.md` FR-3, FR-4 and FR-7.
-- **Open with the owner (2026-12-28):** what a picture does in focus, FR-7. Decision `e9ec2279`. The pictures are
-  inline on this task. **b · white caption** is recommended, and it is what gets built if he has not answered when FR-7's
-  piece starts.
+- **The picture answer is the owner's** (2026-12-28, on this task, from the round's pictures shown inline): *"Theme
+  coloured edge is prefered here instead of white."* A picture takes option a's edge in the theme's ring colour (FR-7).
+  The card that asked (decision `e9ec2279`) was withdrawn as answered.
 
 ## Requirements
 
@@ -64,7 +64,7 @@ Every focus stop on the TV that has a face of its own draws, in focus:
 player may adopt it later. That is a refactor, not part of this spec.
 
 **The one shadow.** A face that stands on a picture (the title page's hero buttons over the backdrop) adds a 12 dp
-shadow under the face in focus. Nothing else casts one, except the lifted picture of FR-7 b.
+shadow under the face in focus. Nothing else casts one.
 
 ### FR-2 — A button has no outline at rest
 
@@ -146,21 +146,31 @@ None of these grows. Each takes FR-1's face across its whole row in focus.
 noir's resting primary label is already under 4.5 : 1. With selected chips on the dim accent (FR-3), the gap would
 spread. White is 6.28 : 1. This is a theme token, so it holds on every layout that draws the dim accent.
 
-### FR-7 — A picture in focus *(the owner's pick, decision `e9ec2279`)*
+### FR-7 — A picture in focus takes one edge in the theme's colour
+
+*The owner's answer, 2026-12-28, on DEB-11324, to the round's two drawn options (b · white caption, recommended; a ·
+white edge): "Theme coloured edge is prefered here instead of white." So it is option a's edge, in the theme's colour.*
 
 A poster, landscape, square, episode card, cast face, profile avatar, Apps tile or Coming Soon card has no face to
-turn white. Under either answer it grows **1.10**, over FR-1's 150 ms, with no glow and no ring outside it.
+turn white. In focus it:
 
-- **b · white caption** *(recommended; built if unanswered)*. The picture lifts on a shadow. The title under it, with
-  its meta line for an episode card and its name and role for a cast face (centred), becomes a **white plate** with
-  `faceInk` text. The label sits 12 dp in from the picture's edge at rest too, so the plate never moves it. A
-  progress bar on the picture stays as it is.
-- **a · white edge.** One 3 dp white line flush inside the picture's own edge (inside the circle for a face), with
-  no gap and no glow.
+- grows **1.10** over FR-1's 150 ms on `EASE`, with no spring;
+- draws **one 3 dp line in the theme's `focusRing` colour**, flush inside the picture's own edge on its corner radius
+  (inside the circle for a face), with **no gap, no glow and nothing outside the picture**. Aurora's is `#8E82FF`,
+  midnight's `#28E6D6`, noir's `#FFCF6B`, graphite's `#4F8EF0`;
+- keeps its label under it as it rests: the title in `textSecondary` Medium, unchanged, with no plate. A progress bar
+  on the picture stays as it is.
 
-**The top-bar avatar** is the one picture with no label: under b it becomes a white disc with the viewer's initial in
-`faceInk`, and under a it takes the line. It grows 1.05. **The See-all tile** is not a picture: `card` with its → in
-`accent` and words in `text`, it takes the white face, and grows 1.10 with its row.
+The line is permanent and only its alpha animates (the focus-ring spec's FR-1 rule), so focus never adds or removes a
+modifier. It is today's `Tile` ring with the glow, the spring and the 0 → 3 dp width animation taken out.
+
+**The top-bar avatar** is the one picture with no label. It takes the same line inside its 40 dp circle, and grows
+1.05. **The See-all tile** is not a picture: it is `card` with its → in `accent` and its words in `text`. It takes the
+white face, and grows 1.10 with its row.
+
+*Not measured by the round:* the round measured a white edge, not this one. Rannvá's narrow redraw (FR-12) adds the
+theme-coloured edge against a near-white and a near-black poster in all four themes. If one theme's ring colour
+cannot be seen against a near-white poster, that is a finding for the owner, not a quiet change of colour.
 
 ### FR-8 — No control is white at rest on the TV
 
@@ -202,7 +212,8 @@ Rannvá's, in one narrow addition to her round, and no new direction:
   near-black backdrop and on the four themes, and on the round's button sheet. She names the value. FR-2 and FR-11 take
   it.
 - Land the round's proposed focus paragraph in `design/SKILL-house.md` (round `REPORT.md`, § New wording), with
-  FR-2's *no edge at rest* in place of *a resting edge is an inset shadow*, and the picture answer the owner picks.
+  FR-2's *no edge at rest* in place of *a resting edge is an inset shadow*. The picture sentence is FR-7's: *one 3 dp
+  line in the theme's ring colour flush inside its edge*.
 - Promote the round into the TV mockup and prune `design/incoming/2026-12-22-tv-focus-one-look/` at adoption, per
   `design/PROCESS.md`.
 
@@ -214,7 +225,7 @@ One piece per row, each `blocked` by the one before it on the same seat.
    resting token, `RaviloButton`'s TV branch, the title pages' hero shadow, noir's `onAccentDim`, and the destructive
    button. This fixes the owner's photo on Android TV and Ravilo Web.
 2. **Chips, pills, tabs and the top bar** (FR-3). Home's bar is the next most-seen surface.
-3. **Pictures** (FR-7, the owner's pick), with the See-all tile. In parallel with piece 2.
+3. **Pictures** (FR-7, the theme-coloured edge), with the See-all tile. In parallel with piece 2.
 4. **Rows, fields, dialogs, cards and cells** (FR-4, FR-5, FR-8's count, FR-9).
 5. **Samsung** (FR-11).
 

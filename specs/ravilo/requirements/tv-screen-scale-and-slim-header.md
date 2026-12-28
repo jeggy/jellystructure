@@ -408,9 +408,8 @@ on the lab TV goes to the QA ticket.
 FR-11's ring, 2 dp outside the circle, is replaced on both bars:
 
 - **Search** is a white disc in focus, its glyph in `#0a0c13`, with nothing outside the circle.
-- **The avatar** takes the picture answer the owner picks:
-  - **b:** a white disc with the viewer's initial in `#0a0c13`;
-  - **a:** a 3 dp white line inside the circle.
+- **The avatar** takes the picture answer the owner picked on 2026-12-28: one 3 dp line in the theme's `focusRing`
+  colour, inside the circle.
 
-Both grow 1.05. The problem FR-11 fixed (a ring on the accent fill that couldn't be seen from the sofa) cannot recur,
-because nothing is drawn round either circle. The rules are in [`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md), FR-3 and FR-7.
+Both grow 1.05. The problem FR-11 fixed (a ring on the accent fill that couldn't be seen from the sofa) cannot recur:
+nothing is drawn round either circle, and the avatar's line sits on the picture, not on an accent fill. The rules are in [`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md), FR-3 and FR-7.
