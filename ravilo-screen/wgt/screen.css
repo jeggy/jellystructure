@@ -331,9 +331,10 @@
     /* DEB-11099 (DEB-11072 FR-8, FR-14, FR-15) — the Timeline page: the TV's page (design/ravilo/ravilo.css `.tl-*`, the 2026-12-27 rounds) in this client's
        DOM. Bands are Home rows; the header's chips are Browse's sort chip (they do not grow in focus); a list is Browse's sort list. The Samsung floor
        holds: no grid, no flex gap, no filter, no CSS variables. */
+    /* the h1 rule carries `#shell-body` because Settings' `#shell-body h1 { margin: 0 0 8px }` outranks a class rule and took the 40 px gap off the name (DEB-11369) */
     .tl-page { position: relative; }
     .tl-hdr { position: relative; display: flex; align-items: center; height: 64px; white-space: nowrap; }
-    .tl-hdr h1 { margin: 0 40px 0 0; font-size: 56px; line-height: 64px; font-weight: 700; letter-spacing: -1.2px; color: #F3F4FB; }
+    #shell-body .tl-hdr h1 { margin: 0 40px 0 0; font-size: 56px; line-height: 64px; font-weight: 700; letter-spacing: -1.2px; color: #F3F4FB; }
     .tl-chip { display: flex; align-items: center; box-sizing: border-box; height: 64px; padding: 0 24px 0 28px; margin-right: 20px; border-radius: 36px; background: #202431; color: #AEB4CB; font-size: 28px; }
     .tl-chip.focused { color: #F3F4FB; box-shadow: 0 0 0 4px #8e82ff; }
     .tl-chip.picked { color: #F3F4FB; padding-left: 12px; }
