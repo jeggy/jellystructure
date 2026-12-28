@@ -220,8 +220,58 @@ faults the round found in the same change.
 stays read-only, as it ships. B2's "editable number" has never been built; that gap is older than this amendment and is not
 closed here.
 
+### Amendment 2026-12-28 — a hidden channel on the desktop is marked, not dimmed (DEB-8330)
+
+This replaces the *"Not changed: the desktop's hidden-row fade"* line of the 2026-12-12 amendment.
+- Drawn in round DEB-11440 (`design/incoming/2026-12-28-admin-three-marks/`: `marks-round.css` §5 and `REPORT.md`).
+  The rules below are its `:where(.m3-la)` rules, with the `:where()` dropped.
+- The look is option **A**, the round's recommendation. It is the owner's decision `c329ef17` (bundle `0473aa21`,
+  open until 2027-01-04). If no answer has come by then, A is built as written.
+- If he picks B (muted `--ink-soft` text and a grey logo), B11 is rewritten here before the build.
+
+**Measured** by the round, composited over the card: the shipped `.5` fade puts a hidden row's name at 4.07 : 1 (dark) and
+3.22 : 1 (light), and *Hidden* at 2.43 / 2.12. The `.55` fade on an unavailable row puts its name at 4.60 / 3.84. The floor
+is 4.5 : 1, and no opacity value rescues *Hidden*.
+
+- **B11 — on a desktop, a hidden or unavailable row is drawn at full ink, and marked.**
+  - **No fade.** The `opacity` declarations go from `.lineup tr.off td` and `.lineup tr.removed td`. The unavailable row
+    keeps its `--bad` 10 % wash. The phone's cards already set `opacity: 1`, so they are unchanged.
+  - The fenced `.lineup tr.off.new td { opacity: 1 }` (FR-12 of the radio amendment) stays as it is. It is now
+    redundant, and harmless.
+  - **Hidden: a dashed rule down the row's left edge.** Above 640 px:
+    ```css
+    .lineup tr.off td:first-child {
+      background-image: repeating-linear-gradient(180deg, var(--ink-soft) 0 5px, transparent 5px 9px);
+      background-size: 3px 100%; background-repeat: no-repeat; background-position: left top;
+    }
+    ```
+    - It is 3 px, 5 on and 4 off, in `--ink-soft`: 5.35 : 1 (dark) and 5.77 : 1 (light) against the card.
+    - It is a background, not a border. Under `border-collapse`, a border on one row's first cell would shift that
+      column in every row.
+    - It outranks the hover rule (`.lineup tr:hover td`), so the rule stays drawn under the pointer.
+    - A hidden channel that is still badged *new* carries the rule too, at full strength. It is hidden.
+  - **Unavailable: a solid rule in the bad colour.** Above 640 px:
+    - `.lineup tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--bad); }`, which is 4.44 : 1 in dark.
+    - In light, `--bad` is 2.40 : 1 on the wash, so the rule uses the light theme's shipped bad ink instead:
+      `[data-theme="light"] .lineup tr.removed td:first-child { box-shadow: inset 3px 0 0 #ad3528; }` (5.56 : 1).
+  - **Unavailable says so on a desktop too.** B8's `.ltv-gone-say` badge (*No longer in Jellyfin*) is shown above 640 px
+    as well, with `margin-right: 8px`, because the Kotlin emits it with no space before *Remove from layout*. It
+    wraps above the button, and the row grows by about 15 px.
+  - **Tested on a 40-row lineup:** the dashed column picks out the hidden rows at a glance.
+  - **Guards.** `check-mobile-css.sh` fences B8's `.ltv-gone-say { display: none; }`. That line is replaced by one
+    for the badge shown at every width. A new line fences the dashed `.lineup tr.off td:first-child` rule. The
+    phone's B7 line (`.lineup tr.removed td { opacity: 1; }`) stays.
+- **Not changed:** the phone's cards (B5–B8), the wire, the filters, any wording, and every shown row.
+
+**Acceptance (B11).** At 1280 px, in both themes, with the round's nine stand-in channels:
+1. Every word in a hidden, a new and an unavailable row has a computed `opacity` of 1.
+2. A hidden row shows the dashed left rule, including while hovered.
+3. An unavailable row shows its solid left rule and *No longer in Jellyfin*.
+4. At 412 px, the cards look as they did before.
+
 ## Scope
 The admin half of Live TV. It is design-authored from `design/app/livetv.html`, and its viewing half is
 [R177](../ravilo/requirements/phase-R177-livetv-viewing.md). Amended by DEB-2628, which adds radio stations to the lineup (A2, B2), by
 DEB-3067, which takes now/next off the cadence (D1), and by DEB-8239, which lays the page out for a phone (A4, B4–B8) and makes the
-desktop lineup fit its card (B9, B10, D3). The owner picked DEB-8239's layout on 2026-12-11.
+desktop lineup fit its card (B9, B10, D3). The owner picked DEB-8239's layout on 2026-12-11. Amended by DEB-8330, which marks a
+hidden or unavailable channel on the desktop without fading it (B11).
