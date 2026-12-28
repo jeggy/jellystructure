@@ -107,7 +107,7 @@ class TimelineGroupingTest {
     // DEB-11100 (DEB-11072 FR-9) — On this day.
     private fun otd(today: CalendarDay, vararg c: MediaCard) = TimelineOnThisDay.band(c.toList(), today).map { it.card.id to it.yearsAgo }
 
-    @Test fun `On this day holds day-precision videos on today's month and day in an earlier year, newest first with years ago`() {
+    @Test fun `On this day holds day-precision videos on today's month and day in an earlier year newest first with years ago`() {
         val items = listOf(
             card("a", "2019-07-14"), card("b", "2023-07-14"), card("c", "2016-07-14"), card("same-year", "2026-07-14"), card("later-year", "2030-07-14"),
             card("other-day", "2019-07-15"), card("other-month", "2019-08-14"), card("month-only", "2019-07"), card("year-only", "2019"), card("none", null),
@@ -119,7 +119,7 @@ class TimelineGroupingTest {
         assertEquals(emptyList(), otd(CalendarDay(2026, 1, 2), card("a", "2019-07-14"), card("b", "2019")))
     }
 
-    @Test fun `a 29 February video shows on 28 February in a year that is not a leap year, and on 29 February in one that is`() {
+    @Test fun `a 29 February video shows on 28 February in a year that is not a leap year and on 29 February in one that is`() {
         val leapDay = card("leap", "2016-02-29")
         assertEquals(listOf("leap" to 10), otd(CalendarDay(2026, 2, 28), leapDay))
         assertEquals(emptyList(), otd(CalendarDay(2028, 2, 28), leapDay), "a leap year keeps it for the 29th")
@@ -127,7 +127,7 @@ class TimelineGroupingTest {
         assertEquals(listOf("feb" to 7, "leap" to 10), otd(CalendarDay(2026, 2, 28), leapDay, card("feb", "2019-02-28")), "both on 28 February, newest first")
     }
 
-    @Test fun `On this day is the same whatever the Order and Group, and its videos stay in their own bands`() {
+    @Test fun `On this day is the same whatever the Order and Group and its videos stay in their own bands`() {
         val items = listOf(card("a", "2019-07-14"), card("b", "2023-07-14"), card("c", "2016-03-02"))
         val today = CalendarDay(2026, 7, 14)
         val before = TimelineOnThisDay.band(items, today)
