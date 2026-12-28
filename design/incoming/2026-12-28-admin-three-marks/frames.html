@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Three admin marks &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders.
+
+      ?w=375 | 412 | 1280     the frame width AND the viewport it is rendered in
+      &theme=dark | light      written to data-theme on each frame
+
+  The viewport is the parameter that matters: 980 px (top bar + drawer) and 640 px (the dock and
+  lineup tiers) are media queries, and a media query reads the viewport, not the element. So each
+  width is its own render-design.sh run at the matching viewport, and ?w= picks which frames exist.
+
+  PNG NAMES: the element id IS the file name (render-design.sh --all .rnd-frame):
+      marks-<part>-<option>-<frame>-<width>-<theme>
+  `now` is the shipped picture, drawn so each option has its before beside it.
+
+  LINKED, NOT COPIED: ../../app/wf.css, app.css and dashboard.css. The round's stylesheet loads last.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/dashboard.css">
+<link rel="stylesheet" href="marks-round.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="marks-data.js"></script>
+<script src="marks-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1280', 10);
+  var THEME = q.get('theme') === 'light' ? 'light' : 'dark';
+  var K = window.M3Kit;
+  var root = document.getElementById('frames');
+  var DESK = W > 980;
+  if (!DESK) document.body.style.padding = '18px 0 50px';
+
+  /* o: { h: fixed height, opt: option class, setbar: bool } */
+  function add(part, option, name, cap, inner, o) {
+    o = o || {};
+    var id = 'marks-' + part + '-' + option + '-' + name + '-' + W + '-' + THEME;
+    var inCls = 'rnd-in' + (o.opt ? ' ' + o.opt : '') + (o.setbar ? ' rnd-setbar' : '') + (DESK ? '' : ' rnd-coarse');
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + '.png &mdash; ' + cap + '</div>';
+    var f = K.frame(id, THEME, W, o.h, '<div class="' + inCls + '">' + inner + '</div>', (DESK ? 'rnd-desk' : '') +
+      (o.cls ? ' ' + o.cls : ''));
+    hold.appendChild(f);
+    root.appendChild(hold);
+  }
+
+  var FOCUS = { a: 'm3-fa', b: 'm3-fb' };
+  var DOCK = { now: '', a: 'm3-da', 'a-collapsed': 'm3-da', b: 'm3-db' };
+  var DRAWER = { now: '', a: 'm3-wa', b: 'm3-wb', c: 'm3-wc' };
+  var LINEUP = { now: '', a: 'm3-la', b: 'm3-lb' };
+  var PHONE_H = { 375: 812, 412: 915 };
+
+  /* ── Part 1 · focus */
+  if (W === 1280 || W === 412) {
+    ['a', 'b'].forEach(function (k) {
+      var cap = k === 'a' ? 'A, the code-inputs look made the system&rsquo;s' : 'B, a 2 px ring';
+      add('focus', k, 'specimen', cap + ' &mdash; every field kind', K.page(K.specimen(), DESK), { opt: FOCUS[k] });
+      add('focus', k, 'form', cap + ' &mdash; Connections, <i>Public URL</i> focused', K.page(K.settingsPage(true, false), DESK), { opt: FOCUS[k] });
+      if (W === 1280) {
+        add('focus', k, 'filter', cap + ' &mdash; a field on the page, not on a card', K.page(K.filterPage(), DESK, 'Metadata'), { opt: FOCUS[k] });
+      }
+    });
+  }
+
+  /* ── Part 2 · dock */
+  if (W === 375 || W === 412) {
+    Object.keys(DOCK).forEach(function (k) {
+      var collapsed = k === 'a-collapsed';
+      var cap = { now: 'shipped', a: 'A, a strip across the bottom', 'a-collapsed': 'A, starting collapsed', b: 'B, a corner pill' }[k];
+      add('dock', k, 'dash', cap + ' &mdash; Dashboard with the dock up',
+        K.page(K.dash(), false) + K.dock(collapsed), { opt: DOCK[k], h: PHONE_H[W] });
+      if (W === 375) {
+        add('dock', k, 'settings-bar', cap + ' &mdash; Settings, the save bar up, one unsaved change',
+          K.page(K.settingsPage(false, true), false) + K.setBar() + K.dock(collapsed), { opt: DOCK[k], h: PHONE_H[W], setbar: true });
+      }
+    });
+  }
+
+  /* ── Part 2 · drawer */
+  if (W === 375 || W === 1280) {
+    Object.keys(DRAWER).forEach(function (k) {
+      var cap = { now: 'shipped', a: 'a, the tapped row lifted in light', b: 'b, a plus the current row lifted in light',
+        c: 'c, b plus the current row&rsquo;s bar unclipped' }[k];
+      add('drawer', k, 'drawer', cap + ' &mdash; <i>Settings</i> current, <i>Metadata</i> tapped',
+        K.drawer(DESK), { opt: DRAWER[k], h: DESK ? null : PHONE_H[W], cls: DESK ? '' : 'rnd-drawer375' });
+    });
+  }
+
+  /* ── Part 3 · lineup */
+  if (W === 1280) {
+    Object.keys(LINEUP).forEach(function (k) {
+      var cap = { now: 'shipped', a: 'A, the phone&rsquo;s mark carried over', b: 'B, muted at a measured contrast' }[k];
+      add('lineup', k, 'lineup-9', cap + ' &mdash; nine channels, pointer on row 2',
+        K.page('<div class="pagebar"><h1>Live TV</h1></div>' + K.lineupCard(9), true, 'Live TV'), { opt: LINEUP[k] });
+      if (k !== 'now') {
+        add('lineup', k, 'lineup-40', cap + ' &mdash; forty channels, the first twenty',
+          K.page('<div class="pagebar"><h1>Live TV</h1></div>' + K.lineupCard(20), true, 'Live TV'), { opt: LINEUP[k], cls: 'rnd-cut' });
+      }
+    });
+  }
+
+  /* Whole-pixel frames: the shipped 1.5 line height on fractional font sizes leaves fractional
+     heights, and a fractional frame renders a pixel taller than its neighbour in the same option. */
+  Array.prototype.forEach.call(document.querySelectorAll('.rnd-frame'), function (f) {
+    if (!f.style.height) f.style.height = Math.ceil(f.getBoundingClientRect().height) + 'px';
+  });
+
+  /* SettingsUnsaved.kt publishes the bar's measured height as --set-bar-h; so does the canvas. */
+  Array.prototype.forEach.call(document.querySelectorAll('.rnd-setbar'), function (w) {
+    var bar = w.querySelector('.set-bar');
+    if (bar) w.style.setProperty('--set-bar-h', Math.round(bar.getBoundingClientRect().height) + 'px');
+  });
+}());
+</script>
+</body>
+</html>

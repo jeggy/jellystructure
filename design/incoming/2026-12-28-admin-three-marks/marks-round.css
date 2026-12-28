@@ -1,0 +1,297 @@
+/* ==============================================================================================
+   marks-round.css — the round's own stylesheet for *three admin marks*.
+
+   Loaded AFTER ../../app/wf.css, ../../app/app.css and ../../app/dashboard.css, the production
+   files every frame is drawn through. No new token, no new family, no new radius. Two colours are
+   written as literals, and both are colours wf.css already ships: the light theme's bad ink
+   `#ad3528` (`.badge.bad`, `.set-hint-bad`, `.rec-err`) and the rgba of `--line` / `--line-2`'s own
+   ink at a new alpha. REPORT.md says why each one is needed.
+
+   THREE PREFIXES
+     rnd-*           canvas furniture. Promotes to NOTHING.
+     .m3-fa / .m3-fb focus, option A / B          ┐ the option class sits on the FRAME'S CHILD. Every rule
+     .m3-da / .m3-db dock, option A / B           │ under it is written `:where(.m3-xx) <shipped
+     .m3-wa/wb/wc    drawer, option a / b / c     │ selector>`, so it has the specificity it would
+     .m3-la / .m3-lb lineup, option A / B         ┘ have in wf.css. The build drops the `:where()`.
+   The option class sits on `.rnd-in`, the frame's one child, not on the frame itself: the frame
+   carries `data-theme`, and `[data-theme="light"] :where(.m3-wb) …` needs the option INSIDE it.
+   No parallel component: every rule overrides a SHIPPED class (`.input`, `.select`, `.dock`,
+   `.app-side a.nav`, `.lineup tr.off td`, …).
+
+   COLLISIONS — grepped, not remembered. `m3-` and every `rnd-` name below across design/**.css,
+   design/**.html, design/**.js and src/wasmJsMain: REPORT.md § Collisions carries the result.
+
+   THE CANVAS CONCESSIONS (REPORT.md repeats them)
+     * `--blur: none` on every frame: `backdrop-filter` breaks the render. The live admin keeps its
+       glass; the dock's and the cards' surface here is the flat `--card-bg` over `--bg`, which is
+       what the brief's contrast table measures against anyway.
+     * `position: fixed` (the dock, the drawer, the topbar) and `position: sticky` (the save bar)
+       position against a viewport a frame does not have. Inside a frame they are `absolute` against
+       the frame, which stands for the phone's screen. Every other declaration is the shipped one.
+     * `(pointer: coarse)` never fires in the render. The phone frames carry `.rnd-coarse`, under
+       which §1b repeats the shipped coarse block's rules for the controls these frames show, so a
+       phone frame is drawn at the sizes a phone actually gets (44 px fields, 36 px chips).
+   ============================================================================================== */
+
+
+/* ==============================================================================================
+   1 · THE CANVAS (rnd-*)
+   ============================================================================================== */
+
+body.rnd-body {
+  margin: 0; background: #eceef2; color: #12141b;
+  font-family: 'Sora', system-ui, sans-serif; padding: 26px 22px 60px;
+}
+.rnd-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.rnd-hold  { display: flex; flex-direction: column; gap: 9px; }
+.rnd-cap {
+  font-size: 13px; line-height: 20px; font-weight: 600; color: #12141b; max-width: 1280px;
+}
+.rnd-cap i { color: #262a35; font-style: italic; font-weight: 500; }
+
+.rnd-frame {
+  position: relative; overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  border: 0; --blur: none;
+  line-height: 1.5;          /* the shipped body's; frames.html rounds each frame's height up to a whole px */
+}
+.rnd-in { position: relative; height: 100%; }
+.rnd-frame .shell { min-height: 0; }
+.rnd-frame .app-side { position: static; height: auto; min-height: 100%; }
+.rnd-frame .app-topbar { position: relative; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.rnd-frame .app-main2 { padding-bottom: 26px; }
+.rnd-frame .dock { position: absolute; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* Without its blur, the dock's 74 % `--card-bg` lets the page's text read through it, which the live
+   dock's 20 px blur does not. The flat colour is `--card-bg` composited over `--bg` — the brief's
+   own figure for a card surface: #282c39 dark, #fbfbfd light. */
+.rnd-frame .dock { background: #282c39; }
+.rnd-frame[data-theme="light"] .dock { background: #fbfbfd; }
+
+/* the open drawer, absolute inside its frame */
+.rnd-frame .rnd-open { position: relative; min-height: 100%; }
+.rnd-frame .rnd-open .app-side {
+  position: absolute; top: 0; left: 0; bottom: 0; height: auto;
+  transform: none; box-shadow: 16px 0 50px rgba(0,0,0,.55); z-index: 95;
+}
+.rnd-frame .rnd-backdrop { position: absolute; inset: 0; opacity: 1; z-index: 90; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.rnd-frame.rnd-drawer375 .shell { height: 100%; }
+
+/* the save bar, absolute at the foot of the frame (its shipped `sticky; bottom: 0` with nothing to
+   scroll would sit at the end of the content instead) */
+.rnd-frame .set-bar.on { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; }
+
+/* the shipped :hover rules, repeated for the stand-in class (see marks-kit.js) */
+.app-side a.nav.rnd-hov { background: var(--fill-3); color: var(--ink); }
+.lineup tr.rnd-hov td { background: var(--hi-soft); }
+
+/* the specimen */
+.rnd-spec { padding: 6px 20px; }
+.rnd-srow {
+  display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: center;
+  padding: 12px 0; border-bottom: 1px dashed var(--line);
+}
+.rnd-srow:last-child { border-bottom: 0; }
+.rnd-sname { font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 16px; color: var(--ink-soft); }
+.rnd-sctl .input, .rnd-sctl .select { width: 100%; }
+.rnd-sctl .sch .input, .rnd-sctl .sch .select { width: auto; }
+.rnd-sctl .sch .sch-n { width: 48px; }
+.rnd-sctl .sch .select.sch-unit { width: 124px; }
+.rnd-sctl .field { margin: 0; }
+.rnd-sctl textarea.input { display: block; resize: none; }
+.rnd-mini { width: 100%; }
+.rnd-mini td { padding: 0; border: 0; }
+/* At ≤ 640 the shipped lineup turns each <tr> into a card; the specimen's one-cell table is a field,
+   not a channel, so it stays flat. */
+.lineup.rnd-mini, .lineup.rnd-mini tbody, .lineup.rnd-mini tr, .lineup.rnd-mini td {
+  display: block; padding: 0; margin: 0; border: 0; background: none;
+}
+.rnd-frame:not(.rnd-desk) .rnd-srow { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+
+.rnd-cardh { font-size: 1rem; line-height: 24px; margin: 0 0 14px; }
+.rnd-cardact { margin-top: 2px; }
+.rnd-filter { width: 100%; max-width: 520px; margin: 14px 0 16px; }
+.rnd-list { padding: 6px 18px; }
+.rnd-li { padding: 11px 0; border-bottom: 1px solid var(--line); }
+.rnd-li:last-child { border-bottom: 0; }
+
+/* the Dashboard rows (as the touch-targets round drew them) */
+.rnd-ovt { display: flex; align-items: flex-start; gap: 11px; }
+.rnd-ovtx { min-width: 0; }
+.rnd-poster { width: 38px; height: 57px; flex: none; font-size: .52rem; }
+
+/* the lineup */
+.rnd-lcard { margin-top: 6px; }
+.rnd-pointer { position: absolute; width: 16px; height: 22px; left: 190px; top: 50%; pointer-events: none; z-index: 5; }
+.lineup td:nth-child(4) > .row { position: relative; }
+/* the 40-row frame is cut under row 20 */
+.rnd-cut::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 70px; z-index: 6;
+  background: linear-gradient(180deg, transparent, var(--bg));
+}
+
+
+/* ----------------------------------------------------------------------------------------------
+   1b · `(pointer: coarse)`, repeated for the phone frames — app.css's block, the rules for the
+   controls these frames draw, values unchanged.
+   ---------------------------------------------------------------------------------------------- */
+.rnd-coarse .btn { min-height: 44px; }
+.rnd-coarse .btn.sm, .rnd-coarse .ov-act .btn.sm { min-height: 44px; padding: 5px 13px; }
+.rnd-coarse .btn.btn-ico { width: 44px; min-width: 44px; padding: 0; justify-content: center; font-size: 1rem; }
+.rnd-coarse .chip { min-height: 36px; padding: 4px 12px; position: relative; }
+.rnd-coarse .ov-chips { gap: 8px; }
+.rnd-coarse .input:not(div), .rnd-coarse .select, .rnd-coarse select.input { font-size: 16px; min-height: 44px; }
+.rnd-coarse .sch .input, .rnd-coarse .sch .select { font-size: 16px; min-height: 44px; }
+.rnd-coarse .app-side a.nav, .rnd-coarse .app-side .group-label.group-toggle, .rnd-coarse .cmdk-pill { min-height: 44px; }
+.rnd-coarse .theme-seg button { height: 44px; }
+.rnd-coarse .app-topbar .burger { width: 44px; height: 44px; }
+.rnd-coarse #logout-btn {
+  display: flex; flex: 1; align-items: center; min-height: 44px; margin: 4px -12px -11px; padding: 0 12px;
+  border-top: 1px solid var(--line); font-size: .9rem; color: var(--ink-soft);
+}
+
+
+/* ==============================================================================================
+   2 · PART 1 — A FOCUSED FIELD
+
+   Both options are `:focus-visible`, not `:focus` (the brief's lean, and what the probe shows —
+   REPORT.md § Q1). `.rnd-f` stands for focus in a still picture; the build writes only the
+   pseudo-class.
+
+   WHAT NEEDS NO RULE
+     * The seven read-only `div.input` boxes carry no tabindex, so neither `:focus` nor
+       `:focus-visible` can ever match them. No `:not(div)` is needed; nothing about them changes.
+     * The error field. `.field .input.rec-bad` is (0,3,0) and the focus rule is (0,2,0), so the
+       error's red border and red halo already win both declarations: focus adds nothing, and the
+       error is never hidden by it (Q2, the brief's lean). That holds only while the rule stays
+       (0,2,0) — which is why it is not written `.field .input:focus-visible`.
+   WHAT DOES NEED ONE
+     * `.sch .input.bad` (the schedule control's error) sets a border and NO shadow, so A's halo /
+       B's ring would land on it in `--hi` beside a red border — two signals fighting. One line
+       takes the shadow off a `.bad` schedule field under focus, so it behaves as `.rec-bad` does.
+     * SOURCE ORDER. `.input:hover` is (0,2,0) too. Placed before it in wf.css, a field the pointer
+       rests on while it has focus would lose its focus border. The build puts these rules AFTER
+       `.input:hover` (wf.css, the `.input, .select` block).
+   ============================================================================================== */
+
+/* ── A · the code-inputs look made the system's */
+:where(.m3-fa) .input:focus-visible, :where(.m3-fa) .input.rnd-f,
+:where(.m3-fa) .select:focus-visible, :where(.m3-fa) .select.rnd-f {
+  outline: none; border-color: var(--hi); box-shadow: 0 0 0 3px var(--hi-soft);
+}
+:where(.m3-fa) .sch .input.bad:focus-visible, :where(.m3-fa) .sch .input.bad.rnd-f,
+:where(.m3-fa) .sch .select.bad:focus-visible, :where(.m3-fa) .sch .select.bad.rnd-f { box-shadow: none; }
+/* A makes the lineup's two fields match too, or "one focus look" is not true: they take the halo. */
+:where(.m3-fa) .lineup .catinput:focus, :where(.m3-fa) .lineup .nameinput:focus,
+:where(.m3-fa) .lineup .catinput.rnd-f, :where(.m3-fa) .lineup .nameinput.rnd-f {
+  outline: none; border-color: var(--hi); box-shadow: 0 0 0 3px var(--hi-soft);
+}
+/* the shipped code-inputs rule, for the still picture */
+.code-inputs input.rnd-f { outline: none; border-color: var(--hi); box-shadow: 0 0 0 3px var(--hi-soft); }
+
+/* ── B · a 2 px ring: the 1 px border plus a 1 px shadow, both --hi, no halo */
+:where(.m3-fb) .input:focus-visible, :where(.m3-fb) .input.rnd-f,
+:where(.m3-fb) .select:focus-visible, :where(.m3-fb) .select.rnd-f {
+  outline: none; border-color: var(--hi); box-shadow: 0 0 0 1px var(--hi);
+}
+:where(.m3-fb) .sch .input.bad:focus-visible, :where(.m3-fb) .sch .input.bad.rnd-f,
+:where(.m3-fb) .sch .select.bad:focus-visible, :where(.m3-fb) .sch .select.bad.rnd-f { box-shadow: none; }
+/* B moves the code-inputs and the lineup's two fields to match */
+:where(.m3-fb) .code-inputs input:focus, :where(.m3-fb) .code-inputs input.rnd-f { box-shadow: 0 0 0 1px var(--hi); }
+:where(.m3-fb) .lineup .catinput:focus, :where(.m3-fb) .lineup .nameinput:focus,
+:where(.m3-fb) .lineup .catinput.rnd-f, :where(.m3-fb) .lineup .nameinput.rnd-f {
+  outline: none; border-color: var(--hi); box-shadow: 0 0 0 1px var(--hi);
+}
+
+
+/* ==============================================================================================
+   3 · PART 2 — THE DOCK ON A PHONE (≤ 640 px; desktop untouched)
+
+   THE SHIPPED `#dock-stack` DOES NOT EXIST. Shell.kt's injectDock() appends `div#ambient-dock.dock`
+   straight to <body>; no element has the id `dock-stack`, and none ever has in src/. So the
+   `#dock-stack` rules in app.css — and `body.set-has-bar #dock-stack` in wf.css, the rise above
+   the save bar — match nothing. The dock that ships is `.dock`'s own `fixed; right: 24px;
+   bottom: 24px`, and with the save bar up it sits UNDER the bar (z 80 below the bar's 85). The
+   "now" settings-bar frame draws that. Both options therefore target `.dock`, and both carry the
+   rise as `body.set-has-bar .dock` (here `.rnd-setbar`, which stands for that body class).
+   ============================================================================================== */
+
+/* ── the shipped rise, re-aimed at the element that exists (both options; shown on its own as
+   nothing — "now" keeps the dead selector, which is the point of that frame) */
+@media (max-width: 640px) {
+  /* A · a strip across the bottom */
+  :where(.m3-da) .dock { left: 12px; right: 12px; bottom: 12px; width: auto; }
+  :where(.m3-da).rnd-setbar .dock { bottom: calc(12px + var(--set-bar-h, 0px) + 12px); }
+
+  /* B · a corner pill: the head row only, sized to its content. The toggle goes with the body it
+     toggled. A tap on the pill opening the console is the Kotlin change (REPORT.md). */
+  :where(.m3-db) .dock { width: auto; border-radius: 99px; }
+  :where(.m3-db) .dock .dock-body,
+  :where(.m3-db) .dock .toggle-dock { display: none; }
+  :where(.m3-db) .dock .dock-head { padding: 11px 17px; }
+  :where(.m3-db).rnd-setbar .dock { bottom: calc(24px + var(--set-bar-h, 0px) + 12px); }
+}
+
+
+/* ==============================================================================================
+   4 · PART 2 — THE DRAWER'S TAPPED ROW, LIGHT THEME ONLY (dark unchanged)
+
+   In light, `--fill-3` (#eceff6) on `--fill-2` (#f3f5fa) is 1.06 : 1 — and against `--bg`, the
+   aurora gradient's foot, 1.01. A neutral of the theme's own ink (20,22,32), the ink `--line` and
+   `--line-2` are made of, at .12: composited over the drawer's top it is #d8dae0, 1.28 : 1; over
+   its foot #d4d6dc, 1.28 : 1. Dark's is 1.25 / 1.43. Being translucent, it is the same step over
+   whatever part of the drawer it sits on.
+
+   a · the tapped row only.
+   b · a, and the current row's `--hi-soft` lifted from .16 to .26 in light, so the current row's
+       fill (1.34) is again more than a tapped row's (1.28). In a the tapped row out-fills the
+       current one; the current still wins on its bar, weight, ink and icon colour.
+   ============================================================================================== */
+
+[data-theme="light"] :where(.m3-wa, .m3-wb, .m3-wc) .app-side a.nav:hover,
+[data-theme="light"] :where(.m3-wa, .m3-wb, .m3-wc) .app-side a.nav.rnd-hov { background: rgba(20,22,32,.12); }
+[data-theme="light"] :where(.m3-wb, .m3-wc) .app-side a.nav.active { background: rgba(123,110,240,.26); }
+
+/* c · b, and the current row's gradient bar UNCLIPPED. app.css draws it at `left: -14px`, outside
+   the nav row — and `.app-side .nav-group-items { overflow: hidden }` clips it for every row inside
+   a group: Metadata, Settings, Layout, Live TV, Requests, Users & devices and Preferences never show
+   it when current, in either theme. Only Dashboard, Library and Activity do. The collapsed group is
+   `display: none`, so the clip does no work the group needs. One declaration, every theme. */
+:where(.m3-wc) .app-side .nav-group-items { overflow: visible; }
+
+
+/* ==============================================================================================
+   5 · PART 3 — A HIDDEN CHANNEL ON THE DESKTOP LINEUP (> 640 px; the phone's cards unchanged)
+
+   Both options drop the fade. Every word in a hidden or unavailable row is then at full strength,
+   so every number in REPORT.md's table is the plain token pair.
+   ============================================================================================== */
+
+@media (min-width: 641px) {
+  :where(.m3-la, .m3-lb) .lineup tr.off td,
+  :where(.m3-la, .m3-lb) .lineup tr.removed td { opacity: 1; }
+
+  /* ── A · the phone's mark carried over: a dashed rule down the row's left edge for hidden
+     (`--ink-soft`, 3 px, 5 on / 4 off), a solid `--bad` rule for unavailable, and the badge.
+     The rule is a background on the first cell, not a border: under `border-collapse` a border on
+     one row's cell would move every row's first column by its width. A background moves nothing
+     and sits under the hover tint's colour without replacing it. A new-and-hidden row carries the
+     dashed rule too (it IS hidden; the phone's dashed edge does the same) at full strength. */
+  :where(.m3-la) .lineup tr.off td:first-child {
+    background-image: repeating-linear-gradient(180deg, var(--ink-soft) 0 5px, transparent 5px 9px);
+    background-size: 3px 100%; background-repeat: no-repeat; background-position: left top;
+  }
+  :where(.m3-la) .lineup tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  /* `--bad` on the light wash is 2.40 : 1. The light theme's bad ink, which wf.css already ships for
+     `.badge.bad` and `.rec-err`, is 5.56. */
+  [data-theme="light"] :where(.m3-la) .lineup tr.removed td:first-child { box-shadow: inset 3px 0 0 #ad3528; }
+  /* The badge LiveTv.kt already emits beside *Remove from layout*, shown above 640 too. The Kotlin
+     string has no space between the two, so the badge carries its own gap. */
+  :where(.m3-la) .ltv-gone-say { display: inline-flex; margin: 0 8px 0 0; }
+
+  /* ── B · muted at a measured contrast: `--ink-soft` for the number, the name and the category,
+     a grey logo. `:not(.new)` keeps FR-12 — a new channel is at full strength until acted on. */
+  :where(.m3-lb) .lineup tr.off:not(.new) .cnum,
+  :where(.m3-lb) .lineup tr.off:not(.new) .nameinput,
+  :where(.m3-lb) .lineup tr.off:not(.new) input.catinput { color: var(--ink-soft); }
+  :where(.m3-lb) .lineup tr.off:not(.new) .tvlogo { filter: grayscale(1); }
+}

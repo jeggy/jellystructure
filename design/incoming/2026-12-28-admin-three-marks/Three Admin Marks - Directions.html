@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Three admin marks — directions</title>
+<style>
+  body { margin: 0; padding: 32px 40px 60px; background: #eceef2; color: #12141b; font: 15px/1.55 system-ui, sans-serif; max-width: 1060px; }
+  h1 { font-size: 26px; line-height: 32px; margin: 0 0 6px; }
+  h2 { font-size: 19px; line-height: 26px; margin: 30px 0 8px; }
+  h3 { font-size: 15px; line-height: 22px; margin: 18px 0 6px; }
+  p, li { color: #12141b; } .sub { color: #262a35; }
+  table { border-collapse: collapse; margin: 8px 0 14px; } th, td { text-align: left; padding: 5px 14px 5px 0; border-bottom: 1px solid #c9ccd6; vertical-align: top; }
+  th { color: #262a35; font-weight: 600; } code, pre { font-family: ui-monospace, monospace; font-size: 13px; }
+  pre { background: #fff; border: 1px solid #c9ccd6; border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
+  .rec { font-weight: 700; color: #12141b; } .bad { color: #8a2b1f; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Three admin marks</h1>
+<p class="sub">A focused field · the scan dock and the drawer on a phone · a hidden channel row on the desktop lineup. Frames: <code>frames.html?w=375|412|1280&amp;theme=light|dark</code>. Numbers and findings in full: <code>REPORT.md</code>.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li>Every token, component and font is the shipped one; every change overrides a shipped selector.</li>
+  <li>Wording unchanged. Desktop unchanged for the dock and the drawer; dark unchanged for the drawer; the phone lineup unchanged.</li>
+  <li>Text ≥ 4.5 : 1, a meaningful mark or focus indicator ≥ 3 : 1, measured over the real surface.</li>
+</ul>
+
+<h2>1 · A focused field</h2>
+<table>
+  <tr><th>option</th><th>gives</th><th>costs</th></tr>
+  <tr><td class="rec">B · 2 px ring (recommended)</td><td>2 px of --hi, ≥ 3 : 1 all round, both themes</td><td>differs from .code-inputs — which no element uses</td></tr>
+  <tr><td>A · border + 3 px halo</td><td>the code-inputs look</td><td>only the 1 px border counts; the halo is 1.20 : 1</td></tr>
+</table>
+<pre>/* B — after `.input:hover` in wf.css */
+.input:focus-visible, .select:focus-visible { outline: none; border-color: var(--hi); box-shadow: 0 0 0 1px var(--hi); }
+.sch .input.bad:focus-visible, .sch .select.bad:focus-visible { box-shadow: none; }
+.code-inputs input:focus { box-shadow: 0 0 0 1px var(--hi); }
+.lineup .catinput:focus, .lineup .nameinput:focus { box-shadow: 0 0 0 1px var(--hi); }</pre>
+<p>Decided by measurement: a mouse-clicked <code>&lt;select&gt;</code> <b>does</b> match <code>:focus-visible</code> in Chromium 149, so it rings. <code>.rec-bad</code> keeps its red under focus with no rule (0,3,0 beats 0,2,0). Read-only <code>div.input</code> cannot take focus and is unchanged.</p>
+
+<h2>2 · The dock on a phone (≤ 640 px)</h2>
+<p class="bad">Shipped: <code>#dock-stack</code> is not in the DOM, so the dock never rises above the save bar and sits under it.</p>
+<table>
+  <tr><th>option</th><th>height at 375</th><th>build</th></tr>
+  <tr><td class="rec">A, starting collapsed (recommended)</td><td>51 px — fits the 120 px padding</td><td>CSS + one Kotlin line (start <code>dock collapsed</code> below 640)</td></tr>
+  <tr><td>A · strip</td><td>150 px — the page's last 42 px under it</td><td>CSS only</td></tr>
+  <tr><td>B · corner pill</td><td>47 px, 108 px of page beside it</td><td>Kotlin: a tap opens the console; loses the bar</td></tr>
+</table>
+<pre>@media (max-width: 640px) {
+  .dock { left: 12px; right: 12px; bottom: 12px; width: auto; }
+  body.set-has-bar .dock { bottom: calc(12px + var(--set-bar-h, 0px) + 12px); }
+}</pre>
+
+<h2>3 · The drawer, light</h2>
+<table>
+  <tr><th>variant</th><th>tapped</th><th>current</th></tr>
+  <tr><td>a</td><td>rgba(20,22,32,.12) — 1.28 : 1 at both ends</td><td>shipped .16 — 1.19</td></tr>
+  <tr><td>b</td><td>as a</td><td>rgba(123,110,240,.26) — 1.34</td></tr>
+  <tr><td class="rec">c (recommended)</td><td>as a</td><td>as b, and its bar unclipped</td></tr>
+</table>
+<p class="bad">Shipped: <code>.nav-group-items { overflow: hidden }</code> clips the current row's bar for every grouped row (8 of 11).</p>
+<pre>[data-theme="light"] .app-side a.nav:hover { background: rgba(20,22,32,.12); }
+[data-theme="light"] .app-side a.nav.active { background: rgba(123,110,240,.26); }
+.app-side .nav-group-items { overflow: visible; }</pre>
+
+<h2>4 · A hidden channel on the desktop lineup (&gt; 640 px)</h2>
+<table>
+  <tr><th>option</th><th>gives</th><th>costs</th></tr>
+  <tr><td class="rec">A · the phone's mark (recommended)</td><td>full ink; a dashed left rule reads down 40 rows</td><td>the removed row's badge wraps, +15 px</td></tr>
+  <tr><td>B · muted</td><td>closest to today, every word ≥ 4.5 off-hover</td><td>at 40 rows only the switch separates hidden rows</td></tr>
+</table>
+<pre>@media (min-width: 641px) {
+  .lineup tr.off td, .lineup tr.removed td { opacity: 1; }
+  .lineup tr.off td:first-child { background-image: repeating-linear-gradient(180deg, var(--ink-soft) 0 5px, transparent 5px 9px);
+    background-size: 3px 100%; background-repeat: no-repeat; }
+  .lineup tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  [data-theme="light"] .lineup tr.removed td:first-child { box-shadow: inset 3px 0 0 #ad3528; }
+  .ltv-gone-say { display: inline-flex; margin: 0 8px 0 0; }
+}</pre>
+
+<h2>New strings</h2>
+<p>None.</p>
+</body>
+</html>
