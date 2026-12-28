@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.screen
 
+import dev.jellystructure.shared.tv.CalendarDay
 import dev.jellystructure.shared.tv.HomeFeed
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.Person
@@ -44,6 +45,7 @@ class ScreenTimelineModelTest {
         "tl.group.year" to "Year", "tl.group.5y" to "5 years", "tl.group.decade" to "Decade", "tl.group.none" to "None",
         "tl.no_people" to "No people added", "tl.undated" to "Undated", "tl.n_videos" to "{n} videos", "tl.one_video" to "1 video",
         "tl.min" to "{m} min", "tl.h" to "{h} h", "tl.h_min" to "{h} h {m} min", "tl.months" to "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec",
+        "tl.on_this_day" to "On this day", "tl.years_ago" to "{n} years ago", "tl.one_year_ago" to "1 year ago",
         "browse.sort.newest" to "Newest first", "browse.sort.oldest" to "Oldest first",
     )
     private val words = ScreenTimelineWords("en") { key, vars -> vars.entries.fold(en.getValue(key)) { s, (k, v) -> s.replace("{$k}", v) } }
@@ -138,5 +140,25 @@ class ScreenTimelineModelTest {
         val empty = TimelineFeed(TimelineOrder.NEWEST, TimelineGroup.YEAR, emptyList(), emptyList())
         val m = TimelinePageModel.build(feed(), empty, ScreenTimelineState("c1", Memory()), "en", "x", "none")
         assertTrue(m.empty)
+    }
+
+    @Test fun `On this day is a band after Continue watching on a date with matches, with years-ago captions, and absent on a date with none`() {
+        val state = ScreenTimelineState("c1", Memory())
+        val built = TimelinePageModel.build(feed(), timeline, state, "en", "Home movies", words.noPeople, today = CalendarDay(2026, 7, 14))
+        assertEquals(listOf("beach"), built.onThisDay.map { it.card.id })
+        assertEquals("On this day", words.onThisDay)
+        assertEquals("7 years ago", words.yearsAgo(built.onThisDay.single().yearsAgo))
+        assertEquals("1 year ago", words.yearsAgo(1))
+        assertTrue(built.bands.any { b -> b.cards.any { it.id == "beach" } }, "the video stays in its own band")
+        val none = TimelinePageModel.build(feed(), timeline, state, "en", "Home movies", words.noPeople, today = CalendarDay(2026, 1, 2))
+        assertTrue(none.onThisDay.isEmpty())
+    }
+
+    @Test fun `On this day does not change with Order or Group`() {
+        val state = ScreenTimelineState("c1", Memory())
+        val day = CalendarDay(2026, 7, 14)
+        val a = TimelinePageModel.build(feed(), timeline, state, "en", "Home movies", words.noPeople, today = day).onThisDay
+        state.open(TimelineControl.GROUP); state.pick("DECADE"); state.open(TimelineControl.ORDER); state.pick("OLDEST")
+        assertEquals(a, TimelinePageModel.build(feed(), timeline, state, "en", "Home movies", words.noPeople, today = day).onThisDay)
     }
 }

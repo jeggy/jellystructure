@@ -269,6 +269,7 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 - **29 February.** In a year that is not a leap year, a video recorded on 29 February shows on 28 February.
 - **Client only.** The app computes it from `timeline`, so it needs no server change. Old apps never show it.
 - **Samsung.** It draws the same band.
+- **Amendment 2026-12-28 (DEB-11100).** Built as written. The rule is `TimelineOnThisDay` in `shared`, so the Compose apps and Samsung read one rule. A People pick narrows the band as it narrows the page. A video one year back reads `1 year ago`. On this day is the first band, so it is the page's first tile when Continue watching is absent. Proof: the FR-9 cases in `TimelineGroupingTest`, one `TimelinePageTest` case, and `ScreenTimelineModelTest`. The look of the band on a set goes to QA.
 
 ### FR-10 — Own people: a person who is not on TMDB
 

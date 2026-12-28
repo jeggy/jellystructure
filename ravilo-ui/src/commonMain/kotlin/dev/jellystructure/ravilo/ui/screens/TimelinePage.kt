@@ -68,6 +68,7 @@ import dev.jellystructure.shared.tv.Person
 import dev.jellystructure.shared.tv.Row as FeedRow
 import dev.jellystructure.shared.tv.RowKind
 import dev.jellystructure.shared.tv.TimelineBands
+import dev.jellystructure.shared.tv.TimelineOnThisDay
 import dev.jellystructure.shared.tv.TimelineFeed
 import dev.jellystructure.shared.tv.TimelineGroup
 import dev.jellystructure.shared.tv.TimelineOrder
@@ -128,6 +129,15 @@ internal fun TimelineBody(
     val bands = remember(timeline, picked, view, lang, channel.name, noPeople) {
         timelinePageBands(timeline.items, timeline.people, picked, view, lang, channel.name, noPeople)
     }
+    // FR-9 — On this day: after Continue watching, unaffected by Order and Group, drawn only when it holds a video. A People pick narrows it as it narrows the page.
+    val onThisDayTitle = str("tl.on_this_day")
+    val onThisDay = remember(timeline, picked) { TimelineOnThisDay.band(TimelinePeople.filter(timeline.items, picked), TimelineOnThisDay.today()) }
+    val yearsAgoOf = onThisDay.associate { it.card.id to it.yearsAgo }
+    val yearsAgo = str("tl.years_ago", mapOf("n" to "{n}")); val oneYearAgo = str("tl.one_year_ago")
+    val shelf = remember(onThisDay, bands, onThisDayTitle) {
+        if (onThisDay.isEmpty()) bands
+        else listOf(PageBand(TimelineOnThisDay.ID, onThisDayTitle, null, false, onThisDay.map { it.card })) + bands
+    }
     val continueRow = remember(feed) { feed.rows.firstOrNull { it.kind == RowKind.CONTINUE && it.items.isNotEmpty() } }
     val oneVideo = str("tl.one_video"); val nVideos = str("tl.n_videos", mapOf("n" to "{n}"))
     val months = str("tl.months").split(',')
@@ -142,14 +152,14 @@ internal fun TimelineBody(
     }
 
     // The row order the Back-return resolves against: Continue watching, then the bands.
-    val rowOrder = remember(continueRow, bands) {
-        listOfNotNull(continueRow?.let { it.id to it.items.map { c -> c.id } }) + bands.map { it.id to it.cards.map { c -> c.id } }
+    val rowOrder = remember(continueRow, shelf) {
+        listOfNotNull(continueRow?.let { it.id to it.items.map { c -> c.id } }) + shelf.map { it.id to it.cards.map { c -> c.id } }
     }
     var pendingRestore by remember {
         val rk = store.focusRowKey; val ik = store.focusItemKey
         mutableStateOf(if (!tv || rk == null || ik == null) null else resolveReturn(rowOrder, rk, ik, store.focusRowIndex, store.focusItemIndex))
     }
-    val hasTile = bands.isNotEmpty() || continueRow != null
+    val hasTile = shelf.isNotEmpty() || continueRow != null
     LaunchedEffect(Unit) {
         store.focusRowKey = null; store.focusItemKey = null
         if (!tv) return@LaunchedEffect
@@ -189,10 +199,11 @@ internal fun TimelineBody(
     val cols = (browseCols * 2 / 3).coerceAtLeast(2)
 
     @Composable
-    fun TileFor(card: MediaCard, fr: FocusRequester?, onSelect: () -> Unit) {
+    fun TileFor(band: PageBand, card: MediaCard, fr: FocusRequester?, onSelect: () -> Unit) {
+        val ago = if (band.id == TimelineOnThisDay.ID) yearsAgoOf[card.id] else null
         Tile(
             title = card.title,
-            subtitle = caption(card),
+            subtitle = if (ago == null) caption(card) else if (ago == 1) oneYearAgo else yearsAgo.replace("{n}", "$ago"),
             posterUrl = card.backdropUrl ?: card.posterUrl,
             variant = tileRowVariant,
             progressPct = card.progressPct ?: 0f,
@@ -246,7 +257,7 @@ internal fun TimelineBody(
                 }
             }
             val firstBandIsFirstTile = continueRow == null
-            bands.forEachIndexed { bi, band ->
+            shelf.forEachIndexed { bi, band ->
                 val heading = bandHeading(band, oneVideo, nVideos)
                 if (tv) {
                     item(key = band.id) {
@@ -258,7 +269,7 @@ internal fun TimelineBody(
                             rowFocusRequester = if (firstBandIsFirstTile && bi == 0) firstTileFR else null,
                             restoreItemKey = pendingRestore?.takeIf { it.rowKey == band.id }?.itemKey, onRestored = { pendingRestore = null },
                         ) { idx, card, fr ->
-                            TileFor(card, fr) {
+                            TileFor(band, card, fr) {
                                 store.rememberReturn(band.id, card.id, rowIndex, idx); onItemSelect(card)
                             }
                         }
@@ -274,7 +285,7 @@ internal fun TimelineBody(
                         Row(Modifier.fillMaxWidth().padding(horizontal = raviloHPad).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             chunks[ri].forEachIndexed { ci, card ->
                                 Box(Modifier.weight(1f)) {
-                                    TileFor(card, if (firstBandIsFirstTile && bi == 0 && ri == 0 && ci == 0) firstTileFR else null) { onItemSelect(card) }
+                                    TileFor(band, card, if (firstBandIsFirstTile && bi == 0 && ri == 0 && ci == 0) firstTileFR else null) { onItemSelect(card) }
                                 }
                             }
                             repeat(cols - chunks[ri].size) { Spacer(Modifier.weight(1f)) }

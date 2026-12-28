@@ -38,6 +38,7 @@ import dev.jellystructure.shared.tv.Person
 import dev.jellystructure.shared.tv.RaviloWireJson
 import dev.jellystructure.shared.tv.TimelineFeed
 import dev.jellystructure.shared.tv.TimelineGroup
+import dev.jellystructure.shared.tv.TimelineOnThisDay
 import dev.jellystructure.shared.tv.TimelineOrder
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -133,6 +134,20 @@ class TimelinePageTest {
         TimelinePrefs.set("c4", "NEWEST|YEAR")
         page(channel("c4"), feed(group = TimelineGroup.DECADE)) { assertTrue(text("2019 · 2 videos")); }
         TimelinePrefs.set("c4", null)
+    }
+
+    @Test fun `On this day is a band for a video recorded today in an earlier year, and is absent when none is`() {
+        val t = TimelineOnThisDay.today()
+        fun on(y: Int) = "%04d-%02d-%02d".format(y, t.month, if (t.month == 2 && t.day == 29) 28 else t.day)
+        val dated = listOf(card("Echo walk", on(t.year - 3), 600), card("Echo swim", on(t.year - 9), 600))
+        page(f = feed().let { it.copy(timeline = it.timeline!!.copy(items = dated)) }) {
+            assertTrue(text("On this day · 2 videos"), "the band and its count")
+            assertTrue(text("3 years ago") && text("9 years ago"), "years-ago captions")
+        }
+        val elsewhere = listOf(card("Echo walk", "%04d-%02d-%02d".format(t.year - 3, if (t.month == 12) 1 else t.month + 1, 15), 600))
+        page(f = feed().let { it.copy(timeline = it.timeline!!.copy(items = elsewhere)) }) {
+            assertTrue(!text("On this day"), "no band on a date with no match")
+        }
     }
 
     @Test fun `a feed with no timeline is drawn as rows`() = runSkikoComposeUiTest(size = Size(1100f, 800f), density = Density(1f)) {

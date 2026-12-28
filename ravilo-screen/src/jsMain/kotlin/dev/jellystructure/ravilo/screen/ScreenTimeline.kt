@@ -47,6 +47,17 @@ internal class ScreenTimeline(private val home: ScreenHome, private val serverUr
         if (model.bands.isEmpty() && state.picked.isNotEmpty()) {
             page.appendChild(label("p", "tl-nomatch", words.noMatch))
         }
+        if (model.onThisDay.isNotEmpty()) {
+            val section = node("section", "home-section home-content-row")
+            val head = node("div", "tl-band-h")
+            head.appendChild(label("b", "", words.onThisDay))
+            head.appendChild(label("span", "", "· ${words.count(model.onThisDay.size)}"))
+            section.appendChild(head)
+            val ago = model.onThisDay.associate { it.card.id to words.yearsAgo(it.yearsAgo) }
+            section.appendChild(rail(model.onThisDay.map { it.card }, row, words, showCaption = true, captionOf = { ago.getValue(it.id) }) { if (firstTile == null) firstTile = it })
+            page.appendChild(section)
+            row++
+        }
         for (band in model.bands) {
             val section = node("section", "home-section home-content-row")
             val head = node("div", "tl-band-h")
@@ -91,14 +102,14 @@ internal class ScreenTimeline(private val home: ScreenHome, private val serverUr
         if (text.isNotEmpty()) it.textContent = if (id == ORDER_ID || id == GROUP_ID) "$text ▾" else text
     }
 
-    private fun rail(cards: List<MediaCard>, row: Int, words: ScreenTimelineWords, showCaption: Boolean, onTile: (String) -> Unit): HTMLElement {
+    private fun rail(cards: List<MediaCard>, row: Int, words: ScreenTimelineWords, showCaption: Boolean, captionOf: (MediaCard) -> String = words::caption, onTile: (String) -> Unit): HTMLElement {
         val rail = node("div", "home-rail")
         val track = node("div", "rail-track")
         rail.appendChild(track)
         cards.forEachIndexed { index, card ->
             val id = tileId(row, index)
             val tile = home.tile(card, id, "tl-row-$row", TileShape.LANDSCAPE, showProgress = !showCaption)
-            if (showCaption) tile.appendChild(label("div", "tile-sub tl-cap", words.caption(card)))
+            if (showCaption) tile.appendChild(label("div", "tile-sub tl-cap", captionOf(card)))
             track.appendChild(tile)
             onTile(id)
         }

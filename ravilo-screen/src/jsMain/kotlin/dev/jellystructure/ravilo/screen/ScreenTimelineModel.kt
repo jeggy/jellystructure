@@ -1,6 +1,9 @@
 package dev.jellystructure.ravilo.screen
 
+import dev.jellystructure.shared.tv.CalendarDay
 import dev.jellystructure.shared.tv.HomeFeed
+import dev.jellystructure.shared.tv.OnThisDayEntry
+import dev.jellystructure.shared.tv.TimelineOnThisDay
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.Person
 import dev.jellystructure.shared.tv.RowKind
@@ -101,6 +104,10 @@ internal class ScreenTimelineWords(private val language: String, private val tex
     val noMatch get() = t("tl.nomatch")
     val noPeople get() = t("tl.no_people")
 
+    /** FR-9 — the band's title and each tile's caption: `n years ago`. */
+    val onThisDay get() = t("tl.on_this_day")
+    fun yearsAgo(n: Int) = if (n == 1) t("tl.one_year_ago") else t("tl.years_ago", mapOf("n" to "$n"))
+
     fun orderName(order: TimelineOrder) = t(if (order == TimelineOrder.NEWEST) "browse.sort.newest" else "browse.sort.oldest")
 
     fun groupName(group: ViewerGroup) = t(when (group) {
@@ -156,6 +163,8 @@ internal class TimelinePageModel(
     val continueRow: List<MediaCard>,
     val view: TimelineView,
     val bands: List<PageBand>,
+    /** FR-9 — the On this day band, empty when no video matches today; unaffected by Order and Group. */
+    val onThisDay: List<OnThisDayEntry>,
     val pickedPeople: List<Person>,
 ) {
     /** DEB-9888 FR-2 — an empty Timeline collection is an empty collection: no header, no bands. */
@@ -163,12 +172,16 @@ internal class TimelinePageModel(
     val peopleOffered get() = timeline.people.isNotEmpty()
 
     companion object {
-        fun build(feed: HomeFeed, timeline: TimelineFeed, state: ScreenTimelineState, language: String, collectionName: String, noPeople: String): TimelinePageModel {
+        fun build(
+            feed: HomeFeed, timeline: TimelineFeed, state: ScreenTimelineState, language: String, collectionName: String, noPeople: String,
+            today: CalendarDay = TimelineOnThisDay.today(),
+        ): TimelinePageModel {
             val view = state.view(timeline)
             val cont = feed.rows.firstOrNull { it.kind == RowKind.CONTINUE && it.items.isNotEmpty() }?.items.orEmpty()
             val bands = timelinePageBands(timeline.items, timeline.people, state.picked, view, language, collectionName, noPeople)
             val byId = timeline.people.associateBy { it.id }
-            return TimelinePageModel(timeline, cont, view, bands, state.picked.mapNotNull { byId[it] }.sortedBy { p -> timeline.people.indexOf(p) })
+            val onThisDay = TimelineOnThisDay.band(TimelinePeople.filter(timeline.items, state.picked), today)
+            return TimelinePageModel(timeline, cont, view, bands, onThisDay, state.picked.mapNotNull { byId[it] }.sortedBy { p -> timeline.people.indexOf(p) })
         }
     }
 }
