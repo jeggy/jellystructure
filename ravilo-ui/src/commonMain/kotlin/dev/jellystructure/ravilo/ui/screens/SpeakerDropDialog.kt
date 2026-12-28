@@ -25,7 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -172,23 +175,30 @@ internal const val VOLUME_READOUT_MS = 2_500L
 internal fun BoxScope.SpeakerVolumeReadout(r: VolumeReadout, underClock: Boolean = false, onPage: Boolean = false) {
     val colors = RaviloTheme.colors
     val percent = r.volume.percent.coerceIn(0, 100)
+    // DEB-11481 (restores FR-8) — the round is drawn on a 1920 px stage and a 1080p TV is 960 dp wide, so every px of the frame is half a dp:
+    // the 520 px plate is 260 dp, a quarter of the screen, the size of the TV's own volume pop-up.
+    val shape = RoundedCornerShape(9.dp)
     Row(
         Modifier.align(Alignment.TopEnd)
             // DEB-11096 (FR-20; DEB-11088 FR-2) — in the new player the clock stands top right, so the readout stands under it, right-aligned to it, inside the gutter.
-            .then(if (underClock) Modifier.padding(top = if (onPage) calmMetrics(CalmSurface.TV).pageTop + CALM_READOUT_BELOW_PAGE_CLOCK else RaviloDimens.tvSafeV + CALM_READOUT_BELOW_CLOCK, end = RaviloDimens.screenPadH) else Modifier.padding(top = 64.dp, end = 64.dp))
-            .width(520.dp)
-            .background(Color(0xDB080A11), RoundedCornerShape(18.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 28.dp, vertical = 22.dp)
+            .then(if (underClock) Modifier.padding(top = if (onPage) calmMetrics(CalmSurface.TV).pageTop + CALM_READOUT_BELOW_PAGE_CLOCK else RaviloDimens.tvSafeV + CALM_READOUT_BELOW_CLOCK, end = RaviloDimens.screenPadH) else Modifier.padding(top = 32.dp, end = 32.dp))
+            .width(260.dp)
+            .shadow(9.dp, shape, ambientColor = Color.Black.copy(alpha = 0.6f), spotColor = Color.Black.copy(alpha = 0.6f))
+            .background(Color(0xDB080A11), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+            .padding(horizontal = 14.dp, vertical = 11.dp)
             .testTag("speaker-volume-readout"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        DeskIcon(DeskIcon.VOLUME, Color.White.copy(alpha = 0.75f), size = 32.dp)
-        Text(r.speaker, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 190.dp))
-        Box(Modifier.weight(1f).height(10.dp).background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))) {
-            Box(Modifier.fillMaxWidth(percent / 100f).height(10.dp).background(if (r.volume.muted) Color.White.copy(alpha = 0.4f) else colors.accentSecondary, RoundedCornerShape(6.dp)))
+        DeskIcon(DeskIcon.VOLUME, Color.White.copy(alpha = 0.75f), size = 16.dp)
+        Text(r.speaker, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 95.dp))
+        Box(Modifier.weight(1f).height(5.dp).background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(3.dp))) {
+            val fill = if (r.volume.muted) Modifier.background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(3.dp))
+            else Modifier.background(Brush.horizontalGradient(listOf(colors.accent, colors.gradientEnd)), RoundedCornerShape(3.dp))
+            Box(Modifier.fillMaxWidth(percent / 100f).height(5.dp).then(fill))
         }
-        Text(volumeReadoutPercent(r.volume, str("tv.speakers_muted")), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Sora, textAlign = TextAlign.End, modifier = Modifier.width(96.dp))
+        Text(volumeReadoutPercent(r.volume, str("tv.speakers_muted")), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = Sora, textAlign = TextAlign.End,
+            style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.width(44.dp))
     }
 }

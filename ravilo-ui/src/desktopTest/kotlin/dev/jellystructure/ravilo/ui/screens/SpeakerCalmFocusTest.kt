@@ -21,9 +21,9 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalTestApi::class)
 class SpeakerCalmFocusTest {
-    // The tag sits inside the readout's own 28 × 22 dp padding, so its bounds are that much inside the plate.
-    private val padX = 28f
-    private val padY = 22f
+    // The tag sits inside the readout's own 14 × 11 dp padding, so its bounds are that much inside the plate.
+    private val padX = 14f
+    private val padY = 11f
     private val readout = VolumeReadout("Stue", SoundVolume(40, false), 1)
 
     @Test fun `under the new player's clock the readout stands below it and ends where the clock ends`() = runComposeUiTest {
@@ -55,8 +55,24 @@ class SpeakerCalmFocusTest {
     @Test fun `the shipped player's readout keeps its place, top right`() = runComposeUiTest {
         setContent { Box(Modifier_fill()) { SpeakerVolumeReadout(readout) } }
         val b = onNodeWithTag("speaker-volume-readout").getBoundsInRoot()
-        assertEquals(64f, b.top.value - padY, 0.6f)
-        assertEquals(64f, (onRoot().getBoundsInRoot().right - b.right).value - padX, 0.6f)
+        assertEquals(32f, b.top.value - padY, 0.6f)
+        assertEquals(32f, (onRoot().getBoundsInRoot().right - b.right).value - padX, 0.6f)
+    }
+
+    // DEB-11481 (restores FR-8) — the round's 520 px plate on a 1920 px stage is 260 dp on the 960 dp TV, about a quarter of the width, not the half it was.
+    @Test fun `the readout is the round's size`() = runComposeUiTest {
+        setContent { Box(Modifier_fill()) { SpeakerVolumeReadout(readout, underClock = true) } }
+        val b = onNodeWithTag("speaker-volume-readout").getBoundsInRoot()
+        assertEquals(260f, (b.right - b.left).value + 2 * padX, 0.6f, "the plate is 260 dp wide")
+        assertTrue(260f / 960f <= 0.28f)
+        assertTrue((b.bottom - b.top).value + 2 * padY <= 40f, "the plate is ${(b.bottom - b.top).value + 2 * padY} dp tall")
+    }
+
+    @Test fun `a long room name and Muted fit the same plate`() = runComposeUiTest {
+        setContent { Box(Modifier_fill()) { SpeakerVolumeReadout(VolumeReadout("Living room upstairs", SoundVolume(40, true), 1), underClock = true) } }
+        val b = onNodeWithTag("speaker-volume-readout").getBoundsInRoot()
+        assertEquals(260f, (b.right - b.left).value + 2 * padX, 0.6f, "the plate is still 260 dp wide")
+        assertTrue((b.bottom - b.top).value + 2 * padY <= 40f, "one line: the name ellipsises, the word does not wrap")
     }
 
     @Test fun `a focused Speakers row in the new player is the white face with dark ink, and an unfocused one keeps the theme's`() {
