@@ -105,35 +105,6 @@ class ScrubPreviewTileTest {
         assertTrue(px[(b.right - 10).toInt(), y].red < 0.1f, "right of it is letterbox too")
     }
 
-    @Test fun `a seek row with no descriptor draws no tile while scrubbing`() = runComposeUiTest {
-        setContent {
-            RaviloTheme {
-                Box(Modifier.offset(y = 300.dp).width(bar)) {
-                    SeekRow(RaviloTheme.colors, positionMs = 60_000, durationMs = 3_600_000, bufferedMs = 120_000, scrubbing = true, scrubPos = 600_000, barFocused = true)
-                }
-            }
-        }
-        waitForIdle()
-        assertEquals(0, onAllNodesWithTagCount(SCRUB_TILE_TAG))
-    }
-
-    @Test fun `a seek row with a descriptor draws the tile only while scrubbing`() = runComposeUiTest {
-        var scrubbing by mutableStateOf(false)
-        setContent {
-            RaviloTheme {
-                Box(Modifier.offset(y = 300.dp).width(bar)) {
-                    SeekRow(RaviloTheme.colors, positionMs = 60_000, durationMs = 3_600_000, bufferedMs = 120_000, scrubbing = scrubbing, scrubPos = 600_000, barFocused = true,
-                        scrubPreview = { ScrubPreviewFrame.Loading })
-                }
-            }
-        }
-        waitForIdle()
-        assertEquals(0, onAllNodesWithTagCount(SCRUB_TILE_TAG))
-        scrubbing = true
-        waitForIdle()
-        onNodeWithTag(SCRUB_TILE_TAG).assertExists()
-    }
-
     private fun androidx.compose.ui.test.ComposeUiTest.onAllNodesWithTagCount(tag: String) = onAllNodesWithTag(tag).fetchSemanticsNodes().size
     private fun androidx.compose.ui.test.ComposeUiTest.onNodeWithText(text: String) = onNode(androidx.compose.ui.test.hasText(text))
     private fun androidx.compose.ui.test.ComposeUiTest.onAllNodesWithTag(tag: String) = onAllNodes(androidx.compose.ui.test.hasTestTag(tag))

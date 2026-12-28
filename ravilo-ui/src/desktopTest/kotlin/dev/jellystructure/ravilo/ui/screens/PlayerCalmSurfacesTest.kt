@@ -69,7 +69,7 @@ class PlayerCalmSurfacesTest {
         s.upright = false
         assertTrue(s.calm)
         s.upright = true
-        assertFalse(s.calm, "upright: the shipped chrome")
+        assertFalse(s.calm, "upright: the phone's own player, which the calm spec does not draw (FR-19)")
         s.upright = false
         assertTrue(s.calm, "turned back sideways")
     }
@@ -80,12 +80,6 @@ class PlayerCalmSurfacesTest {
             s.upright = true
             assertTrue(s.calm, "$surface")
         }
-    }
-
-    @Test fun `with the setting off nothing is calm on any surface`() {
-        val s = state(null)
-        s.upright = false
-        assertFalse(s.calm)
     }
 
     // ─── What is drawn ───────────────────────────────────────────────────────

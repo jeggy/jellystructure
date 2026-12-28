@@ -97,9 +97,9 @@ import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 
 /**
- * DEB-10068 (DEB-9778 FR-2, FR-3, FR-4, FR-8) — the calm chrome, drawn over the same [PlayerScreenState] as [PlayerChrome]: what is playing
+ * DEB-10068 (DEB-9778 FR-2, FR-3, FR-4, FR-8) — the calm chrome, drawn over the same [PlayerScreenState] as [HandsetPlayerChrome]: what is playing
  * bottom left, the device's clock, the bar with `−left · Ends at HH:MM`, and the row. Stateless, like the shipped one: it reports
- * which control was clicked or hovered and the state holder does the work. Its own file, beside [PlayerChrome] and never inside it (R258: that
+ * which control was clicked or hovered and the state holder does the work. Its own file, beside the phone's [HandsetPlayerChrome] and never inside it (R258: that
  * function sits at ART's register ceiling).
  *
  * DEB-10072 (FR-9, FR-10) — one chrome, three [surface]s: the TV (clock alone top right, ▶ and the row's pills), the phone held sideways (Back, the clock

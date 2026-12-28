@@ -198,9 +198,7 @@ class PasswordManagedElsewhereTest {
         press(Key.DirectionDown); focusedWith("Autoplay next episode")
         press(Key.DirectionDown); focusedWith("Ask if I'm still watching")                // DEB-8928: the switch
         press(Key.DirectionDown); focusedWith("Episodes before asking")                   // and the count
-        press(Key.DirectionDown); focusedWith("Old video player")                  // DEB-11091 (FR-18): the TV's last Playback row
         press(Key.DirectionDown); focusedWith("Sign out")
-        press(Key.DirectionUp); focusedWith("Old video player")
         press(Key.DirectionUp); focusedWith("Episodes before asking")
         press(Key.DirectionUp); focusedWith("Ask if I'm still watching")
         press(Key.DirectionUp); focusedWith("Autoplay next episode")
@@ -213,7 +211,6 @@ class PasswordManagedElsewhereTest {
         focusedWith("Autoplay next episode")
         press(Key.DirectionDown); focusedWith("Ask if I'm still watching")                // DEB-8928: the switch
         press(Key.DirectionDown); focusedWith("Episodes before asking")                   // and the count
-        press(Key.DirectionDown); focusedWith("Old video player")                  // DEB-10068
         press(Key.DirectionDown); focusedWith("Change password")
         press(Key.DirectionDown); focusedWith("Sign out")
         press(Key.DirectionUp); focusedWith("Change password")

@@ -579,8 +579,6 @@
   "player.clock": {"text": "Klokken {clock}", "note": "DEB-10068 FR-11 — checked by the owner on 2026-12-28 (DEB-11314)."},
   "player.more": {"text": "Mere", "note": "DEB-10068 FR-11 — checked by the owner on 2026-12-28 (DEB-11314)."},
   "player.next_episode": {"text": "Næste afsnit", "note": "DEB-10068 FR-11 — checked by the owner on 2026-12-28 (DEB-11314)."},
-  "settings.old_player": {"text": "Gammel videoafspiller", "note": "DEB-11091 FR-18 — checked by the owner on 2026-12-28 (DEB-11314)."},
-  "settings.old_player_sub": {"text": "Afspilleren, som den var før denne opdatering, kun på denne enhed. Den fjernes i næste opdatering.", "note": "DEB-11091 FR-18 — checked by the owner on 2026-12-28 (DEB-11314)."},
   "player.up_next": {
     "text": "NÆSTE",
     "note": "R279 — was accent-stripped (`NAESTE`); replaced with ReceiverCore.kt's own shipped spelling of the same string."

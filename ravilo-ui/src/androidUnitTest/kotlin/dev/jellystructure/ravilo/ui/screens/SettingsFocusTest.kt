@@ -102,9 +102,7 @@ class SettingsFocusTest {
         press(Key.DirectionDown); focusedWith("Autoplay next episode")                    // Playback
         press(Key.DirectionDown); focusedWith("Ask if I'm still watching")                // DEB-8928: the switch
         press(Key.DirectionDown); focusedWith("Episodes before asking")                   // and the count, one focus target
-        press(Key.DirectionDown); focusedWith("Old video player")                  // DEB-11091 (FR-18): the TV's last Playback row
         press(Key.DirectionDown); focusedWith("Change password")                          // Account
-        press(Key.DirectionUp); focusedWith("Old video player")
         press(Key.DirectionUp); focusedWith("Episodes before asking")                     // Up from the row lands on the count
         press(Key.DirectionUp); focusedWith("Ask if I'm still watching")
         press(Key.DirectionUp); focusedWith("Autoplay next episode")
@@ -128,7 +126,7 @@ class SettingsFocusTest {
         press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)      // Aurora, English, Autoplay
         stays("Autoplay next episode")
         press(Key.DirectionDown); stays("Ask if I'm still watching")
-        press(Key.DirectionDown); press(Key.DirectionDown); stays("Old video player")   // past the count
+        press(Key.DirectionDown); focusedWith("Episodes before asking")   // the count: Left and Right step it, so it is walked, not tested
         press(Key.DirectionDown); stays("Change password")
         press(Key.DirectionDown)
         stays("Sign out")
@@ -142,9 +140,7 @@ class SettingsFocusTest {
         press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)    // Aurora, English, Autoplay
         focusedWith("Autoplay next episode")
         press(Key.DirectionDown); focusedWith("Ask if I'm still watching")
-        press(Key.DirectionDown); focusedWith("Old video player")   // DEB-10068
         press(Key.DirectionDown); focusedWith("Change password")
-        press(Key.DirectionUp); focusedWith("Old video player")
         press(Key.DirectionUp); focusedWith("Ask if I'm still watching")
         assertEquals(0, writes())
     }

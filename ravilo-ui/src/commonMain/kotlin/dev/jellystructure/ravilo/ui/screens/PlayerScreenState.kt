@@ -139,12 +139,12 @@ internal fun backLeavesAtEnd(ended: Boolean): Boolean = ended
 
 internal class PlayerScreenState(
     initial: PlayerScreenInputs,
-    /** DEB-10068 (DEB-9778 FR-1) — the surface this play opened the calm chrome on (the setting, read at the start of the play); null is today's player. Fixed for the play's life. */
+    /** DEB-10068 (DEB-9778 FR-1) — the surface this play opened the calm chrome on, read at the start of the play and fixed for its life. The screen always passes one (FR-19: there is no other player); null is a state holder under test, with no calm chrome. */
     val calmSurface: CalmSurface? = null,
 ) {
     var inputs by mutableStateOf(initial)
 
-    /** DEB-10072 (FR-9) — the phone is held upright: it plays as today, so a play that opened the calm phone chrome draws the shipped one until it is turned sideways again. Set by the screen. */
+    /** DEB-10072 (FR-9), DEB-11092 (FR-19) — the phone is held upright: it keeps its own player, which the calm spec does not draw, until it is turned sideways. Set by the screen. */
     var upright by mutableStateOf(false)
 
     /** DEB-10072 (FR-9) — the phone's ⋯ menu is open: it holds the chrome up like a sheet does, and Back closes it. */

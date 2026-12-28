@@ -1,7 +1,7 @@
 package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -142,11 +142,14 @@ class PlayerMediaKeyScrubTest {
         setContent {
             RaviloTheme {
                 KeyScrubLandingEffect(s.keyScrubRevision) { s.keyScrubTimer() }
-                Box(Modifier.offset(y = 300.dp).width(800.dp)) {
-                    SeekRow(
-                        RaviloTheme.colors, positionMs = s.positionMs, durationMs = s.durationMs, bufferedMs = 0L,
-                        scrubbing = s.scrubbing, scrubPos = s.scrubPos, barFocused = s.focus == PlFocus.SEEK_BAR,
-                        scrubPreview = { ScrubPreviewFrame.Loading },
+                Box(Modifier.width(800.dp).height(450.dp)) {
+                    // DEB-11092 (FR-19) — the calm chrome's bar is the one that draws the tile now.
+                    PlayerCalmChrome(
+                        colors = RaviloTheme.colors, itemTitle = "t", episodeLine = null, logoUrl = null, logoInk = null, seriesName = null,
+                        positionMs = s.positionMs, durationMs = s.durationMs, bufferedMs = 0L,
+                        scrubbing = s.scrubbing, scrubPos = s.scrubPos, scrubPreview = { ScrubPreviewFrame.Loading },
+                        isPlaying = true, focus = s.focus, items = calmRowItems(CalmSurface.TV, false, false), stallActive = false, surface = CalmSurface.TV,
+                        onControlClick = {}, onControlHover = {}, onSeekStart = {}, onSeekDrag = {}, onSeekEnd = {},
                     )
                 }
             }

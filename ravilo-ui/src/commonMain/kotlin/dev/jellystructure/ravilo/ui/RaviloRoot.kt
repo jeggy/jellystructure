@@ -126,8 +126,8 @@ internal fun cleanSavedBaseUrl(saved: String, persist: (String) -> Unit): String
 
 @Composable
 fun RaviloRoot() {
-    // DEB-11091 (DEB-9778 FR-17) — v1.88 no longer reads the experiment's `new_video_player`; the first start takes it out of the device store.
-    remember { dev.jellystructure.ravilo.ui.screens.forgetNewVideoPlayerExperiment() }
+    // DEB-11092 (DEB-9778 FR-19) — the video player's retired switches (`old_video_player`, and `new_video_player` before it) are no longer read; the first start takes them out of the device store.
+    remember { dev.jellystructure.ravilo.ui.screens.forgetRetiredVideoPlayerKeys() }
     var baseUrl by remember { mutableStateOf(cleanSavedBaseUrl(raviloBaseUrl(), ::saveBaseUrl)) }
     // R340 (FR-R340-3) — "Everyone on this TV" lands here, and the setup screen says what just happened.
     var signedOutEveryone by remember { mutableStateOf(false) }

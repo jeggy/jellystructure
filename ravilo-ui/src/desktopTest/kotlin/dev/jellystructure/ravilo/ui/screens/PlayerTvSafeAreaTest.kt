@@ -35,7 +35,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * DEB-9892 (DEB-9828 FR-12, FR-13) — on a 960 × 540 dp TV, what the film player, the live player and the radio layout draw over
+ * DEB-9892 (DEB-9828 FR-12, FR-13) — on a 960 × 540 dp TV, what the live player and the radio layout draw over
  * the picture is 48 dp or more from the sides and 27 dp or more from the top and bottom, and the lines that say which key to
  * press are 12 sp. The computer's layout keeps the numbers it had.
  */
@@ -64,81 +64,11 @@ class PlayerTvSafeAreaTest {
     )
 
     @Composable
-    private fun EpisodeChrome() = PlayerChrome(
-        colors = DaylightColors, itemTitle = "Stand-in Title", itemKicker = "S1 · E2",
-        positionMs = 100_000L, durationMs = 3_600_000L, bufferedMs = 0L, scrubbing = false, scrubPos = 0L,
-        isPlaying = true, focus = PlFocus.PLAY, hasNextEp = true, isSeries = true,
-        epRailOpen = false, pickerOpen = false, nextUpVisible = false,
-        onControlClick = {}, onControlHover = {}, onSeekStart = {}, onSeekDrag = {}, onSeekEnd = {},
-    )
-
-    @Composable
     private fun UpNext() = NextUpCard(
         colors = DaylightColors, mode = CreditsCardMode.NEXT_EPISODE, itemKicker = "S1 · E2", isSeries = true,
         nextEpLabel = "S1 · E3", nextEpTitle = "Stand-in Next Episode", nextEpStillUrls = emptyList(),
         countdown = 8, totalSecs = 10, nuFocus = NuFocus.PLAY,
     )
-
-    @Test
-    fun `the film player's control row, Episodes pill sit inside the TV's safe area`() = screen(LayoutFamily.TV, { EpisodeChrome() }) {
-        val pill = onNodeWithTag(PLAYER_EPISODES_TAG).getUnclippedBoundsInRoot()
-        assertEquals(513.dp, pill.bottom)
-        assertTrue(pill.left >= 48.dp, "the Episodes pill starts at ${pill.left}")
-        val skipBack = onNodeWithText("−10s").getUnclippedBoundsInRoot()
-        assertTrue(skipBack.bottom < pill.top && skipBack.left >= 48.dp, "the control row is above the pill and inside the side: $skipBack")
-        assertTrue(onNodeWithText("Next", substring = true).getUnclippedBoundsInRoot().right <= 912.dp, "the row's last button ends inside the side")
-    }
-
-    // DEB-10676 (seven-small-tv-papercuts FR-16) — the remote cannot reach the button, so the TV does not draw it.
-    @Test
-    fun `the film player draws no Back button on a TV`() {
-        screen(LayoutFamily.TV, { EpisodeChrome() }) { onNodeWithTag(PLAYER_BACK_TAG).assertDoesNotExist() }
-        screen(LayoutFamily.TV, { FilmChrome(PlFocus.PLAY) }) { onNodeWithTag(PLAYER_BACK_TAG).assertDoesNotExist() }
-    }
-
-    @Composable
-    private fun FilmChrome(focus: PlFocus) = PlayerChrome(
-        colors = DaylightColors, itemTitle = "Stand-in Title", itemKicker = null,
-        positionMs = 100_000L, durationMs = 3_600_000L, bufferedMs = 0L, scrubbing = false, scrubPos = 0L,
-        isPlaying = true, focus = focus, hasNextEp = false, isSeries = false,
-        epRailOpen = false, pickerOpen = false, nextUpVisible = false,
-        onControlClick = {}, onControlHover = {}, onSeekStart = {}, onSeekDrag = {}, onSeekEnd = {},
-    )
-
-    // DEB-10045 (FR-12) — play/pause is drawn 50 dp for its 44 with focus, a scale about its centre. The test's bounds for a scaled node
-    // keep its 44 dp size and take the scaled top, so what is drawn ends 50 dp under that top.
-    private val focusedDrawnSize = 50.dp
-
-    @Test
-    fun `a film's play pause ends on the 27 dp line with focus, and rests 30 dp up without`() {
-        screen(LayoutFamily.TV, { FilmChrome(PlFocus.PLAY) }) {
-            val play = onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot()
-            assertEquals(513.dp, play.top + focusedDrawnSize)
-        }
-        screen(LayoutFamily.TV, { FilmChrome(PlFocus.SKIP_BACK) }) {
-            val play = onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot()
-            assertEquals(44.dp, play.bottom - play.top)
-            assertEquals(510.dp, play.bottom)
-        }
-    }
-
-    @Test
-    fun `an episode's band with the pill keeps its edge and its focused play pause ends 9 dp above the pill`() = screen(LayoutFamily.TV, { EpisodeChrome() }) {
-        val pill = onNodeWithTag(PLAYER_EPISODES_TAG).getUnclippedBoundsInRoot()
-        assertEquals(513.dp, pill.bottom)
-        assertEquals(pill.top - 9.dp, onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot().top + focusedDrawnSize)
-    }
-
-    @Test
-    fun `a computer's film keeps play pause where it was`() = screen(LayoutFamily.DESKTOP, { FilmChrome(PlFocus.SKIP_BACK) }) {
-        assertEquals(524.dp, onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot().bottom)
-    }
-
-    @Test
-    fun `the film player on a computer keeps its edges`() = screen(LayoutFamily.DESKTOP, { EpisodeChrome() }) {
-        assertEquals(524.dp, onNodeWithTag(PLAYER_EPISODES_TAG).getUnclippedBoundsInRoot().bottom)
-        assertEquals(17.dp, onNodeWithTag(PLAYER_BACK_TAG).getUnclippedBoundsInRoot().top)
-    }
 
     @Test
     fun `the Up Next card's corner is the safe area's on a TV and the screen's own on a computer`() {

@@ -64,24 +64,16 @@ class SettingsPlaybackTest {
         assertEquals(0, onAllNodes(hasText("Show progress on Continue Watching")).fetchSemanticsNodes().size)
     }
 
-    /** DEB-11091 (DEB-9778 FR-18) — the Linux and Mac window carries *Old video player*, off, with no badge and no *New video player* row; a click flips the device setting. */
-    @Test fun `the desktop preferences show Old video player under Playback and a click flips it`() = runComposeUiTest {
-        val before = OldVideoPlayer.setting.enabled
-        try {
-            OldVideoPlayer.setting.enabled = false
-            val store = store()
-            setContent {
-                DesktopSettingsPanel(store, "Olivar", {}, {}, onChangePassword = {}, onSignOut = {}, onClose = {})
-            }
-            waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Old video player")).fetchSemanticsNodes().isNotEmpty() }
-            assertEquals(0, onAllNodes(hasText("EXPERIMENTAL")).fetchSemanticsNodes().size)
-            assertEquals(0, onAllNodes(hasText("New video player")).fetchSemanticsNodes().size)
-            onNode(hasText("Old video player")).performClick()
-            waitForIdle()
-            assertEquals(true, OldVideoPlayer.setting.enabled)
-        } finally {
-            OldVideoPlayer.setting.enabled = before
+    /** DEB-11092 (DEB-9778 FR-19) — the Linux and Mac window has no player row under Playback: no *Old video player*, no *New video player*, no badge. */
+    @Test fun `the desktop preferences have no video player row under Playback`() = runComposeUiTest {
+        val store = store()
+        setContent {
+            DesktopSettingsPanel(store, "Olivar", {}, {}, onChangePassword = {}, onSignOut = {}, onClose = {})
         }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, onAllNodes(hasText("Old video player")).fetchSemanticsNodes().size)
+        assertEquals(0, onAllNodes(hasText("New video player")).fetchSemanticsNodes().size)
+        assertEquals(0, onAllNodes(hasText("EXPERIMENTAL")).fetchSemanticsNodes().size)
     }
 
     @Test fun `the handset page shows Autoplay under Playback and no Show progress`() = runComposeUiTest {

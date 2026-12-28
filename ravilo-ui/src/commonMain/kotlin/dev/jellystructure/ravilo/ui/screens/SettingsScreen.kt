@@ -834,10 +834,6 @@ private fun GnomePreferences(
         if (askOn) AdwRow(str("settings.still_watching_count"), str("settings.still_watching_sub")) {
             GnomeCountEnd(config.stillWatchingEpisodes, onStep = store::stepStillWatching, onSet = store::setStillWatchingCount, onCommit = store::commitStillWatching)
         }
-        // DEB-11091 (DEB-9778 FR-18) — *Old video player*, on the device, the last row of Playback; off by default, takes effect at the next play. v1.89 deletes it (FR-19).
-        var oldOn by remember { mutableStateOf(OldVideoPlayer.setting.enabled) }
-        AdwRow(str("settings.old_player"), str("settings.old_player_sub"),
-            onClick = { oldOn = !oldOn; OldVideoPlayer.setting.enabled = oldOn }) { DeskSwitch(oldOn) }
     }
     // R322 (FR-R322-9) / R323 (FR-R323-9) — the listening switches, where music plays.
     if (dev.jellystructure.ravilo.ui.music.MusicEngine.supported) AdwGroup(str("music.listening")) {
@@ -1254,8 +1250,7 @@ private fun SettingsContent(
     val stillSwitchFR = remember { FocusRequester() }
     val stillCountFR = remember { FocusRequester() }
     val stillOn = config.stillWatchingEpisodes > 0
-    // DEB-11091 (DEB-9778 FR-18) — *Old video player*, the last row of Playback: device-local, off by default, takes effect at the next play.
-    val newPlayerFR = remember { FocusRequester() }
+    val lastPlaybackFR = if (stillOn) stillCountFR else stillSwitchFR   // the last row of Playback
     // DEB-4910 (FR-1) — TV only: the Home screen section sits between Playback and Account. The state is read once per composition
     // and again each time the screen comes back on (the viewer returns from Android's settings: FR-2 shows the true state).
     val hhController = HomeHook.controller.takeIf { HomeHook.sectionShows() }
@@ -1266,7 +1261,7 @@ private fun SettingsContent(
     val hhToggleFR = remember { FocusRequester() }
     val hhActionFR = remember { FocusRequester() }
     val hhHasAction = hhState == HomeHookState.On || hhState == HomeHookState.NeedsAndroidStep || hhState == HomeHookState.NeedsRestart
-    val aboveAccountFR = if (hhController == null) newPlayerFR else if (hhHasAction) hhActionFR else hhToggleFR
+    val aboveAccountFR = if (hhController == null) lastPlaybackFR else if (hhHasAction) hhActionFR else hhToggleFR
     val changePwFR = remember { FocusRequester() }
     val installFR = remember { FocusRequester() }
     val signInTvFR = remember { FocusRequester() }
@@ -1381,7 +1376,7 @@ private fun SettingsContent(
         focusRequester = stillSwitchFR,
         onToggle = { store.setStillWatchingAsk(!stillOn) },
         onUp = { autoplayFR.requestFocus() },
-        onDown = { (if (stillOn) stillCountFR else newPlayerFR).requestFocus() },
+        onDown = { (if (stillOn) stillCountFR else belowStillFR).requestFocus() },
     )
     if (stillOn) {
         Spacer(Modifier.height(16.dp))
@@ -1393,23 +1388,11 @@ private fun SettingsContent(
             onSet = store::setStillWatchingCount,
             onCommit = store::commitStillWatching,
             onUp = { stillSwitchFR.requestFocus() },
-            onDown = { newPlayerFR.requestFocus() },
+            onDown = { belowStillFR.requestFocus() },
         )
         Spacer(Modifier.height(6.dp))
         Text(str("settings.still_watching_sub"), color = colors.textSecondary, fontSize = 13.sp)
     }
-    Spacer(Modifier.height(16.dp))
-    var oldOn by remember { mutableStateOf(OldVideoPlayer.setting.enabled) }   // DEB-11091 (FR-18) — the fallback, in the row the new-player switch held
-    ToggleRow(
-        label = str("settings.old_player"),
-        checked = oldOn,
-        focusRequester = newPlayerFR,
-        onToggle = { oldOn = !oldOn; OldVideoPlayer.setting.enabled = oldOn },   // takes effect at the next play
-        onUp = { (if (stillOn) stillCountFR else stillSwitchFR).requestFocus() },
-        onDown = { belowStillFR.requestFocus() },
-    )
-    Spacer(Modifier.height(6.dp))
-    Text(str("settings.old_player_sub"), color = colors.textSecondary, fontSize = 13.sp)
     // R322 (FR-R322-9, J6's lean) — Settings ▸ Listening: *Even out volume*, on by default. Wherever music plays
     // and the device is not a TV: the phone, and (R329) the Mac.
     if ((dev.jellystructure.ravilo.ui.theme.LocalHandset.current || !dev.jellystructure.ravilo.ui.isTvPlatform) && dev.jellystructure.ravilo.ui.music.MusicEngine.supported) {
@@ -1482,7 +1465,7 @@ private fun SettingsContent(
                 if (hhController.toggle() == HomeHookToggle.NeedsDisclosure) onHomeHookDisclosure()
                 hhTick++
             },
-            onUp = { newPlayerFR.requestFocus() },
+            onUp = { lastPlaybackFR.requestFocus() },
             onDown = { (if (hhHasAction) hhActionFR else belowAutoplayFR).requestFocus() },
         )
         Spacer(Modifier.height(6.dp))

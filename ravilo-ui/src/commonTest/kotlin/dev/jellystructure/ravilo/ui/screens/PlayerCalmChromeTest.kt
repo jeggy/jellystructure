@@ -5,6 +5,7 @@ import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -295,106 +296,67 @@ class PlayerCalmChromeTest {
         assertNull(calmEpisodeLine(false, null, null, "A Film", null))
     }
 
-    // ── FR-17, FR-18: which chrome a play opens with ────────────────────────────────────────
+    // ── FR-17, FR-19: which chrome a play opens with ────────────────────────────────────────
 
     @Test
-    fun `with the fallback off, every client has a surface - the phone's player, the TV, and every other window the desktop's`() {
-        assertEquals(CalmSurface.TV, calmChromeFor(false, handset = false, family = LayoutFamily.TV, tvPlatform = true))
-        assertEquals(CalmSurface.PHONE, calmChromeFor(false, handset = true, family = LayoutFamily.PHONE, tvPlatform = false))
-        assertEquals(CalmSurface.DESKTOP, calmChromeFor(false, handset = false, family = LayoutFamily.DESKTOP, tvPlatform = false))
+    fun `every client has a surface - the phone's player, the TV, and every other window the desktop's`() {
+        assertEquals(CalmSurface.TV, calmSurfaceFor(handset = false, family = LayoutFamily.TV, tvPlatform = true))
+        assertEquals(CalmSurface.PHONE, calmSurfaceFor(handset = true, family = LayoutFamily.PHONE, tvPlatform = false))
+        assertEquals(CalmSurface.DESKTOP, calmSurfaceFor(handset = false, family = LayoutFamily.DESKTOP, tvPlatform = false))
         // R337 — a desktop window under 600 dp is laid out as a phone but is still the desktop's player (its `handset` is false).
-        assertEquals(CalmSurface.DESKTOP, calmChromeFor(false, handset = false, family = LayoutFamily.PHONE, tvPlatform = false))
+        assertEquals(CalmSurface.DESKTOP, calmSurfaceFor(handset = false, family = LayoutFamily.PHONE, tvPlatform = false))
     }
 
     @Test
     fun `Ravilo Web at a wide window is in the TV family but draws the desktop's chrome - it is never a TV`() {
         // DEB-10406 — isDesktopPlatform is false on the web, so its wide window has LayoutFamily.TV; only a TV platform draws the TV's chrome.
-        assertEquals(CalmSurface.DESKTOP, calmChromeFor(false, handset = false, family = LayoutFamily.TV, tvPlatform = false))
-        assertEquals(CalmSurface.PHONE, calmChromeFor(false, handset = true, family = LayoutFamily.TV, tvPlatform = false))
+        assertEquals(CalmSurface.DESKTOP, calmSurfaceFor(handset = false, family = LayoutFamily.TV, tvPlatform = false))
+        assertEquals(CalmSurface.PHONE, calmSurfaceFor(handset = true, family = LayoutFamily.TV, tvPlatform = false))
     }
 
     @Test
-    fun `with Old video player on, a play opens the shipped chrome everywhere`() {
-        for (f in LayoutFamily.values()) for (h in listOf(true, false)) for (tv in listOf(true, false)) assertNull(calmChromeFor(true, h, f, tv), "$f handset=$h tv=$tv")
+    fun `no combination of window, family and platform is left without a surface`() {
+        for (f in LayoutFamily.values()) for (h in listOf(true, false)) for (tv in listOf(true, false)) assertNotNull(calmSurfaceFor(h, f, tv), "$f handset=$h tv=$tv")
     }
 }
 
-/** DEB-11091 (FR-17, FR-18) — the fallback is off by default, kept on the device under its own key, and the experiment's key is never read. */
-class OldVideoPlayerSettingTest {
-    private class Store {
-        val map = HashMap<String, String>()
-        fun setting() = OldVideoPlayerSetting({ map[it] }, { k, v -> if (v == null) map.remove(k) else map[k] = v })
+/** DEB-11092 (DEB-9778 FR-19) — the switches' keys are no longer read, and the app's first start removes them from the device store. */
+class RetiredVideoPlayerKeysTest {
+    private val map = HashMap<String, String>()
+    private val put: (String, String?) -> Unit = { k, v -> if (v == null) map.remove(k) else map[k] = v }
+
+    @Test
+    fun `a device that had Old video player on loses the key at its first start and leaves the rest of the store alone`() {
+        map["old_video_player"] = "1"
+        map["mode"] = "music"
+        forgetRetiredVideoPlayerKeys(put)
+        assertFalse("old_video_player" in map)
+        assertEquals("music", map["mode"])
     }
 
     @Test
-    fun `it is off by default`() {
-        assertFalse(Store().setting().enabled)
+    fun `the experiment's key goes with it, for a viewer who skipped the release that removed it`() {
+        map["new_video_player"] = "1"
+        map["old_video_player"] = "1"
+        forgetRetiredVideoPlayerKeys(put)
+        assertTrue(map.isEmpty())
     }
 
     @Test
-    fun `a device with no value draws the new player, whatever the experiment's key held`() {
-        for (held in listOf(null, "1", "0", "true")) {
-            val store = Store()
-            if (held != null) store.map["new_video_player"] = held
-            assertFalse(store.setting().enabled, "new_video_player=$held")
-            assertEquals(CalmSurface.TV, calmChromeFor(store.setting().enabled, handset = false, family = LayoutFamily.TV, tvPlatform = true), "new_video_player=$held")
-        }
+    fun `a second start has nothing to remove`() {
+        map["old_video_player"] = "1"
+        forgetRetiredVideoPlayerKeys(put)
+        forgetRetiredVideoPlayerKeys(put)
+        assertTrue(map.isEmpty())
     }
 
     @Test
-    fun `the first start removes the experiment's key and leaves the rest of the store alone`() {
-        val store = Store()
-        store.map["new_video_player"] = "1"
-        store.map["mode"] = "music"
-        store.setting().forgetExperimentKey()
-        assertFalse("new_video_player" in store.map)
-        assertEquals("music", store.map["mode"])
-        store.setting().forgetExperimentKey()   // a second start has nothing to remove
-        assertFalse("new_video_player" in store.map)
+    fun `a device store that throws does not crash the start`() {
+        forgetRetiredVideoPlayerKeys { _, _ -> error("no store") }
     }
 
     @Test
-    fun `turned on it survives a new reader of the same device store, under its own key`() {
-        val store = Store()
-        store.setting().enabled = true
-        assertTrue(store.setting().enabled, "a restart reads the same store")
-        assertEquals("1", store.map[OldVideoPlayerSetting.KEY])
-        assertEquals("old_video_player", OldVideoPlayerSetting.KEY)
-        assertFalse("new_video_player" in store.map)
-    }
-
-    @Test
-    fun `turned off it returns to the default and leaves no key behind`() {
-        val store = Store()
-        store.setting().enabled = true
-        store.setting().enabled = false
-        assertFalse(store.setting().enabled)
-        assertFalse(OldVideoPlayerSetting.KEY in store.map)
-    }
-
-    @Test
-    fun `it does not follow the viewer to another device, because another device is another store`() {
-        val here = Store().also { it.setting().enabled = true }
-        val there = Store()
-        assertFalse(there.setting().enabled)
-        assertTrue(here.setting().enabled)
-    }
-
-    @Test
-    fun `a device store that throws reads as off and does not crash a play`() {
-        val broken = OldVideoPlayerSetting({ error("no store") }, { _, _ -> error("no store") })
-        assertFalse(broken.enabled)
-        broken.enabled = true
-        assertFalse(broken.enabled)
-        broken.forgetExperimentKey()
-    }
-
-    @Test
-    fun `any value but on reads as off`() {
-        val store = Store()
-        store.map[OldVideoPlayerSetting.KEY] = "0"
-        assertFalse(store.setting().enabled)
-        store.map[OldVideoPlayerSetting.KEY] = "true"
-        assertFalse(store.setting().enabled)
+    fun `the removed keys are the two the switches used`() {
+        assertEquals(listOf("new_video_player", "old_video_player"), RETIRED_VIDEO_PLAYER_KEYS)
     }
 }

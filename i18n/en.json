@@ -544,8 +544,6 @@
   "player.clock": "Time {clock}",
   "player.more": "More",
   "player.next_episode": "Next episode",
-  "settings.old_player": "Old video player",
-  "settings.old_player_sub": "The player as it was before this update, on this device only. It will be removed in the next update.",
   "player.up_next": "UP NEXT",
   "player.up_next_shuffled": {
     "text": "UP NEXT · SHUFFLED",
