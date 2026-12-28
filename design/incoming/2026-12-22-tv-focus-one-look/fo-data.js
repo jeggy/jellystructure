@@ -50,15 +50,15 @@
     { id: 'primary', group: 'buttons', name: 'Primary button', grow: 'ctl', today: '6', tizen: '2 → W',
       rest: 'Fill `primaryRest` (the theme\'s dim accent), label `onAccentDim`', focus: W, sel: null },
     { id: 'secondary', group: 'buttons', name: 'Secondary button', grow: 'ctl', today: '7', tizen: '2 → W',
-      rest: 'No fill; a 1 dp edge in `textSecondary` at 40 %, drawn inside', focus: W + ' — the edge goes, nothing is drawn outside', sel: null },
+      rest: 'A soft fill, `text` at 14 %, no edge; label `text` (2026-12-28: was a 1 dp edge in `textSecondary` at 40 %)', focus: W + ' — one fill becomes another, nothing is drawn outside', sel: null },
     { id: 'danger', group: 'buttons', name: 'Destructive button (Sign out)', grow: 'ctl', today: '16', tizen: '2 → W',
       rest: 'Fill `#e0393a`, label white', focus: W, sel: null },
     { id: 'icon', group: 'buttons', name: 'Round icon button (top bar Search)', grow: 'ctl', today: '20', tizen: '4 → W',
       rest: 'No fill, glyph in `text`', focus: 'White disc, glyph `#0a0c13`; nothing outside the circle', sel: null },
     { id: 'link', group: 'buttons', name: 'Text link (Search › Clear)', grow: 'ctl', today: '23', tizen: '3 → W',
       rest: 'Word in `accent`, no fill', focus: 'A white face appears behind the word (8 dp × 4 dp padding, radius 8 dp), word `#0a0c13`; no underline', sel: null },
-    { id: 'hero', group: 'buttons', name: 'Home hero buttons (on the picture)', grow: 'ctl', today: '6, 7', tizen: '2 → W',
-      rest: 'As primary / secondary, over the hero\'s scrim', focus: W + ', plus a 12 dp shadow under the face — the one place a face stands on a picture. The hero itself draws nothing (R374)', sel: null },
+    { id: 'hero', group: 'buttons', name: 'Hero buttons (on the picture)', grow: 'ctl', today: '6, 7', tizen: '2 → W',
+      rest: 'As primary / secondary, over the hero\'s scrim — Home\'s hero and the title page\'s', focus: W + ', plus a 12 dp shadow under the face — the one place a face stands on a picture. The hero itself draws nothing (R374)', sel: null },
     /* ---- chips, pills, tabs --------------------------------------------------------------------- */
     { id: 'chip', group: 'chips', name: 'Chip that filters (genre, facet, Coming Soon, TV guide category)', grow: 'ctl', today: '18', tizen: '— → W',
       rest: 'Fill `surfaceVariant`, label `textSecondary`', focus: W,
@@ -181,6 +181,8 @@
     tvSettings: ['apps.tv_settings', 'TV settings', 'Tv-indstillinger', 'Sjónvarpsstillingar'], pinned: ['apps.pinned_mark', 'Pinned', 'Fastgjort', 'Fest'],
     episodes: ['detail.episodes', 'Episodes', 'Episoder', 'Partar'], season: ['detail.season', 'Season', 'Sæson', 'Sesong'], cast: ['detail.cast', 'Cast & Crew', 'Medvirkende', 'Leikarar og framleiðsla'],
     more: ['action.more', 'More', 'Mere', 'Meira'], shuffle: ['detail.shuffle', 'Shuffle', 'Bland', 'Blanda'],
+    myList: ['nav.my_list', 'My List', 'Min liste', 'Mín listi'],
+    resumeEp: ['detail.resume_episode', '{resume} · {code} · {n} min left', '{resume} · {code} · {n} min tilbage', '{resume} · {code} · {n} min eftir'],
     minLeft: ['action.resume_mins_left', '{n} min left', '{n} min tilbage', '{n} min eftir'],
     keyboard: ['new', 'On-screen keyboard', 'Skærmtastatur', 'Skíggjaknappaborð']
   };
@@ -258,7 +260,7 @@
     { n: 'Universal', g: 'linear-gradient(135deg,#0b3d91,#06203f)' }, { n: 'Paramount+', g: 'linear-gradient(135deg,#0064ff,#00204d)' } ];
 
   /* ---- the frames. id = the PNG's name after the round prefix `tv-focus-` -----------------------
-     set     sheet | today | screen | theme | floor (frames.html ?set=)
+     set     sheet | today | screen | theme | floor | rest (frames.html ?set=)
      scr     which screen the kit draws;  f   the focus;  pic   a | b (the picture answer);  skin */
   S.FRAMES = [];
   function F(set, id, scr, f, o) { var x = { set: set, id: id, scr: scr, f: f, pic: 'b', skin: 'aurora' }; if (o) Object.keys(o).forEach(function (k) { x[k] = o[k]; }); S.FRAMES.push(x); }
@@ -305,6 +307,32 @@
   F('floor', 'floor-05-film-chip', 'grid', 'chip-1', { floor: true });
   F('floor', 'floor-13-settings-theme', 'settings', 'theme-aurora', { floor: true });
   F('floor', 'floor-14-settings-dialog', 'settings', 'dlg-stay', { dialog: true, floor: true });
+
+  /* ---- the narrow redraw (2026-12-28): a secondary button rests on a soft fill, no edge ----------
+     FR-2 of the adopted spec: `text` at 14 %, label in `text`. Drawn at 12, 14 and 16 % over the two
+     backdrops that break a mark, under the title page's shipped scrims (HeroScrims.kt detailTint +
+     detailFloor + head), and in the four themes at the pick. REST_PICK is the one token. */
+  S.REST_FILLS = [12, 14, 16];
+  S.REST_PICK = 14;
+  S.TITLE_PAGES = {
+    glasberget: { t: 'Glasberget', art: S.NEAR_WHITE, year: 2024, age: '12', q: '4K', n: 2,
+      syn: 'A glassblower\u2019s daughter comes home to the island workshop her father left to the sea, and finds it lit.',
+      code: 'S01E04', left: 31, pct: 38 },
+    phantom: { t: 'Phantom Circuit', art: S.NEAR_BLACK, year: 2023, age: '16', q: '4K', n: 1,
+      syn: 'A hardware hacker traces a ghost signal through the city grid and finds someone is tracing her back.',
+      code: 'S01E02', left: 44, pct: 22 }
+  };
+  ['glasberget', 'phantom'].forEach(function (bd) {
+    S.REST_FILLS.forEach(function (v) {
+      F('rest', 'rest-' + bd + '-' + v + '-at-rest', 'title', null, { bd: bd, rest: v });
+      F('rest', 'rest-' + bd + '-' + v + '-shuffle', 'title', 'hero-shuffle', { bd: bd, rest: v });
+    });
+  });
+  ['aurora', 'midnight', 'noir', 'graphite'].forEach(function (sk) {
+    ['glasberget', 'phantom'].forEach(function (bd) { F('rest', 'rest-theme-' + sk + '-' + bd + '-shuffle', 'title', 'hero-shuffle', { bd: bd, skin: sk }); });
+  });
+  F('rest', 'rest-floor-glasberget-shuffle', 'title', 'hero-shuffle', { bd: 'glasberget', floor: true });
+  F('rest', 'rest-floor-phantom-at-rest', 'title', null, { bd: 'phantom', floor: true });
 
   /* ---- motion: the second pass's numbers ------------------------------------------------------- */
   S.CURVE = { arrive: 'cubic-bezier(.22,.61,.36,1)' };   /* ravilo.css --ease, Motion.kt EASE */

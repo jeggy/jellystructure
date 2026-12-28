@@ -282,6 +282,78 @@ titles (*Newly Added*, *Continue Watching*, *Nordic Noir*) and genre names come 
 the corpus's. Screen-reader names do not change: the rule changes paint, not what a node is called;
 selected is already spoken.
 
+## Addendum, 2026-12-28 — a secondary button with no edge at rest
+
+A narrow redraw, not a new direction. The owner, with a photo of the title page's hero row (Resume ·
+Shuffle · My List · More): the buttons *still have the ugly bordering*. The rule above removed the ring in
+focus but kept the secondary's resting edge (1 dp `textSecondary` at 40 %, 2.40–2.53 : 1 against the
+page). It goes: **a secondary button rests on a soft fill, `text` at 14 %, no edge, its label in `text`**
+— one fill becomes another in focus, and nothing is ever a stroke.
+
+**Drawn** (`png/tv-focus-rest-*`, set `rest` in `frames.html`, `SCR.title` in `fo-kit.js`): the title
+page's hero as the TV lays it out (`TitlePageTabs.kt` with `SeriesTabsPage.kt:385-428`; the backdrop
+under `DetailHeroScrims`' three layers, `HeroScrims.kt`), at rest and with focus on *Blanda*, at 12, 14
+and 16 % over *Glasberget*'s near-white backdrop and *Phantom Circuit*'s near-black one; the four themes
+at 14 % on both; the Samsung floor at 14 %; the button sheet (`sheet-01-buttons`) and the Home hero
+frames (2, 3, 4) redrawn with the new resting fill. *Phantom Circuit* is a film in the corpus; it is
+drawn with the series row so both backdrops carry *Blanda* — as a film the same slot is a secondary too.
+
+**The pick: 14 %.** Read magnified, row against row: at 12 % the fill on the near-black backdrop is
+1.32 : 1 from the page and nearly goes, so a resting row reads as loose words; at 16 % on the near-white,
+where the tint lets the picture through past the middle of the row, *Meira* rises to a light grey that
+starts to look lit beside the white face. 14 % is the one value that holds a visible shape on the dark
+backdrop and stays quiet on the light one. It is the spec's number, so FR-2 and the token stand.
+
+**Measured on the rendered pixels** (`measure-rest.mjs` gives each button's box; the fill is read off the
+PNG, because it is the translucent `text` over the backdrop *and* the scrims, which only the picture
+composites). Label `text` on the resting fill · fill vs the page beside it:
+
+| | Glasberget (near-white) | Phantom Circuit (near-black) |
+|---|---|---|
+| 12 % | 7.78–10.98 : 1 · 1.27–1.37 | 13.43–13.61 : 1 · 1.31–1.33 |
+| **14 %** (aurora) | **7.43–10.33 : 1 · 1.33–1.44** | **12.72–12.90 : 1 · 1.38–1.40** |
+| 16 % | 6.98–9.71 : 1 · 1.42–1.53 | 11.85–12.04 : 1 · 1.48–1.50 |
+| 14 %, midnight | 7.34–8.75 · 1.37–1.41 | 12.76–12.93 · 1.41–1.44 |
+| 14 %, noir | 7.73–9.22 · 1.33–1.39 | 13.29–13.46 · 1.34–1.36 |
+| 14 %, graphite | 6.14–7.18 · 1.31–1.37 | 10.66–10.77 · 1.47–1.48 |
+| 14 %, Samsung floor | 7.43–8.86 · 1.33–1.38 | 12.72–12.91 · 1.39–1.40 |
+
+The range runs left to right along the row: the lowest is always *Meira*, the button furthest into the
+picture. **Every label is ≥ 6.14 : 1 on its fill** (graphite, *Meira*, near-white), over the 4.5 : 1
+floor in every theme at every value. The focused face is 15.0–15.7 : 1 from the page on the near-white
+backdrop and 17.9–18.4 on the near-black (graphite 12.3 / 15.7); the dark label on it is 17.5–18.5.
+
+**The fill against the page is 1.3–1.5 : 1, and that is the point of a soft fill.** It is under 3 : 1, as
+the old edge was. Nothing depends on it: the label (≥ 6.14 : 1) is what says *this is a button*, the row
+of words is a row of buttons by position, and focus is told by the white face (≥ 12.3 : 1 from the page),
+not by the resting shape. The tvOS and Netflix buttons rest the same way. A boundary at 3 : 1 would need
+the fill at about 40 %, which is no longer soft and sits halfway to the face.
+
+**What only the pictures showed.** (1) The fill is not one grey along the row: the title page's
+`detailTint` holds 74 % page to 35 % of the width and lets go to 30 % at 62 %, so over a light picture
+each button to the right sits on a little more picture: at 14 % *Meira*'s fill is lighter (its label
+7.43 : 1 where *Blanda*'s is 10.33) and stands out less from the lighter page round it (1.33 : 1 where
+*Blanda* is 1.44). A flat value cannot even that out and should not try; the step is small and reads as
+the picture.
+(2) Over the near-black backdrop the three values differ by about one level of grey in eight bits
+(rgb 37 → 41 → 46); on a set with its own black level 12 % may drop out entirely, which is one more reason
+not to go lower. (3) The shipped secondary label at rest is `textSecondary`; the spec makes it `text`, and
+the pictures need it — on the soft fill a `textSecondary` label reads as disabled.
+
+**The Samsung floor.** `screen.css`' `.detail-btn` already rests on `rgba(255,255,255,.12)` with no edge —
+the floor was nearer the rule than the Compose build. At the pick it becomes one literal,
+`rgba(243,244,251,.14)` (aurora's `text`, as the floor writes every colour), label `#F3F4FB`. Its
+`.detail-btn.focused { background: rgba(255,255,255,.22) }` and the `::after` ring are the rule's white
+face, as the rule table already says (family 2 → W).
+
+**Changed in the round's sources:** `fo-round.css` `.fo-btn.sec` (the soft fill, from `--rest-a`), the
+title page's progress line and *More*'s minimum width, the floor literal, and a `.td-rest` rule so the
+today strip still shows what ships at rest; `fo-data.js` `REST_FILLS`, `REST_PICK`, `TITLE_PAGES`, the
+`rest` frames, two shipped keys (`nav.my_list`, `detail.resume_episode`) and the secondary's rule row;
+`fo-kit.js` `SCR.title`, a shuffle glyph and the hero sample (now the secondary on the picture). No new
+product string. The other PNGs were not re-rendered: a fresh render of them differs only by
+anti-aliasing (a few dozen pixels a frame).
+
 ## Fences
 
 Run on the staged directory before the commit — see the commit and the task comment.

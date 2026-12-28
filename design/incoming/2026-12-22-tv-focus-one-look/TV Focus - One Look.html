@@ -66,6 +66,10 @@
   <img src="png/tv-focus-motion-posters-a-steps.png" alt="Focus along a row of posters and down, a">
   <img src="png/tv-focus-motion-settings-steps.png" alt="Focus down Settings into a switch and the Sign out dialog">
 
+  <h2>9 · A secondary button at rest: no edge (2026-12-28)</h2>
+  <p>The owner called the secondary button's resting edge ugly too. It becomes a soft fill, <code>text</code> at <b>14 %</b> <span class="rec">picked</span>, no edge, its label in <code>text</code>: the title page's hero row (Resume · Shuffle · My List · More) at rest and with focus on Shuffle, at 12, 14 and 16 %, over the near-white and the near-black backdrop under the shipped scrims; then the four themes and the Samsung floor at 14 %.</p>
+  <div id="rest"></div>
+
   <p>The numbers behind every claim — contrast per theme, the smallest text and target, the spec lines this amends — are in <code>REPORT.md</code> beside this page.</p>
 </main>
 <script src="../../ravilo/ravilo-data.js"></script>
@@ -90,6 +94,7 @@
   var shown = {}; pairs.forEach(function (p) { shown[p[0] + '-a'] = shown[p[0] + '-b'] = 1; });
   document.getElementById('screens').innerHTML = S.FRAMES.filter(function (f) { return f.set === 'screen' && !shown[f.id]; }).map(function (f) { return '<h3>' + esc(f.id.replace(/^screen-/, '')) + '</h3>' + img(f.id); }).join('');
   document.getElementById('themes').innerHTML = S.FRAMES.filter(function (f) { return f.set === 'theme'; }).map(function (f) { return '<h3>' + esc(f.id.replace(/^theme-/, '')) + '</h3>' + img(f.id); }).join('');
+  document.getElementById('rest').innerHTML = S.FRAMES.filter(function (f) { return f.set === 'rest'; }).map(function (f) { return '<h3>' + esc(f.id.replace(/^rest-/, '')) + '</h3>' + img(f.id); }).join('');
   document.getElementById('floor').innerHTML = S.FRAMES.filter(function (f) { return f.set === 'floor'; }).map(function (f) { return '<h3>' + esc(f.id.replace(/^floor-/, '')) + '</h3>' + img(f.id); }).join('');
 })();
 </script>

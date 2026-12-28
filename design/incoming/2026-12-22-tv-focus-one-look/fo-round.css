@@ -12,7 +12,8 @@
    THE RULE IN ONE PLACE. Every focus rule this round draws is in the block headed FOCUS below and
    nowhere else; the only exception is the TODAY block, which draws what ships now so the strip can
    put it beside the rule. A resting edge is always an INSET box-shadow, never a border, so focus
-   replaces it by construction — one property, and two strokes cannot be drawn at once.
+   replaces it by construction — one property, and two strokes cannot be drawn at once. A secondary
+   button has no edge at all at rest (2026-12-28): a soft fill, so focus changes one fill to another.
 
    CANVAS: no backdrop-filter, no filter: blur, no infinite animation, no content-visibility. No CSS
    grid and no flex `gap` anywhere (the Samsung floor has neither), so the floor frames differ from the
@@ -74,7 +75,16 @@ body { font-family: 'Sora', sans-serif; }
   white-space: nowrap; line-height: 38px; flex: none; color: var(--ink); }
 .fo-btn svg { width: 34px; height: 34px; margin-right: 14px; flex: none; }
 .fo-btn.pri { background: var(--acc-dim); color: var(--on-acc-dim); }
-.fo-btn.sec { box-shadow: inset 0 0 0 2px rgba(var(--soft-rgb), .4); }
+/* secondary — NO EDGE AT REST (2026-12-28, the adopted spec's FR-2): a soft fill, `text` at --rest-a
+   (fo-data.js REST_PICK, 14 %; the narrow redraw also draws 12 and 16), its label in `text`. Was a 1 dp
+   edge in textSecondary at 40 %, 2.40–2.53 : 1 against the page, which the owner called ugly. */
+.fo-btn.sec { background: rgba(var(--ink-rgb), var(--rest-a)); color: var(--ink); }
+/* the title page's Resume: 220 dp min, the progress line 3 dp in the padding under the label, in the label's ink (ButtonLabel) */
+.fo-btn.prog-btn { position: relative; min-width: 440px; }
+.fo-btn .pl { position: absolute; left: 36px; right: 36px; bottom: 10px; height: 6px; border-radius: 4px; background: rgba(255,255,255,.25); }
+.fo-btn .pl i { display: block; height: 100%; border-radius: 4px; background: currentColor; }
+.f.focused .pl { background: rgba(10,12,19,.25); }
+.fo-btn.min120 { min-width: 240px; }
 .fo-btn.danger { background: #e0393a; color: #fff; }
 .fo-btn.quiet { background: var(--sv); }                 /* the dialog's Cancel, Settings' buttons: surfaceVariant */
 .fo-btn.wide { flex: 1; }
@@ -319,7 +329,7 @@ body { font-family: 'Sora', sans-serif; }
    TODAY — what ships now, for the strip only. Values from the Kotlin (the brief's looks 1, 6, 7, 16,
    18, 20). Drawn so the before and after sit side by side; never used on a screen frame.
    ================================================================================================ */
-.td.fo-btn.sec { transform: translateY(-6px) scale(1.06); box-shadow: inset 0 0 0 4px var(--acc), 0 0 0 6px var(--bg), 0 0 0 10px var(--ring), 0 16px 32px var(--glow); }
+.td.fo-btn.sec { background: none; transform: translateY(-6px) scale(1.06); box-shadow: inset 0 0 0 4px var(--acc), 0 0 0 6px var(--bg), 0 0 0 10px var(--ring), 0 16px 32px var(--glow); }
 .td.fo-btn.pri { transform: translateY(-6px) scale(1.06); background: var(--acc); color: var(--on-acc); box-shadow: 0 0 0 6px var(--bg), 0 0 0 10px var(--ring), 0 16px 32px var(--glow); }
 .td.pic { transform: scale(1.10); }
 .td.pic .art { box-shadow: 0 0 48px var(--glow); }
@@ -330,6 +340,8 @@ body { font-family: 'Sora', sans-serif; }
 .td.fo-av { box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--ring); }
 /* the today chip rests on the shipped solid accent */
 .td-rest.fo-chip.sel { background: var(--acc); color: var(--on-acc); }
+/* the today secondary rests on the shipped 1 dp edge, label textSecondary */
+.td-rest.fo-btn.sec { background: none; box-shadow: inset 0 0 0 2px rgba(var(--soft-rgb), .4); color: var(--soft); }
 .td-rest.fo-chip.sel .tick, .td.fo-chip.sel .tick { display: none; }
 
 /* ================================================================================================
@@ -341,6 +353,8 @@ body { font-family: 'Sora', sans-serif; }
 .floor .f.focused:not(.pic) { background: #f3f4fb; color: #0a0c13; -webkit-transform: scale(1.05); transform: scale(1.05); }
 .floor .g-row.f.focused { -webkit-transform: none; transform: none; }
 .floor .pb .pic.f.focused .cap, .floor.pb .pic.f.focused .cap { background: #f3f4fb; }
+/* the secondary at rest, as screen.css's .detail-btn writes it: one literal (today rgba(255,255,255,.12)) */
+.floor .fo-btn.sec { background: rgba(243,244,251,.14); color: #f3f4fb; }
 .floor .fo-pm, .floor .fo-dialog { box-shadow: 0 0 0 2px rgba(255,255,255,.1); }
 
 /* the motion page: a page that scrolls, a dialog that arrives (fo-data.js MOTION scroll, dialog-in) */

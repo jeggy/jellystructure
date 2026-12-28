@@ -21,7 +21,7 @@
     var c = S.THEMES[sk], m = S.motion('focus');
     return ['--bg:' + c.bg, '--bg-rgb:' + rgb(c.bg), '--surface:' + c.surface, '--sv:' + c.sv, '--sv-rgb:' + rgb(c.sv), '--card:' + c.card,
       '--acc:' + c.accent, '--acc-rgb:' + rgb(c.accent), '--acc-text:' + c.accent, '--acc-dim:' + c.accentDim, '--on-acc:' + c.onAccent, '--on-acc-dim:' + c.onAccentDim,
-      '--ink:' + c.text, '--face:' + c.text, '--soft:' + c.soft, '--soft-rgb:' + rgb(c.soft), '--dim:' + c.dim, '--fg-rgb:255,255,255', '--tr:' + (c.r * 2) + 'px',
+      '--ink:' + c.text, '--ink-rgb:' + rgb(c.text), '--face:' + c.text, '--soft:' + c.soft, '--soft-rgb:' + rgb(c.soft), '--dim:' + c.dim, '--fg-rgb:255,255,255', '--tr:' + (c.r * 2) + 'px',
       '--caret:' + c.accentDim, '--ring:' + c.ring, '--glow:' + c.glow, '--grad:linear-gradient(120deg,' + c.accent + ',' + c.acc2 + ')',
       '--m-focus:' + m.ms + 'ms', '--c-arrive:' + S.CURVE.arrive].join(';');
   };
@@ -39,6 +39,9 @@
     gear: '<svg class="ic"' + st + '><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     out: '<svg class="ic"' + st + '><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>'
   };
+  /* the narrow redraw: the secondary button's resting fill, `text` at REST_PICK % unless a frame says otherwise */
+  K.rest = function (v) { return ';--rest-a:' + ((v || S.REST_PICK) / 100); };
+  I.shuffle = '<svg' + st + '><path d="M16 4h4v4M4 20L20 4M20 16v4h-4M15 15l5 5M4 4l5 5"/></svg>';
   K.I = I;
 
   /* ---- focus plumbing --------------------------------------------------------------------------- */
@@ -171,6 +174,43 @@
         K.row(sp, 'pm-switch', t('switchProfile'), null, null, 'swap') + K.row(sp, 'pm-settings', t('settings'), null, null, 'gear') + K.row(sp, 'pm-out', t('signOut'), null, null, 'out') + '</div>';
     }
     return h;
+  };
+
+  /* the title page's hero, a series (SeriesTabsPage.kt:385-428 in TitlePageTabs.kt's TV layout): the
+     backdrop fills the screen under the three scrims of DetailHeroScrims (HeroScrims.kt) — detailTint
+     left to right, the head under the bar, detailFloor top to bottom; the hero is the screen less the
+     150 dp peek, its text column 60 % wide, the buttons 18 dp under it and 12 dp off the hero's foot.
+     The row: Resume (primary, 220 dp min, a progress line) · Shuffle · + My List · ⋯ More, 12 dp apart. */
+  SCR.title = function (sp) {
+    var tp = S.TITLE_PAGES[sp.bd], h = '';
+    h += '<div style="position:absolute;left:0;top:0;right:0;bottom:0;background:' + tp.art + '"></div>';
+    h += '<div style="position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(90deg, rgba(var(--bg-rgb),.88) 0%, rgba(var(--bg-rgb),.74) 35%, rgba(var(--bg-rgb),.30) 62%, rgba(var(--bg-rgb),0) 100%)"></div>';
+    h += '<div style="position:absolute;left:0;top:0;right:0;height:200px;background:linear-gradient(180deg, rgba(var(--bg-rgb),.8), rgba(var(--bg-rgb),0))"></div>';
+    h += '<div style="position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(180deg, rgba(var(--bg-rgb),0) 0%, rgba(var(--bg-rgb),.55) 45%, var(--bg) 100%)"></div>';
+    h += K.bar(sp, 'series', true);
+    /* the hero: 1080 − 300 = 780 px tall, 24 px foot */
+    h += '<div class="on-pic" style="position:absolute;left:0;right:0;top:0;height:756px;display:flex;flex-direction:column;justify-content:flex-end">' +
+      '<div style="width:60%;padding:0 96px;box-sizing:border-box">' +
+        '<div class="hd" style="font-size:68px;line-height:80px">' + esc(tp.t) + '</div>' +
+        '<div style="height:16px"></div>' +
+        '<div style="display:flex;align-items:center;font-size:30px;font-weight:600;color:var(--soft);line-height:40px">' + tp.year +
+          '<span style="margin:0 16px">·</span><span style="font-size:24px;font-weight:700;color:var(--ink);padding:0 12px;border-radius:8px;box-shadow:inset 0 0 0 2px rgba(var(--fg-rgb),.4);line-height:34px">' + tp.age + '</span>' +
+          '<span style="margin:0 16px">·</span><span style="font-size:24px;font-weight:700;color:var(--ink);padding:0 12px;border-radius:8px;background:rgba(var(--fg-rgb),.14);line-height:34px">' + tp.q + '</span></div>' +
+        '<div style="height:20px"></div>' +
+        '<div style="font-size:30px;color:var(--soft);line-height:44px;max-width:1000px">' + esc(tp.syn) + '</div>' +
+      '</div>' +
+      '<div style="height:36px"></div>' +
+      '<div style="display:flex;padding:0 96px">' +
+        K.btn(sp, 'hero-resume', t('resumeEp', { resume: t('resume'), code: tp.code, n: tp.left }), 'pri prog-btn', null, 'edge-l').replace('</span></div>', '</span><i class="pl"><i style="width:' + tp.pct + '%"></i></i></div>') +
+        '<div style="width:24px"></div>' + K.btn(sp, 'hero-shuffle', t('shuffle'), 'sec', 'shuffle') +
+        '<div style="width:24px"></div>' + K.btn(sp, 'hero-list', '+ ' + t('myList'), 'sec') +
+        '<div style="width:24px"></div>' + K.btn(sp, 'hero-more', '\u22ef ' + t('more'), 'sec', null, 'min120') +
+      '</div></div>';
+    /* the peek: the tab row and the top of the first season's episodes */
+    h += '<div style="position:absolute;left:96px;top:828px;display:flex">' + K.tab({}, 'tt-0', t('episodes'), true) + '<div style="width:20px"></div>' + K.tab({}, 'tt-1', t('cast'), false) + '</div>';
+    h += '<div style="position:absolute;left:96px;top:916px;display:flex">';
+    for (var i = 0; i < 5; i++) h += '<div style="flex:none;width:400px;height:226px;border-radius:var(--tr);margin-right:36px;background:' + R.grad(tp.t + ' ep ' + i) + '"></div>';
+    return h + '</div>';
   };
 
   /* the library grid: five columns from gutter to gutter; the first column grows from its left edge and
@@ -335,7 +375,7 @@
 
   /* ---- a frame ------------------------------------------------------------------------------------ */
   K.frame = function (sp) {
-    return '<div class="fo-frame sf-tv still ' + (sp.pic === 'a' ? 'pa' : 'pb') + (sp.floor ? ' floor' : '') + '" id="' + sp.id + '" style="' + K.vars(sp.skin) + '">' + SCR[sp.scr](sp) + '</div>';
+    return '<div class="fo-frame sf-tv still ' + (sp.pic === 'a' ? 'pa' : 'pb') + (sp.floor ? ' floor' : '') + '" id="' + sp.id + '" style="' + K.vars(sp.skin) + K.rest(sp.rest) + '">' + SCR[sp.scr](sp) + '</div>';
   };
   K.screen = function (sp) { return SCR[sp.scr](sp); };
 
@@ -354,7 +394,7 @@
       case 'danger': return wrap(K.btn(sp, 'x', t('signOut'), 'danger'));
       case 'icon': return wrap(K.ib(sp, 'x', 'search'));
       case 'link': return wrap(K.link(sp, 'x', t('clear')));
-      case 'hero': return '<div class="on-pic" style="padding:32px 36px;border-radius:24px;background:linear-gradient(90deg, rgba(10,12,19,.7), rgba(10,12,19,.2)), ' + R.grad('Nordvest hero') + ';display:flex">' + K.btn(sp, 'x', t('play'), 'pri', 'play') + '</div>';
+      case 'hero': return '<div class="on-pic" style="padding:32px 36px;border-radius:24px;background:linear-gradient(90deg, rgba(10,12,19,.7), rgba(10,12,19,.2)), ' + R.grad('Nordvest hero') + ';display:flex">' + K.btn(sp, 'x', t('shuffle'), 'sec', 'shuffle') + '</div>';   /* the secondary: the primary on a picture is in every title-page frame */
       case 'chip': return wrap(K.chip(sp, 'x', 'Drama', on));
       case 'gchip': return wrap(K.gchip(sp, 'x', 'Crime', false));
       case 'season': return wrap(K.spill(sp, 'x', t('season') + ' 2', on));
@@ -405,7 +445,7 @@
 
   function growLabel(r) { return { pic: 'grows 1.10', ctl: 'grows 1.05', row: 'does not grow' }[r.grow]; }
   K.sheet = function (i) {
-    var pg = K.SHEETS[i], h = '<div class="fo-sheet" id="sheet-' + ('0' + (i + 1)).slice(-2) + '-' + pg.id + '" style="' + K.vars('aurora') + '">';
+    var pg = K.SHEETS[i], h = '<div class="fo-sheet" id="sheet-' + ('0' + (i + 1)).slice(-2) + '-' + pg.id + '" style="' + K.vars('aurora') + K.rest() + '">';
     h += '<div class="sh-h">' + esc(pg.title) + '</div><div class="sh-sub">' + (pg.pic
       ? 'A picture has no face to turn white. <b>a</b> · one 3 dp white line flush inside the picture\'s own edge, no gap, no glow. <b>b</b> · the picture lifts on a shadow and its label becomes a white plate with dark text — no line anywhere. Both grow 1.10.'
       : 'At rest · in focus · selected · selected and in focus. In focus the face turns white and the label dark; nothing is drawn round it. A dash: the kind has no selected state.') + '</div>';
@@ -432,7 +472,7 @@
       '<div class="sh-tab td-row"><div class="sh-r hd2"><div class="sh-k"></div><div class="sh-c">At rest</div><div class="sh-c">In focus, today</div><div class="sh-c">In focus, the rule</div></div>';
     S.TODAY.forEach(function (k) {
       var restSel = k.id === 'chip' ? 'sel' : 'rest', after = k.id === 'chip' ? 'selFocus' : (k.id === 'poster' || k.id === 'baravatar' ? 'b' : 'focus');
-      var rest = K.sample(k.id, restSel), tdRest = k.id === 'chip' ? K.sample(k.id, 'sel', 'td-rest') : rest;
+      var rest = K.sample(k.id, restSel), tdRest = k.id === 'chip' ? K.sample(k.id, 'sel', 'td-rest') : k.id === 'secondary' ? K.sample(k.id, 'rest', 'td-rest') : rest;
       var today = K.sample(k.id, k.id === 'chip' ? 'sel' : 'rest', 'td');
       h += '<div class="sh-r"><div class="sh-k"><div class="nm">' + esc(k.name) + '</div><div class="why">' + esc(k.today) + '</div><div class="wh">' + esc(k.where) + '</div></div>' +
         '<div class="sh-c">' + tdRest + '</div><div class="sh-c">' + today + '</div><div class="sh-c pb">' + K.sample(k.id, after, '', true) + '</div></div>';
