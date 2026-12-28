@@ -48,6 +48,8 @@ internal data class ScreenRouteEntry(
     var savedLooked: Boolean = false,
     /** FR-61 — the network read behind a saved feed failed: the line under the bar says so until an answer draws. */
     var savedFailed: Boolean = false,
+    /** DEB-11099 (FR-8) — a Timeline collection's page state (view, People picks, open list); null until its feed with a `timeline` draws. */
+    var timeline: ScreenTimelineState? = null,
 ) {
     /** Home's and a channel's feed are the pages FR-59 keeps current. */
     val isFeed get() = name == "home" || name == "channel"
@@ -134,6 +136,7 @@ internal class ScreenShell(
     private val body get() = document.getElementById("shell-body") as HTMLElement
     private val entries = mutableListOf(ScreenRouteEntry("home", "shell-page-target"))
     private val home = ScreenHome(serverUrl) { playback.showProgress }
+    private val timelinePage = ScreenTimeline(home, serverUrl)
     private val focus = ScreenFocus({ root }, { entries.last() }) {
         entries.last().detail?.fold(it.getAttribute("data-row"))   // DEB-10104 (DEB-9839, FR-11) — the title's hero folds while focus is on a tab or below it
         entries.last().browse?.follow(it.id)   // DEB-5698 (FR-64) — a grid draws the rows near the focused one before their images are judged
@@ -263,6 +266,13 @@ internal class ScreenShell(
             event.preventDefault()
             return true
         }
+        // DEB-11099 (FR-7) — an open Timeline list takes every key: Up and Down move along it, OK picks, Back closes it, nothing under it moves.
+        val timeline = entries.last().timeline?.takeIf { it.open != null && entries.last().feed?.timeline != null }
+        if (timeline != null) {
+            timelineListKey(event, entries.last(), timeline)
+            event.preventDefault()
+            return true
+        }
         // DEB-4662 (FR-8) — in the search field the keys that type or move the caret are the field's own: taken here
         // (so Backspace there is not a Back out of the search) and left un-prevented.
         val inField = entries.last().focusId == ScreenSearch.FIELD_ID && entries.last().search != null
@@ -314,6 +324,34 @@ internal class ScreenShell(
 
     fun refocus() = focus.refocus()
 
+    /** DEB-11099 (FR-7, FR-14) — a key while a Timeline list is open. Order and Group close on a pick; People toggles and Back applies. */
+    private fun timelineListKey(event: KeyboardEvent, entry: ScreenRouteEntry, state: ScreenTimelineState) {
+        val control = state.open ?: return
+        val at = entry.focusId.removePrefix("tl-opt-").toIntOrNull() ?: 0
+        val count = body.querySelectorAll(".shell-target[data-row=\"${ScreenTimeline.LIST_ROW}\"]").length
+        when {
+            isBackKey(event) -> { state.close(); entry.focusId = ScreenTimeline.controlId(control); render() }
+            event.key == "ArrowDown" || event.key == "ArrowUp" -> {
+                val next = (at + if (event.key == "ArrowDown") 1 else -1).coerceIn(0, (count - 1).coerceAtLeast(0))
+                (document.getElementById(ScreenTimeline.optionId(next)) as? HTMLElement)?.let(focus::focus)
+            }
+            event.key == "Enter" -> {
+                val key = (document.getElementById(entry.focusId) as? HTMLElement)?.getAttribute("data-key") ?: return
+                if (state.pick(key)) entry.focusId = ScreenTimeline.controlId(control)
+                render()
+            }
+        }
+    }
+
+    /** DEB-11099 (FR-7, FR-14) — OK on a Timeline control: a list opens on its first row, Clear empties the People filter. */
+    private fun timelineActivate(entry: ScreenRouteEntry, state: ScreenTimelineState, id: String) {
+        if (id == ScreenTimeline.CLEAR_ID) { state.clear(); entry.focusId = ScreenTimeline.PEOPLE_ID; render(); return }
+        val control = ScreenTimeline.controlOf(id) ?: return
+        state.open(control)
+        entry.focusId = ScreenTimeline.optionId(0)
+        render()
+    }
+
     /** DEB-10104 (FR-6) — the title's page took [key]; focus goes where the page said. */
     private fun pageKey(key: String): Boolean {
         val current = entries.last()
@@ -362,7 +400,15 @@ internal class ScreenShell(
             val feed = current.feed
             if (feed != null) {
                 // DEB-9860 (FR-65) — a collection with nothing in it says so; Home never does.
-                home.render(feed, body, ScreenLanguage.lang, current.heroSlide,
+                val timeline = feed.timeline?.takeIf { current.name == "channel" && current.channelId != null }
+                if (timeline != null) {
+                    // DEB-11099 (FR-8) — a Timeline collection draws the Timeline page; the first draw lands on its first tile (FR-7).
+                    val state = current.timeline ?: ScreenTimelineState(current.channelId!!, LocalTimelineStorage).also { current.timeline = it }
+                    val first = timelinePage.render(feed, timeline, state, body, ScreenLanguage.lang, current.title.orEmpty(), ScreenLanguage.t("browse.empty_channel"))
+                    if (current.focusId == "shell-page-target") current.focusId = first
+                    // FR-7 — a list opens with focus on its first row, and keeps the row the viewer moved to while it redraws.
+                    if (state.open != null && !current.focusId.startsWith("tl-opt-")) current.focusId = ScreenTimeline.optionId(0)
+                } else home.render(feed, body, ScreenLanguage.lang, current.heroSlide,
                     emptyLine = if (current.name == "channel") ScreenLanguage.t("browse.empty_channel") else null) { current.heroSlide = it }
                 keep?.let { (kept, next) -> kept.restoreRails(body, next) }   // FR-59 — before focus settles, which judges a rail by where it rests
                 if (current.skeleton) ScreenSkeleton.fadeIn(body.firstElementChild as? HTMLElement)
@@ -727,6 +773,7 @@ internal class ScreenShell(
         }
         // DEB-4660 (FR-7) — on a title's page OK is the page's own: its actions, a season pill, an episode.
         if (current.detail != null && !current.focusId.startsWith("nav-")) { current.detail.activate(element); return }
+        current.timeline?.takeIf { element.getAttribute("data-row") == ScreenTimeline.CONTROLS_ROW }?.let { timelineActivate(current, it, element.id); return }
         // DEB-5685 (FR-57) — Clear empties the field and puts focus back in it; a failed search's Retry asks for the same text again.
         if (current.search != null && element.id == ScreenSearch.CLEAR_ID) {
             current.search.clear()

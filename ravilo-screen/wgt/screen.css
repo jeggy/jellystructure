@@ -327,6 +327,48 @@
     .hero-title { font-size: 68px; font-weight: 700; line-height: 80px; letter-spacing: -1px; }
     .hero-synopsis { font-size: 28px; color: #AEB4CB; line-height: 40px; margin-top: 20px; }
     .home-section { margin-top: 72px; }
+
+    /* DEB-11099 (DEB-11072 FR-8, FR-14, FR-15) — the Timeline page: the TV's page (design/ravilo/ravilo.css `.tl-*`, the 2026-12-27 rounds) in this client's
+       DOM. Bands are Home rows; the header's chips are Browse's sort chip (they do not grow in focus); a list is Browse's sort list. The Samsung floor
+       holds: no grid, no flex gap, no filter, no CSS variables. */
+    .tl-page { position: relative; }
+    .tl-hdr { position: relative; display: flex; align-items: center; height: 64px; white-space: nowrap; }
+    .tl-hdr h1 { margin: 0 40px 0 0; font-size: 56px; line-height: 64px; font-weight: 700; letter-spacing: -1.2px; color: #F3F4FB; }
+    .tl-chip { display: flex; align-items: center; box-sizing: border-box; height: 64px; padding: 0 24px 0 28px; margin-right: 20px; border-radius: 36px; background: #202431; color: #AEB4CB; font-size: 28px; }
+    .tl-chip.focused { color: #F3F4FB; box-shadow: 0 0 0 4px #8e82ff; }
+    .tl-chip.picked { color: #F3F4FB; padding-left: 12px; }
+    .tl-clear { padding: 0 28px 0 22px; }
+    .tl-band-h { display: flex; align-items: baseline; height: 40px; margin-bottom: 20px; white-space: nowrap; }
+    .tl-band-h b { font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: -.6px; color: #F3F4FB; }
+    .tl-band-h span { margin-left: 10px; font-size: 26px; line-height: 40px; font-weight: 400; color: #AEB4CB; }
+    .tl-cap { font-size: 28px; line-height: 36px; color: #AEB4CB; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tl-nomatch { margin: 72px 0 0; font-size: 32px; line-height: 44px; color: #AEB4CB; white-space: nowrap; }
+    /* a person's circle: their photo, or (.ini) their first letter. An <i>, so a band heading's `span` rule does not reach it. */
+    .tl-face { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; width: 44px; height: 44px; border-radius: 50%; font-style: normal; font-size: 21px; font-weight: 700; color: #fff; }
+    .tl-face img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tl-face.ini { background: #2b3040; color: #AEB4CB; }
+    .tl-faces { display: flex; align-items: center; margin-right: 14px; }
+    .tl-faces .tl-face { box-shadow: 0 0 0 3px #202431; }
+    .tl-faces .tl-face + .tl-face { margin-left: -10px; }
+    .tl-band-h .tl-face { width: 40px; height: 40px; margin-right: 14px; font-size: 20px; align-self: center; }
+    /* the lists: Browse's sort list (two-line rows, ✓ on the chosen value, the focused row a white face) and the People picker (face, name, count) */
+    .tl-list, .tl-pick { position: absolute; z-index: 40; box-sizing: border-box; padding: 24px; border-radius: 24px; background: #202431; box-shadow: 0 40px 80px -20px rgba(0,0,0,.85); }
+    .tl-list { width: 560px; }
+    .tl-pick { width: 600px; }
+    .tl-list .opt, .tl-pick .tl-pick-row { display: flex; align-items: center; border-radius: 16px; color: #F3F4FB; }
+    .tl-list .opt { min-height: 88px; padding: 8px 20px; }
+    .tl-pick .tl-pick-row { height: 88px; padding: 0 20px; }
+    .tl-list .mk, .tl-pick .mk { flex: none; width: 44px; font-size: 30px; color: #8e82ff; }
+    .tl-list .opt-text { display: block; flex: 1; }
+    .tl-list .opt-name { display: block; font-size: 30px; line-height: 38px; }
+    .tl-list .tl-sample { display: block; font-size: 24px; line-height: 32px; color: #AEB4CB; }
+    .tl-pick .tl-pick-row .tl-face { width: 64px; height: 64px; margin-right: 20px; font-size: 30px; }
+    .tl-pick .tl-pick-row b { flex: 1; overflow: hidden; font-size: 30px; line-height: 38px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
+    .tl-pick .tl-pick-row.on b { font-weight: 600; }
+    .tl-pick .tl-pick-row small { margin-left: 20px; font-size: 24px; line-height: 32px; color: #AEB4CB; white-space: nowrap; }
+    .tl-list .opt.focused, .tl-pick .tl-pick-row.focused { background: #F3F4FB; color: #0a0c13; }
+    .tl-list .opt.focused .mk, .tl-pick .tl-pick-row.focused .mk { color: #0a0c13; }
+    .tl-list .opt.focused .tl-sample, .tl-pick .tl-pick-row.focused small { color: #0a0c13; opacity: .72; }
     #shell-body .home-heading { margin: 0 0 20px; font-size: 32px; line-height: 40px; font-weight: 650; color: #F3F4FB; }   /* the id keeps Settings' `#shell-body h2` from winning */
     /* DEB-5487 FR-39/FR-41 — the page and its rails move by transform (opacity and transform only, FR-14), never by scrolling.
        A rail clips edge to edge and leaves 40 px round a tile (Android TV's row padding) for the grown tile and its ring; the

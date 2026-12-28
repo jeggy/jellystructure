@@ -252,6 +252,13 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 - the same fallback when `timeline` is absent;
 - the choice remembered in `localStorage` under `ravilo.screen.timeline.<collectionId>`.
 
+**Amendment 2026-12-28 (DEB-11099, the Samsung build).**
+- **One page model.** Order, Group, the bands, the captions and the People filter come from the same shared code the Compose apps use (`TimelineView.kt` in `shared`, moved there from `ravilo-ui` with no change of behaviour); `ravilo-screen` adds only its state and its DOM.
+- **Drawn as Home draws.** A band is a Home row, so Left and Right, Down never skipping a band, and the rail's slide are the shell's existing rules. The header's controls (Order, Group, People, then Clear when someone is picked) are one row of targets above Continue watching. Up from the first row reaches them, and Up again the bar. Opening the page lands on the first tile.
+- **Lists.** A list (Order, Group, People) is an overlay under its control, opens on its first row, and takes every key while it is open. On Order and Group, OK applies and closes with focus on the control. On People, OK toggles a person, and Back applies the toggles and returns focus to People. Back from Order or Group closes without a change.
+- **Not testable in a browser in CI.** The client's own tests (`ScreenTimelineModelTest`, `jsNodeTest`) cover the state, the storage key, the bands, the captions, the lists' rows and the People filter on stand-in data. How the DOM looks and moves on the set goes to the QA ticket.
+- **Own people** need nothing new on Samsung: a negative id travels as any person id, the cast face shows the signed photo or initials, and the person page's profile has a name and a photo and no biography, so *More* is not drawn (the existing rule).
+
 ### FR-9 — On this day (its own piece, after FR-8)
 
 - **What it shows.** A band titled **On this day**, at the top of a Timeline collection, after Continue watching. It holds the videos whose recorded date has **day** precision, falls on today's month and day in the **device's** local date, and is in an earlier year.

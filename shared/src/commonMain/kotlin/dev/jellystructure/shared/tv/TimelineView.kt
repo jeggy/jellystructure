@@ -1,20 +1,10 @@
-package dev.jellystructure.ravilo.ui.screens
-
-import dev.jellystructure.shared.tv.MediaCard
-import dev.jellystructure.shared.tv.Person
-import dev.jellystructure.shared.tv.TimelineBand
-import dev.jellystructure.shared.tv.TimelineBands
-import dev.jellystructure.shared.tv.TimelineFeed
-import dev.jellystructure.shared.tv.TimelineGroup
-import dev.jellystructure.shared.tv.TimelineOrder
-import dev.jellystructure.shared.tv.TimelinePeople
-import dev.jellystructure.shared.tv.TimelinePersonBand
+package dev.jellystructure.shared.tv
 
 /** DEB-11098 (DEB-11072 FR-15) — the viewer's Group: the admin's four, plus People, which only a viewer can choose. */
-internal enum class ViewerGroup { YEAR, FIVE_YEARS, DECADE, PEOPLE, NONE }
+enum class ViewerGroup { YEAR, FIVE_YEARS, DECADE, PEOPLE, NONE }
 
 /** DEB-11098 (FR-6) — Order and Group as the page draws them. */
-internal data class TimelineView(val order: TimelineOrder, val group: ViewerGroup) {
+data class TimelineView(val order: TimelineOrder, val group: ViewerGroup) {
     /** The value kept on the device. */
     fun encode(): String = "${order.name}|${group.name}"
 }
@@ -28,7 +18,7 @@ private fun TimelineGroup.viewer() = when (this) {
  * FR-6 — what the page opens with: the viewer's remembered choice, else the admin's default. Order and Group are kept together but each is
  * read on its own, and a value this build does not know is ignored. FR-15 — a remembered *People* with nobody to group by is the default.
  */
-internal fun resolveTimelineView(stored: String?, feed: TimelineFeed): TimelineView {
+fun resolveTimelineView(stored: String?, feed: TimelineFeed): TimelineView {
     val parts = stored?.split('|').orEmpty()
     val order = parts.getOrNull(0)?.let { n -> TimelineOrder.entries.firstOrNull { it.name == n } } ?: feed.order
     val group = parts.getOrNull(1)?.let { n -> ViewerGroup.entries.firstOrNull { it.name == n } } ?: feed.group.viewer()
@@ -36,13 +26,13 @@ internal fun resolveTimelineView(stored: String?, feed: TimelineFeed): TimelineV
 }
 
 /** One band as the page draws it: [heading] (null for the one unlabelled band), the person for People bands, and the cards. */
-internal data class PageBand(val id: String, val label: String?, val person: Person?, val noPeople: Boolean, val cards: List<MediaCard>)
+data class PageBand(val id: String, val label: String?, val person: Person?, val noPeople: Boolean, val cards: List<MediaCard>)
 
 /**
  * FR-6, FR-14, FR-15 — the bands for [items] after the People filter [picked]. [label] gives a dated band's label in the viewer's language,
  * [noPeople] is *No people added*, [collectionName] titles the one band of *None*.
  */
-internal fun timelinePageBands(
+fun timelinePageBands(
     items: List<MediaCard>, people: List<Person>, picked: Set<String>, view: TimelineView,
     language: String?, collectionName: String, noPeople: String,
 ): List<PageBand> {
@@ -63,7 +53,7 @@ internal fun timelinePageBands(
 }
 
 /** FR-6's caption: the recorded date at its own precision (`14 Jul 2019`, `Jul 2019`, `2019`, *Undated*), then the runtime. */
-internal fun timelineCaption(card: MediaCard, months: List<String>, undated: String, runtime: String?): String {
+fun timelineCaption(card: MediaCard, months: List<String>, undated: String, runtime: String?): String {
     val key = TimelineBands.dateKey(card)
     val r = card.recorded
     val date = if (key == null) undated else {
@@ -81,20 +71,20 @@ internal fun timelineCaption(card: MediaCard, months: List<String>, undated: Str
 }
 
 /** FR-6's runtime parts: whole minutes (at least 1) split to hours and minutes. Null when unknown. */
-internal fun runtimeParts(seconds: Int?): Pair<Int, Int>? {
+fun runtimeParts(seconds: Int?): Pair<Int, Int>? {
     if (seconds == null || seconds <= 0) return null
     val mins = ((seconds + 30) / 60).coerceAtLeast(1)
     return mins / 60 to mins % 60
 }
 
 /** FR-6 — the stored value after the viewer changes Order: only that part is set, so the other still follows the admin's default. */
-internal fun storedWithOrder(stored: String?, order: TimelineOrder): String {
+fun storedWithOrder(stored: String?, order: TimelineOrder): String {
     val g = stored?.split('|')?.getOrNull(1).orEmpty()
     return "${order.name}|$g"
 }
 
 /** FR-6 — the stored value after the viewer changes Group (see [storedWithOrder]). */
-internal fun storedWithGroup(stored: String?, group: ViewerGroup): String {
+fun storedWithGroup(stored: String?, group: ViewerGroup): String {
     val o = stored?.split('|')?.getOrNull(0).orEmpty()
     return "$o|${group.name}"
 }
