@@ -185,6 +185,9 @@ class TimelinePageTest {
                 onNodeWithTag("timeline-person--1", useUnmergedTree = true).performClick(); waitForIdle()
                 assertTrue(shown("timeline-person--1"), "the sheet stays open")
                 assertTrue(!text("Birthday party") && !text("School play"), "the page narrows behind the sheet")
+                onNodeWithTag("timeline-person--2", useUnmergedTree = true).performClick(); waitForIdle()
+                assertTrue(shown("timeline-person--1") && shown("timeline-person--2"), "the sheet stays open after a second pick")
+                assertTrue(text("2015–2019 · 2 videos"), "both picks narrow the page behind the sheet")
                 onRoot().performTouchInput { click(Offset(1050f, 3100f)) }; waitForIdle()  // a tap outside the sheet (Back is the platform's, not drawn here)
                 waitUntil(timeoutMillis = 5_000) { !shown("timeline-person--1") }
                 assertTrue(shown(TIMELINE_CLEAR_TAG) && text("Anna"), "dismissing keeps the pick")
