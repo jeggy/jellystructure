@@ -312,6 +312,8 @@ On every Compose app (TV, phone, desktop, web), a collection whose `Channel.layo
 - **Saving.** Adding or removing a credit saves at once through the existing `PATCH /api/media/{id}/cast`.
 - **The admin's image of an own person** is served by the existing admin route `GET /api/people/{id}/image`, extended to negative ids and read from FR-10's file. It never goes to TMDB for a negative id.
 
+**Amendment 2026-12-28 (DEB-11383).** The People tab fits a phone-width admin: at 390 px the page does not scroll sideways (`scrollWidth` equals the window) and every row action (Rename, Add/Change photo, Remove photo, Delete) is reachable. Under the admin's `max-width: 640px` tier the row wraps, so the buttons flow onto the lines below the face, name and chip. CSS only (`.ownp-row` in `design/app/wf.css`); no wire or DOM change. Proof: `check-mobile-css.sh` fences the rule; the layout itself was measured in headless Chromium at 390 px (761 px before, 390 after), and the retest goes to QA.
+
 ### FR-12 — An own person's photo and page are seen only by viewers who can see one of their videos
 
 - **Who gets the photo.** An own person's photo reaches an app only through a **signed URL**, `/api/tv/image/own-person/<id>?exp=…&sig=…`. The signature is an HMAC with a server secret, and the URL expires 7 days after it is issued.

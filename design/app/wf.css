@@ -980,6 +980,13 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 .ownp-row { display: flex; align-items: center; gap: 14px; padding: 12px 15px; }
 .ownp-col { display: flex; flex-direction: column; gap: 1px; min-width: 150px; }
 .ownp-name { color: var(--ink); font-weight: 600; }
+/* Phone-width admin: the row's five buttons cannot share a line with the face, name and chip (DEB-11383, FR-11). The row wraps, the name column
+   shrinks and takes the free width (the spacer is not needed once it can), and the buttons flow onto the lines below, all reachable. */
+@media (max-width: 640px) {
+  .ownp-row { flex-wrap: wrap; }
+  .ownp-row .ownp-col { flex: 1 1 0; min-width: 0; }
+  .ownp-row .spacer { display: none; }
+}
 .matrix { width: 100%; border-collapse: collapse; font-size: .8rem; }
 .matrix th { font-weight: 600; color: var(--ink-soft); font-size: .72rem; padding: 6px 4px; text-align: center; }
 .matrix td { padding: 6px 4px; text-align: center; border-top: 1px solid var(--line); }
