@@ -267,6 +267,8 @@ fun ServerSetupScreen(
             // URL input — R349 (FR-R349-7): a focusable frame around the field. Focused, it shows a thick focus ring
             // and waits; OK makes the field editable and the system keyboard opens. Leaving the field ends editing.
             val addressTv = LocalLayoutFamily.current == LayoutFamily.TV
+            // The face is drawn while the frame has focus (before OK) and while the field is being edited (hasFocus covers both).
+            val addressFace = addressTv && addressHasFocus
             val addressShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)
             // The warning belongs to the field: 10 dp from it, while the column's own gap is 20 (FR-4's measurements).
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -314,18 +316,20 @@ fun ServerSetupScreen(
                 keyboardActions = KeyboardActions(
                     onGo = { connect() },
                 ),
+                // DEB-11469 (DEB-11330 FR-4) — on the TV the white face is the *frame's* focus, which is there before OK, while the
+                // inner field is not yet focusable: the face colours go on the unfocused slots too, or nothing shows until OK.
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = if (addressTv && addressHasFocus) colors.text else colors.surfaceVariant,
-                    unfocusedContainerColor = colors.surfaceVariant,
-                    focusedTextColor = if (addressTv) colors.faceInk else colors.text,
-                    unfocusedTextColor = colors.text,
-                    focusedLabelColor = if (addressTv) colors.faceInk else colors.accent,
-                    unfocusedLabelColor = colors.textSecondary,
-                    focusedIndicatorColor = if (addressTv) colors.faceInk else colors.accent,
-                    unfocusedIndicatorColor = colors.accentDim,
+                    focusedContainerColor = if (addressFace) colors.text else colors.surfaceVariant,
+                    unfocusedContainerColor = if (addressFace) colors.text else colors.surfaceVariant,
+                    focusedTextColor = if (addressFace) colors.faceInk else colors.text,
+                    unfocusedTextColor = if (addressFace) colors.faceInk else colors.text,
+                    focusedLabelColor = if (addressFace) colors.faceInk else colors.accent,
+                    unfocusedLabelColor = if (addressFace) colors.faceInk else colors.textSecondary,
+                    focusedIndicatorColor = if (addressFace) colors.faceInk else colors.accent,
+                    unfocusedIndicatorColor = if (addressFace) colors.faceInk else colors.accentDim,
                     cursorColor = if (addressTv) colors.accentDim else colors.accent,
-                    focusedPlaceholderColor = if (addressTv) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary,
-                    unfocusedPlaceholderColor = colors.textSecondary,
+                    focusedPlaceholderColor = if (addressFace) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary,
+                    unfocusedPlaceholderColor = if (addressFace) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary,
                 ),
             )
             }
