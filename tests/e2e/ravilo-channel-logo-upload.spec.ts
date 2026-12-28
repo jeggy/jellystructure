@@ -134,4 +134,13 @@ test.describe.serial("Collection editor — logo upload refusal", () => {
     const refused = await page.request.delete(`/api/tv/admin/channel-logos/${pngUrl.split("/").pop()}`);
     expect(refused.status()).toBe(409);
   });
+
+  // DEB-11448 (the-admin-makes-a-poster-or-backdrop-from-the-video.md FR-15.4) — the tile above the brand-fill field follows the authored angle.
+  test("the brand-fill tile is drawn at the angle the field holds", async () => {
+    const field = page.locator("#ch-ed-color");
+    await field.fill("linear-gradient(45deg, #112233 0%, #445566 100%)");
+    await expect(page.locator("#ch-color-preview")).toHaveCSS("background-image", /^linear-gradient\(45deg, rgb\(17, 34, 51\) 0%, rgb\(68, 85, 102\) 100%\)$/);
+    await field.fill("linear-gradient(90deg,#c4603f 0%,#4a1e44 100%)");
+    await expect(page.locator("#ch-color-preview")).toHaveCSS("background-image", /^linear-gradient\(90deg, /);
+  });
 });

@@ -1030,7 +1030,7 @@ private fun ChannelConfig.kindAndValue(): Pair<String, String> = when {
 private fun channelChipHtml(c: ChannelConfig): String {
     val chipW = 110; val chipH = (chipW / ChannelButtonSpec.ASPECT_RATIO).toInt()
     val chipR = (chipW * ChannelButtonSpec.CORNER_RATIO).toInt()
-    val fill = channelFillCss(c.brandColor)
+    val fill = dev.jellystructure.media.channelFillCss(c.brandColor)
     val logoPad = c.paddingLogo?.let { p ->
         "padding:${p.top}px ${p.right}px ${p.bottom}px ${p.left}px;"
     } ?: ""
@@ -1041,21 +1041,6 @@ private fun channelChipHtml(c: ChannelConfig): String {
         (if (c.style == ChannelStyle.LOGO) c.name.take(3).uppercase() else c.name.take(10).ifEmpty { "Ch" }).htmlEsc()
     }
     return """<div style="background:$fill;width:${chipW}px;height:${chipH}px;border-radius:${chipR}px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:.7rem;overflow:hidden;flex:none;position:relative">$inner</div>"""
-}
-
-/** Convert a channel brandColor (solid hex or linear-gradient) to a CSS background value, with the
- *  TV's forced-diagonal direction (R66: the TV ignores the authored angle; we match it). */
-private fun channelFillCss(brandColor: String?): String {
-    val t = brandColor?.trim()?.takeIf { it.isNotBlank() }
-        ?: return "linear-gradient(135deg,#3b2a78,#15102e)"
-    if (t.startsWith("linear-gradient", ignoreCase = true)) {
-        // Extract colour stops (skip the angle/direction token); force diagonal 135deg to match TV.
-        val inner = t.substringAfter('(').substringBeforeLast(')')
-        val stops = inner.split(',').map { it.trim() }
-            .filter { it.isNotEmpty() && !it.endsWith("deg") && !it.startsWith("to ") }
-        if (stops.isNotEmpty()) return "linear-gradient(135deg,${stops.joinToString(",")})"
-    }
-    return t // solid hex passes through
 }
 
 private fun renderChannels(container: Element) {
@@ -1459,7 +1444,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
     val nativeInput = container.querySelector("#ch-color-native") as? HTMLInputElement
     fun updateColorPreview(color: String) {
         val preview = container.querySelector("#ch-color-preview") as? HTMLElement ?: return
-        val bg = channelFillCss(color.ifBlank { null })
+        val bg = dev.jellystructure.media.channelFillCss(color.ifBlank { null })
         preview.setAttribute("style", "background:$bg;width:100%;aspect-ratio:${ChannelButtonSpec.ASPECT_RATIO};border-radius:${(ChannelButtonSpec.CORNER_RATIO * 100).toInt()}%;margin:6px 0 10px;display:flex;align-items:center;justify-content:center;color:#fff;font-family:var(--font-display,'Space Grotesk',sans-serif);font-weight:700;font-size:.82rem;overflow:hidden;max-height:80px")
         preview.textContent = ((container.querySelector("#ch-ed-name") as? HTMLInputElement)?.value?.take(12) ?: c.name.take(12)).ifEmpty { "Collection" }
     }
@@ -1589,7 +1574,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
         fun pad(id: String) = (container.querySelector("#$id") as? HTMLInputElement)?.value?.toIntOrNull()?.coerceIn(0, 40) ?: 0
         val (cw, chh) = dev.jellystructure.media.CollectionLogoCanvas.size(pad("pad-logo-top"), pad("pad-logo-right"), pad("pad-logo-bottom"), pad("pad-logo-left"))
         val name = (container.querySelector("#ch-ed-name") as? HTMLInputElement)?.value?.trim().orEmpty().ifEmpty { c.name.ifBlank { "Collection" } }
-        val brand = channelFillCss((container.querySelector("#ch-ed-color") as? HTMLInputElement)?.value?.trim()?.ifBlank { null })
+        val brand = dev.jellystructure.media.channelFillCss((container.querySelector("#ch-ed-color") as? HTMLInputElement)?.value?.trim()?.ifBlank { null })
         val spec = CollLogoSpec(cw, chh, brand, name) { png, done ->
             scope.launch {
                 runCatching { RaviloApi.uploadChannelLogo("logo.png", png) }.onSuccess { logo ->

@@ -51,4 +51,19 @@ class CollectionFillTest {
     @Test fun `the tile the canvas is cut from is Ravilo's channel button`() {
         assertEquals(dev.jellystructure.shared.tv.ChannelButtonSpec.WIDTH_DP * 3 to dev.jellystructure.shared.tv.ChannelButtonSpec.HEIGHT_DP * 3, CollectionLogoCanvas.size(0, 0, 0, 0))
     }
+
+    // DEB-11448 — the editor's tile follows the fill builder's angle instead of forcing 135deg.
+    @Test fun `the tile fill keeps the authored angle and stops`() {
+        assertEquals("linear-gradient(45.0deg,#112233 0%,#445566 100%)", channelFillCss("linear-gradient(45deg, #112233 0%, #445566 100%)"))
+        assertEquals("linear-gradient(90.0deg,#c4603f 0%,#4a1e44 100%)", channelFillCss(CollectionFill(90, listOf(FillStop("#c4603f", 0), FillStop("#4a1e44", 100))).css()))
+        assertEquals("linear-gradient(180.0deg,#111,#222)", channelFillCss("linear-gradient(to right, #111, #222)"))
+        assertEquals("#abcdef", channelFillCss(" #abcdef "))
+        assertEquals("linear-gradient(135deg,#3b2a78,#15102e)", channelFillCss(null))
+    }
+
+    @Test fun `a refusal reads as a sentence`() {
+        assertEquals("Unsupported file — use PNG/SVG/JPG/WebP up to 2 MB.", refusalSentence("unsupported file — use PNG/SVG/JPG/WebP up to 2 MB"))
+        assertEquals("Too big.", refusalSentence("Too big. "))
+        assertEquals("The upload failed.", refusalSentence("  "))
+    }
 }

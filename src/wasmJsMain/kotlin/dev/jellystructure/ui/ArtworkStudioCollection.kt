@@ -55,6 +55,6 @@ internal fun saveCollectionLogo(d: StudioDraft, c: CollLogoSpec) {
     d.saving = true; d.saveError = null; studioRender()
     c.onSave(asPngDataUrl(out)) { error ->
         if (error == null) { closeStudio(confirm = false); d.onSaved() }
-        else { d.saving = false; d.saveError = "The logo did not save. $error Your draft is kept."; if (studioDraft === d) studioRender() }
+        else { d.saving = false; d.saveError = "The logo did not save: ${dev.jellystructure.media.refusalSentence(error)} Your draft is kept."; if (studioDraft === d) studioRender() }
     }
 }
