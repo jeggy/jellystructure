@@ -559,7 +559,7 @@ fun PlayerScreen(
         // FR-8 (DEB-10281) — the speaker's level under a volume key, shown with the chrome up or down; the platform's own overlay draws the parked stream's.
         val readout by dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.readout.collectAsState()
         readout?.let { r ->
-            SpeakerVolumeReadout(r, underClock = s.calm)
+            SpeakerVolumeReadout(r, underClock = s.calm, onPage = s.calmPage)   // DEB-11425 — the paused page's clock is the big one
             // DEB-10445 (am. 2026-12-24) — each key's own 2.5 s: the timer hides the readout it timed, never a later key's. The line is written
             // once the readout's first frame is out, so a test can time the key against the picture.
             LaunchedEffect(r.revision) {

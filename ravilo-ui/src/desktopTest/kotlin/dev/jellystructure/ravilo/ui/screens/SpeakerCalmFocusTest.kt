@@ -33,6 +33,25 @@ class SpeakerCalmFocusTest {
         assertEquals(RaviloDimens.screenPadH.value, (onRoot().getBoundsInRoot().right - b.right).value - padX, 0.6f, "the right edge is the clock's: the screen's side margin")
     }
 
+    @Test fun `on the paused page the readout stands below the grown clock, not over it`() = runComposeUiTest {
+        setContent {
+            Box(Modifier_fill()) {
+                PlayerCalmChrome(
+                    colors = DaylightColors, itemTitle = "t", episodeLine = "S01E01 · t", logoUrl = null, logoInk = null, seriesName = null,
+                    positionMs = 600_000L, durationMs = 3_600_000L, bufferedMs = 0L, scrubbing = false, scrubPos = 0L, scrubPreview = null,
+                    isPlaying = false, focus = PlFocus.PLAY, items = calmRowItems(CalmSurface.TV, isEpisode = true, hasNextEp = true), stallActive = false,
+                    paused = true, page = true, synopsis = "x", pageNext = null,
+                    onControlClick = {}, onControlHover = {}, onSeekStart = {}, onSeekDrag = {}, onSeekEnd = {},
+                )
+                SpeakerVolumeReadout(readout, underClock = true, onPage = true)
+            }
+        }
+        mainClock.advanceTimeBy(3_000)
+        val clock = onNodeWithTag(CALM_CLOCK_TAG).getBoundsInRoot()
+        val plate = onNodeWithTag("speaker-volume-readout").getBoundsInRoot()
+        assertTrue(plate.top.value - padY >= clock.bottom.value, "the plate's top ${plate.top.value - padY} is over the clock, which ends at ${clock.bottom}")
+    }
+
     @Test fun `the shipped player's readout keeps its place, top right`() = runComposeUiTest {
         setContent { Box(Modifier_fill()) { SpeakerVolumeReadout(readout) } }
         val b = onNodeWithTag("speaker-volume-readout").getBoundsInRoot()
