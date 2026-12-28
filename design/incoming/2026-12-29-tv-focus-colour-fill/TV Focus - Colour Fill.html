@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TV focus as a colour fill — directions</title>
+<!-- The directions doc: what is fixed → the directions → how they compare → the lean's states → what is
+     decided → strings. Every picture is a PNG of this round (png/), rendered from frames.html. REPORT.md
+     carries the numbers. -->
+<style>
+  body { margin: 0; background: #d9dbe2; color: #12141b; font: 17px/1.5 'Sora', system-ui, sans-serif; }
+  main { max-width: 1320px; margin: 0 auto; padding: 48px 40px 80px; }
+  h1 { font: 700 40px/1.15 'Space Grotesk', system-ui, sans-serif; margin: 0 0 8px; }
+  h2 { font: 700 26px/1.2 'Space Grotesk', system-ui, sans-serif; margin: 48px 0 10px; }
+  p, li { color: #262a35; max-width: 900px; }
+  .row { display: flex; flex-wrap: wrap; margin: 12px -8px; }
+  figure { margin: 8px; flex: 1 1 400px; }
+  figure img { width: 100%; display: block; border-radius: 8px; }
+  figcaption { font-size: 14px; color: #262a35; margin-top: 6px; }
+  table { border-collapse: collapse; margin: 12px 0; }
+  td, th { border-top: 1px solid #b8bcc8; padding: 6px 14px 6px 0; text-align: left; font-size: 15px; }
+</style>
+</head>
+<body><main>
+<h1>TV focus as a colour fill</h1>
+<p>Direction B, explored on every TV control. The face fills with the theme's focus colour and the label is
+<b>#0a0c13</b>. Nothing is drawn outside a face. Pictures keep the owner's answer e.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li>Never two edges: nothing outside a face. A button has no outline at rest.</li>
+  <li>Pictures: grow 1.10, one 3 dp focusRing line flush inside, no glow (answer e).</li>
+  <li>Growth 1.05 / 1.10 / none; the gutter edge grows away from the gutter; 150 ms on the arrive curve.</li>
+</ul>
+
+<h2>The directions</h2>
+<div class="row">
+  <figure><img src="png/tv-focus-fill-flat-aurora-02-home-hero-play.png" alt=""><figcaption>B-flat (the lean): fill and growth.</figcaption></figure>
+  <figure><img src="png/tv-focus-fill-glow-aurora-02-home-hero-play.png" alt=""><figcaption>B-glow: rises 2 dp, 14 dp glow of its own colour.</figcaption></figure>
+  <figure><img src="png/tv-focus-fill-white-aurora-02-home-hero-play.png" alt=""><figcaption>Today: the white face.</figcaption></figure>
+</div>
+
+<h2>How they compare</h2>
+<div class="row">
+  <figure><img src="png/tv-focus-fill-sheet-aurora.png" alt=""><figcaption>Every kind, aurora (one sheet per theme in png/).</figcaption></figure>
+  <figure><img src="png/tv-focus-fill-sheet-selected.png" alt=""><figcaption>Selected vs selected in focus: three answers, four themes.</figcaption></figure>
+</div>
+<div class="row">
+  <figure><img src="png/tv-focus-fill-sheet-label.png" alt=""><figcaption>The label on the fill.</figcaption></figure>
+  <figure><img src="png/tv-focus-fill-sheet-danger.png" alt=""><figcaption>The destructive button.</figcaption></figure>
+</div>
+
+<h2>The lean's states</h2>
+<div class="row">
+  <figure><img src="png/tv-focus-fill-flat-aurora-01-home-poster.png" alt=""><figcaption>1 · a poster (answer e).</figcaption></figure>
+  <figure><img src="png/tv-focus-fill-flat-aurora-05-film-chip.png" alt=""><figcaption>5 · a selected chip in focus.</figcaption></figure>
+  <figure><img src="png/tv-focus-fill-flat-aurora-13-settings-switch.png" alt=""><figcaption>13 · a switch row.</figcaption></figure>
+  <figure><img src="png/tv-focus-fill-flat-aurora-14-settings-dialog-signout.png" alt=""><figcaption>14 · Sign out, tint → solid red.</figcaption></figure>
+  <figure><img src="png/tv-focus-fill-flat-aurora-12-guide-cell-airing.png" alt=""><figcaption>12 · the airing cell.</figcaption></figure>
+  <figure><img src="png/tv-focus-fill-motion-flat.png" alt=""><figcaption>Motion, rest → focus → rest.</figcaption></figure>
+</div>
+
+<h2>Decided rows (proposed, for Bárður)</h2>
+<table>
+  <tr><th>Token</th><th>Value</th></tr>
+  <tr><td>Focus fill</td><td>the theme's focusRing (aurora #8e82ff · midnight #28e6d6 · noir #ffcf6b · graphite #4f8ef0)</td></tr>
+  <tr><td>Label on the fill</td><td>#0a0c13</td></tr>
+  <tr><td>Selected at rest</td><td>accentDim with ✓ / bar, unchanged</td></tr>
+  <tr><td>Destructive</td><td>rest red 24 %, label #ffa29c · focus #ff6b6b, label #0a0c13</td></tr>
+  <tr><td>Logo plate at rest</td><td>#e8eaf0</td></tr>
+  <tr><td>Caret / placeholder in focus</td><td>#0a0c13 / #0a0c13 at full ink</td></tr>
+  <tr><td>Player</td><td>keeps the white face</td></tr>
+</table>
+
+<h2>Strings</h2>
+<p>None new.</p>
+</main></body>
+</html>

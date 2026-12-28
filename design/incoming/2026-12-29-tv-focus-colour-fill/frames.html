@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fo">
+<head>
+<meta charset="utf-8">
+<title>TV focus as a colour fill — frames</title>
+<!--
+  frames.html — every still of this round, built from fo-data.js by fo-kit.js.
+
+  The element's id IS the PNG's name (render-design.sh `--all` names each file after it, with the
+  prefix tv-focus-fill-):
+      <look>-<theme>-<nn>-<where>    a screen (look: flat | glow | white | accent | neutral | title)
+      sheet-<theme>                  the component sheet, one per theme
+      sheet-selected | sheet-label | sheet-danger    the three questions that need a sheet of their own
+      motion-flat | motion-glow      the motion strips
+
+  LINKED, NOT COPIED:
+      ../../ravilo/ravilo.css       the fonts and the reset (no component of it is used — see fo-round.css)
+      ../../ravilo/ravilo-data.js   the stand-in corpus
+  fo-round.css loads last.
+
+  ?set=screen|theme|player|sheet|sel|label|danger|motion    only that set (default: all)
+  ?id=<frame id>                                           one frame
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="fo-round.css">
+</head>
+<body>
+<div class="fo-frames" id="frames"></div>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="fo-data.js"></script>
+<script src="fo-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.FO, K = window.FOKit, q = new URLSearchParams(location.search), set = q.get('set'), id = q.get('id');
+  function want(s) { return !id && (!set || set === s); }
+  var h = '';
+  S.FRAMES.forEach(function (f) { if ((!set || f.set === set) && (!id || f.id === id)) h += K.frame(f); });
+  if (want('sheet')) ['aurora', 'midnight', 'noir', 'graphite'].forEach(function (sk) { h += K.sheetB(sk); });
+  if (want('sel')) h += K.selSheet();
+  if (want('label')) h += K.labelSheet();
+  if (want('danger')) h += K.dangerSheet();
+  if (want('motion')) h += K.motionStrip('flat') + K.motionStrip('glow');
+  var root = document.getElementById('frames');
+  root.innerHTML = h;
+  K.seekMotion(root);
+  /* sheets take their content's height, rounded to a whole pixel so no frame below sits at a fraction */
+  function whole() { Array.prototype.forEach.call(root.querySelectorAll('.fo-sheet'), function (el) { el.style.height = ''; el.style.height = Math.ceil(el.getBoundingClientRect().height) + 'px'; }); }
+  whole();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(whole);
+})();
+</script>
+</body>
+</html>
