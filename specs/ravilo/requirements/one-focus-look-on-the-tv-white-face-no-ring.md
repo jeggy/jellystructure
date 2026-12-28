@@ -73,8 +73,11 @@ ugly, and it was under the 3 : 1 a control's boundary needs anyway (2.40–2.53 
 
 - **A secondary button at rest** is a soft fill: **`text` at 14 %**, no edge, its label in `text`. The tvOS and
   Netflix buttons rest this way. Over the title page's backdrop the fill sits on the hero's scrim, as the buttons do
-  today. *The value is checked by eye in Rannvá's narrow redraw* (FR-12). If she lands on 12 % or 16 %, that number
-  replaces 14 % here and in the one token. Nothing else changes.
+  today. *Checked 2026-12-28 in Rannvá's narrow redraw (DEB-11332, `39e484864`):* 12 % drops out on a near-black
+  backdrop, and 16 % starts to look lit on a near-white one. 14 % stands. The label on the fill is ≥ 6.14 : 1 in all
+  four themes, with graphite's *More* over a near-white backdrop the lowest. The fill is 1.3–1.5 : 1 from the page:
+  the label says it is a button, and the white face says it has focus. The label must be `text`: the shipped
+  `textSecondary` on a soft fill reads as disabled.
 - **A primary button at rest** is unchanged: `primaryRest`, the theme's dim accent, label `onAccentDim`.
 - **In focus both** are FR-1's white face, grown 1.05, with nothing outside it. The primary button's focused label
   failure is gone by construction: today it is white on the accent, 3.94 : 1 on aurora and 3.25 on graphite. It
@@ -168,9 +171,14 @@ modifier. It is today's `Tile` ring with the glow, the spring and the 0 → 3 dp
 1.05. **The See-all tile** is not a picture: it is `card` with its → in `accent` and its words in `text`. It takes the
 white face, and grows 1.10 with its row.
 
-*Not measured by the round:* the round measured a white edge, not this one. Rannvá's narrow redraw (FR-12) adds the
-theme-coloured edge against a near-white and a near-black poster in all four themes. If one theme's ring colour
-cannot be seen against a near-white poster, that is a finding for the owner, not a quiet change of colour.
+*Measured 2026-12-28 (DEB-11332, `f1b0b8398`).* On a near-black poster every theme's line is clear (6.0–13.9 : 1).
+There are two places where it is not:
+- **On a near-white poster** the line is 2.2–3.0 : 1 in aurora and graphite, and **1.03–1.43 : 1 in midnight and
+  noir**. Focus there is carried by the 1.10 growth and by the line's outer side against the page.
+- **On the top-bar avatar in aurora and graphite** it is 1.01–1.23 : 1: the avatar is drawn in the theme's own
+  accent gradient, which is the ring colour.
+
+Both went to the owner on 2026-12-28 with the pictures. Until he answers, this FR is built as written.
 
 ### FR-8 — No control is white at rest on the TV
 
