@@ -297,13 +297,13 @@ scale and alpha animate. The two exceptions are the colour of a face taking focu
 
 ### FR-11 — Words and names
 
-New keys, drafted in all three languages. A native speaker checks the da and fo drafts before the setting leaves
-*Experimental*.
+New keys in all three languages. The owner checked the da and fo words on 2026-12-28, before v1.88 was cut
+(amendment of 2026-12-28 below). The fo `player.ends_at` is the one word that check changed.
 
 | Key | en | da | fo |
 |---|---|---|---|
 | `player.hide_controls` | Hide controls | Skjul knapper | Fjal knøttar |
-| `player.ends_at` | Ends at {time} | Slutter {time} | Endar kl. {time} |
+| `player.ends_at` | Ends at {time} | Slutter {time} | Liðugt kl. {time} |
 | `player.clock` | Time {clock} | Klokken {clock} | Klokkan {clock} |
 | `player.more` | More | Mere | Meira |
 | `player.next_episode` | Next episode | Næste afsnit | Næsti partur |
@@ -525,8 +525,9 @@ audiobooks, radio, and Live TV (`LiveTvPlayerScreen`, a player of its own).
   corrects FR-13's last bullet: the Samsung app reads the same tables and draws the hint in its own episode rail
   (`ravilo-on-a-samsung-tv-is-a-full-app.md` FR-54), and the Samsung app does not change.
 - There is no notice in the app: no first-run note and no toast. The release notes say it.
-- **Words:** FR-11's da and fo drafts are checked by a native speaker before v1.88 is cut. FR-11 asks for that before
-  the setting leaves *Experimental*, and this is that moment. The same check covers FR-18's two new keys.
+- **Words:** FR-11's da and fo words, and FR-18's two new keys, were checked by the owner before v1.88 was cut
+  (amendment of 2026-12-28 below). FR-11 asked for that check before the setting left *Experimental*, and v1.88 is
+  that moment.
 
 ### FR-18 — The fallback switch, in v1.88 only
 
@@ -840,3 +841,17 @@ This replaces the following lines with FR-23:
 One piece, on DEB-11168: FR-23 on all three surfaces and its tests. It touches the slot (`PlayerCalmSlot.kt`) and the
 caption inset (`PlayerScreen.kt`). There is no wire change, no new string, and no design round, because it is a
 position rule between two places that were already drawn.
+
+## Amendment 2026-12-28: the da and fo words are checked (DEB-11317)
+
+> Owner, Decisions tab, 2026-12-28 (decision `49555bf5`, asked on DEB-11314): *"They're fine, cut v1.88"*. Then, on
+> DEB-11314: *"Endar kl. {time} should be Liðugt kl. {time}"*.
+
+This is the native-speaker check that FR-11 and FR-17's *Words* asked for before v1.88. It is done, and those two
+sentences now record it rather than ask for it.
+
+- **One word changes:** `player.ends_at` in fo is *Liðugt kl. {time}*, in place of *Endar kl. {time}*. FR-11's table
+  carries the new word. The code change is DEB-11316's.
+- **Every other word stands as drafted:** the rest of FR-11's table in da and fo, and FR-18's `settings.old_player` and
+  `settings.old_player_sub` in da and fo.
+- Nothing else changes: no key is added or removed, and the en words are untouched.
