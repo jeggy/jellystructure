@@ -54,6 +54,10 @@ internal sealed interface SoundEvent {
     data object Finished : SoundEvent
     /** FR-8 (am. 2026-12-24, DEB-10446) — the speaker's level or mute moved with no key from this TV: what the TV shows of it follows. */
     data object VolumeChanged : SoundEvent
+    /** DEB-11351 (FR-24) — the speaker was paused from outside the TV: the film pauses at [positionMs] (the speaker's place less the delay). The engine is paused already. */
+    data class PausedElsewhere(val positionMs: Long) : SoundEvent
+    /** DEB-11351 (FR-24) — the speaker was played from outside the TV: the film plays on from [positionMs]. The engine is running again, with no lock yet. */
+    data class PlayedElsewhere(val positionMs: Long) : SoundEvent
 }
 
 /** The one conversation with a speaker's receiver, as the engine needs it; [CastSoundLink] is the real one over `:ravilo-castv2`. */
@@ -108,6 +112,8 @@ internal data class SoundTiming(
     val volumeEchoMs: Long = 2_000L,
     /** FR-6 (am. 2026-12-24, DEB-10590) — a speaker that still says PLAYING this long under the film's pause is paused again; less is a report on its way, or a LOAD's moment of play. */
     val pauseTakesMs: Long = 500L,
+    /** FR-24 (DEB-11351) — a PAUSED report with no FINISHED after it this long is a pause made elsewhere, not the stream's end (DEB-9924: its PAUSED comes just before FINISHED). */
+    val pausedElsewhereMs: Long = 500L,
 )
 
 /**
@@ -165,6 +171,14 @@ internal class SpeakerSoundEngine(
      */
     @Volatile private var pauseAskedAt = 0.0
     @Volatile private var playsUnderPauseSince = -1.0
+    /**
+     * FR-24 (DEB-11351) — the speaker has reported PLAYING since the TV last asked it to play (or since the sound started): a PAUSED report counts as a
+     * pause made elsewhere only after this. [pausedSince] is the TV time of the first of the PAUSED reports in a row that a [tick] weighs (negative = none).
+     * [speakerTookPause] is true when the film's pause is one the speaker has taken (or made): a PLAYING under it is a play made elsewhere.
+     */
+    @Volatile private var playingReported = false
+    @Volatile private var pausedSince = -1.0
+    @Volatile private var speakerTookPause = false
     /** A play and [holdAgain]'s pause come from two threads: the phase and the message that goes with it are one step. */
     private val transport = Any()
     @Volatile private var loadAt = -1.0
@@ -245,6 +259,7 @@ internal class SpeakerSoundEngine(
         lockLine = null; nextSyncAt = Double.POSITIVE_INFINITY; afterLock = false; deafUntil = -1.0
         droppedSeen = droppedFrames()
         finished = false; stalledSince = -1.0; playingSeen = false; pongSeen = false; everLocked = false; loadAt = -1.0
+        playingReported = false; pausedSince = -1.0; speakerTookPause = false
         launchedAt = tvNowMs(); firstPongAt = -1.0; firstPlayingAt = -1.0; firstLockAt = -1.0
         lastPosMs = startMs
         lastPongAt = tvNowMs()
@@ -284,6 +299,7 @@ internal class SpeakerSoundEngine(
         // start here (DEB-10541). A PLAYING from before the pause, a LOAD's own moment of play, is not this play's.
         if (!everLocked) { playingSeen = false; playAskedAt = tvNowMs(); playAskedBy = "play" }
         log("SOUND: play, re-locking from ${frozenMs} ms")
+        playingReported = false; pausedSince = -1.0; speakerTookPause = false
         synchronized(transport) {
             phase = Phase.RUNNING
             link.sendSync { SyncMessage.Play.encode() }
@@ -296,6 +312,7 @@ internal class SpeakerSoundEngine(
         phase = Phase.PAUSED
         synchronized(clock) { clock.relock(); endGap.reset() }
         pauseAskedAt = tvNowMs(); playsUnderPauseSince = -1.0
+        pausedSince = -1.0; speakerTookPause = false
         log("SOUND: pause at ${frozenMs} ms")
         link.sendSync { SyncMessage.Pause.encode() }
     }
@@ -485,14 +502,17 @@ internal class SpeakerSoundEngine(
         val last = synchronized(clock) { endReports.onPos(m) }
         when (m.state) {
             SyncState.PLAYING -> {
+                pausedSince = -1.0; playingReported = true
                 if (firstPlayingAt < 0) firstPlayingAt = tvNowMs()
                 if (!playingSeen) { playingSeen = true; log("SOUND: PLAYING on $speakerName at $lastPosMs ms, ${(tvNowMs() - playAskedAt).toLong()} ms after $playAskedBy") }
                 if (stalledSince >= 0) { stalledSince = -1.0; log("SOUND: $speakerName resumed after a stall") }
             }
             SyncState.BUFFERING -> if (phase == Phase.RUNNING || phase == Phase.STARTING) {
+                pausedSince = -1.0
                 if (stalledSince < 0) { stalledSince = tvNowMs(); log("SOUND: stall on $speakerName at $lastPosMs ms"); events(SoundEvent.Stalled) }
             }
-            SyncState.FINISHED -> { finished = true; log("SOUND: $speakerName finished at $lastPosMs ms"); events(SoundEvent.Finished) }
+            SyncState.PAUSED -> if ((phase == Phase.RUNNING || phase == Phase.STARTING) && playingReported && pausedSince < 0) pausedSince = tvNowMs()
+            SyncState.FINISHED -> { pausedSince = -1.0; finished = true; log("SOUND: $speakerName finished at $lastPosMs ms"); events(SoundEvent.Finished) }
             else -> {}
         }
         // FR-19 — what the speaker reported on its way to FINISHED, each against FINISHED's own time on the receiver's clock.
@@ -530,20 +550,59 @@ internal class SpeakerSoundEngine(
      * finds it where the picture is.
      */
     private fun holdAgain(m: SyncMessage.Pos) {
-        if (m.state != SyncState.PLAYING) { playsUnderPauseSince = -1.0; return }
         val now = tvNowMs()
         // When the speaker made the report, on the TV's clock; its arrival until the clocks are matched.
         val made = synchronized(clock) { clock.offsetMs }?.let { m.rx - it } ?: now
+        if (m.state != SyncState.PLAYING) {
+            playsUnderPauseSince = -1.0
+            // FR-24 — a sound that had locked, and says PAUSED after the TV's pause: the speaker took it, so its next PLAYING is a play made elsewhere.
+            if (m.state == SyncState.PAUSED && everLocked && made >= pauseAskedAt) speakerTookPause = true
+            return
+        }
         if (playsUnderPauseSince < 0) playsUnderPauseSince = made
         if (made - maxOf(playsUnderPauseSince, pauseAskedAt) < timing.pauseTakesMs) return
         synchronized(transport) {
             if (phase != Phase.PAUSED) return
+            if (speakerTookPause) return playedElsewhere(now)
             val back = (frozenMs + delayMs()).coerceAtLeast(0L)
             pauseAskedAt = now   // and again this long after, if it plays on
             log("SOUND: $speakerName plays under the pause, at $lastPosMs ms; paused again and put back at $back ms")
             link.sendSync { SyncMessage.Pause.encode() }
             link.sendSync { SyncMessage.Seek(back / 1000.0).encode() }
         }
+    }
+
+    /**
+     * FR-24 (DEB-11351) — the speaker says PAUSED, with no FINISHED behind it, and the TV never asked it to: Android's Cast controls, Google Home, a voice
+     * command. The film pauses where the speaker stopped, as the remote's pause would: this engine is paused here and the host pauses the player.
+     */
+    private fun pausedElsewhere(now: Double) {
+        val reported = lastPosMs
+        val place: Long
+        synchronized(transport) {
+            if ((phase != Phase.RUNNING && phase != Phase.STARTING) || finished || pausedSince < 0 || now - pausedSince < timing.pausedElsewhereMs) return
+            place = (reported - delayMs()).coerceAtLeast(0L)
+            frozenMs = place
+            phase = Phase.PAUSED
+            pausedSince = -1.0; stalledSince = -1.0; playsUnderPauseSince = -1.0
+            speakerTookPause = true
+            pauseAskedAt = now
+            synchronized(clock) { clock.relock(); endGap.reset() }
+        }
+        log("SOUND: $speakerName paused elsewhere at $reported ms; the film pauses at $place ms")
+        events(SoundEvent.PausedElsewhere(place))
+    }
+
+    /** FR-24 (DEB-11351) — the speaker plays from outside the TV under a pause it took: the film plays on, and the lock is taken again from the reports. Under [transport]. */
+    private fun playedElsewhere(now: Double) {
+        val reported = lastPosMs
+        val place = (reported - delayMs()).coerceAtLeast(0L)
+        speakerTookPause = false; playsUnderPauseSince = -1.0; playingReported = true; stalledSince = -1.0
+        synchronized(clock) { clock.relock(); endGap.reset() }
+        if (!everLocked) { playingSeen = false; playAskedAt = now; playAskedBy = "play elsewhere" }
+        phase = Phase.RUNNING
+        log("SOUND: $speakerName played elsewhere at $reported ms; the film plays from $place ms")
+        events(SoundEvent.PlayedElsewhere(place))
     }
 
     /**
@@ -630,6 +689,7 @@ internal class SpeakerSoundEngine(
         // FR-18 — at every lock, a while after it, and then once a minute of locked playing.
         lockLine?.let { lockLine = null; syncLine(it) }
         if (phase == Phase.RUNNING && locked && now >= nextSyncAt) syncLine(if (afterLock) "lock + ${timing.syncAfterLockMs / 1000} s" else "minute")
+        if (pausedSince >= 0) pausedElsewhere(now)   // FR-24 — a PAUSED that no FINISHED followed in time
         if (everLocked || link.volumeLevel() != null) watchVolume()   // FR-8 (am. 2026-12-24, DEB-10544) — followed from the speaker's first report: a sound under a pause never locks
         link.lost()?.let { loss ->
             if (moveUntil >= 0 && now <= moveUntil) {

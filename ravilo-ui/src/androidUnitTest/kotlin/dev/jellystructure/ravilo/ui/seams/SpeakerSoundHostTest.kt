@@ -184,6 +184,36 @@ class SpeakerSoundHostTest {
         assertTrue(kotlin.math.abs(restarts.last() - held) < 300, "from the held place: ${restarts.last()} vs $held")
     }
 
+    /** DEB-11351 (FR-24) — a report from the speaker at the TV's [now], the film at [filmMs] on its clock. */
+    private fun report(state: SyncState, filmMs: Long) { link.sink!!(SyncMessage.Pos(0, filmMs / 1000.0, now + 1000, state).encode()) }
+
+    @Test fun `a speaker paused from outside pauses the film at its place, and a play from outside plays it on (DEB-11351, FR-24)`() {
+        host.choose(speaker); idle(); lockAt(5_000L); idle()
+        assertTrue(player.playWhenReady)
+        now += 100; report(SyncState.PAUSED, 6_900L)
+        now += 600; host.currentEngine!!.tick(); idle()
+        assertFalse(player.playWhenReady, "the film is paused as by the remote's pause, with no question and no ring")
+        assertNull(TvSpeakerSound.drop.value, "a pause is not a drop")
+        assertTrue(host.onSpeaker, "the sound stays on the speaker")
+        assertTrue(kotlin.math.abs(player.currentPosition - 6_900L) < 300, "at the speaker's place: ${player.currentPosition}")
+        assertTrue(logged.any { "paused elsewhere" in it }, logged.toString())
+
+        repeat(5) { i -> now += 200; report(SyncState.PLAYING, 6_900L + 200L * (i + 1)) }
+        idle()
+        assertTrue(player.playWhenReady, "a play made elsewhere plays the film on")
+        assertTrue(host.onSpeaker)
+        assertTrue(logged.any { "played elsewhere" in it }, logged.toString())
+    }
+
+    @Test fun `a PAUSED that the stream's FINISHED follows does not pause the film (DEB-11351, FR-24)`() {
+        host.choose(speaker); idle(); lockAt(5_000L); idle()
+        now += 100; report(SyncState.PAUSED, 6_900L)
+        now += 300; host.currentEngine!!.tick()
+        now += 30; report(SyncState.FINISHED, 0L)
+        now += 600; host.currentEngine!!.tick(); idle()
+        assertTrue(player.playWhenReady, "the film's end is not a pause")
+    }
+
     @Test fun `Back on the drop question leaves the film paused with the sound on This TV`() {
         host.choose(speaker); idle(); lockAt(5_000L)
         link.loss = LinkLoss("the device closed the connection", false)

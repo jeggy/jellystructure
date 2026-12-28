@@ -1490,7 +1490,9 @@ a voice command, a touch on the speaker. The TV takes either as the viewer's own
   the film at its position less the delay, after 500 ms, with the line; a `PAUSED` followed by `FINISHED` inside 500 ms
   gives the end and no pause; a `PAUSED` before the first `PLAYING` of a start gives nothing; a `PLAYING` after a pause
   made elsewhere plays the film after 500 ms; a `PLAYING` after a TV pause the speaker took plays the film; a `PLAYING`
-  under a paused start that never locked is still paused again and put back (DEB-10590's tests pass unchanged).
+  under a paused start that never locked is still paused again and put back (DEB-10590's tests pass, with one change: the one that
+  had the speaker report `PAUSED` after the TV's pause and then play on is exactly this amendment's *a TV pause the speaker took*, so its
+  speaker now never takes the pause).
 - `SpeakerSoundHostTest`: the event pauses the player (and a later one plays it), and the session reports paused; at
   least one of these fails on the code before the change.
 

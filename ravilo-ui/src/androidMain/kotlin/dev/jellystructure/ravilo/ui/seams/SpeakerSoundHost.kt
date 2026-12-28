@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * DEB-8494 (FR-5) — what `:ravilo-player`'s remote clock reads. `:ravilo-ui` and that module cannot see each other (GPL containment), so
@@ -542,6 +543,8 @@ internal class SpeakerSoundHost(
                 SoundEvent.Finished -> speakerFinished()
                 SoundEvent.VolumeChanged -> if (onSpeaker) volumeFollows()   // DEB-10446 (FR-8): changed elsewhere; no readout, that is a key's
                 is SoundEvent.Dropped -> dropped(ev)
+                is SoundEvent.PausedElsewhere -> pausedElsewhere(ev)
+                is SoundEvent.PlayedElsewhere -> playedElsewhere(ev)
                 is SoundEvent.Unavailable -> {
                     val at = port.exo?.currentPosition ?: 0L
                     val steps = engine?.steps()
@@ -572,6 +575,25 @@ internal class SpeakerSoundHost(
                 e.follow(l)
             }
         }
+    }
+
+    /**
+     * DEB-11351 (FR-24) — the speaker was paused from outside the TV (Android's Cast controls, Google Home, a touch): the film pauses where it stopped, as the
+     * remote's pause would. The engine is paused already; the screen, the session and Jellyfin follow the player's own state.
+     */
+    private fun pausedElsewhere(ev: SoundEvent.PausedElsewhere) {
+        if (!SpeakerClock.wanted) return
+        val x = port.exo ?: return
+        x.pause()
+        if (abs(x.currentPosition - ev.positionMs) > PAUSE_SEEK_MIN_MS) x.seekTo(ev.positionMs)
+    }
+
+    /** DEB-11351 (FR-24) — the speaker was played from outside the TV: the film plays on, and the picture waits for the lock a play asks for. */
+    private fun playedElsewhere(ev: SoundEvent.PlayedElsewhere) {
+        if (!SpeakerClock.wanted) return
+        val x = port.exo ?: return
+        SpeakerClock.lockAsked = true
+        x.play()
     }
 
     /** A drop: the film pauses where the speaker reached, and the TV asks. Nothing plays until the viewer chooses. */
@@ -685,7 +707,11 @@ internal class SpeakerSoundHost(
     /** The volume the OS media session shows and sets for a remote playback (FR-8's first road), the speaker's. */
     fun sessionVolume(): SpeakerVolume = volumePlayerState
 
-    private companion object { const val START_DEBOUNCE_MS = 300L }
+    private companion object {
+        const val START_DEBOUNCE_MS = 300L
+        /** FR-24 — a film paused from outside is moved to the speaker's place only when the picture stands further than this from it. */
+        const val PAUSE_SEEK_MIN_MS = 250L
+    }
 
     /** The wrapper the live media session holds, or null with none. */
     @Volatile private var sessionPlayer: SpeakerVolumePlayer? = null

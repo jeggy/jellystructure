@@ -398,8 +398,7 @@ class SpeakerSoundEngineTest {
         start(); lock()
         val at = engine.positionMs()!!
         engine.pause()
-        now += 100; pos(SyncState.PAUSED)
-        assertTrue(ticks(30_000))
+        assertTrue(ticks(30_000))   // the pause never reaches it (no PAUSED report): a speaker that took it and plays is FR-24's, below
         link.sent.clear()
         val back = SyncMessage.Seek((at + 120) / 1000.0)
         repeat(3) { now += 200; pos() }         // 400 ms of PLAYING from its first report
@@ -417,6 +416,98 @@ class SpeakerSoundEngineTest {
         val after = assertNotNull(engine.positionMs())
         assertTrue(after in at + 1_500..at + 1_700, "the film goes on from its pause ($at): $after")
         assertEquals(2, holds().size)
+    }
+
+    // ── DEB-11351 (FR-24, am. 2026-12-28): a pause or a play made on the speaker is the film's ──
+
+    private fun elsewhere() = events.filter { it is SoundEvent.PausedElsewhere || it is SoundEvent.PlayedElsewhere }
+
+    @Test fun `a locked sound whose speaker is paused from outside pauses the film at its place less the delay, after 500 ms`() {
+        delay = 120
+        start(); lock()
+        assertTrue(ticks(1_000))
+        link.sent.clear()
+        now += 100; pos(SyncState.PAUSED, 15.0)
+        assertTrue(ticks(400))
+        assertEquals(emptyList(), elsewhere(), "under 500 ms of PAUSED is not yet a pause")
+        assertTrue(ticks(200))
+        assertEquals(listOf<SoundEvent>(SoundEvent.PausedElsewhere(14_880L)), elsewhere())
+        assertEquals(listOf("SOUND: Stue paused elsewhere at 15000 ms; the film pauses at 14880 ms"), log.filter { "paused elsewhere" in it })
+        assertEquals(14_880L, engine.positionMs(), "the picture holds the speaker's place, with no ring")
+        assertEquals(emptyList(), transport(), "the speaker is never steered")
+        assertTrue(ticks(5_000))
+        assertEquals(1, elsewhere().size, "once")
+    }
+
+    @Test fun `a PAUSED that FINISHED follows inside 500 ms is the stream's end, not a pause`() {
+        start(); lock()
+        now += 100; pos(SyncState.PAUSED, 15.0)
+        assertTrue(ticks(300))
+        now += 30; pos(SyncState.FINISHED, 0.0)
+        assertTrue(ticks(2_000))
+        assertEquals(emptyList(), elsewhere())
+        assertEquals(1, events.count { it == SoundEvent.Finished })
+    }
+
+    @Test fun `a PAUSED before the speaker's first PLAYING of a start is the LOAD's own and gives nothing`() {
+        start()
+        repeat(3) { now += 10; pong() }
+        now += 100; pos(SyncState.PAUSED, 10.0)
+        assertTrue(ticks(2_000))
+        assertEquals(emptyList(), elsewhere())
+    }
+
+    @Test fun `a PAUSED that PLAYING answers inside 500 ms is nothing`() {
+        start(); lock()
+        now += 100; pos(SyncState.PAUSED, 15.0)
+        assertTrue(ticks(300))
+        pos(SyncState.PLAYING, 15.3)
+        assertTrue(ticks(2_000))
+        assertEquals(emptyList(), elsewhere())
+    }
+
+    @Test fun `a PLAYING after a pause made elsewhere plays the film after 500 ms, and the lock is taken again`() {
+        delay = 120
+        start(); lock()
+        now += 100; pos(SyncState.PAUSED, 15.0)
+        assertTrue(ticks(600))
+        assertEquals(1, elsewhere().size)
+        link.sent.clear()
+        repeat(2) { now += 200; pos(SyncState.PAUSED, 15.0) }
+        assertEquals(1, elsewhere().size, "still paused")
+        repeat(3) { now += 200; pos(filmSec = 15.0 + 0.2 * (it + 1)) }
+        assertEquals(1, elsewhere().size, "400 ms of PLAYING is not yet a play")
+        now += 200; pos(filmSec = 15.8)
+        assertEquals(SoundEvent.PlayedElsewhere(15_680L), elsewhere().last())
+        assertEquals(listOf("SOUND: Stue played elsewhere at 15800 ms; the film plays from 15680 ms"), log.filter { "played elsewhere" in it })
+        assertNull(engine.positionUs(), "no lock yet: the picture waits for it, as after a play")
+        repeat(8) { now += 200; pos(filmSec = 15.8 + 0.2 * (it + 1)) }
+        assertNotNull(engine.positionUs())
+        assertEquals(emptyList(), transport(), "the speaker is never steered")
+        assertEquals(2, elsewhere().size)
+    }
+
+    @Test fun `a PLAYING after a TV pause that the speaker took plays the film`() {
+        start(); lock()
+        engine.pause()
+        link.sent.clear()
+        now += 100; pos(SyncState.PAUSED, 12.0)
+        assertTrue(ticks(2_000))
+        assertEquals(emptyList(), elsewhere(), "the TV asked for this pause")
+        repeat(3) { now += 200; pos(filmSec = 12.0 + 0.2 * (it + 1)) }
+        assertEquals(emptyList(), elsewhere())
+        now += 200; pos(filmSec = 12.8)
+        assertEquals(1, events.count { it is SoundEvent.PlayedElsewhere })
+        assertEquals(emptyList(), transport(), "not paused again, not put back")
+    }
+
+    @Test fun `a PLAYING under a pause the speaker never took is still paused again and put back`() {
+        start(); lock()
+        engine.pause()
+        link.sent.clear()
+        repeat(4) { now += 200; pos(filmSec = 12.0 + 0.2 * it) }      // no PAUSED ever: the pause did not reach it
+        assertEquals(listOf(SyncMessage.Pause, SyncMessage.Seek(engine.positionMs()!! / 1000.0 + delay / 1000.0)), transport())
+        assertEquals(emptyList(), elsewhere())
     }
 
     @Test fun `with no clock matched yet a report's arrival is its time`() {
