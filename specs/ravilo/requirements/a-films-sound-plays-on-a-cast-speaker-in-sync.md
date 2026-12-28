@@ -1432,6 +1432,75 @@ does not fit, the place is shortened with *…* (`a-calmer-video-player-behind-a
 Its screen-reader name stays *Speakers · {place}*, and the panel still names the room in full (FR-22 there). The
 button still appears and disappears with the speaker, so it still shows where the sound is.
 
+## Amendment 2026-12-28 (DEB-11351): a pause or a play made on the speaker is the film's
+
+Task: DEB-11351. The owner, 2026-12-28, on the Stue TV with the film's sound on the Stue speaker: *"when pausing the play
+from the android notification while its playing and using an external speaker it got stuck in a loading screen"*. The
+photo shows the new player's chrome with the loading ring in the middle of the picture and on ▶, and *Speakers · Stue* on
+the row.
+
+**What happened, read in the code (not on a device).** Android shows its own media controls for a Cast session on the
+network, in the notification shade and the output switcher of any phone with Play services. Our receiver is a Cast session
+like any other, and FR-4 keeps the media namespace's own commands working, so that notification's pause pauses the
+receiver, and the receiver reports `PAUSED` on the sync channel (`ReceiverSync`). The TV's film still plays:
+- `CastSyncClock.onPos` drops the lock on any report that is not `PLAYING`, so the picture has no clock and holds, with
+  the player's buffering ring on screen;
+- the engine reads `PAUSED` as nothing while the film plays (`SpeakerSoundEngine.onPos`): only `BUFFERING` starts FR-7's
+  10 s stall, and the pings still answer, so no drop comes either.
+
+The picture holds for as long as the speaker stays paused. Nothing in this spec said what a pause that the TV did not
+ask for is. FR-5's *the speaker is never steered* still holds: the TV follows the speaker here too.
+
+This amends FR-6, FR-7 and FR-13. The receiver and the wire do not change.
+
+### FR-24 — A pause or a play made on the speaker is the film's
+
+A speaker can be paused and played from outside the TV: Android's Cast controls on any phone on the network, Google Home,
+a voice command, a touch on the speaker. The TV takes either as the viewer's own.
+
+- **A pause made elsewhere pauses the film.** While the film plays and the speaker has reported `PLAYING` since the sound
+  started (FR-6), a `PAUSED` report that the TV did not ask for pauses the film at the place the speaker stopped: its
+  reported position less the delay (FR-5). The film is then paused exactly as by the remote's pause: the paused chrome,
+  the session and Jellyfin report the pause as for any pause, and the picture holds that frame with no loading ring.
+  - **Not the end.** A `PAUSED` report followed by `FINISHED` within 500 ms is the stream's end (amendment of
+    2026-12-22, DEB-9924), not a pause. So the TV waits those 500 ms before it pauses the film; the picture holds for
+    them as it does today.
+  - A `PAUSED` report before the speaker's first `PLAYING` of a start is the LOAD's own, and is not this rule's (FR-6's 8 s
+    still bound that start).
+- **A play made elsewhere plays the film.** While the film is paused, a `PLAYING` report that the TV did not ask for plays
+  the film on, re-locking as a play does (FR-6), when either:
+  - the pause was made elsewhere (above); or
+  - the sound had locked at least once before the film's pause, and the speaker has reported `PAUSED` since that pause.
+  It acts once the speaker has said `PLAYING` for 500 ms, counted as the amendment of 2026-12-24 (DEB-10590) counts it.
+  The picture releases at the matched position.
+- **Otherwise DEB-10590's rule stands.** A speaker that plays under a pause it never took (a sound that started under a
+  pause, a LOAD that played by itself) is still paused again and put back at the film's place.
+- **A stop made elsewhere** (the notification's stop, *Stop casting*) closes the receiver. That is FR-7's drop
+  (`receiver_stopped`), and its question, as before.
+- **A seek made elsewhere** is not in this amendment.
+- **The picture never holds for a speaker that is paused** while the film plays. If a speaker reports `PAUSED` and the TV
+  cannot place it (no position, no lock), the film pauses where the picture stands.
+- **Logging (FR-13).** `SOUND: Stue paused elsewhere at <pos> ms; the film pauses at <place> ms` and `SOUND: Stue played
+  elsewhere at <pos> ms; the film plays from <place> ms`, once each.
+
+### CI (this amendment)
+
+`:ravilo-ui:testDebugUnitTest`:
+- `SpeakerSoundEngineTest`: a locked sound whose speaker reports `PAUSED` with no `FINISHED` gives the event that pauses
+  the film at its position less the delay, after 500 ms, with the line; a `PAUSED` followed by `FINISHED` inside 500 ms
+  gives the end and no pause; a `PAUSED` before the first `PLAYING` of a start gives nothing; a `PLAYING` after a pause
+  made elsewhere plays the film after 500 ms; a `PLAYING` after a TV pause the speaker took plays the film; a `PLAYING`
+  under a paused start that never locked is still paused again and put back (DEB-10590's tests pass unchanged).
+- `SpeakerSoundHostTest`: the event pauses the player (and a later one plays it), and the session reports paused; at
+  least one of these fails on the code before the change.
+
+### On-device proof (QA)
+
+An Android TV with the film's sound on a Cast speaker, and any Android phone on the same network showing the speaker's
+Cast controls. Pause from the phone's notification while the film plays: within 1 s the TV is paused with no loading
+ring, and its time is within 1 s of the speaker's. Play from the notification: both play, in sync. Pause on the TV, play
+from the notification: both play. Stop from the notification: FR-7's question. The TV's `SOUND:` lines for each.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
