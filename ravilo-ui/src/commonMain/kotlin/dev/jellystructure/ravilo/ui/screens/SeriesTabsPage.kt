@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.focus.gutterOriginX
 import dev.jellystructure.ravilo.ui.components.DescriptionText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -465,6 +466,8 @@ internal fun SeriesTabsLoaded(
                                 items(railGroups.size, key = { i -> railGroups[i].first().id }, contentType = { "tile" }) { i ->
                                     val group = railGroups[i]
                                     val first = group.first()
+                                    // DEB-11329 (FR-1) — the rail's first and last card grow away from the gutter (the Coming card, where it shows, is a stop of its own).
+                                    val growOrigin = gutterOriginX(i + (if (comingLeads) 1 else 0), railGroups.size + (if (comingLeads || comingHere) 1 else 0))
                                     val cardFR = if (first.id == returnCardId) returnCardFR else if (first.id == entryCardId) entryCardFR else null
                                     if (group.size > 1) {
                                         val targetEp = groupEntryPoint(group, overlay)
@@ -475,7 +478,7 @@ internal fun SeriesTabsLoaded(
                                                     episodes = group, focusRequester = cardFR,
                                                     isResumeGroup = overlayLoaded && !nf && group.any { it.id == resumeEpId },
                                                     newRibbon = newRibbon && group.any { it.id == newest?.id },
-                                                    playstateOverlay = overlay, seasonNumber = currentSeason?.index,
+                                                    playstateOverlay = overlay, seasonNumber = currentSeason?.index, growOriginX = growOrigin,
                                                     onSelect = { playCard(first.id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, targetEp.id, overlay, lang)) },
                                                 )
                                             }
@@ -491,7 +494,7 @@ internal fun SeriesTabsLoaded(
                                                     isResumeEpisode = overlayLoaded && !nf && first.id == resumeEpId,
                                                     airLabel = if (nf) airWhenLabel(first) else null,
                                                     newRibbon = newRibbon && first.id == newest?.id,
-                                                    playstateOverride = overlay[first.id], seasonNumber = currentSeason?.index,
+                                                    playstateOverride = overlay[first.id], seasonNumber = currentSeason?.index, growOriginX = growOrigin,
                                                     onSelect = { playCard(first.id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, first.id, overlay, lang)) },
                                                 )
                                             }

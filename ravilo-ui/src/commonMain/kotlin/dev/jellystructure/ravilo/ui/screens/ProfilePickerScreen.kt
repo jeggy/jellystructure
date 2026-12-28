@@ -35,7 +35,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
 import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -251,6 +253,8 @@ private fun ProfileTile(
 ) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
+    // DEB-11329 (FR-7) — an avatar in focus grows 1.10 and draws one 3 dp line in the ring colour inside its circle: nothing outside it.
+    val picture = rememberFocusPicture(focused, CircleShape, colors.focusRing, GROW_PICTURE)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -264,10 +268,7 @@ private fun ProfileTile(
         ),
     ) {
         val avatarUrl = session.avatarUrl
-        ProfileFace(
-            session.userId, session.displayName, avatarUrl, 96.dp,
-            Modifier.focusRing(focused, CircleShape, colors.focusRing, 3.dp),
-        )
+        ProfileFace(session.userId, session.displayName, avatarUrl, 96.dp, picture.modifier)
         Spacer(Modifier.height(12.dp))
         Text(session.displayName, color = if (focused) colors.text else colors.textSecondary, fontSize = 14.sp)
         if (session.isAdmin) {

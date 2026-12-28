@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.focus.gutterOriginX
 import dev.jellystructure.ravilo.ui.components.rememberFadeInOnLoad
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
 import dev.jellystructure.ravilo.ui.focus.focusRing
@@ -1048,6 +1049,7 @@ fun SearchScreen(
                         onFocused = { focusedGridIdx = i; zone = SearchZone.TITLES; lookAheadToRequest(i, titleCells + if (hiddenTitles != null) 1 else 0) },
                         onSelect = { recordSearch(); store.returnTarget.remember(visit, card.id, i); onItemSelect(card) },
                         scrollLongTitle = isTvPlatform,   // DEB-2204 FR-6
+                        growOriginX = gutterOriginX(i % cols, cols),   // DEB-11329 (FR-1)
                     ) }
                     if (phoneHeader) Box(Modifier.fadeInOnLoad(resultsFade)) { tile() } else tile()
                 }

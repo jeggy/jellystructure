@@ -914,7 +914,7 @@ private fun ContentRowItem(
         trailingItem = if (canSeeAll) ({
             // Phase R240 — a "→ See all" tile carries no MediaCard/facts; focusing it must say nothing.
             Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) store.focusDetail.clear() }) {
-                SeeAllTile(count = row.seedTotalCount ?: row.items.size, variant = rowVariant, onSelect = { onSeeAll(row) })
+                SeeAllTile(count = row.seedTotalCount ?: row.items.size, variant = rowVariant, growOriginX = 1f, onSelect = { onSeeAll(row) })
             }
         }) else null,
         itemKey = { card -> card.id },
@@ -975,6 +975,9 @@ private fun ContentRowItem(
             // Phase R240 — the tile that's actually open right now grows in place (FR-R240-7); every
             // other tile in every other row is untouched.
             open = open,
+            // DEB-11329 (FR-1) — the row's first tile grows away from the start gutter. The last one stays centred: it opens its panel on its right and
+            // rests where the row's scroll puts it (HomeRowOpenBackTest), and its 7.75 dp of growth is well inside the end gutter.
+            growOriginX = if (cardIdx == 0) 0f else 0.5f,
             onFocused = { store.focusDetail.onFocus(row.id, card.id, card, effectiveFocusDetail, feed.focusDetailDelayMs) },
             onSelect = { store.rememberReturn(row.id, card.id, returnTo.rowIndex, cardIdx); onItemSelect(card) },  // R139 / R361
         )

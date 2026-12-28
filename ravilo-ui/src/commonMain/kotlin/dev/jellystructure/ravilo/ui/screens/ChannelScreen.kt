@@ -353,7 +353,7 @@ fun ChannelScreen(
                                         items = row.items,
                                         headingCount = rowHeadingCount(row.seedTotalCount, row.items.size),  // DEB-3983 FR-14
                                         trailingItem = if (canSeeAll) ({
-                                            SeeAllTile(count = row.seedTotalCount ?: row.items.size, variant = rowVariant, onSelect = { onSeeAll(row) })
+                                            SeeAllTile(count = row.seedTotalCount ?: row.items.size, variant = rowVariant, growOriginX = 1f, onSelect = { onSeeAll(row) })
                                         }) else null,
                                         itemKey = { card -> card.id },
                                         restoreItemKey = pendingRestore?.takeIf { it.rowKey == row.id }?.itemKey,  // R139 / R361
@@ -374,6 +374,7 @@ fun ChannelScreen(
                                             upcomingAirUtc = card.upcomingAirUtc,
                                             qualityBadge = card.qualityBadge,   // R325
                                             downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(card.id),   // DEB-4071 (FR-8)
+                                            growOriginX = if (idx == 0) 0f else 0.5f,   // DEB-11329 (FR-1) — the row's first tile grows away from the start gutter (see HomeScreen)
                                             focusRequester = fr ?: if (ri == 0 && idx == 0) firstTileFR else null,  // R139
                                             onSelect = { store.rememberReturn(row.id, card.id, ri, idx); onItemSelect(card) },  // R139 / R361
                                         )

@@ -67,7 +67,9 @@ import dev.jellystructure.ravilo.ui.components.StaticContentRow
 import dev.jellystructure.ravilo.ui.focus.EdgeBand
 import dev.jellystructure.ravilo.ui.focus.LocalRowBand
 import dev.jellystructure.ravilo.ui.focus.RowBand
+import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
 import dev.jellystructure.ravilo.ui.focus.rememberEdgeBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.rememberGutterBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
@@ -456,14 +458,10 @@ private fun UpcomingCard(entry: UpcomingEntry, focusRequester: FocusRequester?, 
     val status = remember(entry) { stack?.let { stackStatus(it) } }
     var focused by rememberFocusVisual()
     val gradient = remember(item.title) { gradientFor(item.title) }
-    // Same draw-only focus treatment as Tile.kt (R42/R43): scale + shadow in graphicsLayer, ring in
-    // drawWithCache — no animated value is read at composition, so the card never recomposes per frame.
-    val focusSpec = remember { RaviloMotion.focusSpring<Float>() }
-    val dpSpec = remember { RaviloMotion.focusSpring<Dp>() }
-    val scale by animateFloatAsState(if (focused) RaviloMotion.TILE_FOCUS_SCALE else 1f, focusSpec, label = "upCardScale")
-    val ringWidth by animateDpAsState(if (focused) 3.dp else 0.dp, dpSpec, label = "upCardRing")
-    val glowElevation by animateDpAsState(if (focused) 24.dp else 0.dp, dpSpec, label = "upCardShadow")
     val cardShape = remember { RoundedCornerShape(10.dp) }
+    // DEB-11329 (FR-7) — the card in focus grows 1.10 and draws one 3 dp line in the ring colour inside its front face: no spring, no glow. The whole
+    // footprint grows as one, so the deck stays behind the face; the line traces the face you press and never the deck.
+    val picture = rememberFocusPicture(focused, cardShape, colors.focusRing, GROW_PICTURE, clip = false)
     // Cross-module `val` properties (item.posterUrl is declared in :shared) aren't
     // smart-cast — bind to a local val first. R167: not-held items have no on-disk poster —
     // fall back to the client-direct-CDN remote poster before the gradient placeholder.
@@ -477,7 +475,7 @@ private fun UpcomingCard(entry: UpcomingEntry, focusRequester: FocusRequester?, 
                 .width(220.dp)
                 .height(124.dp)
                 .dpadFocusable(focusRequester = focusRequester, onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = onSelect)
-                .graphicsLayer { scaleX = scale; scaleY = scale },
+                .then(picture.grow),
         ) {
             if (stack != null) {
                 StackEdge(posterUrl, item.title, gradient, Modifier.padding(end = STACK_EDGE_PEEK, top = 7.dp, bottom = 7.dp), dim = 0.42f, highlight = 0.40f)
@@ -487,27 +485,8 @@ private fun UpcomingCard(entry: UpcomingEntry, focusRequester: FocusRequester?, 
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(end = if (stack != null) STACK_FACE_INSET else 0.dp)
-                    .graphicsLayer {
-                        shadowElevation = glowElevation.toPx()
-                        shape = cardShape
-                        clip = true
-                        ambientShadowColor = colors.focusGlow
-                        spotShadowColor = colors.focusGlow
-                    }
-                    .drawWithCache {
-                        val radius = CornerRadius(10.dp.toPx())
-                        onDrawWithContent {
-                            drawContent()
-                            val bw = ringWidth.toPx()
-                            if (bw > 0f) drawRoundRect(
-                                color = colors.focusRing,
-                                cornerRadius = radius,
-                                style = Stroke(width = bw),
-                                topLeft = Offset(bw / 2f, bw / 2f),
-                                size = Size(size.width - bw, size.height - bw),
-                            )
-                        }
-                    },
+                    .clip(cardShape)
+                    .then(picture.edge),
             ) {
                 if (posterUrl != null) {
                     RemoteImage(posterUrl, item.title, Modifier.fillMaxSize())

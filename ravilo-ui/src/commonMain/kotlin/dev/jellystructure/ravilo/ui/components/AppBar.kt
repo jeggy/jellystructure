@@ -1,6 +1,8 @@
 package dev.jellystructure.ravilo.ui.components
 
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
 import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
 import dev.jellystructure.ravilo.ui.focus.notEnteredByRight
 import androidx.compose.runtime.withFrameNanos
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
@@ -649,10 +651,13 @@ private fun ProfileAvatar(
     var focused by rememberFocusVisual()
     val avatarUrl = LocalUserAvatarUrl.current
     val profile = LocalUserProfile.current
+    // DEB-11329 (FR-7) — the avatar is a picture with no label: in focus it grows 1.05 and draws one 3 dp line in the ring colour inside its 40 dp circle.
+    // The outset ring (bar spec FR-11) is gone: nothing is drawn outside the circle.
+    val picture = rememberFocusPicture(focused, CircleShape, colors.focusRing, GROW_CONTROL)
     Box(
         modifier = Modifier
             .size(g.circle)
-            .focusRing(focused, CircleShape, colors.focusRing, 2.dp, outset = BAR_RING_OUTSET, over = false)
+            .then(picture.modifier)
             .dpadFocusable(
                 focusRequester = focusRequester,
                 onFocused = { focused = true },

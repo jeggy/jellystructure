@@ -34,7 +34,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
 import dev.jellystructure.ravilo.ui.downloads.Amber
 import dev.jellystructure.ravilo.ui.downloads.DownloadedMark
 import dev.jellystructure.ravilo.ui.downloads.MarkSize
@@ -77,16 +79,20 @@ fun MultiEpisodeCard(
     /** DEB-5501 — the word a download that is not at rest reads on the second line, in its place; [wordFailed] draws it amber. */
     wordLine: String? = null,
     wordFailed: Boolean = false,
+    /** DEB-11329 (FR-1) — where the card's growth is anchored across its width, 0..1: the first card of a rail passes 0 and the last 1, so neither grows past the gutter. */
+    growOriginX: Float = 0.5f,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
     var focused by rememberFocusVisual()
-    val focusSpec = remember { RaviloMotion.softSpring<Float>() }
-    val dpSpec    = remember { RaviloMotion.softSpring<Dp>() }
-    val scale         by animateFloatAsState(if (focused) RaviloMotion.CARD_FOCUS_SCALE else 1f, focusSpec, label = "mepScale")
-    val borderWidth   by animateDpAsState(if (focused) 3.dp else 0.dp, dpSpec, label = "mepBorder")
-    val glowElevation by animateDpAsState(if (focused) 20.dp else 0.dp, dpSpec, label = "mepShadow")
     val cardShape = remember { RoundedCornerShape(12.dp) }
+    // DEB-11329 (FR-7) — a card in focus grows 1.10 and draws one 3 dp line in the ring colour inside its edge: no spring, no glow, nothing outside it.
+    // A computer's card keeps its 1.06 growth and glow (the desktop is unchanged).
+    val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
+    val picture = rememberFocusPicture(
+        focused, cardShape, colors.focusRing, if (desk) RaviloMotion.CARD_FOCUS_SCALE else GROW_PICTURE, growOriginX,
+        glow = if (desk) 20.dp else 0.dp, glowColor = colors.focusGlow,
+    )
 
     val ordered = remember(episodes) { episodes.sortedBy { it.partIndex } }
     val first = ordered.first()
@@ -114,16 +120,8 @@ fun MultiEpisodeCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale; scaleY = scale
-                shadowElevation = glowElevation.toPx()
-                shape = cardShape
-                clip = true
-                ambientShadowColor = colors.focusGlow
-                spotShadowColor = colors.focusGlow
-            }
-            .background(colors.card)
-            .border(borderWidth, colors.focusRing, cardShape),
+            .then(picture.modifier)
+            .background(colors.card),
     ) {
         // Triptych still — full-width 16:9, up to 3 panels from the group's own episode stills.
         Box(

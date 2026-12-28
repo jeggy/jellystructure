@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.focus.gutterOriginX
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
 import dev.jellystructure.ravilo.ui.focus.chipFocusRing
 import dev.jellystructure.ravilo.ui.components.EmptyAction
@@ -1473,6 +1474,7 @@ private fun BrowseCardGrid(
                     focusRequester = if (i == 0) firstCellFR else null,
                     onSelect = { onItemSelect(card) },
                     scrollLongTitle = isTvPlatform,   // DEB-2204 FR-6
+                    growOriginX = gutterOriginX(i % cols, cols),   // DEB-11329 (FR-1) — the first and last column grow away from the gutter
                 )
             }
         }

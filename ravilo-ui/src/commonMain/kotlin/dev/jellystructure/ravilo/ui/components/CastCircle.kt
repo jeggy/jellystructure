@@ -30,7 +30,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -54,16 +56,14 @@ fun CastCircle(
     width: Dp? = null,
     /** DEB-10870 (FR-24) — the face sits on the title page grid's white face (the grid draws it): no ring, growth or glow of its own, and dark ink while focused. */
     onFace: Boolean = false,
+    /** DEB-11329 (FR-1) — where the face's growth is anchored across its width: the first face of a row passes 0 and the last 1, so neither grows past the gutter. */
+    growOriginX: Float = 0.5f,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
     var isFocused by rememberFocusVisual()
-    // R89: snappy content-focus spring, matching Tile/ChannelCard.
-    val focusSpec = remember { RaviloMotion.focusSpring<Float>() }
-    val dpSpec    = remember { RaviloMotion.focusSpring<Dp>() }
-    val scale      by animateFloatAsState(if (isFocused && !onFace) RaviloMotion.CAST_FOCUS_SCALE else 1f, focusSpec, label = "castScale")
-    val shadowElev by animateDpAsState(if (isFocused && !onFace) 20.dp else 0.dp, dpSpec, label = "castShadow")
-    val ringWidth  by animateDpAsState(if (isFocused && !onFace) 3.dp else 0.dp, dpSpec, label = "castBorder")
+    // DEB-11329 (FR-7) — a face in focus grows 1.10 and draws one 3 dp line in the ring colour inside its circle: no spring, no glow, nothing outside it.
+    val picture = rememberFocusPicture(isFocused && !onFace, CircleShape, colors.focusRing, GROW_PICTURE, growOriginX)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -74,33 +74,12 @@ fun CastCircle(
             onSelect = onSelect,
         ),
     ) {
-        // R89: the focus animation runs entirely in the draw phase — scale + shadow in the graphicsLayer
-        // lambda, the ring in drawWithCache — so the cast rail never recomposes per frame while focusing
-        // (was Modifier.scale/.shadow/.border, which re-read animated state at composition every frame).
+        // R89: the focus animation runs entirely in the draw phase (scale in the layer, the edge in the draw), so the cast rail never recomposes per frame while focusing.
         Box(
             modifier = Modifier
                 .size(faceSize)
-                .graphicsLayer {
-                    scaleX = scale; scaleY = scale
-                    shadowElevation = shadowElev.toPx()
-                    shape = CircleShape
-                    clip = false
-                    ambientShadowColor = colors.focusGlow
-                    spotShadowColor = colors.focusGlow
-                }
-                .clip(CircleShape)
-                .background(colors.surfaceVariant)
-                .drawWithCache {
-                    onDrawWithContent {
-                        drawContent()
-                        val bw = ringWidth.toPx()
-                        if (bw > 0f) drawCircle(
-                            color = colors.focusRing,
-                            radius = (size.minDimension - bw) / 2f,
-                            style = Stroke(width = bw),
-                        )
-                    }
-                },
+                .then(picture.modifier)
+                .background(colors.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
             val photoUrl = person.imageUrl
@@ -129,7 +108,7 @@ fun CastCircle(
         Spacer(Modifier.height(8.dp))
         Text(
             text = person.name,
-            color = if (isFocused && onFace) colors.background else if (isFocused) colors.text else colors.textSecondary,
+            color = if (isFocused && onFace) colors.background else colors.textSecondary,   // FR-7 — the name keeps its resting look in focus
             fontSize = 13.sp,
             fontFamily = sora,
             maxLines = 1,

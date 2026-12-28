@@ -1,5 +1,8 @@
 package dev.jellystructure.ravilo.ui.components
 
+import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.animateDpAsState
@@ -181,6 +184,8 @@ fun Tile(
     /** DEB-10870 (FR-24) — the tile sits on the title page grid's white face (the grid draws it, and grows it from the gutter side):
      *  no ring, no growth and no glow of its own, and a focused title takes the page's dark ink. */
     onFace: Boolean = false,
+    /** DEB-11329 (FR-1) — where the tile's growth is anchored across its width, 0..1: the first column of a grid or row passes 0 and the last 1, so neither grows past the gutter. */
+    growOriginX: Float = 0.5f,
     /** DEB-10870 (FR-24) — the title's size where it is not the layout's own (the grid's 13 sp, 26 stage px). */
     titleSp: androidx.compose.ui.unit.TextUnit? = null,
 ) {
@@ -190,15 +195,14 @@ fun Tile(
     val fallbackHue = remember(title) { (title.hashCode().toLong() and 0xFFFFFFFFL) % 360L }
     val posterPlaceholder = remember(fallbackHue) { Color.hsl(fallbackHue.toFloat(), 0.30f, 0.18f) }
     var focused by rememberFocusVisual()
-    // Snappier focus feel (R43): StiffnessMedium settles fast; soft StiffnessMediumLow read laggy.
-    val focusSpec = remember { RaviloMotion.focusSpring<Float>() }
-    val dpSpec    = remember { RaviloMotion.focusSpring<Dp>() }
-    // R337 — a computer's tile does not grow when focused: the ring alone says where the keyboard is.
+    // R337 — a computer's tile does not grow when focused: the ring alone says where the keyboard is, and it keeps its glow (the desktop is unchanged).
     val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
-    val scale         by animateFloatAsState(if (focused && !desk && !onFace) RaviloMotion.TILE_FOCUS_SCALE else 1f, focusSpec, label = "tileScale")
-    val ringWidth     by animateDpAsState(if (focused && !onFace) 3.dp else 0.dp, dpSpec, label = "tileBorder")
-    val glowElevation by animateDpAsState(if (focused && !onFace) 24.dp else 0.dp, dpSpec, label = "tileShadow")
     val tileShape = remember(colors.tileRadius) { RoundedCornerShape(colors.tileRadius) }
+    // DEB-11329 (FR-7) — a picture in focus grows 1.10 and draws one 3 dp line in the ring colour inside its own edge: no spring, no glow, no width animation.
+    val picture = rememberFocusPicture(
+        focused && !onFace, tileShape, colors.focusRing, if (desk) 1f else GROW_PICTURE, growOriginX,
+        glow = if (desk) 24.dp else 0.dp, glowColor = colors.focusGlow,
+    )
 
     val (baseW, baseH) = posterSize?.let { it.width to it.height } ?: tileSize(variant)
 
@@ -233,31 +237,8 @@ fun Tile(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    // R43: the whole focus animation runs in the draw phase — scale + shadow in the
-                    // graphicsLayer lambda, the ring in drawWithCache — so no animated value is read at
-                    // composition and the tile never recomposes per frame while focusing.
-                    .graphicsLayer {
-                        scaleX = scale; scaleY = scale
-                        this.shadowElevation = glowElevation.toPx()
-                        shape = tileShape
-                        clip = true
-                        ambientShadowColor = colors.focusGlow
-                        spotShadowColor = colors.focusGlow
-                    }
-                    .drawWithCache {
-                        val radius = CornerRadius(colors.tileRadius.toPx())
-                        onDrawWithContent {
-                            drawContent()
-                            val bw = ringWidth.toPx()
-                            if (bw > 0f) drawRoundRect(
-                                color = colors.focusRing,
-                                cornerRadius = radius,
-                                style = Stroke(width = bw),
-                                topLeft = Offset(bw / 2f, bw / 2f),
-                                size = Size(size.width - bw, size.height - bw),
-                            )
-                        }
-                    },
+                    // R43: the whole focus animation runs in the draw phase (scale in the layer, the edge in the draw), so the tile never recomposes per frame while focusing.
+                    .then(picture.modifier),
             ) {
             if (placeholder) {
                 Box(modifier = Modifier.matchParentSize().background(colors.surface))
@@ -349,18 +330,18 @@ fun Tile(
             if (scrollLongTitle) {
                 ScrollOnceTitle(
                     text = title,
-                    color = if (focused && onFace) colors.background else if (focused || desk) colors.text else colors.textSecondary,
+                    color = if (focused && onFace) colors.background else if (desk) colors.text else colors.textSecondary,
                     fontSize = titleSp ?: if (desk) 13.sp else 18.sp,
-                    fontWeight = if (focused || desk) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (desk || (focused && onFace)) FontWeight.SemiBold else FontWeight.Medium,
                     fontFamily = sora,
                     width = w,
                     focused = focused,
                 )
             } else Text(
                 text = title,
-                color = if (focused && onFace) colors.background else if (focused || desk) colors.text else colors.textSecondary,
+                color = if (focused && onFace) colors.background else if (desk) colors.text else colors.textSecondary,
                 fontSize = titleSp ?: if (desk) 13.sp else 18.sp,
-                fontWeight = if (focused || desk) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (desk || (focused && onFace)) FontWeight.SemiBold else FontWeight.Medium,
                 fontFamily = sora,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -406,19 +387,20 @@ fun SeeAllTile(
     focusRequester: FocusRequester? = null,
     /** DEB-8493 (FR-8) — the viewer-visible words; Search's title row says *See all titles* where a row says *See all*. */
     labelKey: String = "browse.see_all_short",
+    /** DEB-11329 (FR-1) — where the tile's growth is anchored across its width (the last tile of a row passes 1: it never grows past the gutter). */
+    growOriginX: Float = 0.5f,
     onFocused: () -> Unit = {},
     onSelect: () -> Unit,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
     var focused by rememberFocusVisual()
-    val focusSpec = remember { RaviloMotion.focusSpring<Float>() }
-    val dpSpec    = remember { RaviloMotion.focusSpring<Dp>() }
     val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
-    val scale         by animateFloatAsState(if (focused && !desk) RaviloMotion.TILE_FOCUS_SCALE else 1f, focusSpec, label = "seeAllScale")
-    val ringWidth     by animateDpAsState(if (focused) 3.dp else 0.dp, dpSpec, label = "seeAllBorder")
-    val glowElevation by animateDpAsState(if (focused) 24.dp else 0.dp, dpSpec, label = "seeAllShadow")
     val tileShape = remember(colors.tileRadius) { RoundedCornerShape(colors.tileRadius) }
+    // DEB-11329 (FR-7) — the See-all tile is not a picture: it is `card` at rest and the white face in focus, its arrow and words in `faceInk`, grown 1.10 with its row.
+    // A computer's tile keeps its ring and glow (the desktop is unchanged), so the face is drawn on the TV layout only.
+    val face = rememberFocusFace(focused && !desk, tileShape, if (desk) Color.Transparent else colors.card, colors.text, GROW_PICTURE, growOriginX)
+    val edge = rememberFocusPicture(focused && desk, tileShape, colors.focusRing, 1f, glow = 24.dp, glowColor = colors.focusGlow)
 
     val (w, h) = tileSize(variant)
 
@@ -435,41 +417,24 @@ fun SeeAllTile(
         Box(
             modifier = Modifier
                 .width(w).height(h)
-                .graphicsLayer {
-                    scaleX = scale; scaleY = scale
-                    this.shadowElevation = glowElevation.toPx()
-                    shape = tileShape
-                    clip = true
-                    ambientShadowColor = colors.focusGlow
-                    spotShadowColor = colors.focusGlow
-                }
-                .drawWithCache {
-                    val radius = CornerRadius(colors.tileRadius.toPx())
-                    onDrawWithContent {
-                        drawContent()
-                        val bw = ringWidth.toPx()
-                        if (bw > 0f) drawRoundRect(
-                            color = colors.focusRing,
-                            cornerRadius = radius,
-                            style = Stroke(width = bw),
-                            topLeft = Offset(bw / 2f, bw / 2f),
-                            size = Size(size.width - bw, size.height - bw),
-                        )
-                    }
-                }
-                .background(if (focused) colors.surfaceVariant else colors.surface),
+                .then(face.modifier)
+                .then(edge.modifier)
+                .then(if (desk) Modifier.background(if (focused) colors.surfaceVariant else colors.surface) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("→", color = colors.accent, fontSize = 26.sp, fontFamily = sora, fontWeight = FontWeight.SemiBold)
+                // The ink of each line eases to `faceInk` with the face, in the draw phase; the second line is `faceInk` at 72 % (FR-1).
+                Box(face.inkedBy(colors.accent, colors.faceInk)) { Text("→", color = colors.accent, fontSize = 26.sp, fontFamily = sora, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = str(labelKey),
-                    color = colors.text, fontSize = 14.sp, fontFamily = sora, fontWeight = FontWeight.SemiBold,
-                )
+                Box(face.inkedBy(colors.text, colors.faceInk)) {
+                    Text(
+                        text = str(labelKey),
+                        color = colors.text, fontSize = 14.sp, fontFamily = sora, fontWeight = FontWeight.SemiBold,
+                    )
+                }
                 if (count != null) {
                     Spacer(Modifier.height(2.dp))
-                    Text(text = count.toString(), color = colors.textDim, fontSize = 12.sp, fontFamily = sora)
+                    Box(face.inkedBy(colors.textDim, colors.faceInk.copy(alpha = 0.72f))) { Text(text = count.toString(), color = colors.textDim, fontSize = 12.sp, fontFamily = sora) }
                 }
             }
         }

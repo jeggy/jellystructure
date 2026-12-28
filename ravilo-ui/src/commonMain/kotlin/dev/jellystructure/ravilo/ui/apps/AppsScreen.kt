@@ -59,7 +59,9 @@ import dev.jellystructure.ravilo.ui.components.AppsGlyph
 import dev.jellystructure.ravilo.ui.components.BrandMark
 import dev.jellystructure.ravilo.ui.components.ButtonStyle
 import dev.jellystructure.ravilo.ui.components.RaviloButton
+import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.keepsFocusInside
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
@@ -312,6 +314,7 @@ private fun AppsPage(
                                 },
                                 onDown = { requesters[tileBelow(i, cells.size)].tryFocus() },
                                 onMenu = cell.menu?.let { open -> { held: Boolean -> returnTag = cell.tag; returnIdx = i; open(held) } },
+                                growOriginX = when (col) { 0 -> 0f; COLUMNS - 1 -> 1f; else -> 0.5f },
                             )
                         }
                     }
@@ -370,18 +373,19 @@ private fun AppTile(
     onUp: () -> Unit,
     onDown: () -> Unit,
     onMenu: ((Boolean) -> Unit)?,
+    /** The first column grows away from the left gutter (0), the last away from the right (1). */
+    growOriginX: Float = 0.5f,
 ) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
     val shape = RoundedCornerShape(8.dp)
-    val scale = if (focused) 1.04f else 1f
+    // DEB-11329 (FR-7) — an Apps tile in focus grows 1.10 and draws one 3 dp line in the ring colour inside its edge: nothing outside it.
+    val picture = rememberFocusPicture(focused, shape, colors.focusRing, GROW_PICTURE, growOriginX)
     Box(
         Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .focusRing(focused, shape, colors.focusRing, 3.dp)
-            .clip(shape)
+            .then(picture.modifier)
             .testTag(cell.tag)
             .selectOrHold(onSelect = cell.onSelect, onHold = onMenu)
             .dpadFocusable(
