@@ -68,6 +68,19 @@ class OutroOverHeuristicVisitTest {
         assertFalse(due(eps(1)))
     }
 
+    private fun show(id: String, episodes: List<Episode>) =
+        dev.jellystructure.model.MediaItem(id = id, title = "Invented $id", year = 2001, path = "$dir/$id", kind = dev.jellystructure.model.MediaKind.TV_SHOW,
+            tmdbId = null, originalLanguage = null, posterPath = null, overview = null, tracks = emptyList(), issueCount = 0, scannedAt = 0L, episodes = episodes)
+
+    @Test fun `a series outside the working set is offered and one holding the record is not`() {
+        heuristic(1); heuristic(2)
+        for (n in 1..2) store.upsertSegment("done", "e$n.mkv", n, SegmentKind.CREDITS, 1_398_000L, null, SegmentSource.HEURISTIC, 0.4, false, null)
+        runs.record("done", PipelineStepOps.outroVisitStep(1), StepRunStore.OK, "2 upgraded")
+        val found = PipelineStepOps.outroVisitCandidates(listOf(show("show", eps(2)), show("done", eps(2))), store) { runs.forItem(it) }
+        assertEquals(listOf("show"), found.map { it.item.id })
+        assertEquals(1, found.single().season)
+    }
+
     @Test fun `the record is written when the season run finishes and not when it yields`() = runBlocking {
         val written = mutableListOf<String>()
         val finished = PipelineStepOps.runSeasonSegments(emptyList(), true, { false }, { _, _ -> false }, { false }, { false })

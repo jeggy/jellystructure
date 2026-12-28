@@ -567,6 +567,21 @@ object PipelineStepOps {
     ): Boolean = episodes.size >= 2 && outroVisitStep(season) !in visitRecords &&
         openHeuristicCreditsCount(itemId, episodes, segmentStore) > 0
 
+    /** DEB-11301 (159 FR-SEG2-3b) — one season of [item] the scheduled pass offers for the outro visit. */
+    data class OutroVisitCandidate(val item: MediaItem, val season: Int, val episodes: List<Episode>)
+
+    /** DEB-11301 (159 FR-SEG2-3b) — every season of every TV item in [items] for which [seasonNeedsOutroVisit] holds. The caller
+     *  passes the whole store (minus what the working set already covers), so a series the freshness filter skipped is offered too. */
+    fun outroVisitCandidates(
+        items: List<MediaItem>, segmentStore: MediaSegmentStore,
+        visitRecords: (String) -> Map<String, dev.jellystructure.db.Item_step_run>,
+    ): List<OutroVisitCandidate> = items.filter { it.kind == dev.jellystructure.model.MediaKind.TV_SHOW }.flatMap { item ->
+        val records = visitRecords(item.id)
+        item.episodes.filter { it.partCount == 1 }.groupBy { it.seasonNumber ?: 0 }
+            .filter { (season, eps) -> seasonNeedsOutroVisit(item.id, season, eps, segmentStore, records) }
+            .map { (season, eps) -> OutroVisitCandidate(item, season, eps) }
+    }
+
     /** DEB-11089 (159 FR-SEG2-3b) — written only when the season run [outcome] is Finished and the outro pass ran;
      *  a run that stopped for playback or was cancelled leaves the season to be offered again. */
     fun recordOutroVisit(outcome: SeasonRunOutcome, runFingerprint: Boolean, upgraded: Int, record: (String) -> Unit) {

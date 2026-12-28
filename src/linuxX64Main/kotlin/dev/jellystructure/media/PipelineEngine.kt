@@ -387,8 +387,10 @@ suspend fun runPipeline(
 
     // Phase 275 — the music steps are whole-library: nothing changing among films is no reason to skip them. DEB-1664 (FR-3.3) — nor the
     // recommendations and suggestions, which have their own interval; the music ones still need the music collaborators.
+    // DEB-11301 (159 FR-SEG2-3b) — detect_segments rides along: its outro visit reads every TV item, not the freshness-filtered set.
     val musicSteps = if (target is RunTarget.Library) pipeline.filter {
-        dev.jellystructure.config.WholeLibrarySteps.contains(it.step) && (!dev.jellystructure.config.MusicSteps.isMusic(it.step) || deps.music != null)
+        it.step == "detect_segments" ||
+            dev.jellystructure.config.WholeLibrarySteps.contains(it.step) && (!dev.jellystructure.config.MusicSteps.isMusic(it.step) || deps.music != null)
     } else emptyList()
     if (workingSet.isEmpty() && musicSteps.isEmpty()) {
         Logger.info("Pipeline scan_files: no items in working set, skipping action steps")
@@ -715,6 +717,12 @@ suspend fun runPipeline(
                     dev.jellystructure.model.MediaKind.MUSIC_VIDEO, dev.jellystructure.model.MediaKind.HOME_VIDEO -> false
                 }
                 val toProcess = if (step.scope == "all") workingSet else workingSet.filter { needsDetection(it) }
+                // DEB-11301 (159 FR-SEG2-3b) — on a Library run the outro visit is offered to every qualifying season
+                // in the store, not only those of series the freshness filter let into the working set.
+                val workingIds = workingSet.mapTo(HashSet()) { it.id }
+                val outroOnly = if (target is RunTarget.Library && stepRuns != null)
+                    PipelineStepOps.outroVisitCandidates(store.allItems().filter { it.id !in workingIds }, mediaSegmentStore) { stepRuns.forItem(it) }
+                else emptyList()
                 scanTracker.setActiveStep(step.step)
                 broadcaster.broadcast(JobEvent.StepStarted(jobId, step.step, toProcess.size))
 
@@ -753,6 +761,15 @@ suspend fun runPipeline(
                         }
                         dev.jellystructure.model.MediaKind.MUSIC_VIDEO, dev.jellystructure.model.MediaKind.HOME_VIDEO -> {}
                     }
+                }
+                for (c in outroOnly) {
+                    if (scanTracker.stepStopRequested) break
+                    val result = mediaJobQueue.enqueueSegments(
+                        "segments_season", c.item.id, "${c.item.title} S${c.season.toString().padStart(2, '0')}",
+                        segmentJobParams(c.season), c.episodes.size,
+                        "seg:season:${c.item.id}:${c.season}",
+                    )
+                    if (result.deduped) deduped++ else { enqueued++; scanTracker.noteQueued(ProcessingFeatures.SEGMENTS, "episode", "episodes", c.episodes.size) }
                 }
                 val summary = "enqueued $enqueued detection job${if (enqueued == 1) "" else "s"}" +
                     (if (deduped > 0) " ($deduped already queued)" else "") +
