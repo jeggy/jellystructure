@@ -452,6 +452,8 @@ The phone is `LayoutFamily.PHONE`, which includes a desktop window narrower than
      A tap chooses a season and closes the sheet.
    - **Details:** FR-9's items in **one column**: the cut synopsis, Genres (each chip opens its genre), Audio,
      Subtitles, the watched count, then About. The SDH badge follows FR-21 here too.
+     *Amended 2026-12-28 (DEB-11358): About comes before Audio and Subtitles, and every item starts at one left edge
+     (FR-29).*
    - **More Like This** and **Cast & Crew:** FR-10, unchanged.
 
 **FR-19 — Downloads on the phone** (DEB-3995).
@@ -987,3 +989,40 @@ The move's timing (FR-25) and the swipe's finish-or-spring-back decision (FR-26)
    the focus paths), after piece 2 because both rewrite `SeriesDetailFocusTest`.
 4. The phone: FR-22 to FR-26.
 5. The Samsung app: FR-22 to FR-25 and FR-27 under FR-14.
+
+## Amendment 2026-12-28: the phone's Details reads About first (DEB-11358)
+
+The owner, on the phone's *Details* tab of a film with many subtitle languages (DEB-11358, 2026-12-28, with a
+screenshot): *"As we already have some of the flags further up, lets move these to the bottom, so the about comes first.
+And one big, it needs to be aligned, currently it's more to the left than the left section"*. Since FR-22, the hero
+already shows the flags, so a long *Subtitles* list in *Details* pushed About below the first screen and gave the
+viewer the same flags twice before any new fact. The screenshot also shows About indented by a second gutter: in
+`PhoneDetailsTab` the column already pads to the 20 dp phone gutter, and `AboutSection` pads by the gutter again inside
+it, so About's heading and rows start 20 dp to the right of Genres and *Audio*. (The owner wrote *to the left*; the
+picture shows it to the right. The rule below is one edge, whichever way it is off.)
+
+**FR-29 — The phone's Details: About before the languages, on one edge.** Amends FR-18 item 5.
+
+- **Order, top to bottom:** the cut synopsis, Genres, the watched count, **About**, then **Audio** and **Subtitles**.
+  What each item shows is unchanged (FR-9, FR-21: each language as its flag and its name, the *SDH* badge, R239's
+  order and honesty rules; About is R325 FR-1's grid, one column).
+- **One left edge.** About's heading and its label · value rows start at the same x as the synopsis, the first genre
+  chip and the *Audio* and *Subtitles* labels: the tab's own gutter, once. On the screenshot's phone this moves About
+  20 dp to the left. The right edge is the gutter too.
+- **Unchanged:** the TV, Ravilo Web and the desktop keep FR-9's two columns with About on the right, and the Samsung
+  app keeps its page. The TV's `SeriesTabsPage` uses the same `AboutSection` in its right column, and its picture must
+  not move. The hero's flags line (FR-22) is not changed.
+- **No wire change, no new string, no design round.** The rule is a reorder and the removal of a doubled padding.
+
+**Tests** (`:ravilo-ui:desktopTest`, `PhoneTitlePageTest`): on a film with a synopsis, two genres, About facts, two audio
+languages and three subtitle languages, with *Details* open at 412 dp and at 360 dp,
+
+- About's heading is above the *Audio* label, and the *Audio* label is above the *Subtitles* label;
+- About's heading's left edge equals the *Audio* label's left edge and the first genre chip's left edge, within 1 dp;
+- on a series with a watched count, the count is above About's heading.
+
+**Acceptance** (the phone at 412 and 360 dp):
+
+33. A film with one audio and fourteen subtitle languages opens on *Details*. Under Genres comes *About*, then *Audio*,
+    then *Subtitles* with every language. *About*, its labels, *Audio*, *Subtitles* and the genre chips all start at
+    the same left edge. On the TV the same film's *Details* still has About in the right column.
