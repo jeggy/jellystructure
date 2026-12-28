@@ -4566,11 +4566,17 @@ private fun wireArtGallery() {
             input.click()
         }
     }
-    (document.getElementById("art-upload-file") as? HTMLInputElement)?.addEventListener("change") {
-        val input = document.getElementById("art-upload-file") as? HTMLInputElement ?: return@addEventListener
-        val file = input.files?.item(0) ?: return@addEventListener
-        jsUpload(uploadUrl, t.asset, file)
-        scope.launch { delay(2200); showDetailMsg("Upload submitted.", true); artStillBust++; artItem?.let { loadArtworkTab(it, scope, keep = artSel) } }   // DEB-11151: Edit and Previous (n) are asked of the server again
+    // The input lives outside #art-gallery, so it survives every redraw: `onchange` is one handler that each wire replaces,
+    // where addEventListener stacked one more per redraw and a single pick sent the file once for each (DEB-11389).
+    (document.getElementById("art-upload-file") as? HTMLInputElement)?.onchange = { _: org.w3c.dom.events.Event ->
+        val input = document.getElementById("art-upload-file") as? HTMLInputElement
+        val file = input?.files?.item(0)
+        if (file != null) {
+            jsUpload(uploadUrl, t.asset, file)
+            input.value = ""   // the same file picked again is a new change
+            scope.launch { delay(2200); showDetailMsg("Upload submitted.", true); artStillBust++; artItem?.let { loadArtworkTab(it, scope, keep = artSel) } }   // DEB-11151: Edit and Previous (n) are asked of the server again
+        }
+        null
     }
     val dz = document.getElementById("art-dropzone") as? HTMLElement
     dz?.addEventListener("click") { (document.getElementById("art-upload-btn") as? HTMLElement)?.click() }

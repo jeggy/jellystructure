@@ -45,7 +45,9 @@ test("the Artwork tab shows the new picture, Edit and Previous after an upload a
     history = [{ id: "h2", at: 1_700_000_100_000, ext: "jpg", size: 10, manual: false, hasRecipe: false }];
     return r.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
+  let uploads = 0;
   await page.route(`**/api/media/${ID}/artwork/upload`, (r) => {
+    uploads++;
     recipes = [];
     history = [...history, { id: "h3", at: 1_700_000_200_000, ext: "jpg", size: 10, manual: false, hasRecipe: false }];
     return r.fulfill({ status: 200, contentType: "application/json", body: "{}" });
@@ -70,4 +72,11 @@ test("the Artwork tab shows the new picture, Edit and Previous after an upload a
   await page.locator('#art-gallery [data-restore="h1"]').click();
   await expect(thumb).toHaveAttribute("src", /[?&]b=2$/, { timeout: 15_000 });
   await expect(page.locator(".art-prev-h")).toHaveText("Previous (1)");
+
+  // DEB-11389 (FR-14.3): the tab has been redrawn twice now, and one pick is still one send. The file input survives a redraw, so a listener added per redraw
+  // sent the file once for each.
+  uploads = 0;
+  await page.locator("#art-upload-file").setInputFiles({ name: "p.png", mimeType: "image/png", buffer: PNG });
+  await expect(thumb).toHaveAttribute("src", /[?&]b=3$/, { timeout: 15_000 });
+  expect(uploads).toBe(1);
 });
