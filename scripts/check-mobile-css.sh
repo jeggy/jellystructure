@@ -977,6 +977,8 @@ check "$WF" "Own people: the square crop wrapper (.ownp-crop)" ".ownp-crop {"
 check "$WF" "Own people: the crop source (.ownp-src)" ".ownp-src {"
 check "$WF" "Own people: the round crop preview (.ownp-prev-c)" ".ownp-prev-c {"
 check "$WF" "Own people: Metadata > People rows (.ownp-row)" ".ownp-row {"
+check "$WF" "Own people: the People row wraps on a phone-width admin so its buttons stay on screen (.ownp-row, DEB-11383)" \
+  "  .ownp-row { flex-wrap: wrap; }"
 check "$PROCCSS" "quiet choice: the label is the soft ink, not a second part name (.qv .pn)" \
   ".pfx .qv .pn { font-size: .82rem; font-weight: 600; color: var(--ink-soft); }"
 check "$PROCCSS" "Scan dialog: the summary is a band above the foot, not a line inside it (.sd-sum)" \
@@ -1010,6 +1012,16 @@ fi
 if printf '%s' "$AICODE" | grep -qE "https?:"; then
   echo "REVERTED     $AICSS carries a network reference"
   echo "             (a served stylesheet never gains one — hosted fonts are a mockup thing only)"
+  fail=1
+fi
+
+# DEB-11384 (2026-12-28, DEB-11072 FR-11) — the admin's shared .diff-modal (Add person, the diff popups)
+# takes its surface and its text from the theme. It once read var(--surface, #1a1d27): --surface is
+# defined by no theme, so the dark fallback won in the light theme and the light theme's dark --ink sat on it (1.1 : 1).
+check "src/wasmJsMain/kotlin/dev/jellystructure/ui/MediaDetail.kt" "the .diff-modal follows the theme (--fill surface, --ink text)" \
+  "background: var(--fill); color: var(--ink); border: 1px solid var(--line-2);"
+if grep -qF "var(--surface, #1a1d27)" src/wasmJsMain/kotlin/dev/jellystructure/ui/MediaDetail.kt; then
+  echo "REVERTED     .diff-modal is back on the undefined --surface (dark in the light theme)"
   fail=1
 fi
 

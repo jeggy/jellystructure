@@ -5100,7 +5100,7 @@ private fun injectDiffStyles() {
           display: flex; align-items: center; justify-content: center; padding: 16px;
         }
         .diff-modal {
-          background: var(--surface, #1a1d27); border: 1px solid var(--line, rgba(255,255,255,.1));
+          background: var(--fill); color: var(--ink); border: 1px solid var(--line-2);
           border-radius: 10px; max-width: 560px; width: 100%; padding: 20px;
           box-shadow: 0 12px 40px rgba(0,0,0,.4); max-height: 80vh; overflow-y: auto;
         }
