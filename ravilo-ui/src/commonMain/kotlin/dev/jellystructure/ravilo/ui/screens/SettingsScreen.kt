@@ -1793,6 +1793,7 @@ private fun ThemeSection(
                     },
                     onDown = { if (r < rows.lastIndex) frOf(r + 1, 0).requestFocus() else downFR.requestFocus() },
                     onSelect = { row.pick(id) },
+                    originX = if (i == 0) 0f else 0.5f,
                 )
             }
         }
@@ -1891,7 +1892,7 @@ private fun ThemeSwatch(id: String, active: Boolean, modifier: Modifier, onPick:
 
 /** R338 — one theme: a small two-tone swatch (the theme's page and its accent), then its name. */
 @Composable
-private fun ThemePill(
+internal fun ThemePill(
     id: String,
     active: Boolean,
     focusRequester: FocusRequester,
@@ -1900,13 +1901,15 @@ private fun ThemePill(
     onUp: (() -> Unit)?,
     onDown: () -> Unit,
     onSelect: () -> Unit,
+    /** DEB-11471 (DEB-11324 FR-1) — the first pill of a row rests on the page's gutter and grows away from it: 0 there, 0.5 elsewhere. */
+    originX: Float = 0.5f,
 ) {
     val colors = RaviloTheme.colors
     val swatch = (dev.jellystructure.ravilo.ui.theme.ThemeId.of(id) ?: dev.jellystructure.ravilo.ui.theme.ThemeId.AURORA).colors()
     var focused by rememberFocusVisual()
     // DEB-11328 (FR-3, FR-4) — a choice of pills: each is the filter chip, with the ✓ when chosen. The look is always in the chain (R338): a modifier that
     // comes and goes ahead of the focus target re-creates it (bedroom TV, 2026-09-30).
-    val look = rememberChipLook(focused, active, RoundedCornerShape(10.dp), colors, if (active) colors.accent else colors.surfaceVariant)
+    val look = rememberChipLook(focused, active, RoundedCornerShape(10.dp), colors, if (active) colors.accent else colors.surfaceVariant, originX = originX)
     Row(
         modifier = Modifier
             .then(look.surface)
