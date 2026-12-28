@@ -418,15 +418,7 @@ private fun RemotePlayPause(remote: OneRemote, enabled: Boolean) {
     val m = remote.model
     val s = m.status
     if (!(m.offers("play") || m.offers("pause"))) return
-    Box(
-        Modifier.size(72.dp).clip(CircleShape).background(colors.text)
-            .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null) { if (s.playing) remote.actions.pause() else remote.actions.play() }
-            .testTag("remote-play-pause"),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (s.buffering && enabled) WaitIndicator(WaitSize.Alone, color = colors.background)
-        else PlayPauseGlyph(playing = s.playing, tint = colors.background, sizeDp = 28)
-    }
+    RemotePlayCircle(72.dp, 28, s.playing, s.buffering, enabled) { if (s.playing) remote.actions.pause() else remote.actions.play() }
 }
 
 /** FR-10 — the volume block, inline for every kind: one slider, or R371's master with a slider per room. */

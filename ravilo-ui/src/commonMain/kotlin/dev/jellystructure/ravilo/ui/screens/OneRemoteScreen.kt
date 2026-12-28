@@ -2,6 +2,12 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.components.WaitIndicator
 import dev.jellystructure.ravilo.ui.components.WaitSize
+import androidx.compose.ui.focus.onFocusChanged
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -269,15 +275,7 @@ fun OneRemoteScreen(
                     val canToggle = m.offers("play") || m.offers("pause")
                     val skip = if (short) 44.dp else 54.dp
                     val playPause: @Composable () -> Unit = {
-                        if (canToggle) Box(
-                            Modifier.size(if (short) 64.dp else 80.dp).clip(CircleShape).background(colors.text)
-                                .clickable(enabled = transportEnabled, interactionSource = remember { MutableInteractionSource() }, indication = null) { if (s.playing) act.pause() else act.play() }
-                                .testTag("remote-play-pause"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (s.buffering && transportEnabled) WaitIndicator(WaitSize.Alone, color = colors.background)
-                            else PlayPauseGlyph(playing = s.playing, tint = colors.background, sizeDp = 30)
-                        }
+                        if (canToggle) RemotePlayCircle(if (short) 64.dp else 80.dp, 30, s.playing, s.buffering, transportEnabled) { if (s.playing) act.pause() else act.play() }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (short) 16.dp else 30.dp),
                         modifier = Modifier.alpha(if (!transportEnabled) 0.4f else if (m.feedback == CommandFeedback.DIM) 0.5f else 1f).testTag("remote-transport")) {
@@ -764,5 +762,31 @@ internal fun ViewOnlyLine(m: dev.jellystructure.ravilo.ui.remote.RemoteModel) {
     ) {
         DeskIcon(DeskIcon.PERSON, colors.textSecondary, 20.dp)
         Text(str("session.view_only", mapOf("person" to who)), color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, fontFamily = Sora)
+    }
+}
+
+/**
+ * DEB-11424 (DEB-11324 FR-8) — the remote's play/pause circle, shared by the music and film remotes. On the TV layout it rests on `primaryRest` with an
+ * `onAccentDim` glyph and takes FR-1's white face (`faceInk` glyph, 1.05, no shadow) in focus; the phone and the desktop keep the `text` circle.
+ */
+@Composable
+internal fun RemotePlayCircle(size: androidx.compose.ui.unit.Dp, glyphDp: Int, playing: Boolean, buffering: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = RaviloTheme.colors
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    val click = Modifier.clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    if (!tv) {
+        Box(Modifier.size(size).clip(CircleShape).background(colors.text).then(click).testTag("remote-play-pause"), contentAlignment = Alignment.Center) {
+            if (buffering && enabled) WaitIndicator(WaitSize.Alone, color = colors.background)
+            else PlayPauseGlyph(playing = playing, tint = colors.background, sizeDp = glyphDp)
+        }
+        return
+    }
+    var focused by rememberFocusVisual()
+    val face = rememberFocusFace(focused, CircleShape, colors.primaryRest, colors.text, GROW_CONTROL)
+    Box(face.modifier.size(size).clip(CircleShape).onFocusChanged { focused = it.isFocused }.then(click).testTag("remote-play-pause"), contentAlignment = Alignment.Center) {
+        Box(face.inkedBy(colors.onAccentDim, colors.faceInk), contentAlignment = Alignment.Center) {
+            if (buffering && enabled) WaitIndicator(WaitSize.Alone, color = colors.onAccentDim)
+            else PlayPauseGlyph(playing = playing, tint = colors.onAccentDim, sizeDp = glyphDp)
+        }
     }
 }

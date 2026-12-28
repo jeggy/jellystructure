@@ -31,10 +31,11 @@ class WaitIndicatorCircleContrastTest {
     @Test fun `both play-pause circles draw the ring in the glyph tint`() {
         val dir = generateSequence(File("").absoluteFile) { it.parentFile }
             .map { File(it, "ravilo-ui/src/commonMain/kotlin/dev/jellystructure/ravilo/ui/screens") }.first { it.isDirectory }
-        for (f in listOf("OneRemoteMusic.kt", "OneRemoteScreen.kt")) {
-            val circle = File(dir, f).readLines().filter { "WaitIndicator(WaitSize.Alone" in it && "buffering" in it && "nabled" in it }
-            assertEquals(1, circle.size, "$f: the play/pause circle's busy mark")
-            assertTrue("color = colors.background" in circle.single(), "$f: $circle")
-        }
+        // DEB-11424: both remotes share RemotePlayCircle; off the TV its busy mark is the glyph's tint (`background`), on the TV `onAccentDim`.
+        val circle = File(dir, "OneRemoteScreen.kt").readLines().filter { "WaitIndicator(WaitSize.Alone" in it && "buffering" in it && "nabled" in it }
+        assertEquals(2, circle.size, "RemotePlayCircle: the busy mark off and on the TV")
+        assertEquals(1, circle.count { "color = colors.background" in it }, "off the TV the busy mark is background: $circle")
+        assertEquals(1, circle.count { "color = colors.onAccentDim" in it }, "on the TV the busy mark is onAccentDim: $circle")
+        for (f in listOf("OneRemoteMusic.kt", "OneRemoteScreen.kt")) assertTrue("RemotePlayCircle(" in File(dir, f).readText(), "$f draws the shared circle")
     }
 }
