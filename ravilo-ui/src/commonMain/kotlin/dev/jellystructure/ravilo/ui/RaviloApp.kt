@@ -1472,10 +1472,32 @@ fun RaviloApp(
             stack = if (page != null && page !is Dest.Home) base + page else base
         }
 
+        // The song's ⋯ sheet (FR-R322-11); declared here so the browser-history listener below can close it.
+        var trackSheet by remember { mutableStateOf<dev.jellystructure.ravilo.ui.music.TrackSheetRequest?>(null) }
+
+        // DEB-11242 — true when a music sheet was up and this call closed it (R322's first step of Back, for the browser).
+        fun closeMusicSheetsForBack(): Boolean {
+            val flow = dev.jellystructure.ravilo.ui.music.PlaylistFlow
+            when (dev.jellystructure.ravilo.ui.music.musicSheetToCloseOnBack(flow.nameSheet.value != null, flow.picker.value != null, trackSheet != null)) {
+                dev.jellystructure.ravilo.ui.music.MusicSheet.NAME -> flow.closeName()
+                dev.jellystructure.ravilo.ui.music.MusicSheet.PICKER -> flow.closePicker()
+                dev.jellystructure.ravilo.ui.music.MusicSheet.TRACK -> trackSheet = null
+                null -> return false
+            }
+            return true
+        }
+
         // R80: write the initial URL on first composition, then listen for browser Back/Forward.
         LaunchedEffect(Unit) {
             replaceRoute(stack.last().toRoute())
             installHashListener { route ->
+                // DEB-11242 — the browser has no system Back for PlatformBackHandler to bridge, so a popstate with the song's ⋯ sheet,
+                // the playlist picker or the name sheet up closes that first: the URL the browser stepped back to is written over
+                // with this page's again, and the page stays (the next Back leaves it).
+                if (closeMusicSheetsForBack()) {
+                    pushRoute(stack.last().toRoute())
+                    return@installHashListener
+                }
                 val under = stack.getOrNull(stack.size - 2)
                 if (route == stack.last().toRoute()) return@installHashListener
                 if (under != null && under.toRoute() == route) {
@@ -1827,7 +1849,6 @@ fun RaviloApp(
         // (R321/R322's "one title's detail hides the bar" holds for video mode only — R278 stands there).
         fun musicDetail(d: Dest) = d is Dest.AlbumDetail || d is Dest.ArtistDetail || d is Dest.PlaylistDetail || d is Dest.AudiobookDetail || d is Dest.AudiobookAuthor
         fun barShows(d: Dest) = (bottomBarShows(d) || (inMusic && musicDetail(d))) && !(d is Dest.MusicPlaying && !portrait)
-        var trackSheet by remember { mutableStateOf<dev.jellystructure.ravilo.ui.music.TrackSheetRequest?>(null) }
 
         // R337 — on a computer the focus ring follows the keyboard: it shows once Tab, an arrow, Enter or Esc is pressed and goes
         // when the pointer is used again (FR-R350-17: really moved or pressed), as the platforms' own focus rings do. (R298's rule for a phone: never.)
