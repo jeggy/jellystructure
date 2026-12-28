@@ -545,3 +545,31 @@ the ARM laptop is.
 
 **Test.** `CastAvailabilityRetryTest` in `:ravilo-ui:desktopTest`: the retry loop asks an unanswered device again after
 the period and never asks an answered one.
+
+
+## Amendment 2026-12-28 — JmDNS discovery can never eat the heap (DEB-11263)
+
+Found on the Linux desktop (DEB-11252, build `1.87-7-gffd053470`, host networking on a host with about 100 virtual
+interfaces, `-Xmx1g`): within seconds of the first browse the live set climbed from 4 MB to about 900 MB, `Pause Full`
+took 2.2 s, and the window stopped answering. The class histogram was only JmDNS's own `ServiceInfoImpl`,
+`ServiceEventImpl` and `FutureTask` (about 850 k of each): `JmdnsCastBrowser`'s listener was being called faster than it
+returned. `serviceAdded` called the *blocking* `requestServiceInfo(…, 3 000)` on JmDNS's one listener thread, so every
+callback JmDNS queued behind it waited up to 3 s, and each answer it caused queued more. The root of the loop is not
+measured (a packet count on 224.0.0.251 was 18 in 8 s, so it is not the LAN); this amendment bounds it whatever it is.
+
+**FR-R330-2b — Browsing is bounded.**
+1. The JmDNS listener thread is never blocked: `serviceAdded` and the re-ask in `serviceResolved` hand the
+   `requestServiceInfo` call to the browser's own single worker thread and return at once.
+2. A service already resolved to a device is not asked again, and the per-device retry count (FR-R330-2, at most 3) is
+   cleared only by a successful resolve, never by `serviceRemoved`.
+3. A flood guard counts listener callbacks. A real household produces a handful per minute; more than 200 in any
+   5 s stops browsing: JmDNS is closed (which drops everything it had queued) and the browser stays stopped until the
+   next `stop()` and `start()` (the next time the sheet is opened). The devices already found stay listed. Nothing
+   restarts on its own, so a loop costs one 5 s burst, not the heap.
+
+**Unchanged.** The service type, the TXT keys, the wire, the Mac's `NWBrowser`, and FR-R330-2a's re-ask.
+
+**Test.** `CastBrowseGuardTest` and `JmdnsCastBrowserFloodTest` in `:ravilo-castv2:jvmTest`. The first is the guard's
+window with a fake clock; the second drives the browser's listener with 10 000 fake callbacks and asserts it trips,
+closes JmDNS and keeps its heap flat. **Not covered by CI:** the real flood needs the QA host's interfaces; DEB-11263's
+retest (60 s at Home with `-Xlog:gc`, live set under 100 MB) moves to QA.
