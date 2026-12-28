@@ -3,5 +3,26 @@
   "tag": "v1.88",
   "published_at": "2026-12-28T15:52:55Z",
   "url": "https://github.com/jeggy/jellystructure/releases/tag/v1.88",
-  "assets": {}
+  "assets": {
+    "android": {
+      "name": "ravilo-android-1.88.apk",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.88/ravilo-android-1.88.apk",
+      "size": 14729000
+    },
+    "linux-aarch64": {
+      "name": "ravilo-linux-aarch64-1.88.flatpak",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.88/ravilo-linux-aarch64-1.88.flatpak",
+      "size": 73527320
+    },
+    "linux": {
+      "name": "ravilo-linux-x86_64-1.88.flatpak",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.88/ravilo-linux-x86_64-1.88.flatpak",
+      "size": 76981352
+    },
+    "tizen": {
+      "name": "ravilo-tizen-1.88.wgt",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.88/ravilo-tizen-1.88.wgt",
+      "size": 842587
+    }
+  }
 }
