@@ -418,3 +418,23 @@ group.
 5. A 502 on the release list shows the error row and *Try again*, and nothing can be submitted.
 6. Saving shows *Saving match…*, and a double click sends one request.
 7. A failed save never shows *Matched*.
+
+## Amendment (2026-12-28) — a search MusicBrainz sheds is asked again when it says (DEB-11255, found on DEB-11025)
+
+*Replaces FR-276-2's* **A 503 backs off and retries** *with a bounded schedule.* On prod v1.87 every *Find match…*
+search on an album with no cached answer came back 502 *MusicBrainz didn't answer* after 30 s, while lookups by id
+were fine. Measured from the host, 2026-12-28: `/ws/2/release-group?query=…` answered 503 with `Retry-After: 1–2` and
+`X-RateLimit-Who: global` or `search-shed` on about three requests in four, 200 on the rest; `/ws/2/artist/<id>` answered
+200. So the request was not blocked by our gate, rate limit or User-Agent: MusicBrainz sheds search load, and our client
+waited 2, 4, 8 and 16 s (30 s in all, the last wait after the final try) for an answer that a second try a second later
+would have got.
+
+**FR-276-A7 — A refused request is tried again after `Retry-After`.** A 503 or 429 is tried up to **six** times in all.
+The wait before the next try is the answer's `Retry-After` (seconds) clamped to 1–8 s, and without the header 1, 2, 4,
+8, 8 s. There is no wait after the last try, so a request MusicBrainz refuses six times in a row gives up after at most
+about 23 s (the old schedule's 30 s). Each try still goes through the 1-per-second limiter. The reply to the admin is
+unchanged (502 *MusicBrainz didn't answer — try again in a moment*) once the tries are used up. *Test:*
+`MusicBrainzShedTest` — a loopback MusicBrainz that answers 503 with `Retry-After` four times then 200 gets one
+answer after five requests; one that always answers 503 is asked six times and answers null.
+
+**Wire.** None.

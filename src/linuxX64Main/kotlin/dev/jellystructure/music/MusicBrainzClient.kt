@@ -155,6 +155,8 @@ open class MusicBrainzClient(
     private val base: String = "https://musicbrainz.org/ws/2",
     /** Seconds since the epoch; a test moves it. */
     private val clock: () -> Long = ::nowEpochSec,
+    /** The shortest wait between two tries of one request; a test shrinks it. */
+    private val minWaitMs: Long = 1_000L,
 ) {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private val cacheLock = Mutex()
@@ -176,23 +178,25 @@ open class MusicBrainzClient(
                 if (clock() - hit.readAt <= CACHE_TTL_SEC) { cache[url] = hit; return hit.body }
             }
         }
-        var backoff = 2_000L
-        repeat(4) {
+        var backoff = minWaitMs
+        repeat(MAX_TRIES) { attempt ->
+            val last = attempt == MAX_TRIES - 1
             limiter.acquire()
             val result = runCatching {
                 OutboundHttp.withPermit {
                     val resp = http.get(url) { header(HttpHeaders.UserAgent, userAgent); header(HttpHeaders.Accept, "application/json") }
-                    resp.status to resp.bodyAsText()
+                    Triple(resp.status, resp.bodyAsText(), resp.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull())
                 }
             }
             result.exceptionOrNull()?.let { e ->
                 if (e is CancellationException) throw e
                 lastOutcome = "failed — ${e.message?.take(80)}"
                 Logger.warn("MusicBrainz $pathAndQuery failed: ${e.message}", "music")
-                delay(backoff); backoff *= 2
+                if (!last) delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(MAX_WAIT_MS)
                 return@repeat
             }
-            val (status, body) = result.getOrThrow()
+            val (status, body, retryAfterSec) = result.getOrThrow()
             when {
                 status == HttpStatusCode.OK -> {
                     lastOutcome = "ok"
@@ -202,7 +206,10 @@ open class MusicBrainzClient(
                 status == HttpStatusCode.ServiceUnavailable || status == HttpStatusCode.TooManyRequests -> {
                     limiter.onRefused()
                     lastOutcome = "slowed down by MusicBrainz (${status.value})"
-                    delay(backoff); backoff *= 2
+                    // MusicBrainz sheds search load with a 503 and `Retry-After: 1–2`; ask again when it says, not at 2-4-8-16 s.
+                    val wait = retryAfterSec?.let { (it * 1000).coerceIn(minWaitMs, MAX_WAIT_MS) } ?: backoff
+                    if (!last) delay(wait)
+                    backoff = (backoff * 2).coerceAtMost(MAX_WAIT_MS)
                 }
                 status == HttpStatusCode.NotFound || status == HttpStatusCode.BadRequest -> { lastOutcome = "ok"; return null }
                 else -> { lastOutcome = "answered ${status.value}"; return null }
@@ -322,6 +329,10 @@ open class MusicBrainzClient(
     companion object {
         /** FR-276-A1 — a cached answer is served for at most a day after it was read. */
         const val CACHE_TTL_SEC = 24L * 60 * 60
+
+        /** FR-276-A7 — one request is tried up to six times, waiting what MusicBrainz's `Retry-After` says (1–8 s). */
+        const val MAX_TRIES = 6
+        const val MAX_WAIT_MS = 8_000L
 
         /** Lucene-escape a phrase for MusicBrainz's search syntax. */
         fun lucene(s: String): String = buildString {
