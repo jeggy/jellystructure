@@ -7,7 +7,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import dev.jellystructure.ravilo.ui.theme.DaylightColors
 import kotlin.test.Test
 
-/** DEB-10838 (DEB-9778 FR-13) — the episode row's header is the season alone with the new player on; the shipped player keeps its hint. */
+/** DEB-11091 (DEB-9778 FR-17, FR-13) — the episode row's header is the season alone, in the new player and in the old one behind the fallback switch. */
 @OptIn(ExperimentalTestApi::class)
 class PlayerEpisodeRailHintTest {
     private fun entry(id: String) = PlayerEpisodeEntry(
@@ -17,15 +17,16 @@ class PlayerEpisodeRailHintTest {
     private val episodes = listOf(entry("a"), entry("b"), entry("c"))
 
     @Test
-    fun hintIsNotDrawnWhenShowHintIsFalse() = runComposeUiTest {
-        setContent { EpisodeRail(DaylightColors, episodes, currentEpIndex = 0, focusedEpIdx = 0, showHint = false) }
+    fun hintIsNotDrawnInTheOldChrome() = runComposeUiTest {
+        setContent { EpisodeRail(DaylightColors, episodes, currentEpIndex = 0, focusedEpIdx = 0) }
         onNodeWithText("Season", substring = true).assertIsDisplayed()
         onNodeWithText("switch", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun hintIsDrawnWhenShowHintIsTrue() = runComposeUiTest {
-        setContent { EpisodeRail(DaylightColors, episodes, currentEpIndex = 0, focusedEpIdx = 0, showHint = true) }
-        onNodeWithText("switch", substring = true).assertIsDisplayed()
+    fun hintIsNotDrawnInTheNewChrome() = runComposeUiTest {
+        setContent { EpisodeRail(DaylightColors, episodes, currentEpIndex = 0, focusedEpIdx = 0, calm = true) }
+        onNodeWithText("Season", substring = true).assertIsDisplayed()
+        onNodeWithText("switch", substring = true).assertDoesNotExist()
     }
 }

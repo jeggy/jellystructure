@@ -505,7 +505,7 @@ fun PlayerScreen(
         // position over, stops local playback and swaps straight to the remote.
         castLink = castController?.sender?.link?.collectAsState()?.value ?: CastLinkState.NONE,
     )
-    val calmSurface = rememberCalmSurface(inputs.handset)   // DEB-10068 (FR-1) — the setting, read once at the start of the play
+    val calmSurface = rememberCalmSurface(inputs.handset)   // DEB-11091 (FR-17, FR-18) — the fallback switch, read once at the start of the play
     val portraitNow = LocalPortrait.current
     val s = remember { PlayerScreenState(inputs, calmSurface).also { it.upright = portraitNow } }
     LaunchedEffect(portraitNow) { s.upright = portraitNow }   // DEB-10072 (FR-9) — a phone held upright plays as today
@@ -1302,7 +1302,6 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
                 episodes        = epList,
                 currentEpIndex  = currentEpIndex,
                 focusedEpIdx    = focusedEpIdx,
-                showHint        = !calm,
                 calm            = calm,   // DEB-10879 (FR-16)
             )
         }
@@ -2826,7 +2825,6 @@ internal fun EpisodeRail(
     episodes: List<PlayerEpisodeEntry>,
     currentEpIndex: Int,
     focusedEpIdx: Int,
-    showHint: Boolean = true,
     /** DEB-10879 (FR-16) — the new player's rail: DEB-9945's card focus (a white plate under a lifted still, no ring), its first and last cards growing from their gutter edge, the length line in `textSecondary`. */
     calm: Boolean = false,
 ) {
@@ -2854,13 +2852,6 @@ internal fun EpisodeRail(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(seasonLabel, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk)
-                if (showHint) {
-                    Text(
-                        str("player.rail_hint"),
-                        color = Color.White.copy(0.45f),
-                        fontSize = 12.sp,
-                    )
-                }
             }
             Spacer(Modifier.height(14.dp))
 

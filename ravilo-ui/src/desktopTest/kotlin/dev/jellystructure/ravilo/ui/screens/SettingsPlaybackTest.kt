@@ -64,22 +64,23 @@ class SettingsPlaybackTest {
         assertEquals(0, onAllNodes(hasText("Show progress on Continue Watching")).fetchSemanticsNodes().size)
     }
 
-    /** DEB-10404 (DEB-9778 FR-1) — the Linux and Mac window carries *New video player* with its badge, and a click flips the device setting. */
-    @Test fun `the desktop preferences show New video player under Playback and a click flips it`() = runComposeUiTest {
-        val before = NewVideoPlayer.setting.enabled
+    /** DEB-11091 (DEB-9778 FR-18) — the Linux and Mac window carries *Old video player*, off, with no badge and no *New video player* row; a click flips the device setting. */
+    @Test fun `the desktop preferences show Old video player under Playback and a click flips it`() = runComposeUiTest {
+        val before = OldVideoPlayer.setting.enabled
         try {
-            NewVideoPlayer.setting.enabled = false
+            OldVideoPlayer.setting.enabled = false
             val store = store()
             setContent {
                 DesktopSettingsPanel(store, "Olivar", {}, {}, onChangePassword = {}, onSignOut = {}, onClose = {})
             }
-            waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("New video player")).fetchSemanticsNodes().isNotEmpty() }
-            assertEquals(1, onAllNodes(hasText("EXPERIMENTAL")).fetchSemanticsNodes().size)
-            onNode(hasText("New video player")).performClick()
+            waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Old video player")).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(0, onAllNodes(hasText("EXPERIMENTAL")).fetchSemanticsNodes().size)
+            assertEquals(0, onAllNodes(hasText("New video player")).fetchSemanticsNodes().size)
+            onNode(hasText("Old video player")).performClick()
             waitForIdle()
-            assertEquals(true, NewVideoPlayer.setting.enabled)
+            assertEquals(true, OldVideoPlayer.setting.enabled)
         } finally {
-            NewVideoPlayer.setting.enabled = before
+            OldVideoPlayer.setting.enabled = before
         }
     }
 

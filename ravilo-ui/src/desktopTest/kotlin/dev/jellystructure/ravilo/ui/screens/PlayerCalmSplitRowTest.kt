@@ -107,7 +107,7 @@ class PlayerCalmSplitRowTest {
     private val episodes = listOf(entry("a"), entry("b"), entry("c"))
 
     @Test fun `with calm the first card stays inside the gutter when it holds focus`() = runComposeUiTest {
-        setContent { Box(Modifier.fillMaxSize()) { EpisodeRail(DaylightColors, episodes, currentEpIndex = 1, focusedEpIdx = 0, showHint = false, calm = true) } }
+        setContent { Box(Modifier.fillMaxSize()) { EpisodeRail(DaylightColors, episodes, currentEpIndex = 1, focusedEpIdx = 0, calm = true) } }
         waitForIdle()
         mainClock.advanceTimeBy(600)
         val first = onNodeWithText("1. title-a").getUnclippedBoundsInRoot()
@@ -115,14 +115,14 @@ class PlayerCalmSplitRowTest {
     }
 
     @Test fun `with calm the focused card's title is a plate and the shipped rail is unchanged`() = runComposeUiTest {
-        setContent { Box(Modifier.fillMaxSize()) { EpisodeRail(DaylightColors, episodes, currentEpIndex = 1, focusedEpIdx = 0, showHint = false, calm = true) } }
+        setContent { Box(Modifier.fillMaxSize()) { EpisodeRail(DaylightColors, episodes, currentEpIndex = 1, focusedEpIdx = 0, calm = true) } }
         onNodeWithText("1. title-a").assertIsDisplayed()
         onAllNodesWithText("52m", substring = true, useUnmergedTree = true).assertCountEquals(3)
     }
 
     @Test fun `without calm the rail still draws as before`() = runComposeUiTest {
         setContent { Box(Modifier.fillMaxSize()) { EpisodeRail(DaylightColors, episodes, currentEpIndex = 1, focusedEpIdx = 0) } }
-        onNodeWithText("switch", substring = true).assertIsDisplayed()
+        onNodeWithText("switch", substring = true).assertDoesNotExist()   // DEB-11091 (FR-17) — no key hint in either chrome
         onNodeWithText("1. title-a").assertIsDisplayed()
     }
 }

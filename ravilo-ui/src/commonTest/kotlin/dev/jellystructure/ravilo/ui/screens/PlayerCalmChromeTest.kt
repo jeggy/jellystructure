@@ -295,35 +295,35 @@ class PlayerCalmChromeTest {
         assertNull(calmEpisodeLine(false, null, null, "A Film", null))
     }
 
-    // ── FR-1: which chrome a play opens with ────────────────────────────────────────────
+    // ── FR-17, FR-18: which chrome a play opens with ────────────────────────────────────────
 
     @Test
-    fun `off, a play opens the shipped chrome everywhere`() {
-        for (f in LayoutFamily.values()) for (h in listOf(true, false)) assertNull(calmChromeFor(false, h, f, tvPlatform = true), "$f handset=$h")
-    }
-
-    @Test
-    fun `on, every client has a surface - the phone's player, the TV, and every other window the desktop's`() {
-        assertEquals(CalmSurface.TV, calmChromeFor(true, handset = false, family = LayoutFamily.TV, tvPlatform = true))
-        assertEquals(CalmSurface.PHONE, calmChromeFor(true, handset = true, family = LayoutFamily.PHONE, tvPlatform = false))
-        assertEquals(CalmSurface.DESKTOP, calmChromeFor(true, handset = false, family = LayoutFamily.DESKTOP, tvPlatform = false))
+    fun `with the fallback off, every client has a surface - the phone's player, the TV, and every other window the desktop's`() {
+        assertEquals(CalmSurface.TV, calmChromeFor(false, handset = false, family = LayoutFamily.TV, tvPlatform = true))
+        assertEquals(CalmSurface.PHONE, calmChromeFor(false, handset = true, family = LayoutFamily.PHONE, tvPlatform = false))
+        assertEquals(CalmSurface.DESKTOP, calmChromeFor(false, handset = false, family = LayoutFamily.DESKTOP, tvPlatform = false))
         // R337 — a desktop window under 600 dp is laid out as a phone but is still the desktop's player (its `handset` is false).
-        assertEquals(CalmSurface.DESKTOP, calmChromeFor(true, handset = false, family = LayoutFamily.PHONE, tvPlatform = false))
+        assertEquals(CalmSurface.DESKTOP, calmChromeFor(false, handset = false, family = LayoutFamily.PHONE, tvPlatform = false))
     }
 
     @Test
     fun `Ravilo Web at a wide window is in the TV family but draws the desktop's chrome - it is never a TV`() {
         // DEB-10406 — isDesktopPlatform is false on the web, so its wide window has LayoutFamily.TV; only a TV platform draws the TV's chrome.
-        assertEquals(CalmSurface.DESKTOP, calmChromeFor(true, handset = false, family = LayoutFamily.TV, tvPlatform = false))
-        assertEquals(CalmSurface.PHONE, calmChromeFor(true, handset = true, family = LayoutFamily.TV, tvPlatform = false))
+        assertEquals(CalmSurface.DESKTOP, calmChromeFor(false, handset = false, family = LayoutFamily.TV, tvPlatform = false))
+        assertEquals(CalmSurface.PHONE, calmChromeFor(false, handset = true, family = LayoutFamily.TV, tvPlatform = false))
+    }
+
+    @Test
+    fun `with Old video player on, a play opens the shipped chrome everywhere`() {
+        for (f in LayoutFamily.values()) for (h in listOf(true, false)) for (tv in listOf(true, false)) assertNull(calmChromeFor(true, h, f, tv), "$f handset=$h tv=$tv")
     }
 }
 
-/** DEB-10068 (FR-1) — the setting is off by default, kept on the device and gone from nowhere but its own switch. */
-class NewVideoPlayerSettingTest {
+/** DEB-11091 (FR-17, FR-18) — the fallback is off by default, kept on the device under its own key, and the experiment's key is never read. */
+class OldVideoPlayerSettingTest {
     private class Store {
         val map = HashMap<String, String>()
-        fun setting() = NewVideoPlayerSetting({ map[it] }, { k, v -> if (v == null) map.remove(k) else map[k] = v })
+        fun setting() = OldVideoPlayerSetting({ map[it] }, { k, v -> if (v == null) map.remove(k) else map[k] = v })
     }
 
     @Test
@@ -332,11 +332,35 @@ class NewVideoPlayerSettingTest {
     }
 
     @Test
-    fun `turned on it survives a new reader of the same device store`() {
+    fun `a device with no value draws the new player, whatever the experiment's key held`() {
+        for (held in listOf(null, "1", "0", "true")) {
+            val store = Store()
+            if (held != null) store.map["new_video_player"] = held
+            assertFalse(store.setting().enabled, "new_video_player=$held")
+            assertEquals(CalmSurface.TV, calmChromeFor(store.setting().enabled, handset = false, family = LayoutFamily.TV, tvPlatform = true), "new_video_player=$held")
+        }
+    }
+
+    @Test
+    fun `the first start removes the experiment's key and leaves the rest of the store alone`() {
+        val store = Store()
+        store.map["new_video_player"] = "1"
+        store.map["mode"] = "music"
+        store.setting().forgetExperimentKey()
+        assertFalse("new_video_player" in store.map)
+        assertEquals("music", store.map["mode"])
+        store.setting().forgetExperimentKey()   // a second start has nothing to remove
+        assertFalse("new_video_player" in store.map)
+    }
+
+    @Test
+    fun `turned on it survives a new reader of the same device store, under its own key`() {
         val store = Store()
         store.setting().enabled = true
         assertTrue(store.setting().enabled, "a restart reads the same store")
-        assertEquals("1", store.map[NewVideoPlayerSetting.KEY])
+        assertEquals("1", store.map[OldVideoPlayerSetting.KEY])
+        assertEquals("old_video_player", OldVideoPlayerSetting.KEY)
+        assertFalse("new_video_player" in store.map)
     }
 
     @Test
@@ -345,7 +369,7 @@ class NewVideoPlayerSettingTest {
         store.setting().enabled = true
         store.setting().enabled = false
         assertFalse(store.setting().enabled)
-        assertFalse(NewVideoPlayerSetting.KEY in store.map)
+        assertFalse(OldVideoPlayerSetting.KEY in store.map)
     }
 
     @Test
@@ -358,18 +382,19 @@ class NewVideoPlayerSettingTest {
 
     @Test
     fun `a device store that throws reads as off and does not crash a play`() {
-        val broken = NewVideoPlayerSetting({ error("no store") }, { _, _ -> error("no store") })
+        val broken = OldVideoPlayerSetting({ error("no store") }, { _, _ -> error("no store") })
         assertFalse(broken.enabled)
         broken.enabled = true
         assertFalse(broken.enabled)
+        broken.forgetExperimentKey()
     }
 
     @Test
     fun `any value but on reads as off`() {
         val store = Store()
-        store.map[NewVideoPlayerSetting.KEY] = "0"
+        store.map[OldVideoPlayerSetting.KEY] = "0"
         assertFalse(store.setting().enabled)
-        store.map[NewVideoPlayerSetting.KEY] = "true"
+        store.map[OldVideoPlayerSetting.KEY] = "true"
         assertFalse(store.setting().enabled)
     }
 }

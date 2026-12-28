@@ -559,9 +559,8 @@
   "player.clock": {"text": "Klokkan {clock}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
   "player.more": {"text": "Meira", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
   "player.next_episode": {"text": "Næsti partur", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
-  "settings.new_player": {"text": "Nýggjur filmsspælari", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
-  "settings.new_player_sub": {"text": "Ein nýggj útsjónd til filmar og partar, bert á hesi eindini. Hon er enn á royndarstigi: tú kanst altíð skifta aftur her.", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
-  "settings.new_player_badge": "Royndarútgáva",
+  "settings.old_player": {"text": "Gamal filmsspælari", "note": "DEB-11091 FR-18 — draft, a native speaker checks it before v1.88 is cut."},
+  "settings.old_player_sub": {"text": "Spælarin, sum hann var fyri hesa dagføringina, bert á hesi eindini. Hann verður tikin burtur í næstu dagføring.", "note": "DEB-11091 FR-18 — draft, a native speaker checks it before v1.88 is cut."},
   "player.up_next": {
     "text": "NÆSTI",
     "note": "R279 — was accent-stripped (`NAESTA`); replaced with ReceiverCore.kt's own shipped spelling of the same string."

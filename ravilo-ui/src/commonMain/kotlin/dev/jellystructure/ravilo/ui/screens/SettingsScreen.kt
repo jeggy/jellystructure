@@ -813,10 +813,10 @@ private fun GnomePreferences(
         if (askOn) AdwRow(str("settings.still_watching_count"), str("settings.still_watching_sub")) {
             GnomeCountEnd(config.stillWatchingEpisodes, onStep = store::stepStillWatching, onSet = store::setStillWatchingCount, onCommit = store::commitStillWatching)
         }
-        // DEB-10404 (DEB-9778 FR-1) — *New video player · Experimental*, on the device, below the rows that are there; takes effect at the next play.
-        var calmOn by remember { mutableStateOf(NewVideoPlayer.setting.enabled) }
-        AdwRow(str("settings.new_player"), str("settings.new_player_sub"), badge = str("settings.new_player_badge"),
-            onClick = { calmOn = !calmOn; NewVideoPlayer.setting.enabled = calmOn }) { DeskSwitch(calmOn) }
+        // DEB-11091 (DEB-9778 FR-18) — *Old video player*, on the device, the last row of Playback; off by default, takes effect at the next play. v1.89 deletes it (FR-19).
+        var oldOn by remember { mutableStateOf(OldVideoPlayer.setting.enabled) }
+        AdwRow(str("settings.old_player"), str("settings.old_player_sub"),
+            onClick = { oldOn = !oldOn; OldVideoPlayer.setting.enabled = oldOn }) { DeskSwitch(oldOn) }
     }
     // R322 (FR-R322-9) / R323 (FR-R323-9) — the listening switches, where music plays.
     if (dev.jellystructure.ravilo.ui.music.MusicEngine.supported) AdwGroup(str("music.listening")) {
@@ -1244,7 +1244,7 @@ private fun SettingsContent(
     val stillSwitchFR = remember { FocusRequester() }
     val stillCountFR = remember { FocusRequester() }
     val stillOn = config.stillWatchingEpisodes > 0
-    // DEB-10068 (DEB-9778 FR-1) — *New video player · Experimental*, the last row of Playback: device-local. DEB-10072 — every client has the new chrome now.
+    // DEB-11091 (DEB-9778 FR-18) — *Old video player*, the last row of Playback: device-local, off by default, takes effect at the next play.
     val newPlayerFR = remember { FocusRequester() }
     // DEB-4910 (FR-1) — TV only: the Home screen section sits between Playback and Account. The state is read once per composition
     // and again each time the screen comes back on (the viewer returns from Android's settings: FR-2 shows the true state).
@@ -1400,18 +1400,17 @@ private fun SettingsContent(
         Text(str("settings.still_watching_sub"), color = colors.textSecondary, fontSize = 13.sp)
     }
     Spacer(Modifier.height(16.dp))
-    var calmOn by remember { mutableStateOf(NewVideoPlayer.setting.enabled) }
+    var oldOn by remember { mutableStateOf(OldVideoPlayer.setting.enabled) }   // DEB-11091 (FR-18) — the fallback, in the row the new-player switch held
     ToggleRow(
-        label = str("settings.new_player"),
-        badge = str("settings.new_player_badge"),
-        checked = calmOn,
+        label = str("settings.old_player"),
+        checked = oldOn,
         focusRequester = newPlayerFR,
-        onToggle = { calmOn = !calmOn; NewVideoPlayer.setting.enabled = calmOn },   // FR-1 — takes effect at the next play
+        onToggle = { oldOn = !oldOn; OldVideoPlayer.setting.enabled = oldOn },   // takes effect at the next play
         onUp = { (if (stillOn) stillCountFR else stillSwitchFR).requestFocus() },
         onDown = { belowStillFR.requestFocus() },
     )
     Spacer(Modifier.height(6.dp))
-    Text(str("settings.new_player_sub"), color = colors.textSecondary, fontSize = 13.sp)
+    Text(str("settings.old_player_sub"), color = colors.textSecondary, fontSize = 13.sp)
     // R322 (FR-R322-9, J6's lean) — Settings ▸ Listening: *Even out volume*, on by default. Wherever music plays
     // and the device is not a TV: the phone, and (R329) the Mac.
     if ((dev.jellystructure.ravilo.ui.theme.LocalHandset.current || !dev.jellystructure.ravilo.ui.isTvPlatform) && dev.jellystructure.ravilo.ui.music.MusicEngine.supported) {

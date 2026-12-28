@@ -559,9 +559,8 @@
   "player.clock": {"text": "Klokken {clock}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
   "player.more": {"text": "Mere", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
   "player.next_episode": {"text": "Næste afsnit", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
-  "settings.new_player": {"text": "Ny videoafspiller", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
-  "settings.new_player_sub": {"text": "Et nyt udseende til film og afsnit, kun på denne enhed. Det er stadig på prøve: du kan altid skifte tilbage her.", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
-  "settings.new_player_badge": "Eksperimentel",
+  "settings.old_player": {"text": "Gammel videoafspiller", "note": "DEB-11091 FR-18 — draft, a native speaker checks it before v1.88 is cut."},
+  "settings.old_player_sub": {"text": "Afspilleren, som den var før denne opdatering, kun på denne enhed. Den fjernes i næste opdatering.", "note": "DEB-11091 FR-18 — draft, a native speaker checks it before v1.88 is cut."},
   "player.up_next": {
     "text": "NÆSTE",
     "note": "R279 — was accent-stripped (`NAESTE`); replaced with ReceiverCore.kt's own shipped spelling of the same string."

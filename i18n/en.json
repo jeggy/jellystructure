@@ -524,9 +524,8 @@
   "player.clock": "Time {clock}",
   "player.more": "More",
   "player.next_episode": "Next episode",
-  "settings.new_player": "New video player",
-  "settings.new_player_sub": "A new look for films and episodes, on this device only. It is still being tried out: switch back here at any time.",
-  "settings.new_player_badge": "Experimental",
+  "settings.old_player": "Old video player",
+  "settings.old_player_sub": "The player as it was before this update, on this device only. It will be removed in the next update.",
   "player.up_next": "UP NEXT",
   "player.up_next_shuffled": {
     "text": "UP NEXT · SHUFFLED",
