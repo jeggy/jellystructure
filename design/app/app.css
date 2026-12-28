@@ -840,6 +840,8 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
 .as-tool.on .sw::after { left: auto; right: 2px; }
 
 .as-stage { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; padding: 18px; }
+/* FR-6.3: nothing a finger can land on in the stage lets the browser pinch the page. The crop box and layers set it on themselves; the bare picture, the stage's padding and the canvas did not (DEB-11376). */
+.as-stage, .as-stage *, .as-ph-stage, .as-ph-stage * { touch-action: none; }
 .as-cv { position: relative; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.55); background: #000; }
 .as-cv > img.src { position: absolute; display: block; max-width: none; object-fit: cover; }
 .as-cv.checker {

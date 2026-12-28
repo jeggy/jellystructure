@@ -985,6 +985,8 @@ check "$PROCCSS" "Scan dialog: the and-ask-AI tick is shown disabled with its re
   ".pfx .sd-ai.dis { opacity: .5; border-style: dashed; cursor: default; }"
 check "$PROCCSS" "Scan dialog: the untick line and the AI reason have a light twin" \
   '[data-theme="light"] .pfx .sd-ai .why { color: #9a6a06; }'
+check "$APP" "Artwork studio: nothing a finger lands on in the stage lets the browser pinch the page (FR-6.3, DEB-11376)" \
+  ".as-stage, .as-stage *, .as-ph-stage, .as-ph-stage * { touch-action: none; }"
 # Three things that must never come back into ai.css, each one a decision rather than a tidy-up.
 AICODE=$(perl -0777 -pe 's{/\*.*?\*/}{}gs' "$AICSS")
 if printf '%s' "$AICODE" | grep -qF "af-spin"; then
