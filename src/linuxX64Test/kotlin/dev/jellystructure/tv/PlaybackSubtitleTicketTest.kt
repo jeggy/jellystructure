@@ -59,7 +59,8 @@ class PlaybackSubtitleTicketTest {
                         {"Type":"Video","Index":1,"Codec":"hevc"},{"Type":"Audio","Index":2,"Codec":"dts","Language":"eng","Channels":6},
                         {"Type":"Subtitle","Index":3,"Codec":"subrip","Language":"eng","IsTextSubtitleStream":true},
                         {"Type":"Subtitle","Index":4,"Codec":"subrip","Language":"ger","IsTextSubtitleStream":true},
-                        {"Type":"Subtitle","Index":5,"Codec":"hdmv_pgs_subtitle","Language":"spa"}]}""", ContentType.Application.Json)
+                        {"Type":"Subtitle","Index":5,"Codec":"hdmv_pgs_subtitle","Language":"spa"},
+                        {"Type":"Subtitle","Index":6,"Codec":"webvtt","Language":"dan","IsTextSubtitleStream":true}]}""", ContentType.Application.Json)
                 }
                 post("/Items/{id}/PlaybackInfo") {
                     val id = call.parameters["id"]!!
@@ -86,6 +87,7 @@ class PlaybackSubtitleTicketTest {
                 track(0, TrackKind.VIDEO, "hevc", "0:v:0", null), track(1, TrackKind.AUDIO, "dts", "0:a:0", "eng"),
                 track(2, TrackKind.SUBTITLE, "subrip", "0:s:0", "eng"), track(3, TrackKind.SUBTITLE, "subrip", "0:s:1", "ger"),
                 track(4, TrackKind.SUBTITLE, "hdmv_pgs_subtitle", "0:s:2", "spa"),
+                track(5, TrackKind.SUBTITLE, "webvtt", "0:s:3", "dan"),
             ),
         ))
         val qoe = PlaybackQoeStore(db)
@@ -117,6 +119,24 @@ class PlaybackSubtitleTicketTest {
         assertNull(byIndex[0]?.containerIndex)
         assertNull(byIndex[5]?.url, "an image track is burned in, never fetched")
         assertEquals("encode", byIndex[5]?.deliveryMethod)
+    }
+
+    /** DEB-11353 (FR-SUB1-3) — Media3 drops ffmpeg's `D_WEBVTT/SUBTITLES` track, so a client that has not vouched for WebVTT is handed it sideloaded. */
+    @Test
+    fun `an embedded WebVTT track is sideloaded unless the client renders it from the container`() = rig("webvtt") { service, _, _ ->
+        val android = service.startPlayback(device("tv-webvtt-android"), "film-subs", ClientCapabilities(supportsEmbeddedTextSubs = true))
+        val sideloaded = android.subtitles.first { it.index == 6 }
+        assertEquals("external", sideloaded.deliveryMethod, "Media3 cannot read it: sideload")
+        assertTrue(sideloaded.url!!.contains("/Subtitles/6/0/Stream.vtt"), sideloaded.url)
+        assertEquals("embed", android.subtitles.first { it.index == 3 }.deliveryMethod, "SRT is still read from the container")
+
+        val mpv = service.startPlayback(device("tv-webvtt-mpv"), "film-subs", ClientCapabilities(supportsEmbeddedTextSubs = true, supportsEmbeddedWebvttSubs = true))
+        val embedded = mpv.subtitles.first { it.index == 6 }
+        assertEquals("embed", embedded.deliveryMethod)
+        assertNull(embedded.url)
+
+        val old = service.startPlayback(device("tv-webvtt-none"), "film-subs", ClientCapabilities())
+        assertEquals("external", old.subtitles.first { it.index == 6 }.deliveryMethod)
     }
 
     @Test

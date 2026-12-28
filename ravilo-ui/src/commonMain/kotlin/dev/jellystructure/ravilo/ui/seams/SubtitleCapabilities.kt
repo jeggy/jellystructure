@@ -13,3 +13,10 @@ package dev.jellystructure.ravilo.ui.seams
  * client that actively opts in, never drops a subtitle a client couldn't otherwise render.
  */
 expect fun supportsEmbeddedTextSubtitles(): Boolean
+
+/**
+ * DEB-11353 (phase 161 amendment, FR-SUB1-3) — can the player also render an embedded *WebVTT* track from the container? Not Media3:
+ * its `MatroskaExtractor` reads `S_TEXT/WEBVTT` only, and ffmpeg-muxed files carry `D_WEBVTT/SUBTITLES`, which it drops, so the
+ * server must sideload that track instead of declaring it `embed`. mpv demuxes both ids.
+ */
+expect fun supportsEmbeddedWebvttSubtitles(): Boolean

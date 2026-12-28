@@ -107,6 +107,31 @@ sideloaded there exactly as before; a transcoded output doesn't preserve the sou
    (single version each), and confirm Jellyfin's server log no longer shows a multi-minute ffmpeg VTT
    extraction burst on this title's first play.
 
+## Amendment 2026-12-28 (DEB-11353) — an embedded WebVTT track is not Media3's to parse
+
+**What was wrong.** FR-SUB1-1 says Media3's `MatroskaExtractor` parses embedded SRT/ASS/SSA, and
+FR-SUB1-2 therefore marks *every* text codec `"embed"` for a client that reports
+`supportsEmbeddedTextSubs`. Jellyfin reports WebVTT as `webvtt` whatever the Matroska codec id is, and the
+ids differ: Media3 1.8.0 knows `S_TEXT/WEBVTT` only, while ffmpeg's muxer (`Lavf61`, the video-crawler
+files) writes `D_WEBVTT/SUBTITLES`, which `MatroskaExtractor` has no case for. Measured 2026-12-28: a
+direct-played MKV with such a track shows only *Off* in Audio & Subs on Android, because the server
+declared the track `"embed"` (`url = null`) and the player never got a track to list. 193 library items
+carry it, almost all children's series.
+
+**FR-SUB1-3 — WebVTT is embedded only for a client that says it renders it.**
+`ClientCapabilities` gains `supportsEmbeddedWebvttSubs: Boolean = false` (`supports_embedded_webvtt_subs`).
+`buildSubtracks()` declares a `webvtt`/`vtt` text stream `"embed"` only when `embedContainerSubs` *and*
+`supportsEmbeddedWebvttSubs`; otherwise it goes the sideload way (`"external"`, our extracted `.vtt`, the
+same as any text track when `embedContainerSubs` is false). SRT/ASS/SSA are unchanged. The seam
+`supportsEmbeddedWebvttSubtitles()`: Android `false` (Media3 cannot tell the two Matroska ids apart for
+us, and one of them it drops), web `false`, desktop `mpv` (libavformat demuxes both ids; mpv lists the
+track itself and a sideloaded copy would be a duplicate row). The field is added, nothing is retyped: an
+installed Android client (which never sends it) is fixed by the server alone; an installed desktop build
+that predates it gets a sideloaded WebVTT track in addition to mpv's own until it updates.
+
+**Invariant added.** A text subtitle is declared `"embed"` only when the client's in-container parser is
+known to handle that stream's codec. A codec the client has not vouched for is sideloaded.
+
 ## Source references
 - `src/linuxX64Main/kotlin/dev/jellystructure/tv/PlaybackService.kt` — `startPlayback` (reordered),
   `buildSubtracks` (new `embedTextSubs` param), `restream` (explicit `embedTextSubs = false`).

@@ -53,6 +53,9 @@ actual fun playsAdaptiveHls(): Boolean = !mpv && MacNative.lib != null
 
 /** R335 (FR-R335-5) — mpv renders the container's own text and PGS tracks. */
 actual fun supportsEmbeddedTextSubtitles(): Boolean = mpv
+
+/** DEB-11353 — libavformat demuxes both Matroska WebVTT ids, so mpv lists the container's own track. */
+actual fun supportsEmbeddedWebvttSubtitles(): Boolean = mpv
 actual fun warmAudioRendition(index: Int) {}
 
 /** AirPlay from the Mac is out of scope (R329 §Out of scope). */

@@ -172,6 +172,9 @@ data class ClientCapabilities(
      *  it in via transcode? False (the pre-existing behavior) unless a client actively confirms it — see
      *  `PlaybackService.buildSubtracks()`'s `embedContainerSubs` doc for why this must stay conservative. */
     @SerialName("supports_embedded_text_subs") val supportsEmbeddedTextSubs: Boolean = false,
+    /** DEB-11353 (phase 161 amendment, FR-SUB1-3) — can this client also render an embedded *WebVTT* track from the container?
+     *  Media3 cannot (it knows `S_TEXT/WEBVTT` only, not ffmpeg's `D_WEBVTT/SUBTITLES`), mpv can; false ⇒ the server sideloads it. */
+    @SerialName("supports_embedded_webvtt_subs") val supportsEmbeddedWebvttSubs: Boolean = false,
     // R216/Phase 177 — the client's real video-decode bitrate ceilings (bits/s), from
     // ravilo-ui's detectDecoderLimits() (generalised from the H.264-only detectAvcDecoderLimits()).
     // 0 = unknown — Phase 177's per-codec `VideoBitrate` condition is then never emitted (never invent

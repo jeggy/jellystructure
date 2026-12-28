@@ -25,6 +25,7 @@ import dev.jellystructure.ravilo.ui.seams.deviceMemoryClassMb
 import dev.jellystructure.ravilo.ui.seams.mergesExternalAudio
 import dev.jellystructure.ravilo.ui.seams.supportsHevcOverHls
 import dev.jellystructure.ravilo.ui.seams.supportsEmbeddedTextSubtitles
+import dev.jellystructure.ravilo.ui.seams.supportsEmbeddedWebvttSubtitles
 import dev.jellystructure.shared.tv.CardPlayState
 import dev.jellystructure.shared.tv.ClientCapabilities
 import dev.jellystructure.ravilo.ui.seams.PlayerLadderHints
@@ -233,6 +234,7 @@ internal fun currentClientCapabilities(
         maxH264Height = decoderLimits.maxHeight,
         maxH264Level = decoderLimits.maxLevel,
         supportsEmbeddedTextSubs = embeddedSubs,
+        supportsEmbeddedWebvttSubs = supportsEmbeddedWebvttSubtitles(),   // DEB-11353 (FR-SUB1-3)
         maxVideoBitrate = decoderLimits.maxVideoBitrate,
         maxHevcBitrate = decoderLimits.maxHevcBitrate,
         maxH264Bitrate = decoderLimits.maxH264Bitrate,

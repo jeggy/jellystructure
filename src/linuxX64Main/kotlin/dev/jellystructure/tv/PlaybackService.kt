@@ -1621,7 +1621,7 @@ class PlaybackService(
         // (MatroskaExtractor), so sideloading/burning it too used to double-deliver it (see
         // buildSubtracks' own doc).
         val embedContainerSubs = !needsTranscode && negotiatedCaps.supportsEmbeddedTextSubs
-        val subtitles = buildSubtracks(itemDetail, jellyfinId, jellyfinBase, token, embedContainerSubs, hlsSubtitles = negotiatedCaps.hlsOnly && negotiatedCaps.hlsSubtitles)
+        val subtitles = buildSubtracks(itemDetail, jellyfinId, jellyfinBase, token, embedContainerSubs, embedWebvttSubs = negotiatedCaps.supportsEmbeddedWebvttSubs, hlsSubtitles = negotiatedCaps.hlsOnly && negotiatedCaps.hlsSubtitles)
 
         // Audio-track metadata (R46): the player labels embedded audio from the container, which often
         // lacks a track title — so carry Jellyfin's rich DisplayTitle (e.g. "Synstolkning") through the
@@ -2650,6 +2650,8 @@ class PlaybackService(
         jellyfinBase: String,
         token: String,
         embedContainerSubs: Boolean,
+        // DEB-11353 (phase 161 amendment, FR-SUB1-3) — the client also renders an embedded WebVTT track; without it a WebVTT track is sideloaded.
+        embedWebvttSubs: Boolean = false,
         // R265 (FR-R265-8) — text subtitles ride the HLS manifest (the client asked for them there, see
         // ClientCapabilities.hlsSubtitles); the same condition deviceProfile() uses to ask Jellyfin for it.
         hlsSubtitles: Boolean = false,
@@ -2672,7 +2674,7 @@ class PlaybackService(
                     // Phase 161 / R209: this exact stream is already natively available in-container —
                     // never ALSO sideload it (see this function's own doc). Never true for an external
                     // (sidecar-file) stream — R209 — since it was never muxed in to begin with.
-                    (s.isTextSubtitleStream || isTextSubCodec(s.codec)) && embedContainerSubs && !s.isExternal -> SubTrack(
+                    (s.isTextSubtitleStream || isTextSubCodec(s.codec)) && embedContainerSubs && !s.isExternal && (embedWebvttSubs || !isWebvttCodec(s.codec)) -> SubTrack(
                         index = s.index,
                         language = s.language,
                         label = s.displayTitle ?: s.title,
@@ -2935,7 +2937,7 @@ class PlaybackService(
         // 2026-09-24 — this path serves an un-burn AND a plain audio switch (R284), and cannot tell them
         // apart; it used to log every one of them as "un-burn", which misread the soveværelse-TV sweep.
         Logger.info("PlaybackInfo(restream, no burn-in): item=$jellyfinId audio=${askedAudio ?: "default"} directPlay=${source?.supportsDirectPlay} transcode=$needsTranscode", "tv")
-        val subtitles = buildSubtracks(itemDetail, jellyfinId, jellyfinBase, token, embedContainerSubs = !needsTranscode && negotiatedCaps.supportsEmbeddedTextSubs, hlsSubtitles = negotiatedCaps.hlsOnly && negotiatedCaps.hlsSubtitles)
+        val subtitles = buildSubtracks(itemDetail, jellyfinId, jellyfinBase, token, embedContainerSubs = !needsTranscode && negotiatedCaps.supportsEmbeddedTextSubs, embedWebvttSubs = negotiatedCaps.supportsEmbeddedWebvttSubs, hlsSubtitles = negotiatedCaps.hlsOnly && negotiatedCaps.hlsSubtitles)
 
         val startResult = playbackTracker.started(device, jellyfinId, positionMs, playbackInfo?.playSessionId)
         startResult.superseded?.let { old ->
@@ -3157,6 +3159,8 @@ internal fun embeddedSubtitleOrder(streams: List<dev.jellystructure.auth.Jellyfi
     val embedded = streams.filter { it.type.equals("Subtitle", ignoreCase = true) && !it.isExternal }.sortedBy { it.index }
     return embedded.indexOfFirst { it.index == jellyfinIndex }.takeIf { it >= 0 }
 }
+
+internal fun isWebvttCodec(c: String?): Boolean = (c?.lowercase()) in setOf("webvtt", "vtt")
 
 internal fun isTextSubCodec(c: String?): Boolean =
     (c?.lowercase()) in setOf("subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text", "text")
