@@ -138,6 +138,18 @@ Tests: `MpvPlayerTest` — the locale helper turns a non-"C" `LC_NUMERIC` back t
 a failed item, `loaded` true, a non-network error and the log line; where libmpv exists, a player is made under the session's
 locale. On-device: a Linux desktop in a regional locale plays a song with the position moving (QA).
 
+**Amendment 2026-12-28 (DEB-11308) — FR-R335-13 — A machine with no sound device keeps the app open.**
+Found beside DEB-11265 in the Fedora container (no audio device; software render): after an episode played for about 100 s,
+Escape out of the player ended the whole process, the output's last line `../misc/dispatch.c:68: queue_dtor: Assertion
+`!queue->lock_requests' failed.` just after ALSA/JACK "cannot find card 0" / "jack server is not running" — a native abort
+while mpv's audio output was torn down. With a silent PipeWire sink the same steps left the app running, so the abort needs a
+machine with no audio output; the exact cause inside libmpv is not measured. What this adds, for films and for music:
+1. **The engine sets `audio-fallback-to-null=yes` on every player**, so when no output opens mpv plays on its own null output
+   (the film plays silent, the clock runs) instead of leaving audio half-initialised. `ravilo.mpv.ao` still wins where set.
+Tests: `MpvPlayerTest` — a film's and a song's player both set the option. On-device: a Linux machine or container with no sound
+device plays an episode for 30 s, Escape returns to the series page and the app stays open (QA); whether the abort is gone is
+decided there, not by the unit test.
+
 ## Out of scope
 
 The Inhibit portal and MPRIS (**R336**) · AirPlay/Cast from Linux beyond what R330's JmDNS path already gives · HDR

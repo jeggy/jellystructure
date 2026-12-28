@@ -121,4 +121,31 @@ class MpvPlayerTest {
             assertFalse(p.loaded)
         } finally { System.setOut(out) }
     }
+
+    /** DEB-11308 (FR-R335-13) — a libmpv that makes a handle, records every option, and refuses to initialise. */
+    private fun recordingLibmpv(options: MutableList<Pair<String, String>>): MpvLib = Proxy.newProxyInstance(MpvLib::class.java.classLoader, arrayOf(MpvLib::class.java)) { _, m, args ->
+        when (m.name) {
+            "mpv_create" -> com.sun.jna.Pointer(1)
+            "mpv_set_option_string" -> { options += (args[1] as String) to (args[2] as String); 0 }
+            "mpv_initialize" -> -1
+            else -> when (m.returnType) {
+                java.lang.Long.TYPE -> 0L
+                Integer.TYPE -> 0
+                java.lang.Double.TYPE -> 0.0
+                java.lang.Boolean.TYPE -> false
+                else -> null
+            }
+        }
+    } as MpvLib
+
+    @Test
+    fun `a film and a song both fall back to the null audio output when no sound device opens`() {
+        for (audioOnly in listOf(false, true)) {
+            val options = mutableListOf<Pair<String, String>>()
+            val p = MpvPlayer(audioOnly = audioOnly, lib = recordingLibmpv(options))
+            p.load("https://example.invalid/x")
+            p.release()
+            assertTrue("audio-fallback-to-null" to "yes" in options, "audioOnly=$audioOnly: $options")
+        }
+    }
 }

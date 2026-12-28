@@ -73,6 +73,7 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
         opt("keep-open", "yes")
         opt("idle", "yes")
         opt("audio-client-name", "Ravilo")
+        opt("audio-fallback-to-null", "yes")   // DEB-11308: no sound device is a silent film, not an audio output torn down half-open
         System.getProperty("ravilo.mpv.ao")?.let { opt("ao", it) }
         opt("cache", "yes")
         opt("demuxer-max-bytes", "600MiB")
