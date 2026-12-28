@@ -83,8 +83,8 @@ tracking. Do not introduce a fourth family, and do not swap a role.
   drawn round it and nothing glows.** A button has no edge at rest — a secondary rests on a soft fill,
   `text` at 14 % — so focus turns one fill into another and two strokes are never drawn. Controls grow
   1.05, anything in a row of pictures 1.10, rows, cells and fields not at all; whatever rests on the
-  gutter grows away from it. A picture has no face: [its label becomes the white plate · or: it takes
-  one 3 dp white line flush inside its edge — whichever the owner picks]. No control is white at rest,
+  gutter grows away from it. A picture has no face: it takes one 3 dp line in the theme's ring colour,
+  flush inside its edge, no glow, its label as it rests (the owner, 2026-12-28). No control is white at rest,
   and selected is a ✓, a bar or a radio as well as a fill. A third treatment needs a reason in the
   report. A computer and the web keep their 2 dp keyboard ring (R337) until a round draws them.
 - **Hover is not available on a TV and not reliable on a phone.** Any affordance that only appears on

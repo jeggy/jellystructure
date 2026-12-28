@@ -1581,9 +1581,8 @@ body.fd-line #chrome { bottom: 122px; }
 
    Scoped to #stage, the element Ravilo TV.html mounts the app in, so it wins over every rule above
    whatever their order, and the directions pages that link this file keep the looks they argued.
-   NOT HERE: the picture answer (tiles, episode stills, cast faces, profile avatars, the top-bar avatar)
-   is the owner's open pick — b · white caption, recommended, or a · white edge — so those keep the
-   rules above until it is answered.
+   PICTURES take the owner's answer (2026-12-28, "theme coloured edge"): one 3 dp line in the theme's
+   ring colour flush inside the picture's edge, no gap, no glow, no plate; the label stays as it rests.
    ================================================================================================ */
 #stage { --face: var(--ink); --face-ink: #0a0c13; --face-soft: rgba(10,12,19,.72);
   --accent-dim: #3c2c8a; --on-accent-dim: #fff; --rest-soft: rgba(243,244,251,.14); --plate-rest: #7e818c; }
@@ -1640,6 +1639,18 @@ body.fd-line #chrome { bottom: 122px; }
 #stage .rs-chip.armed.focused { box-shadow: none; }
 /* the keyboard has no hover; its keys are controls */
 #stage .key.focused { transform: scale(1.05); }
+
+/* ---- PICTURES: grow 1.10, one 3 dp line in --ring flush inside the picture's own edge. An outline with a
+   negative offset paints over the picture's own content (an inset shadow would sit under an <img>) and
+   follows the corner radius. No glow, nothing outside; the label keeps its resting ink. ---------------- */
+#stage .tile.focused, #stage .rtile.focused, #stage .up-card.focused, #stage .ep-play.focused, #stage .cast.focused, #stage .prof.focused { transform: scale(1.10); }
+#stage .tile.focused .art, #stage .rtile.focused .rposter .art, #stage .up-card.focused .up-art, #stage .ep-play.focused .ep-still,
+#stage .cast.focused .cast-av, #stage .prof.focused .pic, #stage .avatar.focused {
+  border-color: transparent; box-shadow: none; outline: 6px solid var(--ring); outline-offset: -6px; transform: none; }
+#stage .avatar.focused { transform: scale(1.05); }
+#stage .tile.focused .label, #stage .rtile.focused .label, #stage .ep-play.focused .ep-t, #stage .prof.focused .nm { color: var(--ink-soft); }
+/* See all is not a picture: the white face, grown with its row (above) */
+#stage .tile.seeall.focused .art { outline: none; }
 
 /* motion: 150 ms on the arrive curve, colour, fill and scale together; no spring. Reduced: jumps to its end value. */
 #stage .btn, #stage .gchip, #stage .facet, #stage .spill, #stage .key, #stage .srcchip, #stage .dtab, #stage .dpill, #stage .navitem, #stage .dseg {
