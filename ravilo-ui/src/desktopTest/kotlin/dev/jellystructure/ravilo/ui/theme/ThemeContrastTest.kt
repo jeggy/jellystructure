@@ -58,10 +58,34 @@ class ThemeContrastTest {
         }
     }
 
-    @Test fun `the other three themes keep their two fills and inks`() {
-        for ((name, c) in themes.filter { it.first in listOf("Aurora", "Noir", "Graphite") }) {
-            assertTrue(c.primaryRest == c.accentDim, "$name rests on accentDim")
-            assertTrue(c.onAccentDim == c.onAccent, "$name has one ink")
+    @Test fun `the other three themes rest on their dim accent`() {
+        for ((name, c) in themes.filter { it.first in listOf("Aurora", "Noir", "Graphite") }) assertTrue(c.primaryRest == c.accentDim, "$name rests on accentDim")
+    }
+
+    @Test fun `Aurora and Graphite have one ink and Noir's dim ink is white`() {
+        for ((name, c) in themes.filter { it.first in listOf("Aurora", "Graphite") }) assertTrue(c.onAccentDim == c.onAccent, "$name has one ink")
+        assertTrue(NoirColors.onAccentDim == Color.White, "DEB-11327 (FR-6) — Noir's label on its dim amber is white")
+    }
+
+    /** DEB-11327 (FR-6) — the label on the dim accent reads at 4.5 : 1 in every theme: on the fill a primary button rests on, and on `accentDim` itself wherever a chip is drawn on it. */
+    @Test fun `onAccentDim reads at 4_5 to 1 on the dim accent in every theme`() {
+        for ((name, c) in themes) {
+            val onRest = ratio(c.onAccentDim, c.primaryRest)
+            assertTrue(onRest >= 4.5, "$name: onAccentDim on primaryRest is %.2f : 1".format(onRest))
+            // Daylight's accentDim is a pale tint a chip never carries a white label on (its primary rests on the accent): that pair is the chip piece's.
+            if (name != "Daylight") {
+                val onDim = ratio(c.onAccentDim, c.accentDim)
+                assertTrue(onDim >= 4.5, "$name: onAccentDim on accentDim is %.2f : 1".format(onDim))
+            }
+        }
+    }
+
+    /** DEB-11327 (FR-1) — the ink on the white face (the theme's `text`, 17.5 : 1 or better on the dark themes). */
+    @Test fun `faceInk reads at 4_5 to 1 on the face in every theme`() {
+        for ((name, c) in themes) {
+            val r = ratio(c.faceInk, c.text)
+            println("%-9s faceInk on the face %.2f : 1".format(name, r))
+            assertTrue(r >= 4.5, "$name: faceInk on text is %.2f : 1".format(r))
         }
     }
 }

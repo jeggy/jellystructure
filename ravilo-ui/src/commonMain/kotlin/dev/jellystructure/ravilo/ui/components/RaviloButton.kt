@@ -1,6 +1,11 @@
 package dev.jellystructure.ravilo.ui.components
 
 import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
+import dev.jellystructure.ravilo.ui.focus.SECONDARY_REST_ALPHA
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
@@ -44,7 +49,14 @@ import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 
-enum class ButtonStyle { PRIMARY, GHOST }
+/**
+ * [DESTRUCTIVE] and [NEUTRAL] (DEB-11327, FR-2) are drawn by the TV layout only: Sign out and the confirm in its dialog rest on red with a white label,
+ * and the dialog's *Cancel* on `surfaceVariant`. The phone and the desktop keep drawing those two as they always have (they do not call these).
+ */
+enum class ButtonStyle { PRIMARY, GHOST, DESTRUCTIVE, NEUTRAL }
+
+/** FR-2 — the destructive button's resting fill. */
+val DestructiveRest = Color(0xFFE0393A)
 
 @Composable
 fun RaviloButton(
@@ -62,7 +74,17 @@ fun RaviloButton(
     onUp: (() -> Unit)? = null,
     onDown: (() -> Unit)? = null,
     onSelect: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+    // DEB-11327 (FR-1, FR-10) — a TV button that stands on a picture (the title page's hero row over the backdrop) casts the face's 12 dp shadow in focus.
+    standsOnPicture: Boolean = false,
+    // DEB-11327 (FR-1) — where the focused face grows from, across its width (0 = the left edge): the hero row's first button grows away from the gutter.
+    growOriginX: Float = 0.5f,
 ) {
+    // DEB-11327 (FR-1, FR-2) — the TV layout draws the one focus look: a white face, a dark label, nothing outside it.
+    if (LocalLayoutFamily.current == LayoutFamily.TV) {
+        FaceButton(label, focusRequester, style, modifier, leading, progress, onFocused, onLeft, onRight, onUp, onDown, onSelect, onBack, standsOnPicture, growOriginX)
+        return
+    }
     val colors = RaviloTheme.colors
     val sora = Sora
     val density = LocalDensity.current
@@ -101,7 +123,7 @@ fun RaviloButton(
                 focusRequester = focusRequester,
                 onFocused = { focused = true; onFocused() },
                 onBlurred = { focused = false },
-                onLeft = onLeft, onRight = onRight, onUp = onUp, onDown = onDown, onSelect = onSelect,
+                onLeft = onLeft, onRight = onRight, onUp = onUp, onDown = onDown, onSelect = onSelect, onBack = onBack,
             ),
             contentAlignment = Alignment.Center,
             propagateMinConstraints = true,   // a caller's minimum width is the pill's (R295's rule)
@@ -128,7 +150,7 @@ fun RaviloButton(
             focusRequester = focusRequester,
             onFocused = { focused = true; onFocused() },
             onBlurred = { focused = false },
-            onLeft = onLeft, onRight = onRight, onUp = onUp, onDown = onDown, onSelect = onSelect,
+            onLeft = onLeft, onRight = onRight, onUp = onUp, onDown = onDown, onSelect = onSelect, onBack = onBack,
         ),
         contentAlignment = Alignment.Center,
         // R295 (FR-R295-4) — a caller's min width (the detail page's Play/Resume is widthIn(min = 200.dp))
@@ -176,6 +198,54 @@ fun RaviloButton(
             15.sp, sora, leading, progress,
         )
     }
+    }
+}
+
+/**
+ * DEB-11327 (FR-1, FR-2) — the TV layout's button. At rest the primary is `primaryRest` with `onAccentDim`, a ghost is `text` at [SECONDARY_REST_ALPHA]
+ * with no edge, a neutral one `surfaceVariant`, a destructive one [DestructiveRest] with a white label. In focus every style is the white face with a
+ * [RaviloColors.faceInk] label, grown [GROW_CONTROL], with nothing outside it. The focusable outer box keeps a constant layout size; the growth runs
+ * draw-only on the inner one, so the actions row never chases it (R42/R43).
+ */
+@Composable
+private fun FaceButton(
+    label: String, focusRequester: FocusRequester?, style: ButtonStyle, modifier: Modifier, leading: (@Composable (tint: Color) -> Unit)?, progress: Float?,
+    onFocused: () -> Unit, onLeft: (() -> Unit)?, onRight: (() -> Unit)?, onUp: (() -> Unit)?, onDown: (() -> Unit)?, onSelect: (() -> Unit)?, onBack: (() -> Unit)?,
+    standsOnPicture: Boolean, growOriginX: Float,
+) {
+    val colors = RaviloTheme.colors
+    var focused by rememberFocusVisual()
+    val shape = remember { RoundedCornerShape(10.dp) }
+    val rest = when (style) {
+        ButtonStyle.PRIMARY -> colors.primaryRest
+        ButtonStyle.GHOST -> colors.text.copy(alpha = SECONDARY_REST_ALPHA)
+        ButtonStyle.NEUTRAL -> colors.surfaceVariant
+        ButtonStyle.DESTRUCTIVE -> DestructiveRest
+    }
+    val restInk = when (style) {
+        ButtonStyle.PRIMARY -> colors.onAccentDim
+        ButtonStyle.GHOST, ButtonStyle.NEUTRAL -> colors.text
+        ButtonStyle.DESTRUCTIVE -> Color.White
+    }
+    val face = rememberFocusFace(focused, shape, rest, colors.text, GROW_CONTROL, growOriginX, if (standsOnPicture) 12.dp else 0.dp)
+    Box(
+        modifier = modifier.dpadFocusable(
+            focusRequester = focusRequester,
+            onFocused = { focused = true; onFocused() },
+            onBlurred = { focused = false },
+            onLeft = onLeft, onRight = onRight, onUp = onUp, onDown = onDown, onSelect = onSelect, onBack = onBack,
+        ),
+        contentAlignment = Alignment.Center,
+        propagateMinConstraints = true,   // R295 (FR-R295-4) — a caller's minimum width is the visible pill's
+    ) {
+        Box(
+            // R350 (FR-R350-17) — what is drawn, for the walk tests: the face is painted while focus is shown.
+            Modifier.then(face.modifier).semantics { focusRingShown = focused }.heightIn(min = 44.dp).padding(horizontal = 18.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            // The label is drawn once, in `restInk`, and the face's ink is laid over it: it eases with the face and recomposes nothing.
+            Box(face.inkedBy(restInk, colors.faceInk)) { ButtonLabel(label, restInk, 15.sp, Sora, leading, progress) }
+        }
     }
 }
 

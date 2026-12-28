@@ -385,7 +385,7 @@ internal fun SeriesTabsLoaded(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (playTarget != null) RaviloButton(
                     label = playLabel, focusRequester = playFR, style = ButtonStyle.PRIMARY, progress = resumeProgress,
-                    modifier = Modifier.widthIn(min = 220.dp).testTag(SeriesDetailTags.PLAY),
+                    modifier = Modifier.widthIn(min = 220.dp).testTag(SeriesDetailTags.PLAY), standsOnPicture = true, growOriginX = 0f,
                     onFocused = { lastButton = playFR }, onUp = toBar, onDown = toTabs,
                     onSelect = {
                         val (epId, sIdx) = playTarget
@@ -396,34 +396,35 @@ internal fun SeriesTabsLoaded(
                 ) else Text(str("detail.no_episodes"), color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.testTag(SeriesDetailTags.NO_EPISODES))
                 if (onAnother != null) RaviloButton(
                     label = str("detail.another"), focusRequester = anotherFR, style = ButtonStyle.GHOST,
-                    modifier = Modifier.widthIn(min = 150.dp).testTag(SeriesDetailTags.ANOTHER),
+                    modifier = Modifier.widthIn(min = 150.dp).testTag(SeriesDetailTags.ANOTHER), standsOnPicture = true, growOriginX = if (playTarget == null) 0f else 0.5f,
                     onFocused = { lastButton = anotherFR }, onUp = toBar, onDown = toTabs, onSelect = onAnother,
                 )
                 // FR-28 — *Shuffle* is a hero button after the primary (after *Another one* on a *Surprise me* page), a glyph and its word.
                 if (SeriesHeroButton.SHUFFLE in heroRow.buttons) RaviloButton(
                     label = str("detail.shuffle"), focusRequester = shuffleFR, style = ButtonStyle.GHOST,
                     leading = { tint -> dev.jellystructure.ravilo.ui.components.ShuffleGlyph(tint, 16.dp) },
-                    modifier = Modifier.testTag(TitleTabsTags.SHUFFLE),
+                    modifier = Modifier.testTag(TitleTabsTags.SHUFFLE), standsOnPicture = true, growOriginX = if (playTarget == null && onAnother == null) 0f else 0.5f,
                     onFocused = { lastButton = shuffleFR }, onUp = toBar, onDown = toTabs, onSelect = startShuffle,
                 )
                 RaviloButton(
                     label = if (favorite) str("detail.in_my_list") else "+ ${str("nav.my_list")}",
                     focusRequester = if (playTarget == null) playFR else myListFR, style = ButtonStyle.GHOST,
                     leading = if (favorite) { tint -> CheckGlyph(tint, 16.dp) } else null,
-                    modifier = Modifier.testTag(TitleTabsTags.MY_LIST),
+                    modifier = Modifier.testTag(TitleTabsTags.MY_LIST), standsOnPicture = true,
+                    growOriginX = if (playTarget == null && onAnother == null && SeriesHeroButton.SHUFFLE !in heroRow.buttons) 0f else 0.5f,
                     onFocused = { lastButton = if (playTarget == null) playFR else myListFR }, onUp = toBar, onDown = toTabs,
                     onSelect = { onMarkFavorite(!favorite) },
                 )
                 if (SeriesHeroButton.TRAILER in heroRow.buttons) RaviloButton(
                     label = "▷ ${str("action.trailer")}", focusRequester = trailerFR, style = ButtonStyle.GHOST,
-                    modifier = Modifier.widthIn(min = 130.dp).testTag(TitleTabsTags.TRAILER),
+                    modifier = Modifier.widthIn(min = 130.dp).testTag(TitleTabsTags.TRAILER), standsOnPicture = true,
                     onFocused = { lastButton = trailerFR }, onUp = toBar, onDown = toTabs, onSelect = { showTrailer = true },
                 )
                 // FR-4 — a series with no Continue Watching item has no More at all (unless Trailer moved into it, FR-28).
                 val moreWord = str("action.more")
                 if (SeriesHeroButton.MORE in heroRow.buttons) RaviloButton(
                     label = "⋯ $moreWord", focusRequester = moreFR, style = ButtonStyle.GHOST,
-                    modifier = Modifier.widthIn(min = 120.dp).anchoredTo(anchor).testTag(TitleTabsTags.MORE).semantics { contentDescription = moreWord },
+                    modifier = Modifier.widthIn(min = 120.dp).anchoredTo(anchor).testTag(TitleTabsTags.MORE).semantics { contentDescription = moreWord }, standsOnPicture = true,
                     onFocused = { lastButton = moreFR }, onUp = toBar, onDown = toTabs, onSelect = { moreOpen = true },
                 )
             }

@@ -193,28 +193,28 @@ internal fun MovieTabsLoaded(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RaviloButton(
                     label = playLabel, focusRequester = playFR, style = ButtonStyle.PRIMARY, progress = progress,
-                    modifier = Modifier.widthIn(min = 200.dp).testTag("movie-play"),
+                    modifier = Modifier.widthIn(min = 200.dp).testTag("movie-play"), standsOnPicture = true, growOriginX = 0f,
                     onFocused = { lastButton = playFR }, onUp = toBar, onDown = toTabs,
                     onSelect = { park(DetailReturnFocus.Play); onPlay(detail) },
                 )
                 if (onAnother != null) RaviloButton(
-                    label = str("detail.another"), focusRequester = anotherFR, style = ButtonStyle.GHOST, modifier = Modifier.widthIn(min = 150.dp),
+                    label = str("detail.another"), focusRequester = anotherFR, style = ButtonStyle.GHOST, modifier = Modifier.widthIn(min = 150.dp), standsOnPicture = true,
                     onFocused = { lastButton = anotherFR }, onUp = toBar, onDown = toTabs, onSelect = onAnother,
                 )
                 RaviloButton(
                     label = if (favorite) str("detail.in_my_list") else "+ ${str("nav.my_list")}", focusRequester = myListFR, style = ButtonStyle.GHOST,
                     leading = if (favorite) { tint -> CheckGlyph(tint, 16.dp) } else null,
-                    modifier = Modifier.testTag(TitleTabsTags.MY_LIST),
+                    modifier = Modifier.testTag(TitleTabsTags.MY_LIST), standsOnPicture = true,
                     onFocused = { lastButton = myListFR }, onUp = toBar, onDown = toTabs, onSelect = { onMarkFavorite(!favorite) },
                 )
                 if (detail.trailer != null) RaviloButton(
                     label = "▷ ${str("action.trailer")}", focusRequester = trailerFR, style = ButtonStyle.GHOST,
-                    modifier = Modifier.widthIn(min = 130.dp).testTag(TitleTabsTags.TRAILER),
+                    modifier = Modifier.widthIn(min = 130.dp).testTag(TitleTabsTags.TRAILER), standsOnPicture = true,
                     onFocused = { lastButton = trailerFR }, onUp = toBar, onDown = toTabs, onSelect = { showTrailer = true },
                 )
                 RaviloButton(
                     label = "⋯ $moreWord", focusRequester = moreFR, style = ButtonStyle.GHOST,
-                    modifier = Modifier.widthIn(min = 120.dp).anchoredTo(anchor).testTag(TitleTabsTags.MORE).semantics { contentDescription = moreWord },
+                    modifier = Modifier.widthIn(min = 120.dp).anchoredTo(anchor).testTag(TitleTabsTags.MORE).semantics { contentDescription = moreWord }, standsOnPicture = true,
                     onFocused = { lastButton = moreFR }, onUp = toBar, onDown = toTabs, onSelect = { moreOpen = true },
                 )
             }

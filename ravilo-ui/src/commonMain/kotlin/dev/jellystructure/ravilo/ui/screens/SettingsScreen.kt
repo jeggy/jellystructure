@@ -72,6 +72,10 @@ import dev.jellystructure.ravilo.ui.seams.windowDragArea
 import dev.jellystructure.ravilo.ui.theme.LocalCompact
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.components.RaviloButton
+import dev.jellystructure.ravilo.ui.components.ButtonStyle
 import dev.jellystructure.shared.tv.RaviloConfig
 import dev.jellystructure.shared.tv.Skin
 import dev.jellystructure.shared.tv.TvApiClient
@@ -1017,39 +1021,50 @@ fun ConfirmOverlay(title: String, description: String, confirmLabel: String, onC
             Text(description, color = colors.textSecondary, fontSize = 14.sp)
             Spacer(Modifier.height(28.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                var cancelFocused by rememberFocusVisual()
-                Box(
-                    modifier = Modifier
-                        .background(colors.surfaceVariant, RoundedCornerShape(8.dp))
-                        .focusRing(cancelFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
-                        .dpadFocusable(
-                            focusRequester = cancelFR,
-                            onFocused = { cancelFocused = true },
-                            onBlurred = { cancelFocused = false },
-                            onRight = { runCatching { confirmFR.requestFocus() } },
-                            onSelect = onCancel,
-                            onBack = onCancel,
-                        )
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                ) { Text(str("action.cancel"), color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                var confirmFocused by rememberFocusVisual()
-                Box(
-                    modifier = Modifier
-                        .background(Color(0xFFE0393A), RoundedCornerShape(8.dp))
-                        .focusRing(confirmFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
-                        .dpadFocusable(
-                            focusRequester = confirmFR,
-                            onFocused = { confirmFocused = true },
-                            onBlurred = { confirmFocused = false },
-                            onLeft = { runCatching { cancelFR.requestFocus() } },
-                            onSelect = onConfirm,
-                            onBack = onCancel,
-                        )
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                ) { Text(confirmLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                DialogButton(
+                    str("action.cancel"), danger = false, focusRequester = cancelFR,
+                    onRight = { runCatching { confirmFR.requestFocus() } }, onSelect = onCancel, onBack = onCancel,
+                )
+                DialogButton(
+                    confirmLabel, danger = true, focusRequester = confirmFR,
+                    onLeft = { runCatching { cancelFR.requestFocus() } }, onSelect = onConfirm, onBack = onCancel,
+                )
             }
         }
     }
+}
+
+/**
+ * DEB-11327 (FR-2) — a dialog's *Cancel* ([danger] false) or its destructive confirm ([danger] true). The TV layout draws the one focus look through
+ * [RaviloButton]: *Cancel* rests on `surfaceVariant`, the confirm on red with a white label, and the focused one is the white face. The phone and the
+ * desktop keep the boxes they always drew.
+ */
+@Composable
+private fun DialogButton(
+    label: String, danger: Boolean, focusRequester: FocusRequester,
+    onUp: (() -> Unit)? = null, onLeft: (() -> Unit)? = null, onRight: (() -> Unit)? = null, onSelect: () -> Unit, onBack: () -> Unit,
+) {
+    if (LocalLayoutFamily.current == LayoutFamily.TV) {
+        RaviloButton(
+            label, focusRequester, if (danger) ButtonStyle.DESTRUCTIVE else ButtonStyle.NEUTRAL,
+            onUp = onUp, onLeft = onLeft, onRight = onRight, onSelect = onSelect, onBack = onBack,
+        )
+        return
+    }
+    val colors = RaviloTheme.colors
+    var focused by rememberFocusVisual()
+    Box(
+        modifier = Modifier
+            .background(if (danger) Color(0xFFE0393A) else colors.surfaceVariant, RoundedCornerShape(8.dp))
+            .focusRing(focused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
+            .dpadFocusable(
+                focusRequester = focusRequester,
+                onFocused = { focused = true },
+                onBlurred = { focused = false },
+                onUp = onUp, onLeft = onLeft, onRight = onRight, onSelect = onSelect, onBack = onBack,
+            )
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+    ) { Text(label, color = if (danger) Color.White else colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 /**
@@ -1107,43 +1122,14 @@ fun SignOutChoiceOverlay(displayName: String, onCancel: () -> Unit, onOnly: () -
             )
             Spacer(Modifier.height(26.dp))
             Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                var cancelFocused by rememberFocusVisual()
-                Box(
-                    modifier = Modifier
-                        .background(colors.surfaceVariant, RoundedCornerShape(8.dp))
-                        .focusRing(cancelFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
-                        .dpadFocusable(
-                            focusRequester = cancelFR,
-                            onFocused = { cancelFocused = true },
-                            onBlurred = { cancelFocused = false },
-                            onUp = { allFR.requestFocus() },
-                            onRight = { runCatching { confirmFR.requestFocus() } },
-                            onSelect = onCancel,
-                            onBack = onCancel,
-                        )
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                ) { Text(str("action.cancel"), color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                var confirmFocused by rememberFocusVisual()
-                Box(
-                    modifier = Modifier
-                        .background(Color(0xFFE0393A), RoundedCornerShape(8.dp))
-                        .focusRing(confirmFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
-                        .dpadFocusable(
-                            focusRequester = confirmFR,
-                            onFocused = { confirmFocused = true },
-                            onBlurred = { confirmFocused = false },
-                            onUp = { allFR.requestFocus() },
-                            onLeft = { runCatching { cancelFR.requestFocus() } },
-                            onSelect = confirm,
-                            onBack = onCancel,
-                        )
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        str(if (everyone) "signout.yes_all" else "settings.sign_out_yes"),
-                        color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                DialogButton(
+                    str("action.cancel"), danger = false, focusRequester = cancelFR,
+                    onUp = { allFR.requestFocus() }, onRight = { runCatching { confirmFR.requestFocus() } }, onSelect = onCancel, onBack = onCancel,
+                )
+                DialogButton(
+                    str(if (everyone) "signout.yes_all" else "settings.sign_out_yes"), danger = true, focusRequester = confirmFR,
+                    onUp = { allFR.requestFocus() }, onLeft = { runCatching { cancelFR.requestFocus() } }, onSelect = confirm, onBack = onCancel,
+                )
             }
         }
     }
@@ -1613,25 +1599,35 @@ private fun SettingsContent(
         }
         Spacer(Modifier.height(16.dp))
     }
-    var focused by rememberFocusVisual()
-    Box(
-        modifier = Modifier
-            .background(colors.surfaceVariant, RoundedCornerShape(8.dp))
-            .focusRing(focused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
-            .dpadFocusable(
-                focusRequester = signOutFR,
-                onFocused = { focused = true },
-                // Bug fix (found via live TV testing) — onBlurred was never wired; Sign out's focus
-                // ring would have stuck the same way ToggleRow's did.
-                onBlurred = { focused = false },
-                onUp = { aboveSignOutFR.requestFocus() },
-                onDown = if (dev.jellystructure.ravilo.ui.isTvPlatform) ({ aboutFR.requestFocus() }) else null,
-                onSelect = onSignOut,
-            )
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(str("profile.sign_out"), color = colors.text, fontSize = 14.sp)
+    // DEB-11327 (FR-2) — on the TV Sign out rests on red and takes the white face in focus; the phone keeps its row.
+    if (LocalLayoutFamily.current == LayoutFamily.TV) {
+        RaviloButton(
+            str("profile.sign_out"), signOutFR, ButtonStyle.DESTRUCTIVE,
+            onUp = { aboveSignOutFR.requestFocus() },
+            onDown = if (dev.jellystructure.ravilo.ui.isTvPlatform) ({ aboutFR.requestFocus() }) else null,
+            onSelect = onSignOut,
+        )
+    } else {
+        var focused by rememberFocusVisual()
+        Box(
+            modifier = Modifier
+                .background(colors.surfaceVariant, RoundedCornerShape(8.dp))
+                .focusRing(focused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
+                .dpadFocusable(
+                    focusRequester = signOutFR,
+                    onFocused = { focused = true },
+                    // Bug fix (found via live TV testing) — onBlurred was never wired; Sign out's focus
+                    // ring would have stuck the same way ToggleRow's did.
+                    onBlurred = { focused = false },
+                    onUp = { aboveSignOutFR.requestFocus() },
+                    onDown = if (dev.jellystructure.ravilo.ui.isTvPlatform) ({ aboutFR.requestFocus() }) else null,
+                    onSelect = onSignOut,
+                )
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(str("profile.sign_out"), color = colors.text, fontSize = 14.sp)
+        }
     }
 
     // R340 (FR-R340-2) — the separate "Unpair this TV" section is gone: Sign out above asks whom, and

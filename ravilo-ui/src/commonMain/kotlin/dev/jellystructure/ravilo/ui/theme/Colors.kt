@@ -48,6 +48,9 @@ data class RaviloColors(
     // resting fill (Daylight rests on its accent, since white on its pale accentDim was 1.29 : 1). Both default to today's.
     val onAccentDim: Color = onAccent,
     val primaryRest: Color = accentDim,
+    // DEB-11327 (FR-1) — the ink on the TV's white face ([text] in focus): the player's `CalmFaceInk`. Daylight's [text] is near-black, so the
+    // face there is dark and its ink is the page's white.
+    val faceInk: Color = Color(0xFF0A0C13),
 )
 
 val AuroraColors = RaviloColors(
@@ -102,6 +105,7 @@ val NoirColors = RaviloColors(
     accent          = Color(0xFFF5B542),
     accentDim       = Color(0xFF7A5B1F),
     onAccent        = Color(0xFF08070A),
+    onAccentDim     = Color(0xFFFFFFFF),   // DEB-11327 (FR-6) — 6.28 : 1 on accentDim (onAccent was 3.20 : 1)
     text            = Color(0xFFF7F3EA),
     textSecondary   = Color(0xFFC7BFAE),
     textDim         = Color(0xFF807868),
@@ -171,6 +175,7 @@ val DaylightColors = RaviloColors(
     bad             = Color(0xFFB3242C),
     warning         = Color(0xFF8A5A00),
     warningRule     = Color(0xFFC98A12),
+    faceInk         = Color(0xFFFBFBFD),   // DEB-11327 (FR-1) — the face is Daylight's dark `text`; this is its page white
 )
 
 /**
