@@ -59,6 +59,10 @@ import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.seams.reportTextFieldFocus
 import dev.jellystructure.ravilo.ui.seams.safeAreaPadding
+import dev.jellystructure.ravilo.ui.components.RaviloButton
+import dev.jellystructure.ravilo.ui.components.ButtonStyle
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 
@@ -262,6 +266,7 @@ fun ServerSetupScreen(
 
             // URL input — R349 (FR-R349-7): a focusable frame around the field. Focused, it shows a thick focus ring
             // and waits; OK makes the field editable and the system keyboard opens. Leaving the field ends editing.
+            val addressTv = LocalLayoutFamily.current == LayoutFamily.TV
             val addressShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)
             // The warning belongs to the field: 10 dp from it, while the column's own gap is 20 (FR-4's measurements).
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -270,7 +275,8 @@ fun ServerSetupScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .keepInViewWhileFocused()   // R349 (FR-R349-2)
-                    .focusRing(addressHasFocus, addressShape, colors.focusRing, 3.dp)
+                    // DEB-11330 (FR-4) — on the TV the focused address is the white face (below), so the 3 dp ring is the other layouts'.
+                    .then(if (addressTv) Modifier else Modifier.focusRing(addressHasFocus, addressShape, colors.focusRing, 3.dp))
                     .onFocusChanged { addressHasFocus = it.hasFocus }
                     .testTag(ServerSetupTags.ADDRESS)
                     .dpadFocusable(
@@ -309,16 +315,16 @@ fun ServerSetupScreen(
                     onGo = { connect() },
                 ),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = colors.surfaceVariant,
+                    focusedContainerColor = if (addressTv && addressHasFocus) colors.text else colors.surfaceVariant,
                     unfocusedContainerColor = colors.surfaceVariant,
-                    focusedTextColor = colors.text,
+                    focusedTextColor = if (addressTv) colors.faceInk else colors.text,
                     unfocusedTextColor = colors.text,
-                    focusedLabelColor = colors.accent,
+                    focusedLabelColor = if (addressTv) colors.faceInk else colors.accent,
                     unfocusedLabelColor = colors.textSecondary,
-                    focusedIndicatorColor = colors.accent,
+                    focusedIndicatorColor = if (addressTv) colors.faceInk else colors.accent,
                     unfocusedIndicatorColor = colors.accentDim,
-                    cursorColor = colors.accent,
-                    focusedPlaceholderColor = colors.textSecondary,
+                    cursorColor = if (addressTv) colors.accentDim else colors.accent,
+                    focusedPlaceholderColor = if (addressTv) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary,
                     unfocusedPlaceholderColor = colors.textSecondary,
                 ),
             )
@@ -340,6 +346,17 @@ fun ServerSetupScreen(
 
             // Connect button
             var connectFocused by rememberFocusVisual()
+            // DEB-11330 (FR-4) — on the TV the two buttons are RaviloButtons (rest, white face in focus); the other layouts keep their boxes.
+            if (addressTv) {
+                RaviloButton(
+                    str(if (trying) "receiver.setup_trying" else "receiver.setup_connect"), connectFR,
+                    if (canConnect || trying) ButtonStyle.PRIMARY else ButtonStyle.NEUTRAL,
+                    modifier = Modifier.fillMaxWidth().testTag(ServerSetupTags.CONNECT),
+                    onUp = { (if (warning != null) fixFR else addressFR).requestFocus() },
+                    onDown = if (openApps != null) ({ appsFR.requestFocus() }) else null,
+                    onSelect = connect,
+                )
+            } else
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -373,7 +390,13 @@ fun ServerSetupScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            if (openApps != null) {
+            if (openApps != null && addressTv) {
+                RaviloButton(
+                    str("nav.apps"), appsFR, ButtonStyle.NEUTRAL,
+                    modifier = Modifier.fillMaxWidth().testTag(ServerSetupTags.APPS),
+                    onUp = { connectFR.requestFocus() }, onSelect = openApps,
+                )
+            } else if (openApps != null) {
                 var appsFocused by rememberFocusVisual()
                 Box(
                     modifier = Modifier

@@ -1,8 +1,10 @@
 package dev.jellystructure.ravilo.ui.components
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.i18n.str
 import androidx.compose.animation.core.animateFloatAsState
@@ -50,8 +52,14 @@ fun DetailSynopsis(
     val spec = remember { RaviloMotion.softSpring<Float>() }
     val scale by animateFloatAsState(if (focused) 1.012f else 1f, spec, label = "synopsisScale")
 
+    // DEB-11330 (FR-5) — on the TV the block is a focus stop with no face at rest: its padding is reserved, so in focus the white face fills it and nothing
+    // moves; the text and *More* go `faceInk`, and it does not grow. The other layouts keep the ring and the 1.012 text scale.
+    val shape = RoundedCornerShape(8.dp)
+    val look = rememberRowLook(focused, shape, colors, Color.Transparent,
+        Modifier.focusRing(focused, RoundedCornerShape(2.dp), colors.focusRing, 2.dp, outset = 7.dp, over = false))
     Column(
         modifier = modifier
+            .then(look.surface)
             // R350 (FR-R350-8) — the design's `.hero-syn.dsyn.focused` ring, drawn around the text without moving it
             // (a brighter ink alone was hard to see on a backdrop, and a short synopsis has no "More" to light).
             // DEB-2204 (FR-1) — the same 2 dp ring 6 dp out (outer edge 7 dp, corner 8 dp on its centre line), now eased.
@@ -66,7 +74,8 @@ fun DetailSynopsis(
             onLeft = {},
             onRight = {},
             onSelect = { if (truncated || expanded) expanded = !expanded },
-        ),
+        )
+            .then(if (look.tv) Modifier.padding(horizontal = 10.dp, vertical = 6.dp).then(look.ink()) else Modifier),
     ) {
         Text(
             text = text,
@@ -76,7 +85,7 @@ fun DetailSynopsis(
             maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow },
-            modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+            modifier = if (look.tv) Modifier else Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
         )
         if (truncated || expanded) {
             Spacer(Modifier.height(3.dp))

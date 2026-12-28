@@ -290,7 +290,8 @@ class PersonHeaderPhotoTest {
         assertEquals(1, onAllNodesWithText("Born 14 March 1938", useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals(1, onAllNodesWithText("Died 11 January 2019 (aged 80)", useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals(1, onAllNodesWithText("Sentence number 99 closes the invented biography.", useUnmergedTree = true).fetchSemanticsNodes().size, "the last paragraph is in the panel")
-        assertEquals(26f, bounds(PERSON_PANEL_CLOSE_TAG).height, 0.5f, "FR-5: Close is a 52 px pill")
+        // DEB-11330 (FR-2): Close is focused on open and takes the TV face, grown 1.05 — a 26 dp pill is drawn 27.3 dp tall.
+        assertEquals(26f * 1.05f, bounds(PERSON_PANEL_CLOSE_TAG).height, 0.5f, "FR-5: Close is a 52 px pill, grown 1.05 by the face")
         onNodeWithTag(PERSON_PANEL_CLOSE_TAG).assertIsFocused()
         assertEquals(before, facetY(), 0.5f, "the page under the panel does not move")
     }

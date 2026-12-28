@@ -1,0 +1,43 @@
+package dev.jellystructure.ravilo.ui
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * DEB-11330 (FR-9, one-focus-look-on-the-tv-white-face-no-ring.md) — counted, not guessed. On the TV layout, `focusScaleGlow` and an `outset =` focus ring
+ * are not reached outside the old player. A source scan: every call site is on the list below, and each file on it that is not the old player must route the TV
+ * layout to the face before it gets there.
+ */
+class FocusLookSourceScanTest {
+    private val root: File = listOf("src/commonMain/kotlin", "ravilo-ui/src/commonMain/kotlin").map(::File).first { it.isDirectory }
+
+    private fun code(f: File) = f.readLines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") || it.trimStart().startsWith("/*") }
+
+    /** Files that call `focusScaleGlow(` or a `.focusRing(… outset = …)`, with whether the call is the old player's. */
+    private val allowed = mapOf(
+        "ui/screens/PlayerScreen.kt" to true,                  // the old player, behind its switch
+        "ui/components/RaviloButton.kt" to false,              // the phone / desktop branch, after the TV return
+        "ui/components/AppBar.kt" to false,                    // the round Search's other layouts
+        "ui/components/AppsPill.kt" to false,                  // the Apps pill's other layouts
+        "ui/components/DetailSynopsis.kt" to false,            // the synopsis ring's other layouts
+        "ui/focus/FocusRing.kt" to true,                       // the definitions
+    )
+
+    @Test fun `focusScaleGlow and an outset ring are reached by the TV layout only in the old player`() {
+        val hits = root.walkTopDown().filter { it.extension == "kt" }.flatMap { f ->
+            val c = code(f)
+            val uses = c.count { (it.contains("focusScaleGlow(") && !it.contains("fun Modifier.focusScaleGlow")) || (it.contains("focusRing(") && it.contains("outset =")) }
+            if (uses > 0) sequenceOf(f to uses) else emptySequence()
+        }.toList()
+        for ((f, _) in hits) {
+            val rel = f.invariantSeparatorsPath.substringAfter("dev/jellystructure/ravilo/")
+            assertTrue(rel in allowed, "$rel draws focusScaleGlow or an outset ring: on the TV layout it must be the face (FR-9)")
+            if (allowed.getValue(rel).not()) {
+                val text = f.readText()
+                assertTrue(text.contains("LayoutFamily.TV") || text.contains("rememberRowLook") || text.contains("rememberFocusFace"),
+                    "$rel keeps an outset ring for the other layouts, so it must route the TV layout to the face")
+            }
+        }
+    }
+}

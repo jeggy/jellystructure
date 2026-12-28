@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -40,6 +42,10 @@ import androidx.compose.ui.layout.ContentScale
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
 import dev.jellystructure.shared.tv.ChannelButtonPadding
@@ -193,6 +199,48 @@ fun ChannelCard(
             start = Offset(0f, 0f),
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
         )
+    }
+
+    // DEB-11330 (FR-5) — on the TV the card is the one focus look: its brand fill (or the `accent` wash over `card`) at rest, a white face in focus with the
+    // name and a re-inked logo in `faceInk`, grown 1.05, nothing outside it. The other layouts keep the glow, the ring and the spring below.
+    if (LocalLayoutFamily.current == LayoutFamily.TV) {
+        val face = rememberFocusFace(focused, cardShape, Color.Transparent, colors.text, GROW_CONTROL)
+        Box(
+            modifier = Modifier
+                .size(ChannelButtonSpec.WIDTH_DP.dp, ChannelButtonSpec.HEIGHT_DP.dp)
+                .dpadFocusable(focusRequester = focusRequester, onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = onSelect),
+        ) {
+            Box(
+                Modifier.matchParentSize().then(face.modifier).clip(cardShape)
+                    .drawWithContent { drawRect(cardGradient, alpha = 1f - face.fraction()); drawContent() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.matchParentSize().then(face.inkedOver(colors.faceInk)), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = name.take(ChannelButtonSpec.WATERMARK_TAKE_CHARS).uppercase(),
+                        color = Color.White.copy(alpha = ChannelButtonSpec.WATERMARK_ALPHA),
+                        fontSize = ChannelButtonSpec.WATERMARK_SIZE_SP.sp, fontWeight = FontWeight.Bold, fontFamily = spaceGrotesk,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = ChannelButtonSpec.WATERMARK_PAD_START_DP.dp, bottom = ChannelButtonSpec.WATERMARK_PAD_BOT_DP.dp),
+                    )
+                    val tvName = @Composable {
+                        Text(
+                            text = name, color = colors.text, fontSize = ChannelButtonSpec.TEXT_SIZE_SP.sp, fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(ChannelButtonSpec.TEXT_PAD_DP.dp),
+                        )
+                    }
+                    if (logoUrl != null) {
+                        RemoteImage(
+                            url = logoUrl, contentDescription = name, contentScale = ContentScale.Fit,
+                            modifier = if (logoPadding != null) Modifier.fillMaxSize().padding(start = logoPadding.left.dp, top = logoPadding.top.dp, end = logoPadding.right.dp, bottom = logoPadding.bottom.dp)
+                            else Modifier.fillMaxSize(),
+                            onFailed = tvName,
+                        )
+                    } else tvName()
+                }
+            }
+        }
+        return
     }
 
     // Focusable at a FIXED layout size; the focus scale is a draw-only graphicsLayer on the inner box,

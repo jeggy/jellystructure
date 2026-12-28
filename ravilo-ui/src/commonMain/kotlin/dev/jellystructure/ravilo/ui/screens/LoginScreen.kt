@@ -58,6 +58,12 @@ import dev.jellystructure.ravilo.ui.components.loadErrorTitleKey
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.reportTextFieldFocus
 import dev.jellystructure.ravilo.ui.seams.rememberSsoPlatform
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
+import dev.jellystructure.ravilo.ui.components.fieldCaretColor
+import dev.jellystructure.ravilo.ui.components.RaviloButton
+import dev.jellystructure.ravilo.ui.components.ButtonStyle
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.shared.tv.PairResult
 import dev.jellystructure.shared.tv.TvApiClient
@@ -467,6 +473,9 @@ private fun LoginField(
     val colors = RaviloTheme.colors
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     // R349 (FR-R349-2) — the label and the box come into view together while the field has focus.
+    val fieldShape = RoundedCornerShape(12.dp)
+    val fieldLook = rememberRowLook(edit.focused, fieldShape, colors, colors.surfaceVariant,
+        Modifier.background(colors.surfaceVariant, fieldShape).focusRing(edit.focused, fieldShape, colors.focusRing, 3.dp))
     Column(modifier = Modifier.fillMaxWidth().keepInViewWhileFocused()) {
         Text(label, color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.testTag("$tag-label"))
         Spacer(Modifier.height(4.dp))
@@ -474,9 +483,8 @@ private fun LoginField(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .background(colors.surfaceVariant, RoundedCornerShape(12.dp))
-                // R350 re-test (FR-R350-15) — a TV's focused field shows it (a read-only field draws no cursor).
-                .focusRing(edit.focused, RoundedCornerShape(12.dp), colors.focusRing, 3.dp)
+                // DEB-11330 (FR-4) — on the TV a focused field is the white face (text and placeholder `faceInk`, caret `accentDim`); elsewhere the box and ring stay.
+                .then(fieldLook.surface)
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -503,7 +511,7 @@ private fun LoginField(
                             else -> false
                         }
                     },
-                textStyle = TextStyle(color = colors.text, fontSize = 16.sp),
+                textStyle = TextStyle(color = if (fieldLook.tv && edit.focused) colors.faceInk else colors.text, fontSize = 16.sp),
                 singleLine = true,
                 visualTransformation = if (masked) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                 // R348 — a password field must say so to the keyboard, not only draw dots.
@@ -512,7 +520,7 @@ private fun LoginField(
                     onNext = { onImeAction() },
                     onDone = { onImeAction() },
                 ),
-                cursorBrush = SolidColor(colors.accent),
+                cursorBrush = SolidColor(fieldCaretColor(colors, fieldLook.tv)),
             )
         }
     }
@@ -539,15 +547,19 @@ private fun LoginLink(
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
     val shape = RoundedCornerShape(16.dp)
+    // DEB-11330 (FR-1, FR-3) — on the TV a text link is the white face with the word `faceInk`, grown 1.05; the other layouts keep the accent pill.
+    val look = rememberRowLook(focused, shape, colors, Color.Transparent,
+        Modifier.focusRing(focused, shape, colors.focusRing, 2.dp, fillFocused = colors.accent, fillResting = Color.Transparent), grow = 1.05f)
     Box(
         modifier = Modifier
             .testTag(tag)
-            .focusRing(focused, shape, colors.focusRing, 2.dp, fillFocused = colors.accent, fillResting = Color.Transparent)
+            .then(look.surface)
             .dpadFocusable(
                 focusRequester = focusRequester, onFocused = { focused = true }, onBlurred = { focused = false },
                 onSelect = onSelect, onUp = onUp, onDown = onDown, onBack = onBack,
             )
-            .padding(vertical = 6.dp, horizontal = 14.dp),
+            .padding(vertical = 6.dp, horizontal = 14.dp)
+            .then(look.ink()),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -562,6 +574,11 @@ private fun LoginLink(
 @Composable
 private fun LoginButton(label: String, focusRequester: FocusRequester, enabled: Boolean, onSelect: () -> Unit, onUp: () -> Unit, onDown: () -> Unit, tag: String = LoginTags.SIGN_IN) {
     val colors = RaviloTheme.colors
+    // DEB-11330 (FR-2) — on the TV an enabled Sign in is the primary RaviloButton (white face in focus); the other layouts and a disabled one keep the box.
+    if (enabled && LocalLayoutFamily.current == LayoutFamily.TV) {
+        RaviloButton(label, focusRequester, ButtonStyle.PRIMARY, Modifier.fillMaxWidth().testTag(tag), onSelect = onSelect, onUp = onUp, onDown = onDown)
+        return
+    }
     var focused by rememberFocusVisual()
     Box(
         modifier = Modifier

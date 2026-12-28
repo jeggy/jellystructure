@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.components
 
 import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.dialogOpens
 import dev.jellystructure.ravilo.ui.focus.keepsFocusInside
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import androidx.compose.foundation.Image
@@ -66,11 +67,12 @@ fun RequestLanguagePicker(
     LaunchedEffect(languages) { runCatching { focusRequesters.getOrNull(defaultIdx)?.requestFocus() } }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).keepsFocusInside(),   // DEB-2446 (FR-R340-5) — Up/Down never walk out to the page behind
+        modifier = Modifier.fillMaxSize().dialogOpens().background(Color.Black.copy(alpha = 0.55f)).keepsFocusInside(),   // DEB-2446 (FR-R340-5) — Up/Down never walk out to the page behind
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
+                .dialogOpens(rise = true)
                 .width(420.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background((if (RaviloTheme.colors.isLight) RaviloTheme.colors.surface else Color(0xFF0E1119)).copy(alpha = 0.96f))   // R338 — a light theme's panel is its own surface
@@ -104,16 +106,19 @@ private fun RequestLanguageOptionRow(
     onBack: () -> Unit,
 ) {
     var focused by rememberFocusVisual()
+    // DEB-11330 (FR-4) — a list row on the TV: no fill at rest, the white face in focus.
+    val rowShape = RoundedCornerShape(10.dp)
+    val look = rememberRowLook(focused, rowShape, colors, Color.Transparent, Modifier.clip(rowShape).focusRing(
+        focused, rowShape, colors.focusRing.copy(0.7f), 2.dp,
+        fillFocused = RaviloTheme.colors.fg.copy(alpha = 0.10f), fillResting = Color.Transparent,
+    ))
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .focusRing(
-                focused, RoundedCornerShape(10.dp), colors.focusRing.copy(0.7f), 2.dp,
-                fillFocused = RaviloTheme.colors.fg.copy(alpha = 0.10f), fillResting = Color.Transparent,
-            )
+            .then(look.surface)
             .dpadFocusable(focusRequester = focusRequester, onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = onSelect, onBack = onBack)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .then(look.ink()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

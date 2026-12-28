@@ -26,6 +26,8 @@ import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.i18n.str
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
+import dev.jellystructure.ravilo.ui.focus.SECONDARY_REST_ALPHA
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 
@@ -55,13 +57,19 @@ fun AppsPill(
     val g = LocalAppBarGeometry.current
     var focused by rememberFocusVisual()
     val shape = RoundedCornerShape(g.navCorner + 6.dp)
-    val ink = if (focused) colors.background else colors.text
-    Row(
-        modifier = modifier
+    // DEB-11330 (FR-1, FR-2) — on the TV the bar's Apps pill is a secondary button: `text` at 14 % at rest and no edge, the white face in focus with the glyph and
+    // word `faceInk`, grown 1.05 and nothing outside it. The outset ring and the 1 dp edge are the other layouts'.
+    val look = rememberRowLook(focused, shape, colors, colors.text.copy(alpha = SECONDARY_REST_ALPHA),
+        Modifier
             .background(if (focused) colors.text else Color.Transparent, shape)
             .border(1.dp, colors.textSecondary.copy(alpha = if (focused) 0f else 0.4f), shape)
-            .focusRing(focused, shape, colors.focusRing, 2.dp, outset = BAR_RING_OUTSET, over = false)
+            .focusRing(focused, shape, colors.focusRing, 2.dp, outset = BAR_RING_OUTSET, over = false), grow = GROW_CONTROL)
+    val ink = if (look.tv) colors.text else if (focused) colors.background else colors.text
+    Row(
+        modifier = modifier
+            .then(look.surface)
             .padding(horizontal = g.navPadH + 2.dp, vertical = g.navPadV)
+            .then(look.ink())
             .dpadFocusable(
                 focusRequester = focusRequester,
                 onFocused = { focused = true },

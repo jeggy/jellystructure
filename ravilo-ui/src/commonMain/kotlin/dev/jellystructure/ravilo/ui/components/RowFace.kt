@@ -1,0 +1,51 @@
+package dev.jellystructure.ravilo.ui.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import dev.jellystructure.ravilo.ui.focus.FocusFace
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.theme.RaviloColors
+
+/**
+ * DEB-11330 (FR-1, FR-4, FR-5, one-focus-look-on-the-tv-white-face-no-ring.md) — what a row, a field, a card or a cell is on every layout.
+ *
+ * **TV:** FR-1's white face, nothing outside it, grown [grow] (1f for a row, a field or a cell that fills a column or a grid, 1.05 for a card). The content
+ * lines keep their own colours at rest and every one of them goes `faceInk` with the face ([ink], blended in the draw phase).
+ * **Desktop and phone:** unchanged — the site's [legacy] fill and ring.
+ *
+ * [surface] replaces the site's `.background(...).focusRing(...)` pair, in the same place in the chain (outermost, ahead of the focus target and the padding).
+ */
+@Stable
+class RowLook internal constructor(
+    val tv: Boolean,
+    /** Put this where the site's `.background(fill, shape).focusRing(...)` was. */
+    val surface: Modifier,
+    val face: FocusFace?,
+    private val faceInk: Color,
+) {
+    /** Every colour the content draws eases to `faceInk` with the face; empty off the TV. Put it on the box that holds the lines and nothing else. */
+    fun ink(): Modifier = face?.inkedOver(faceInk) ?: Modifier
+}
+
+@Composable
+fun rememberRowLook(
+    focused: Boolean,
+    shape: Shape,
+    colors: RaviloColors,
+    rest: Color,
+    legacy: Modifier,
+    grow: Float = 1f,
+    originX: Float = 0.5f,
+): RowLook {
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    val face = rememberFocusFace(tv && focused, shape, rest, colors.text, grow, originX)
+    return if (tv) RowLook(true, face.modifier, face, colors.faceInk) else RowLook(false, legacy, null, colors.faceInk)
+}
+
+/** DEB-11330 (FR-4) — the text caret on the TV is the dim accent: on the focused field's white face the accent is 1.64–3.59 : 1 and the dim accent 5.67–11.43. */
+fun fieldCaretColor(colors: RaviloColors, tv: Boolean): Color = if (tv) colors.accentDim else colors.accent

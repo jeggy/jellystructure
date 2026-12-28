@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -34,6 +35,8 @@ import dev.jellystructure.ravilo.ui.seams.isWebPlatform
 import dev.jellystructure.ravilo.ui.seams.rememberInstallPromptAvailable
 import dev.jellystructure.ravilo.ui.seams.rememberIsStandaloneWebApp
 import dev.jellystructure.ravilo.ui.seams.triggerNativeInstall
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
+import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -83,10 +86,14 @@ private fun InstallCard(onDismiss: () -> Unit) {
                     str("install.title"), color = colors.text, fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, modifier = Modifier.weight(1f),
                 )
+                var dismissFocused by rememberFocusVisual()
+                val dismissLook = rememberRowLook(dismissFocused, RoundedCornerShape(8.dp), colors, Color.Transparent, Modifier, grow = GROW_CONTROL)
                 Box(
                     Modifier
-                        .dpadFocusable(focusRequester = dismissFR, onSelect = onDismiss)
-                        .padding(6.dp),
+                        .then(dismissLook.surface)
+                        .dpadFocusable(focusRequester = dismissFR, onFocused = { dismissFocused = true }, onBlurred = { dismissFocused = false }, onSelect = onDismiss)
+                        .padding(6.dp)
+                        .then(dismissLook.ink()),
                 ) {
                     CloseGlyph(colors.textSecondary, 14.dp, description = str("action.close"))
                 }
@@ -100,13 +107,16 @@ private fun InstallCard(onDismiss: () -> Unit) {
                 )
             } else if (canPromptInstall) {
                 Spacer(Modifier.height(4.dp))
+                var ctaFocused by rememberFocusVisual()
+                val ctaLook = rememberRowLook(ctaFocused, RoundedCornerShape(8.dp), colors, colors.accentDim, Modifier.background(colors.accent, RoundedCornerShape(8.dp)), grow = GROW_CONTROL)
                 Box(
                     Modifier
-                        .background(colors.accent, RoundedCornerShape(8.dp))
-                        .dpadFocusable(focusRequester = ctaFR, onSelect = { triggerNativeInstall() })
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .then(ctaLook.surface)
+                        .dpadFocusable(focusRequester = ctaFR, onFocused = { ctaFocused = true }, onBlurred = { ctaFocused = false }, onSelect = { triggerNativeInstall() })
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .then(ctaLook.ink()),
                 ) {
-                    Text(str("install.cta"), color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
+                    Text(str("install.cta"), color = if (ctaLook.tv) colors.onAccentDim else colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
                 }
             }
             // FR-R263-8 — an installed web app has its own storage; shown regardless of which branch

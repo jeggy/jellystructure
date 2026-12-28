@@ -2,6 +2,8 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.components.ChipLabel
 import dev.jellystructure.ravilo.ui.components.rememberChipLook
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
+import dev.jellystructure.ravilo.ui.focus.dialogOpens
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.keepsFocusInside
 import dev.jellystructure.ravilo.ui.components.PageTitle
@@ -515,11 +517,12 @@ internal fun HomeHookDisclosure(needsRestart: Boolean = false, onContinue: () ->
     val cancelFR = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { continueFR.requestFocus() } }
     Box(
-        modifier = Modifier.fillMaxSize().background(colors.overlay).keepsFocusInside(),
+        modifier = Modifier.fillMaxSize().dialogOpens().background(colors.overlay).keepsFocusInside(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
+                .dialogOpens(rise = true)
                 .widthIn(max = 640.dp)
                 .background(colors.surface, RoundedCornerShape(14.dp))
                 .padding(32.dp),
@@ -537,6 +540,19 @@ internal fun HomeHookDisclosure(needsRestart: Boolean = false, onContinue: () ->
                 Text(str("home_hook.disclosure_find"), color = colors.textSecondary, fontSize = 14.sp)
             }
             Spacer(Modifier.height(28.dp))
+            if (LocalLayoutFamily.current == LayoutFamily.TV) {
+                // DEB-11330 (FR-4) — the TV's dialog buttons are RaviloButtons: Continue is the primary, Not now rests on `surfaceVariant`, focus is the white face.
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RaviloButton(
+                        str("home_hook.disclosure_continue"), continueFR, ButtonStyle.PRIMARY,
+                        onRight = { runCatching { cancelFR.requestFocus() } }, onSelect = onContinue, onBack = onCancel,
+                    )
+                    RaviloButton(
+                        str("home_hook.disclosure_cancel"), cancelFR, ButtonStyle.NEUTRAL,
+                        onLeft = { runCatching { continueFR.requestFocus() } }, onSelect = onCancel, onBack = onCancel,
+                    )
+                }
+            } else
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 var continueFocused by rememberFocusVisual()
                 Box(
@@ -1008,11 +1024,12 @@ fun ConfirmOverlay(title: String, description: String, confirmLabel: String, onC
     val confirmFR = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { cancelFR.requestFocus() } }
     Box(
-        modifier = Modifier.fillMaxSize().background(colors.overlay).keepsFocusInside(),
+        modifier = Modifier.fillMaxSize().dialogOpens().background(colors.overlay).keepsFocusInside(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
+                .dialogOpens(rise = true)
                 .background(colors.surface, RoundedCornerShape(14.dp))
                 .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1088,11 +1105,12 @@ fun SignOutChoiceOverlay(displayName: String, onCancel: () -> Unit, onOnly: () -
     LaunchedEffect(Unit) { runCatching { oneFR.requestFocus() } }
     val confirm = { if (everyone) onEveryone() else onOnly() }
     Box(
-        modifier = Modifier.fillMaxSize().background(colors.overlay).keepsFocusInside(),
+        modifier = Modifier.fillMaxSize().dialogOpens().background(colors.overlay).keepsFocusInside(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
+                .dialogOpens(rise = true)
                 .padding(24.dp)
                 .widthIn(max = 620.dp)
                 .background(colors.surface, RoundedCornerShape(14.dp))
@@ -1138,7 +1156,7 @@ fun SignOutChoiceOverlay(displayName: String, onCancel: () -> Unit, onOnly: () -
 
 /** R340 — one radio row of [SignOutChoiceOverlay]: a ring that fills with the accent when chosen, the title, one line. */
 @Composable
-private fun SignOutChoiceRow(
+internal fun SignOutChoiceRow(
     title: String,
     sub: String,
     selected: Boolean,
@@ -1150,11 +1168,15 @@ private fun SignOutChoiceRow(
 ) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
+    // DEB-11330 (FR-4) — a list row on the TV: no fill at rest, the radio (an 11 dp ring and dot in `accent`) marks the choice, the white face marks focus.
+    val shape = RoundedCornerShape(12.dp)
+    val look = rememberRowLook(focused, shape, colors, Color.Transparent,
+        Modifier.background(if (focused || selected) colors.surfaceVariant else Color.Transparent, shape)
+            .focusRing(focused, shape, colors.focusRing, 2.dp, resting = colors.textDim.copy(alpha = 0.25f)))
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (focused || selected) colors.surfaceVariant else Color.Transparent, RoundedCornerShape(12.dp))
-            .focusRing(focused, RoundedCornerShape(12.dp), colors.focusRing, 2.dp, resting = colors.textDim.copy(alpha = 0.25f))
+            .then(look.surface)
             .dpadFocusable(
                 focusRequester = focusRequester,
                 onFocused = { focused = true },
@@ -1164,7 +1186,8 @@ private fun SignOutChoiceRow(
                 onSelect = onSelect,
                 onBack = onBack,
             )
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 16.dp)
+            .then(look.ink()),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(
@@ -1172,10 +1195,10 @@ private fun SignOutChoiceRow(
                 .border(2.dp, if (selected) colors.accent else colors.textDim, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (selected) Box(Modifier.size(12.dp).background(colors.accent, CircleShape))
+            if (selected) Box(Modifier.size(if (look.tv) 11.dp else 12.dp).background(colors.accent, CircleShape).testTag(SIGN_OUT_RADIO_DOT))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = if (look.tv && !selected) colors.textSecondary else colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text(sub, color = colors.textSecondary, fontSize = 14.sp, lineHeight = 20.sp)
         }
@@ -1477,10 +1500,10 @@ private fun SettingsContent(
             Spacer(Modifier.height(12.dp))
             var actionFocused by rememberFocusVisual()
             val stockLabel = remember(hhTick) { hhController.stockHomeLabel() }
+            val actionLook = rememberRowLook(actionFocused, RoundedCornerShape(8.dp), colors, colors.surfaceVariant, Modifier.background(colors.surfaceVariant, RoundedCornerShape(8.dp)).focusRing(actionFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp))
             Box(
                 modifier = Modifier
-                    .background(colors.surfaceVariant, RoundedCornerShape(8.dp))
-                    .focusRing(actionFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
+                    .then(actionLook.surface)
                     .dpadFocusable(
                         focusRequester = hhActionFR,
                         onFocused = { actionFocused = true },
@@ -1490,7 +1513,8 @@ private fun SettingsContent(
                         // FR-2: the one step Android still needs, through the same plain-words screen. FR-5: the stock home.
                         onSelect = { if (hhState == HomeHookState.On) hhController.openStockHome() else onHomeHookDisclosure() },
                     )
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .then(actionLook.ink()),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (hhState == HomeHookState.On) {
@@ -1517,10 +1541,10 @@ private fun SettingsContent(
     // platform (TV included) rather than gated like the phone/web-only "Your profile" photo screen.
     var changePwFocused by rememberFocusVisual()
     if (pwRow.focusable) {
+        val changePwLook = rememberRowLook(changePwFocused, RoundedCornerShape(8.dp), colors, colors.surfaceVariant, Modifier.background(colors.surfaceVariant, RoundedCornerShape(8.dp)).focusRing(changePwFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp))
         Box(
             modifier = Modifier
-                .background(colors.surfaceVariant, RoundedCornerShape(8.dp))
-                .focusRing(changePwFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
+                .then(changePwLook.surface)
                 .dpadFocusable(
                     focusRequester = changePwFR,
                     onFocused = { changePwFocused = true },
@@ -1530,7 +1554,8 @@ private fun SettingsContent(
                     // FR-6a — the page is opened and nothing is awaited; no screen of ours opens.
                     onSelect = { if (pwRow is PasswordRow.Link) uriHandler.openUri(pwRow.url) else onChangePassword() },
                 )
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .then(changePwLook.ink()),
             contentAlignment = Alignment.CenterStart,
         ) {
             Column {
@@ -1548,11 +1573,11 @@ private fun SettingsContent(
     if (pwRow !is PasswordRow.Hidden) Spacer(Modifier.height(16.dp))
     if (onSignInTv != null) {
         var signInTvFocused by rememberFocusVisual()
+        val signInTvLook = rememberRowLook(signInTvFocused, RoundedCornerShape(8.dp), colors, colors.surfaceVariant, Modifier.background(colors.surfaceVariant, RoundedCornerShape(8.dp)).focusRing(signInTvFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp))
         Box(
             modifier = Modifier
                 .testTag(TvApproveTags.SETTINGS_ROW)
-                .background(colors.surfaceVariant, RoundedCornerShape(8.dp))
-                .focusRing(signInTvFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
+                .then(signInTvLook.surface)
                 .dpadFocusable(
                     focusRequester = signInTvFR,
                     onFocused = { signInTvFocused = true },
@@ -1561,7 +1586,8 @@ private fun SettingsContent(
                     onDown = { belowSignInTvFR.requestFocus() },
                     onSelect = onSignInTv,
                 )
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .then(signInTvLook.ink()),
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(str("tvcode.row"), color = colors.text, fontSize = 14.sp)
@@ -1570,10 +1596,10 @@ private fun SettingsContent(
     }
     if (isWebPlatform) {
         var installFocused by rememberFocusVisual()
+        val installLook = rememberRowLook(installFocused, RoundedCornerShape(8.dp), colors, colors.surfaceVariant, Modifier.background(colors.surfaceVariant, RoundedCornerShape(8.dp)).focusRing(installFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp))
         Box(
             modifier = Modifier
-                .background(colors.surfaceVariant, RoundedCornerShape(8.dp))
-                .focusRing(installFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
+                .then(installLook.surface)
                 .dpadFocusable(
                     focusRequester = installFR,
                     onFocused = { installFocused = true },
@@ -1582,7 +1608,8 @@ private fun SettingsContent(
                     onDown = { signOutFR.requestFocus() },
                     onSelect = onInstallRavilo,
                 )
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .then(installLook.ink()),
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(str("settings.install"), color = colors.text, fontSize = 14.sp)
@@ -1648,6 +1675,9 @@ private fun SettingsContent(
 
 const val TV_ABOUT_TAG = "tv-about-section"
 
+/** DEB-11330 (FR-4) — the dot inside a chosen radio of a TV list row; tests read its ink. */
+const val SIGN_OUT_RADIO_DOT = "list-row-radio-dot"
+
 /**
  * DEB-5851 (FR-6) — Settings ▸ About on a TV, under the *About* heading R386 gave the desktop: the version, and the
  * quiet update line when there is a [notice]. A single focus stop, not actionable.
@@ -1663,18 +1693,19 @@ internal fun TvAboutSection(
     SectionHeader(str("mac.update.about"))
     Spacer(Modifier.height(12.dp))
     var focused by rememberFocusVisual()
+    val aboutLook = rememberRowLook(focused, RoundedCornerShape(8.dp), colors, colors.surfaceVariant, Modifier.background(colors.surfaceVariant, RoundedCornerShape(8.dp)).focusRing(focused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp))
     Column(
         modifier = Modifier
             .testTag(TV_ABOUT_TAG)
-            .background(colors.surfaceVariant, RoundedCornerShape(8.dp))
-            .focusRing(focused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
+            .then(aboutLook.surface)
             .dpadFocusable(
                 focusRequester = focusRequester,
                 onFocused = { focused = true },
                 onBlurred = { focused = false },
                 onUp = onUp,
             )
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .then(aboutLook.ink()),
     ) {
         Text("Ravilo ${dev.jellystructure.shared.raviloVersion()}", color = colors.text, fontSize = 14.sp)
         dev.jellystructure.ravilo.ui.components.ClientUpdateLine(notice, source, openable = false, modifier = Modifier.padding(top = 6.dp))
@@ -1928,8 +1959,42 @@ private fun SectionHeader(title: String) {
     Text(title, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
 }
 
+/**
+ * DEB-11330 (FR-4) — the TV's switch: a pill with the word and a knob. On is `accentDim` with the word on the left of a knob on the right; Off is outlined with
+ * the knob on the left and the word on the right, so On and Off differ by fill, position and word. The row's ink turns every line `faceInk` in focus, so On
+ * stays a filled pill and Off an outlined one.
+ */
 @Composable
-private fun ToggleRow(
+internal fun TvSwitch(checked: Boolean) {
+    val colors = RaviloTheme.colors
+    val shape = RoundedCornerShape(50)
+    val knob: @Composable () -> Unit = {
+        Box(Modifier.size(14.dp).background(if (checked) colors.onAccentDim else colors.textSecondary, CircleShape).testTag(if (checked) TV_SWITCH_KNOB_ON else TV_SWITCH_KNOB_OFF))
+    }
+    Row(
+        Modifier.testTag(if (checked) TV_SWITCH_ON else TV_SWITCH_OFF)
+            .then(if (checked) Modifier.background(colors.accentDim, shape) else Modifier.border(1.5.dp, colors.textSecondary, shape))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (checked) {
+            Text(str("on"), color = colors.onAccentDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            knob()
+        } else {
+            knob()
+            Text(str("off"), color = colors.textSecondary, fontSize = 12.sp)
+        }
+    }
+}
+
+const val TV_SWITCH_ON = "tv-switch-on"
+const val TV_SWITCH_OFF = "tv-switch-off"
+const val TV_SWITCH_KNOB_ON = "tv-switch-knob-on"
+const val TV_SWITCH_KNOB_OFF = "tv-switch-knob-off"
+
+@Composable
+internal fun ToggleRow(
     label: String,
     checked: Boolean,
     focusRequester: FocusRequester,
@@ -1943,11 +2008,14 @@ private fun ToggleRow(
     var focused by rememberFocusVisual()
     val deskLayout = dev.jellystructure.ravilo.ui.theme.isDesktopLayout   // R337 — a switch, the platforms' own control
 
+    // DEB-11330 (FR-4) — on the TV the row is `surfaceVariant` at rest and the white face in focus, and its switch has a knob; elsewhere the box and ring stay.
+    val rowShape = RoundedCornerShape(10.dp)
+    val look = rememberRowLook(focused, rowShape, colors, colors.surfaceVariant,
+        Modifier.background(if (deskLayout) colors.surface else colors.surfaceVariant, rowShape).focusRing(focused, rowShape, colors.focusRing, 2.dp))
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (deskLayout) colors.surface else colors.surfaceVariant, RoundedCornerShape(10.dp))
-            .focusRing(focused, RoundedCornerShape(10.dp), colors.focusRing, 2.dp)
+            .then(look.surface)
             .dpadFocusable(
                 focusRequester = focusRequester,
                 onFocused = { focused = true },
@@ -1959,7 +2027,8 @@ private fun ToggleRow(
                 onUp = onUp,
                 onDown = onDown,
             )
-            .padding(horizontal = if (deskLayout) 14.dp else 20.dp, vertical = if (deskLayout) 11.dp else 16.dp),
+            .padding(horizontal = if (deskLayout) 14.dp else 20.dp, vertical = if (deskLayout) 11.dp else 16.dp)
+            .then(look.ink()),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1983,6 +2052,7 @@ private fun ToggleRow(
             }
         }
         if (deskLayout) DeskSwitch(checked)
+        else if (look.tv) TvSwitch(checked)
         else Box(
             modifier = Modifier
                 .background(if (checked) colors.accent else colors.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(50))

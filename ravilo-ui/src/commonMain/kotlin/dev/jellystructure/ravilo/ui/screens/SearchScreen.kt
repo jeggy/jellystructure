@@ -103,6 +103,8 @@ import dev.jellystructure.ravilo.ui.components.AppBar
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.seams.reportTextFieldFocus
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
+import dev.jellystructure.ravilo.ui.components.fieldCaretColor
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -706,12 +708,16 @@ fun SearchScreen(
     val fieldBox: @Composable (Modifier, Boolean) -> Unit = { extra, inRow ->
         // Native IME text field. On a phone the OS keyboard comes with a tap; on a TV with OK (R350), and the field
         // shows its focus with a ring meanwhile.
+        val fieldShape = RoundedCornerShape(if (inRow) 12.dp else 14.dp)
+        // DEB-11330 (FR-4) — on the TV the focused search field is the white face (text and placeholder `faceInk`, caret `accentDim`).
+        val fieldLook = rememberRowLook(edit.focused, fieldShape, colors, colors.surfaceVariant,
+            Modifier.background(colors.surfaceVariant, fieldShape).focusRing(edit.focused, fieldShape, colors.focusRing, 3.dp))
+        val onFace = fieldLook.tv && edit.focused
         Box(
             modifier = extra
                 .then(if (inRow) Modifier else Modifier.fillMaxWidth().padding(horizontal = raviloHPad))
                 .height(if (inRow) SEARCH_FIELD_HEIGHT_TV else SEARCH_FIELD_HEIGHT)
-                .background(colors.surfaceVariant, RoundedCornerShape(if (inRow) 12.dp else 14.dp))
-                .focusRing(edit.focused, RoundedCornerShape(if (inRow) 12.dp else 14.dp), colors.focusRing, 3.dp)
+                .then(fieldLook.surface)
                 .padding(horizontal = if (inRow) 20.dp else 24.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -754,7 +760,7 @@ fun SearchScreen(
                             true
                         } else false
                     },
-                textStyle = TextStyle(color = colors.text, fontSize = 16.sp, fontFamily = sora),
+                textStyle = TextStyle(color = if (onFace) colors.faceInk else colors.text, fontSize = 16.sp, fontFamily = sora),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
@@ -763,10 +769,10 @@ fun SearchScreen(
                         enter(if (items.isNotEmpty()) SearchZone.TITLES else SearchZone.REQUEST)
                     }
                 }),
-                cursorBrush = SolidColor(colors.accent),
+                cursorBrush = SolidColor(fieldCaretColor(colors, fieldLook.tv)),
                 decorationBox = { innerTextField ->
                     if (query.isEmpty()) {
-                        Text(str(if (onOpenPerson != null) "search.placeholder_people" else "search.placeholder"), color = colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
+                        Text(str(if (onOpenPerson != null) "search.placeholder_people" else "search.placeholder"), color = if (onFace) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
                     }
                     innerTextField()
                 },

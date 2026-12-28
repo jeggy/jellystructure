@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -16,6 +18,8 @@ import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.reloadForUpdate
 import dev.jellystructure.ravilo.ui.seams.rememberUpdateAvailable
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
+import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 
@@ -32,17 +36,22 @@ fun UpdateToast(held: Boolean = false) {
     // DEB-5851 (FR-9) — held while a player is on screen, and shown when it closes. Reload stays the viewer's own act.
     if (!updateToastShows(rememberUpdateAvailable(), held)) return
     val colors = RaviloTheme.colors
+    var focused by rememberFocusVisual()
+    // DEB-11330 (FR-2) — on the TV the toast is a button like the rest: `accentDim` at rest, the white face in focus, grown 1.05. Elsewhere it is the accent pill.
+    val shape = RoundedCornerShape(10.dp)
+    val look = rememberRowLook(focused, shape, colors, colors.accentDim, Modifier.background(colors.accent, shape), grow = GROW_CONTROL)
     Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.TopCenter) {
         Text(
             str("update.toast"),
-            color = colors.onAccent,
+            color = if (look.tv) colors.onAccentDim else colors.onAccent,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = Sora,
             modifier = Modifier
-                .background(colors.accent, RoundedCornerShape(10.dp))
-                .dpadFocusable(onSelect = { reloadForUpdate() })
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .then(look.surface)
+                .dpadFocusable(onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = { reloadForUpdate() })
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .then(look.ink()),
         )
     }
 }

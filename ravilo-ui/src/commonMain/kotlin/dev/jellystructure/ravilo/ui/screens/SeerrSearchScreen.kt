@@ -62,6 +62,8 @@ import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.seams.reportTextFieldFocus
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
+import dev.jellystructure.ravilo.ui.components.fieldCaretColor
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -168,13 +170,17 @@ fun SeerrSearchScreen(
         }
         Spacer(Modifier.height(12.dp))
 
+        val fieldShape = RoundedCornerShape(14.dp)
+        // DEB-11330 (FR-4) — on the TV a focused field is the white face (text and placeholder `faceInk`, caret `accentDim`).
+        val fieldLook = rememberRowLook(edit.focused, fieldShape, colors, colors.surfaceVariant,
+            Modifier.background(colors.surfaceVariant, fieldShape).focusRing(edit.focused, fieldShape, colors.focusRing, 3.dp))
+        val onFace = fieldLook.tv && edit.focused
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = raviloHPad)
                 .height(60.dp)
-                .background(colors.surfaceVariant, RoundedCornerShape(14.dp))
-                .focusRing(edit.focused, RoundedCornerShape(14.dp), colors.focusRing, 3.dp)
+                .then(fieldLook.surface)
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -207,7 +213,7 @@ fun SeerrSearchScreen(
                             true
                         } else false
                     },
-                textStyle = TextStyle(color = colors.text, fontSize = 16.sp, fontFamily = sora),
+                textStyle = TextStyle(color = if (onFace) colors.faceInk else colors.text, fontSize = 16.sp, fontFamily = sora),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
@@ -217,10 +223,10 @@ fun SeerrSearchScreen(
                         keyboardController?.hide()
                     }
                 }),
-                cursorBrush = SolidColor(colors.accent),
+                cursorBrush = SolidColor(fieldCaretColor(colors, fieldLook.tv)),
                 decorationBox = { innerTextField ->
                     if (query.isEmpty()) {
-                        Text(str("search.placeholder"), color = colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
+                        Text(str("search.placeholder"), color = if (onFace) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
                     }
                     innerTextField()
                 },

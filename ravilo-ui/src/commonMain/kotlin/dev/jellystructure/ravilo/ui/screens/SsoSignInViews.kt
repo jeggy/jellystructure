@@ -37,6 +37,7 @@ import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.i18n.str
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 
 /** DEB-2233 (FR-12) — test tags for the single-sign-on controls. The provider buttons are `sso-button-<index>`. */
@@ -133,13 +134,16 @@ private fun SsoOutlineButton(
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
     val shape = RoundedCornerShape(10.dp)
+    // DEB-11330 (FR-2) — on the TV the button rests on `accentDim` (primary) or `surfaceVariant`, with no edge, and is the white face in focus, grown 1.05.
+    val look = rememberRowLook(focused && enabled, shape, colors, if (primary && enabled) colors.accentDim else colors.surfaceVariant,
+        Modifier.background(if ((focused || primary) && enabled) colors.accent else colors.surfaceVariant, shape)
+            .border(1.dp, colors.textDim.copy(alpha = 0.3f), shape)
+            .focusRing(focused && enabled, shape, colors.focusRing, 2.dp), grow = 1.05f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(tag)
-            .background(if ((focused || primary) && enabled) colors.accent else colors.surfaceVariant, shape)
-            .border(1.dp, colors.textDim.copy(alpha = 0.3f), shape)
-            .focusRing(focused && enabled, shape, colors.focusRing, 2.dp)
+            .then(look.surface)
             .then(
                 if (enabled) {
                     Modifier.handCursor().dpadFocusable(
@@ -148,11 +152,12 @@ private fun SsoOutlineButton(
                     )
                 } else Modifier
             )
-            .padding(vertical = 14.dp, horizontal = 16.dp),
+            .padding(vertical = 14.dp, horizontal = 16.dp)
+            .then(look.ink()),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ink = if (!enabled) colors.textSecondary else if (focused || primary) colors.onAccent else colors.text
+        val ink = if (!enabled) colors.textSecondary else if (look.tv) (if (primary) colors.onAccentDim else colors.text) else if (focused || primary) colors.onAccent else colors.text
         if (glyph) {
             GlobeGlyph(ink)
             Spacer(Modifier.width(10.dp))

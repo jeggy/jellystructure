@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.TrailerEmbed
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -97,12 +98,15 @@ fun TrailerOverlay(trailer: TvTrailer, title: String, onClose: () -> Unit) {
             Box(Modifier.weight(1f))
             // R350 (FR-R350-8) — the one focusable thing on the overlay showed no sign of its focus.
             var closeFocused by rememberFocusVisual()
+            // DEB-11330 (FR-2) — the trailer's Close is a TV button drawn outside RaviloButton: the same white face, grown 1.05.
+            val closeLook = rememberRowLook(closeFocused, RoundedCornerShape(50), colors, colors.surfaceVariant,
+                Modifier.background(colors.surfaceVariant, RoundedCornerShape(50)).focusRing(closeFocused, RoundedCornerShape(50), colors.focusRing, 2.dp), grow = GROW_CONTROL)
             Box(
                 modifier = Modifier
                     .dpadFocusable(focusRequester = closeFR, onFocused = { closeFocused = true }, onBlurred = { closeFocused = false }, onSelect = onClose, onBack = onClose)
-                    .background(colors.surfaceVariant, RoundedCornerShape(50))
-                    .focusRing(closeFocused, RoundedCornerShape(50), colors.focusRing, 2.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .then(closeLook.surface)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .then(closeLook.ink()),
             ) {
                 // R315 — the ✕ is drawn, not typed.
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {

@@ -80,6 +80,9 @@ import dev.jellystructure.ravilo.ui.components.RadioMarkInline
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
+import dev.jellystructure.ravilo.ui.components.rememberChipLook
+import dev.jellystructure.ravilo.ui.components.ChipLabel
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.shared.tv.LiveTvChannel
 import dev.jellystructure.shared.tv.LiveTvGuideProgram
@@ -535,14 +538,16 @@ fun LiveTvGuideScreen(
 private fun CategoryChip(label: String, selected: Boolean, onSelect: () -> Unit) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
+    // DEB-11330 (FR-3) — the guide's category chip is a chip that filters: FR-3's face, ✓ when chosen. Elsewhere it is the pill it was.
+    val shape = RoundedCornerShape(20.dp)
+    val look = rememberChipLook(focused, selected, shape, colors, if (selected) colors.accent else colors.surfaceVariant)
     Box(
         modifier = Modifier
-            .background(if (selected) colors.accent else colors.surfaceVariant, RoundedCornerShape(20.dp))
-            .focusRing(focused, RoundedCornerShape(20.dp), colors.focusRing, 2.dp)
+            .then(look.surface)
             .dpadFocusable(onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = onSelect)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(label, color = if (selected) colors.onAccent else colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        ChipLabel(look, label, if (selected) colors.onAccent else colors.text, FontWeight.Medium, 13.sp)
     }
 }
 
@@ -696,11 +701,13 @@ private fun GuideChannelRow(
         // channel immediately (no details popup), a quick "just watch this channel" path alongside
         // the cells' richer per-program flow.
         var chFocused by rememberFocusVisual()
+        // DEB-11330 (FR-5) — on the TV the channel cell is the white face in focus (the name, number and category `faceInk`); it does not grow.
+        val chLook = rememberRowLook(chFocused, RoundedCornerShape(6.dp), colors, colors.surface,
+            Modifier.background(if (chFocused) colors.surfaceVariant else colors.surface, RoundedCornerShape(6.dp)).focusRing(chFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp))
         Row(
             modifier = Modifier.width(colWidthDp.dp).fillMaxSize()
                 // DEB-9897 — the on-now cells are accentDim; a focused channel is a ring on a lifted fill, never the same purple.
-                .background(if (chFocused) colors.surfaceVariant else colors.surface, RoundedCornerShape(6.dp))
-                .focusRing(chFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
+                .then(chLook.surface)
                 .then(if (channelFocusRequester == null) Modifier.focusRequester(nameFR) else Modifier)
                 .returnsHere(guideChannelKey(channel.channelId))
                 .dpadFocusable(
@@ -712,7 +719,8 @@ private fun GuideChannelRow(
                         else if (programs.isEmpty() && channel.isRadio) liveFR.tryRequestFocus()
                     },
                 )
-                .padding(start = if (tv) edgeDp.dp else 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp),
+                .padding(start = if (tv) edgeDp.dp else 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp)
+                .then(chLook.ink()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // User request: channel logos alongside the name.
@@ -748,10 +756,11 @@ private fun GuideChannelRow(
         if (programs.isEmpty() && channel.isRadio) {
             // DEB-2658 (DEB-2628 FR-7) — a station with no guide is ONE block across the whole window reading *Live radio*; selecting it tunes the station.
             var bFocused by rememberFocusVisual()
+            val bLook = rememberRowLook(bFocused, RoundedCornerShape(6.dp), colors, colors.accentDim,
+                Modifier.background(colors.accentDim, RoundedCornerShape(6.dp)).focusRing(bFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp))
             Row(
                 Modifier.fillMaxSize()
-                    .background(colors.accentDim, RoundedCornerShape(6.dp))
-                    .focusRing(bFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
+                    .then(bLook.surface)
                     .focusRequester(liveFR)
                     .returnsHere(guideLiveBlockKey(channel.channelId))
                     .dpadFocusable(
@@ -759,7 +768,8 @@ private fun GuideChannelRow(
                         // DEB-10017 (FR-4) — the block is its line's only cell: Left is the station's name, Right is nothing.
                         onLeft = { nameFR.tryRequestFocus() }, onRight = {},
                     )
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 14.dp)
+                    .then(bLook.ink()),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -879,13 +889,17 @@ private fun GuideChannelRow(
                         onDispose { if (cellFRs[p.startMs] === cellFR) cellFRs.remove(p.startMs) }
                     }
                     var cellLeftPx by remember { mutableStateOf(0f) }
+                    // DEB-11330 (FR-5) — on the TV a cell rests on `surfaceVariant` (`accentDim` while airing) and is the white face in focus, with its text and bar `faceInk`.
+                    // Cells abut, so none grows.
+                    val cellLook = rememberRowLook(pFocused, RoundedCornerShape(6.dp), colors, if (isNow) colors.accentDim else colors.surfaceVariant,
+                        Modifier.background(if (isNow) colors.accentDim else colors.surfaceVariant, RoundedCornerShape(6.dp)).focusRing(pFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp))
+                    val onFace = cellLook.tv && pFocused
                     val startMinutes = remember(p.startMs, guideOriginMs) { (p.startMs - guideOriginMs) / 60_000f }
                     val endMinutes = remember(p.endMs, guideOriginMs) { (p.endMs - guideOriginMs) / 60_000f }
                     Box(
                         modifier = Modifier
                             .width(cellWidthDp.dp).fillMaxSize()
-                            .background(if (isNow) colors.accentDim else colors.surfaceVariant, RoundedCornerShape(6.dp))
-                            .focusRing(pFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
+                            .then(cellLook.surface)
                             .focusRequester(cellFR)
                             .returnsHere(guideCellKey(p))
                             .dpadFocusable(
@@ -903,7 +917,8 @@ private fun GuideChannelRow(
                             // R259 — where this cell's left edge sits in the row's viewport (negative = scrolled
                             // off to the left). Read in the layout phase only, below.
                             .onGloballyPositioned { cellLeftPx = it.positionInParent().x }
-                            .padding(horizontal = if (cellWidthDp < 24f) 1.dp else 6.dp, vertical = 8.dp),
+                            .padding(horizontal = if (cellWidthDp < 24f) 1.dp else 6.dp, vertical = 8.dp)
+                            .then(cellLook.ink()),
                     ) {
                         // R259 — a programme that began before the visible window (DR2's 13:00–18:15 block at
                         // 16:20, stue TV 2026-09-17) drew as an UNTITLED slab: its label was at the cell's own
@@ -932,8 +947,8 @@ private fun GuideChannelRow(
                             if (isNow) {
                                 val progress = ((nowMs - p.startMs).toFloat() / (p.endMs - p.startMs).toFloat()).coerceIn(0f, 1f)
                                 Spacer(Modifier.height(4.dp))
-                                Box(Modifier.fillMaxWidth().height(3.dp).background(colors.progressBg, RoundedCornerShape(2.dp))) {
-                                    Box(Modifier.fillMaxWidth(progress).height(3.dp).background(colors.progressFill, RoundedCornerShape(2.dp)))
+                                Box(Modifier.fillMaxWidth().height(3.dp).background(if (onFace) colors.faceInk.copy(alpha = 0.25f) else colors.progressBg, RoundedCornerShape(2.dp))) {
+                                    Box(Modifier.fillMaxWidth(progress).height(3.dp).background(if (onFace) colors.faceInk else colors.progressFill, RoundedCornerShape(2.dp)))
                                 }
                             }
                         }

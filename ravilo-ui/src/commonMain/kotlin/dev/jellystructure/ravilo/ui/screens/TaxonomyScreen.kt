@@ -57,6 +57,9 @@ import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -301,6 +304,12 @@ internal fun titleCountLabel(n: Int): String =
  */
 private const val TAXO_TV_COLUMNS = 6
 private val TAXO_LOGO_PLATE = androidx.compose.ui.graphics.Color(0xFFE8EAF0)
+
+/** DEB-11330 (FR-5, FR-8) — on the TV the plate rests at `#7e818c`: a wall of near-white plates read as a wall of focused things. Focus turns it white. */
+internal val TAXO_LOGO_PLATE_TV = androidx.compose.ui.graphics.Color(0xFF7E818C)
+
+/** The Studios and Networks plate's resting colour by layout family: [TAXO_LOGO_PLATE_TV] on the TV layout, `#E8EAF0` on the phone and the desktop (R308). */
+internal fun taxoLogoPlate(family: LayoutFamily): androidx.compose.ui.graphics.Color = if (family == LayoutFamily.TV) TAXO_LOGO_PLATE_TV else TAXO_LOGO_PLATE
 /** R308 (FR-R308-2/3) — the one dark ink on the plate: a no-logo tile's name, and a re-inked logo. Fixed,
  *  not the skin's `colors.text` (light on every skin, so it would vanish on the plate). */
 private val TAXO_PLATE_INK = androidx.compose.ui.graphics.Color(0xFF1B1E2B)
@@ -323,6 +332,14 @@ private fun TaxonomyTile(
         else -> 15.sp   // 6-up: ~102 dp of text width; up to three lines (below)
     }
     val shape = RoundedCornerShape(16.dp)
+    val family = LocalLayoutFamily.current
+    val plate = taxoLogoPlate(family)
+    // DEB-11330 (FR-5) — on the TV the card (a plate, or a genre's `surfaceVariant`) turns white in focus and grows 1.05 with nothing outside it; the plate's
+    // ink and a genre's name go `faceInk`. The other layouts keep their 1.045 scale and ring.
+    val look = rememberRowLook(focused, shape, colors, if (genre) colors.surfaceVariant else plate,
+        Modifier.graphicsLayer { val sc = if (focused) 1.045f else 1f; scaleX = sc; scaleY = sc }
+            .background(if (!genre) TAXO_LOGO_PLATE else colors.surfaceVariant, shape)
+            .focusRing(focused, shape, colors.focusRing, 2.dp), grow = 1.05f)
     Column(
         Modifier
             .fillMaxWidth()
@@ -337,15 +354,13 @@ private fun TaxonomyTile(
             Modifier
                 .fillMaxWidth()
                 .height(cardHeight)
-                .graphicsLayer { val s = if (focused) 1.045f else 1f; scaleX = s; scaleY = s }
                 // R257 (FR-R257-3) — a captured logo is dark ink on transparency far more often than not (88
                 // of 135 in production; TMDB draws them for a light page), so a logo gets a light plate.
                 // R308 (FR-R308-1) — every Studios and Networks tile now sits on it, logo or not, whatever its
                 // ink (supersedes R243/R257's dark wordmark card and R259's dark card for a light-ink logo):
                 // one ground per wall. The server says which logos only re-inking can show (FR-R308-3).
                 // Genres keep their dark cards (FR-R308-6).
-                .background(if (!genre) TAXO_LOGO_PLATE else colors.surfaceVariant, shape)
-                .focusRing(focused, shape, colors.focusRing, 2.dp)
+                .then(look.surface)
                 .padding(horizontal = if (handset || item.logoUrl == null) 10.dp else 16.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -361,7 +376,7 @@ private fun TaxonomyTile(
             } else {
                 Text(
                     item.name,
-                    color = if (genre) colors.text else TAXO_PLATE_INK,
+                    color = if (genre) (if (look.tv && focused) colors.faceInk else colors.text) else TAXO_PLATE_INK,
                     fontSize = wmSize,
                     fontWeight = FontWeight.Bold,
                     fontFamily = SpaceGrotesk,

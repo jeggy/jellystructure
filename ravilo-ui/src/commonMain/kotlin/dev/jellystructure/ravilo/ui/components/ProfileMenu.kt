@@ -159,12 +159,15 @@ private fun ProfileMenuRow(
 ) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
-    val textColor = if (danger) DANGER_RED else colors.text
+    // DEB-11330 (FR-4) — on the TV a list row has no fill at rest and takes the white face in focus; the phone and the desktop keep their box and ring.
+    val shape = RoundedCornerShape(9.dp)
+    val look = rememberRowLook(focused, shape, colors, Color.Transparent,
+        Modifier.background(if (focused) colors.surfaceVariant else Color.Transparent, shape).focusRing(focused, shape, colors.focusRing, 2.dp))
+    val textColor = if (danger) DANGER_RED else if (look.tv) colors.textSecondary else colors.text
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (focused) colors.surfaceVariant else Color.Transparent, RoundedCornerShape(9.dp))
-            .focusRing(focused, RoundedCornerShape(9.dp), colors.focusRing, 2.dp)
+            .then(look.surface)
             .dpadFocusable(
                 focusRequester = focusRequester,
                 onFocused = { focused = true },
@@ -174,7 +177,8 @@ private fun ProfileMenuRow(
                 onSelect = onSelect,
                 onBack = onBack,
             )
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp)
+            .then(look.ink()),
         horizontalArrangement = Arrangement.Start,
     ) {
         Text(

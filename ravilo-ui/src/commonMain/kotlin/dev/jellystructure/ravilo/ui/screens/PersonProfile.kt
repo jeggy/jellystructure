@@ -71,6 +71,9 @@ import dev.jellystructure.ravilo.ui.components.skeleton
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
+import dev.jellystructure.ravilo.ui.focus.SECONDARY_REST_ALPHA
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -360,15 +363,18 @@ internal fun PersonMoreButton(
 ) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
-    val ink = if (focused) colors.background else colors.text
+    // DEB-11330 (FR-2) — on the TV the person page's *More* is the secondary button: `text` at 14 % at rest, the white face in focus with the label `faceInk`, grown 1.05.
+    val look = rememberRowLook(focused, CircleShape, colors, colors.text.copy(alpha = SECONDARY_REST_ALPHA),
+        Modifier.clip(CircleShape).background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f)), grow = GROW_CONTROL)
+    val ink = if (look.tv) colors.text else if (focused) colors.background else colors.text
     Row(
-        modifier.testTag(PERSON_MORE_TAG).height((22 * scale).dp).clip(CircleShape)
-            .background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f))
+        modifier.testTag(PERSON_MORE_TAG).height((22 * scale).dp).then(look.surface)
             .dpadFocusable(
                 focusRequester = focusRequester, onFocused = { focused = true }, onBlurred = { focused = false },
                 onSelect = onOpen, onUp = onUp, onDown = onDown, onLeft = { }, onRight = { },
             )
-            .padding(horizontal = (10 * scale).dp),
+            .padding(horizontal = (10 * scale).dp)
+            .then(look.ink()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(str("music.more"), color = ink, fontSize = (10 * scale).sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
@@ -451,19 +457,21 @@ internal fun PersonProfilePanel(name: String, profile: PersonProfile?, carriedUr
                 }
                 Spacer(Modifier.height(11.dp))
                 var focused by rememberFocusVisual()
+                val closeLook = rememberRowLook(focused, CircleShape, colors, colors.text.copy(alpha = SECONDARY_REST_ALPHA),
+                    Modifier.clip(CircleShape).background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f)), grow = GROW_CONTROL)
                 Row(
-                    Modifier.testTag(PERSON_PANEL_CLOSE_TAG).height(26.dp).clip(CircleShape)
-                        .background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f))
+                    Modifier.testTag(PERSON_PANEL_CLOSE_TAG).height(26.dp).then(closeLook.surface)
                         .dpadFocusable(
                             focusRequester = closeFR, onFocused = { focused = true }, onBlurred = { focused = false },
                             onSelect = onClose, onBack = onClose, onLeft = { }, onRight = { },
                             onUp = { scrollBy(-1) },
                             onDown = { scrollBy(1) },
                         )
-                        .padding(horizontal = 13.dp),
+                        .padding(horizontal = 13.dp)
+                        .then(closeLook.ink()),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(str("action.close"), color = if (focused) colors.background else colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1)
+                    Text(str("action.close"), color = if (closeLook.tv) colors.text else if (focused) colors.background else colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1)
                 }
             }
         }

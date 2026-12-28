@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -48,12 +49,15 @@ fun EmptyState(title: String, modifier: Modifier = Modifier, body: String? = nul
                 Spacer(Modifier.height(18.dp))
                 var focused by rememberFocusVisual()
                 val shape = RoundedCornerShape(8.dp)
+                // DEB-11330 (FR-2) — a TV button drawn outside RaviloButton takes the same white face.
+                val look = rememberRowLook(focused, shape, colors, colors.surfaceVariant,
+                    Modifier.background(colors.surfaceVariant, shape).focusRing(focused, shape, colors.focusRing, 2.dp), grow = GROW_CONTROL)
                 Box(
                     Modifier
-                        .background(colors.surfaceVariant, shape)
-                        .focusRing(focused, shape, colors.focusRing, 2.dp)
+                        .then(look.surface)
                         .dpadFocusable(focusRequester = action.focusRequester, onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = action.onSelect)
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                        .then(look.ink()),
                     contentAlignment = Alignment.Center,
                 ) { Text(action.label, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora) }
             }

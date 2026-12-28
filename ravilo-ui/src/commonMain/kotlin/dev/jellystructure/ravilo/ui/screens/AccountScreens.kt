@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -53,6 +54,8 @@ import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.seams.reportTextFieldFocus
 import dev.jellystructure.ravilo.ui.theme.LocalCompact
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
+import dev.jellystructure.ravilo.ui.components.fieldCaretColor
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.shared.tv.AccountPasswordResult
 import dev.jellystructure.shared.tv.TvApiClient
@@ -97,6 +100,9 @@ private fun AccountField(
     val colors = RaviloTheme.colors
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     // R349 (FR-R349-2) — the label and the box come into view together while the field has focus.
+    val fieldShape = RoundedCornerShape(12.dp)
+    val fieldLook = rememberRowLook(edit.focused, fieldShape, colors, colors.surfaceVariant,
+        Modifier.background(colors.surfaceVariant, fieldShape).focusRing(edit.focused, fieldShape, colors.focusRing, 3.dp))
     Column(modifier = Modifier.fillMaxWidth().keepInViewWhileFocused()) {
         Text(label, color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.testTag("$tag-label"))
         Spacer(Modifier.height(4.dp))
@@ -104,9 +110,8 @@ private fun AccountField(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .background(colors.surfaceVariant, RoundedCornerShape(12.dp))
-                // R350 re-test (FR-R350-14) — a TV's focused field shows it (a read-only field draws no cursor).
-                .focusRing(edit.focused, RoundedCornerShape(12.dp), colors.focusRing, 3.dp)
+                // DEB-11330 (FR-4) — on the TV a focused field is the white face (text and placeholder `faceInk`, caret `accentDim`); elsewhere the box and ring stay.
+                .then(fieldLook.surface)
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -129,13 +134,13 @@ private fun AccountField(
                             else -> false
                         }
                     },
-                textStyle = TextStyle(color = colors.text, fontSize = 16.sp),
+                textStyle = TextStyle(color = if (fieldLook.tv && edit.focused) colors.faceInk else colors.text, fontSize = 16.sp),
                 singleLine = true,
                 visualTransformation = if (masked) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                 // R348 — a password field must say so to the keyboard, not only draw dots.
                 keyboardOptions = if (masked) secretKeyboardOptions(imeAction) else handleKeyboardOptions(imeAction),
                 keyboardActions = KeyboardActions(onNext = { onImeAction() }, onDone = { onImeAction() }),
-                cursorBrush = SolidColor(colors.accent),
+                cursorBrush = SolidColor(fieldCaretColor(colors, fieldLook.tv)),
             )
         }
     }
@@ -153,14 +158,19 @@ private fun AccountScreenHeader(
     val colors = RaviloTheme.colors
     var backFocused by rememberFocusVisual()
     LaunchedEffect(Unit) { runCatching { backFR.requestFocus() } }
+    // DEB-11330 (FR-3) — on the TV the back link is a text link: the white face behind the word in focus, the word `faceInk`.
+    val backShape = RoundedCornerShape(8.dp)
+    val backLook = rememberRowLook(backFocused, backShape, colors, Color.Transparent,
+        Modifier.focusRing(backFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp), grow = 1.05f)
     Text(
         "‹ ${str("action.back")}",
         color = if (backFocused) colors.text else colors.textSecondary,
         fontSize = 13.sp,
         modifier = Modifier
-            .focusRing(backFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
+            .then(backLook.surface)
             .dpadFocusable(focusRequester = backFR, onFocused = { backFocused = true }, onBlurred = { backFocused = false }, onSelect = onBack, onDown = onBackDown)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .then(backLook.ink()),
     )
     Spacer(Modifier.height(8.dp))
     Text(title, color = colors.text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
@@ -172,14 +182,18 @@ internal fun AccountActionButton(label: String, focusRequester: FocusRequester, 
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
     val textColor = if (danger) DangerRed else colors.text
+    // DEB-11330 (FR-4) — on the TV a row that opens something rests on `surfaceVariant` and is the white face in focus; the other layouts keep their box and ring.
+    val rowShape = RoundedCornerShape(10.dp)
+    val look = rememberRowLook(focused, rowShape, colors, colors.surfaceVariant,
+        Modifier.background(if (focused) colors.surfaceVariant else colors.surfaceVariant.copy(alpha = 0.5f), rowShape).focusRing(focused, rowShape, colors.focusRing, 2.dp))
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (focused) colors.surfaceVariant else colors.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-            .focusRing(focused, RoundedCornerShape(10.dp), colors.focusRing, 2.dp)
+            .then(look.surface)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .dpadFocusable(focusRequester = focusRequester, onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = onSelect, onUp = onUp)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .then(look.ink()),
         contentAlignment = Alignment.CenterStart,
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
