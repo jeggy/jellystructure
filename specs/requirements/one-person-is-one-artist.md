@@ -45,7 +45,7 @@ the owner overrules any of them with a comment on the task.
 | # | Question | Answer |
 |---|---|---|
 | D1 | Who says which people a credit names | **MusicBrainz's artist credit, by id.** A credit text is never split by the backend: the library holds acts whose names contain `&`, *and* and commas. A song or album with no MusicBrainz credit keeps Jellyfin's credit as today. A consequence: a person a file's tag names but MusicBrainz's credit does not (a family member named in a folder, a session player) is not an artist of that album |
-| D2 | Is a guest in the Artists list | **No.** The list holds every artist with an album of their own or a song they are credited first on (about 633 today, against 659 rows now). A guest has a page, is found by search, and is opened from any album or song that names them. Listing all 1,191 would add 558 mostly one-song names, nearly all without a picture |
+| D2 | Is a guest in the Artists list | **No.** The list holds every artist with an album of their own or a song they are credited first on (about 633 on 2026-12-27 counting only MusicBrainz-credited artists, against 659 rows then; the rule, not the number, is the requirement: prod listed 698 on 2026-12-28, after more matching and with the artists of songs MusicBrainz has not matched). A guest has a page, is found by search, and is opened from any album or song that names them. Listing all 1,191 would add 558 mostly one-song names, nearly all without a picture |
 | D3 | Whose album is a shared album | **Every artist MusicBrainz names on the album's credit.** A duo album is an album of their own on both artists' pages, under the type it has (Album, EP …). A guest on one of its songs gets it under *Appears on*, as today |
 | D4 | An old link to a joined artist | **It opens the first person it now names.** The ids of the rows a scan stops showing stay answerable, so a saved link, a reload and a back stack keep working (*a reload or a link opens the page it names*) |
 | D5 | How the clients join names | **As today** (` & ` between an album's artists, `, ` between a song's, *feat.* for a guest by R321 FR-R321-7). MusicBrainz's own join phrase is not sent; no wire field is added |
@@ -125,7 +125,7 @@ album's first artist.
   cases stay green.
 - **Clients** (`:ravilo-ui:desktopTest`): the sheet with one and with two artists; the player line with two tap
   targets.
-- **QA**: acceptance 1–6 on the phone and the TV against prod, no device-specific state.
+- **QA**: acceptance 1–6 on the phone against prod, no device-specific state. Not on the TV: Ravilo on a TV has no music mode (`RaviloApp.kt`, `!isTvPlatform`; corrected 2026-12-28, DEB-11013).
 
 ## Build
 
