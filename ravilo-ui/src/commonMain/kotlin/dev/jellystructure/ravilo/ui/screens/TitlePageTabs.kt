@@ -165,6 +165,7 @@ internal object TitleTabsTags {
     const val MORE_CONTINUE = "title-more-continue"
     const val MORE_TRAILER = "title-more-trailer"   // DEB-10861 (FR-28) — Trailer as the first row of More when the row would hold six
     const val DETAILS = "title-details"
+    const val ABOUT = "title-about"   // DEB-11360 (FR-29) — the phone's About column
     const val SYNOPSIS_FULL = "title-synopsis-full"
     const val STATUS = "title-status"
     const val GRID = "title-grid"   // FR-24 — the open More Like This or Cast & Crew grid

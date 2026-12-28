@@ -444,6 +444,38 @@ class PhoneTitlePageTest {
         assertTrue(has(PhoneTitleTags.SEASON_LINE), "Episodes is open")
     }
 
+    // ── FR-29: About before the languages, on one edge ──
+
+    private fun aboutOrder(w: Int) = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(w * 2.625f, 1400 * 2.625f), density = Density(2.625f)) {
+        val d = film().copy(
+            genres = listOf("Drama", "Comedy"), audioLanguages = listOf("en", "da"), subtitleLanguages = listOf("en", "da", "fo"),
+            about = dev.jellystructure.shared.tv.AboutFacts(runtimeMin = 100, released = "2020-01-02"),
+        )
+        showFilm(w, 1400, "en", d, emptyMap())
+        waitForIdle()
+        val about = bounds(TitleTabsTags.ABOUT)
+        val audio = onNodeWithText("AUDIO", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val subs = onNodeWithText("SUBTITLES", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val chip = bounds(PhoneTitleTags.genre("Drama"))
+        assertTrue(about.top < audio.top && audio.top < subs.top, "About, then Audio, then Subtitles")
+        assertTrue(abs(dp(about.left) - dp(audio.left)) < 1f, "About on the Audio label's edge")
+        assertTrue(abs(dp(about.left) - dp(chip.left)) < 1f, "About on the first genre chip's edge")
+    }
+
+    @Test fun `About comes before Audio and Subtitles on the tab's one left edge, at 412 dp`() = aboutOrder(412)
+    @Test fun `About comes before Audio and Subtitles on the tab's one left edge, at 360 dp`() = aboutOrder(360)
+
+    @Test fun `a series' watched count is above About`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 1400 * 2.625f), density = Density(2.625f)) {
+        val d = series().copy(about = dev.jellystructure.shared.tv.AboutFacts(seasons = 2, episodes = 8))
+        showSeries(412, 1400, "en", d, inProgress(d))
+        waitForIdle()
+        onNodeWithTag(TitleTabsTags.tab(TitleTab.DETAILS), useUnmergedTree = true).performClick()
+        waitForIdle()
+        val count = onAllNodesWithText("watched", substring = true, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.boundsInRoot }.filter { it.top > bounds(TitleTabsTags.tab(TitleTab.DETAILS)).bottom }
+        assertTrue(count.isNotEmpty() && count.first().top < bounds(TitleTabsTags.ABOUT).top, "the count is above About")
+    }
+
     @Test fun `a film opens on Details`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(412 * 2.625f, 914 * 2.625f), density = Density(2.625f)) {
         showFilm(412, 914, "en", film(cast = listOf(person(1)), related = 3), emptyMap())
         waitForIdle()

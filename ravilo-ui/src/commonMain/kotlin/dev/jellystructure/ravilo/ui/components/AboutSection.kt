@@ -31,11 +31,11 @@ import dev.jellystructure.shared.tv.AboutFacts
  * nothing is invented and nothing says *Unknown*. Not focusable: it is read, never acted on (same as the flag line).
  */
 @Composable
-fun AboutSection(about: AboutFacts, series: Boolean, twoColumns: Boolean, modifier: Modifier = Modifier) {
+fun AboutSection(about: AboutFacts, series: Boolean, twoColumns: Boolean, modifier: Modifier = Modifier, inset: Boolean = true) {
     val rows = aboutRows(about, series)
     if (rows.isEmpty()) return
     val colors = RaviloTheme.colors
-    Column(modifier.fillMaxWidth().padding(horizontal = raviloHPad)) {
+    Column(modifier.fillMaxWidth().let { if (inset) it.padding(horizontal = raviloHPad) else it }) {
         Spacer(Modifier.height(raviloRowGap))
         Text(str("about.title"), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, letterSpacing = (-0.3).sp)
         Spacer(Modifier.height(raviloRowHeadPadB))

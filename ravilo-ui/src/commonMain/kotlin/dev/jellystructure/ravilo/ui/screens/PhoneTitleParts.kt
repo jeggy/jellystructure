@@ -387,7 +387,7 @@ internal fun PhoneGenreChip(text: String, lead: Boolean, onSelect: (() -> Unit)?
 }
 
 /**
- * FR-18 item 5 — Details in one column: the cut synopsis, Genres (each chip opens its genre), Audio, Subtitles, the watched count, then About.
+ * FR-18 item 5 — Details in one column: the cut synopsis, Genres (each chip opens its genre), the watched count, About, then Audio and Subtitles (FR-29: About on the tab's one gutter).
  * An SDH entry carries the *SDH* badge after its name (FR-21).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -404,10 +404,10 @@ internal fun PhoneDetailsTab(
                 genres.forEachIndexed { i, g -> PhoneGenreChip(g, lead = i == 0, onSelect = onGenre?.let { { it(listOf(g)) } }) }
             }
         }
+        watchedLine?.let { Text(it, color = colors.textSecondary, fontSize = 13.sp, fontFamily = Sora) }
+        about?.let { AboutSection(it, series = series, twoColumns = false, inset = false, modifier = Modifier.testTag(TitleTabsTags.ABOUT)) }
         if (audio.isNotEmpty()) DetailsGroup(str("fd.audio")) { LanguageNames(audio) }
         if (subtitles.isNotEmpty()) DetailsGroup(str("fd.subs")) { LanguageEntries(subtitles) }
-        watchedLine?.let { Text(it, color = colors.textSecondary, fontSize = 13.sp, fontFamily = Sora) }
-        about?.let { AboutSection(it, series = series, twoColumns = false) }
     }
 }
 
