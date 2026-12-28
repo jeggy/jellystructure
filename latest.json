@@ -1,33 +1,7 @@
 {
-  "version": "1.87",
-  "tag": "v1.87",
-  "published_at": "2026-12-28T01:33:02Z",
-  "url": "https://github.com/jeggy/jellystructure/releases/tag/v1.87",
-  "assets": {
-    "android": {
-      "name": "ravilo-android-1.87.apk",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.87/ravilo-android-1.87.apk",
-      "size": 14696236
-    },
-    "linux-aarch64": {
-      "name": "ravilo-linux-aarch64-1.87.flatpak",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.87/ravilo-linux-aarch64-1.87.flatpak",
-      "size": 73392568
-    },
-    "linux": {
-      "name": "ravilo-linux-x86_64-1.87.flatpak",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.87/ravilo-linux-x86_64-1.87.flatpak",
-      "size": 76886504
-    },
-    "mac": {
-      "name": "ravilo-mac-1.87.dmg",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.87/ravilo-mac-1.87.dmg",
-      "size": 98198280
-    },
-    "tizen": {
-      "name": "ravilo-tizen-1.87.wgt",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.87/ravilo-tizen-1.87.wgt",
-      "size": 832163
-    }
-  }
+  "version": "1.88",
+  "tag": "v1.88",
+  "published_at": "2026-12-28T15:52:55Z",
+  "url": "https://github.com/jeggy/jellystructure/releases/tag/v1.88",
+  "assets": {}
 }
