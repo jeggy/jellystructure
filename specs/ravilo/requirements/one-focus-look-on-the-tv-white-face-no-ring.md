@@ -186,6 +186,23 @@ White means *the remote is here*. On the TV layout nothing is `text`-filled or n
 plate (FR-5) moves. The music player's 72 dp play circle (`OneRemoteMusic.kt`) is a solid `text` circle at rest and
 breaks this. It is not drawn, so it stays as it is, and it is filed as its own row after this spec's pieces.
 
+*Amended 2026-12-28 (DEB-11424): what the remote's play circle rests as.* Android TV never draws the remote: it never
+casts, and the session bars need a phone or a computer. Ravilo Web on a wide window is `LayoutFamily.TV` and can open
+it, through the Screens sheet, for a song, a book or a film playing somewhere else. The film remote's circle
+(`OneRemoteScreen.kt`, 64 or 80 dp) is the same solid `text` circle as the music remote's 72 dp one, and it is reached
+the same way. So both follow this FR. The circle is the remote's primary control, so it takes FR-2's primary button:
+
+- **At rest** on the TV layout it is `primaryRest` (the theme's dim accent). The ▶/❚❚ glyph and the busy mark are
+  `onAccentDim`, which FR-6 already holds at 4.5 : 1 or better in every theme. It has no edge.
+- **In focus** it is FR-1's white face, a circle with nothing outside it. The glyph and the busy mark are `faceInk`,
+  it grows 1.05 from its centre, it eases over 150 ms on `EASE`, and it casts no shadow, because it stands on the
+  page and not on a picture.
+- **Disabled and dimmed** stay as they are: the transport row's 0.4 and 0.5 alpha apply over the new fill.
+- **The phone and the desktop are unchanged.** There the circle stays `text` with the glyph in `background`. A phone
+  shows no focus, so a white circle there says *primary* and not *focus*.
+- **Out of scope:** the remote's other controls (the glyph buttons, the skips, the footer) show no focus on the TV
+  layout today. That is a gap against R350 FR-R350-8 and not part of this amendment.
+
 ### FR-9 — Counted, not guessed
 
 On the TV layout, after FR-1 to FR-7: **two** focus looks (the face, and the picture answer), **two** growth amounts
@@ -236,6 +253,8 @@ One piece per row, each `blocked` by the one before it on the same seat.
 3. **Pictures** (FR-7, the theme-coloured edge), with the See-all tile. In parallel with piece 2.
 4. **Rows, fields, dialogs, cards and cells** (FR-4, FR-5, FR-8's count, FR-9).
 5. **Samsung** (FR-11).
+6. **The remote's play circle** (FR-8's amendment, DEB-11424). It needs nothing from pieces 2 to 5 except the shared
+   face.
 
 ## Verification
 
@@ -250,6 +269,8 @@ One piece per row, each `blocked` by the one before it on the same seat.
 - **FR-6:** noir's `onAccentDim` on `accentDim` is 4.5 : 1 or better (a contrast test over every theme's token pair).
 - **FR-9:** a source scan, the way the house guards are written: no `focusScaleGlow` and no `outset =` on a
   `focusRing` call reached by the TV layout outside the old player.
+- **FR-8 (amended):** the remote's play circle on the TV layout rests on `primaryRest` with an `onAccentDim` glyph, and
+  in focus is `text` with a `faceInk` glyph. On the phone layout it is `text` with a `background` glyph, as before.
 - `FocusRecompositionTest` stays green (FR-3 of the focus-ring spec).
 
 **Samsung (FR-11):** a Playwright case on the screen app: a focused `.detail-btn` has a white background and no
