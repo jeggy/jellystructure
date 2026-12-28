@@ -203,16 +203,15 @@ for (const [w, h] of [[412, 915], [375, 667]] as const) {
 
     test("FR-7 — the scan dock rises by the bar's measured height", async () => {
       await openSettings(page, "connections");
-      await page.evaluate(() => { const d = document.createElement("div"); d.id = "dock-stack"; document.body.appendChild(d); });
-      const rest = await page.evaluate(() => getComputedStyle(document.getElementById("dock-stack")!).bottom);
-      expect(rest).toBe("24px");
+      const dockBottom = () => page.evaluate(() => getComputedStyle(document.getElementById("ambient-dock")!).bottom);
+      await page.evaluate(() => { document.getElementById("ambient-dock")!.style.display = ""; });
+      expect(await dockBottom()).toBe("24px");
       await page.locator("#jellyfin-url").fill("http://changed.example.net:8096");
       await expect(bar(page)).toBeVisible();
       const h = await bar(page).evaluate((el) => Math.round(el.getBoundingClientRect().height));
-      await expect.poll(async () => page.evaluate(() => getComputedStyle(document.getElementById("dock-stack")!).bottom)).toBe(`${24 + h + 12}px`);
+      await expect.poll(dockBottom).toBe(`${12 + h + 12}px`);
       // the bar is above the dock (85 > 80) and under the drawer's backdrop (90) and drawer (95)
-      expect(await page.evaluate(() => getComputedStyle(document.getElementById("dock-stack")!).zIndex)).toBe("80");
-      await page.evaluate(() => document.getElementById("dock-stack")!.remove());
+      expect(await page.evaluate(() => getComputedStyle(document.getElementById("ambient-dock")!).zIndex)).toBe("80");
     });
 
     test("FR-5 — a drawer link with an unsaved edit asks first; Keep editing keeps the page, Leave goes", async () => {

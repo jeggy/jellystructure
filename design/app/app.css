@@ -44,6 +44,8 @@
 .app-side a.nav:hover { background: var(--fill-3); color: var(--ink); text-decoration: none; }
 .app-side a.nav.active { color: var(--ink); background: var(--hi-soft); font-weight: 600; }
 .app-side a.nav.active .ico { opacity: 1; color: var(--acc-ink); }
+[data-theme="light"] .app-side a.nav:hover { background: rgba(20,22,32,.12); }
+[data-theme="light"] .app-side a.nav.active { background: rgba(123,110,240,.26); }
 .app-side a.nav.active::before {
   content: ''; position: absolute; left: -14px; top: 50%; transform: translateY(-50%);
   width: 3px; height: 22px; border-radius: 0 3px 3px 0; background: var(--grad);
@@ -70,7 +72,7 @@
 .app-side .group-label.group-toggle:hover { background: var(--fill-3); color: var(--ink); }
 .app-side .group-label .grp-chev { margin-left: auto; flex: none; opacity: .6; transition: transform .18s ease; }
 .app-side .nav-group.collapsed .grp-chev { transform: rotate(-90deg); }
-.app-side .nav-group-items { display: flex; flex-direction: column; overflow: hidden; }
+.app-side .nav-group-items { display: flex; flex-direction: column; overflow: visible; }
 .app-side .nav-group.collapsed .nav-group-items { display: none; }
 
 .app-side .grow { flex: 1; min-height: 12px; }
@@ -361,15 +363,6 @@
 /* A file name or path has no break opportunity; `anywhere` (unlike break-word) also shrinks the min-content width, so a flex/grid parent no longer widens the page. */
 .wrap-any { overflow-wrap: anywhere; min-width: 0; }
 
-/* ---------- floating dock stack (bottom-right) ---------- */
-/* The scan dock lives in this flex column (the attention dock was removed 2026-09-28). */
-#dock-stack {
-  position: fixed; right: 24px; bottom: 24px; z-index: 80;
-  display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 14px;
-  pointer-events: none;
-}
-#dock-stack > .dock { position: static; right: auto; bottom: auto; pointer-events: auto; }
-
 /* ---------- ambient scan dock ---------- */
 .dock {
   position: fixed; right: 24px; bottom: 24px; width: 340px; z-index: 80;
@@ -638,6 +631,7 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
    `.ov-act .btn.sm` is 24 px) without depending on load order. `min-height`, never `height`: 44 is a floor.
    Guarded by scripts/check-mobile-css.sh. */
 @media (pointer: coarse) {
+  .dock .dock-head .toggle-dock { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   /* FR-2 — buttons */
   html .btn { min-height: 44px; }
   html .btn.sm,

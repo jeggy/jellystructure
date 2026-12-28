@@ -965,7 +965,7 @@ fi
 check "$WF" "Settings save bar: position: sticky at the end of the content, z-index 85 between the dock (80) and the drawer (90/95), not fixed (.set-bar)" \
   "position: sticky; bottom: 0; z-index: 85;"
 check "$WF" "Settings save bar: the dock rises by the bar's measured height (--set-bar-h)" \
-  "body.set-has-bar #dock-stack { bottom: calc(24px + var(--set-bar-h, 0px) + 12px); }"
+  "body.set-has-bar .dock { bottom: calc(12px + var(--set-bar-h, 0px) + 12px); }"
 check "$WF" "Settings: the refusal hint has a light ink that reads on a card (.set-hint-bad)" \
   '[data-theme="light"] .set-hint-bad { color: #ad3528; }'
 check "$WF" "Own people: a person's round face (.ownp-face)" ".ownp-face {"

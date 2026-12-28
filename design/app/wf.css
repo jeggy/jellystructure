@@ -400,7 +400,7 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
   .pfx .set-pfnote.set-pfshow { display: none; }
 
   /* FR-3 — the save bar: `position: sticky; bottom: 0` at the END of the page content, not `fixed`, so it reserves its own room and never covers the
-     last card. z-index 85: above #dock-stack (80), below the drawer's backdrop (90) and the drawer (95). It is the bottom edge's owner. */
+     last card. z-index 85: above the scan dock (80), below the drawer's backdrop (90) and the drawer (95). It is the bottom edge's owner. */
   .set-bar.on {
     display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px;
     position: sticky; bottom: 0; z-index: 85;
@@ -424,7 +424,7 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 
   /* FR-7 — the dock rises by the bar's measured height (published by Settings as --set-bar-h). FR-9.4 — the page's 120 px of bottom
      padding is room for the dock, and the bar reserves its own, so the two do not stack. */
-  body.set-has-bar #dock-stack { bottom: calc(24px + var(--set-bar-h, 0px) + 12px); }
+  body.set-has-bar .dock { bottom: calc(12px + var(--set-bar-h, 0px) + 12px); }
   body.set-has-bar .app-main2 { padding-bottom: 0; }
 }
 .input, .select {
