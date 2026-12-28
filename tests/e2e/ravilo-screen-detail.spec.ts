@@ -921,8 +921,8 @@ test.describe("DEB-5631 FR-7 — a title's page shows its cast", () => {
     await expect(page.locator(".detail-face.focused")).toHaveCount(1);
     await page.waitForTimeout(350);
     const face = await layer(".detail-face.focused");
-    expect(face).toMatchObject({ opacity: "1", property: "opacity", duration: "0.2s" });
-    expect(face.shadow).toContain("rgb(142, 130, 255) 0px 0px 0px 6px inset");
+    expect(face).toMatchObject({ opacity: "1", property: "opacity", duration: "0.15s" });
+    expect(face.shadow).toBe("rgb(142, 130, 255) 0px 0px 0px 6px inset");        // DEB-11331 (FR-7): one line, no glow
     expect((await layer(".detail-face:not(.focused)")).opacity).toBe("0");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowLeft");                                     // back to Episodes
@@ -946,21 +946,40 @@ test.describe("DEB-5852 FR-4 — a title's page wears Android TV's colours", () 
   const css = (page: Page, selector: string, pseudo?: string) => page.locator(selector).first().evaluate(
     (element, p) => { const s = getComputedStyle(element, p || undefined); return { color: s.color, background: s.backgroundColor, image: s.backgroundImage, opacity: s.opacity }; }, pseudo ?? null);
 
-  test("the primary button is a solid dim accent at rest and the accent when focused, label in onAccent, no gradient", async ({ page }) => {
+  // DEB-11331 (DEB-11324 FR-1, FR-2, FR-10, FR-11) — the TV's one focus look: the focused button is the white face with a dark label and nothing outside it.
+  test("the primary button rests on the dim accent and is the white face with a dark label when focused, with no ring", async ({ page }) => {
     await boot(page);
     await openPage(page);
     await page.waitForTimeout(350);
     const focused = await css(page, "#detail-play");
-    const layer = await css(page, "#detail-play", "::before");
+    const face = await css(page, "#detail-play", "::before");
     expect(focused.image).toBe("none");
-    expect(focused.color).toBe("rgb(255, 255, 255)");
-    expect(layer).toMatchObject({ opacity: "1", background: "rgb(123, 110, 240)" });     // the accent arrives as one layer's opacity
+    expect(focused.color).toBe("rgb(10, 12, 19)");                                        // faceInk
+    expect(face).toMatchObject({ opacity: "1", background: "rgb(255, 255, 255)" });       // the white face arrives as one layer's opacity
     await page.keyboard.press("ArrowRight");
     await expect(page.locator("#detail-list")).toHaveClass(/focused/);
     await page.waitForTimeout(350);
     const rest = await css(page, "#detail-play");
     expect(rest).toMatchObject({ background: "rgb(60, 44, 138)", image: "none", color: "rgb(255, 255, 255)" });
     expect((await css(page, "#detail-play", "::before")).opacity).toBe("0");
+  });
+
+  test("a focused button has a white face and no ::after ring; a resting one has no border and no outline", async ({ page }) => {
+    await boot(page);
+    await openPage(page);
+    await page.keyboard.press("ArrowRight");                                              // the second button, a secondary
+    await expect(page.locator("#detail-list")).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    const look = (selector: string) => page.locator(selector).evaluate(e => {
+      const s = getComputedStyle(e), after = getComputedStyle(e, "::after"), before = getComputedStyle(e, "::before");
+      return { shadow: s.boxShadow, border: s.borderTopWidth, outline: s.outlineStyle, afterContent: after.content, beforeBg: before.backgroundColor, beforeOpacity: before.opacity, color: s.color, transform: s.transform, rest: s.backgroundColor };
+    });
+    const focused = await look("#detail-list");
+    expect(focused).toMatchObject({ shadow: "none", border: "0px", afterContent: "none", beforeBg: "rgb(255, 255, 255)", beforeOpacity: "1", color: "rgb(10, 12, 19)" });
+    expect(focused.transform).toBe("matrix(1.05, 0, 0, 1.05, 0, 0)");
+    const resting = await look("#detail-play");
+    expect(resting).toMatchObject({ shadow: "none", border: "0px", outline: "none", afterContent: "none", beforeOpacity: "0", transform: "none" });
+    expect(focused.rest).toBe("rgba(255, 255, 255, 0.14)");                                // FR-2: the soft fill, 14 %
   });
 
   test("a rating badge takes its tier's colour (tier 2 is amber with dark text), sized at 2 px per dp", async ({ page }) => {

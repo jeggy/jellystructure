@@ -406,7 +406,7 @@ test("Tizen the focused tile grows to 1.10 and the tile it left goes back (DEB-5
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#home-row-0-tile-1")).toHaveCSS("transform", "matrix(1.1, 0, 0, 1.1, 0, 0)");
   await expect(page.locator("#home-row-0-tile-0")).toHaveCSS("transform", "none");
-  expect(await page.locator("#home-row-0-tile-1").evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0.2s");
+  expect(await page.locator("#home-row-0-tile-1").evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0.15s");   // DEB-11331 (FR-11): 150 ms
 });
 
 // DEB-9862 amended the end: the tile rests with the row's 96 px gutter on its right, as at the start, never against the screen's edge.
@@ -569,7 +569,7 @@ test.describe("Tizen the focus ring is Android TV's and moves by opacity only (D
   });
   const INSIDE_6 = /inset/;
 
-  test("a focused tile shows a 6 px inside ring with the glow; the layer is the same when it is not, only opacity differs", async ({ page }) => {
+  test("a focused tile shows a 6 px inside ring and no glow; the layer is the same when it is not, only opacity differs", async ({ page }) => {
     await boot(page, wideFeed(2, 8));
     await page.keyboard.press("ArrowDown");
     await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/focused/);
@@ -581,12 +581,13 @@ test.describe("Tizen the focus ring is Android TV's and moves by opacity only (D
     expect(focused.shadow).toBe(resting.shadow);                      // drawn once: no shadow is animated
     expect(focused.shadow).toMatch(INSIDE_6);
     expect(focused.shadow).toContain("rgb(142, 130, 255) 0px 0px 0px 6px inset");
-    expect(focused.shadow).toContain("rgba(123, 110, 240, 0.55) 0px 0px 48px 0px");
+    expect(focused.shadow).toBe("rgb(142, 130, 255) 0px 0px 0px 6px inset");        // DEB-11331 (DEB-11324 FR-7, FR-11): the one line, and the 48 px glow is gone
+    expect(focused.shadow).not.toContain("48px");
     expect(focused.radius).toBe("24px");
-    // Only opacity fades on the ring, only transform moves on the tile, each over 200 ms on EASE.
-    expect([focused.property, focused.duration, focused.timing]).toEqual(["opacity", "0.2s", "cubic-bezier(0.22, 0.61, 0.36, 1)"]);
+    // Only opacity fades on the ring, only transform moves on the tile, each over 150 ms on EASE.
+    expect([focused.property, focused.duration, focused.timing]).toEqual(["opacity", "0.15s", "cubic-bezier(0.22, 0.61, 0.36, 1)"]);
     const tile = await page.locator("#home-row-0-tile-0").evaluate(e => ({ property: getComputedStyle(e).transitionProperty, duration: getComputedStyle(e).transitionDuration }));
-    expect(tile).toEqual({ property: "transform", duration: "0.2s" });
+    expect(tile).toEqual({ property: "transform", duration: "0.15s" });
     // The old outside box-shadow ring is gone from the art itself.
     expect(await page.locator("#home-row-0-tile-0 .tile-art").evaluate(e => getComputedStyle(e).boxShadow)).toBe("none");
   });
@@ -601,16 +602,14 @@ test.describe("Tizen the focus ring is Android TV's and moves by opacity only (D
     expect((await ring(page, "#home-row-0-tile-0 .tile-frame")).opacity).toBe("0");
   });
 
-  test("a channel button wears the ring, as a tile does", async ({ page }) => {
+  test("a channel button is the white face with a dark name and no ring, grown 1.05 (DEB-11331, FR-5, FR-11)", async ({ page }) => {
     await boot(page, homeFeed);
     const channel = page.locator("#home-channel-0");
     for (let i = 0; i < 5 && !(await channel.getAttribute("class"))!.includes("focused"); i++) await page.keyboard.press("ArrowDown");
     await expect(channel).toHaveClass(/focused/);
     await page.waitForTimeout(350);
-    const wearing = await ring(page, "#home-channel-0");
-    expect(wearing.opacity).toBe("1");
-    expect(wearing.shadow).toMatch(INSIDE_6);
-    expect(wearing.radius).toBe("26px");
+    const look = await channel.evaluate(e => { const s = getComputedStyle(e); return { background: s.backgroundColor, color: s.color, transform: s.transform, after: getComputedStyle(e, "::after").content }; });
+    expect(look).toEqual({ background: "rgb(255, 255, 255)", color: "rgb(10, 12, 19)", transform: "matrix(1.05, 0, 0, 1.05, 0, 0)", after: "none" });
   });
 });
 

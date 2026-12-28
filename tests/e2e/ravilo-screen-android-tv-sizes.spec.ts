@@ -132,7 +132,7 @@ test("the profile picker's tile is a 192 px round face with the initial and a 28
   await mount(page, `<section id="profile-picker" class="auth-screen on" style="position:static;display:block;height:auto"><div class="auth-center" style="position:static;transform:none">
     <div id="profile-picker-body" class="profile-choices"><button class="profile-choice profile-tile focused"><span class="profile-face" data-initial="AB"></span><span class="profile-name">Ada Bee</span></button>
     <button class="profile-choice profile-tile"><span class="profile-face profile-plus"></span><span class="profile-name">Add user</span></button></div></div></section>`);
-  expect(await box(page, "#size-probe .profile-face")).toEqual({ w: 192, h: 192 });
+  expect(await page.locator("#size-probe .profile-face").first().evaluate(e => [(e as HTMLElement).offsetWidth, (e as HTMLElement).offsetHeight])).toEqual([192, 192]);   // layout size: the focused tile grows 1.10 by transform (DEB-11331, FR-7)
   expect(await px(page, "#size-probe .profile-face", "border-top-left-radius")).toBe("50%");
   expect(await px(page, "#size-probe .profile-name", "font-size")).toBe("28px");
   expect(await page.locator("#size-probe .profile-plus").evaluate(element => getComputedStyle(element, "::before").content)).toBe('"+"');

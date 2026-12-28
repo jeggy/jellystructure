@@ -58,7 +58,7 @@ for (const [name, path, url] of [["Home", "**/api/tv/home", ""], ["a browse page
     expect(Math.abs(middle(parts.block) - middle(parts.body))).toBeLessThanOrEqual(2);   // the block's own middle is the body's
     expect(parts.block.top).toBeGreaterThan(parts.body.top + 200);   // not directly under the heading
     await expect(retry).toHaveClass(/\bfocused\b/);
-    await expect.poll(() => retry.evaluate(e => { const s = getComputedStyle(e, "::before"); return `${s.backgroundColor} ${s.opacity}`; })).toBe("rgb(123, 110, 240) 1");
+    await expect.poll(() => retry.evaluate(e => { const s = getComputedStyle(e, "::before"); return `${s.backgroundColor} ${s.opacity}`; })).toBe("rgb(255, 255, 255) 1");   // DEB-11331 (FR-11): the white face, not the accent
   });
 }
 
@@ -223,8 +223,7 @@ test("Tizen the app bar and the profile picker draw each viewer's initials on th
   await expect(faces.nth(0)).toHaveCSS("background-image", "linear-gradient(145deg, rgb(224, 99, 154), rgb(177, 92, 208))");
   await expect(faces.nth(1)).toHaveCSS("background-image", "linear-gradient(145deg, rgb(123, 110, 240), rgb(63, 182, 245))");
   await expect(faces.nth(0)).toHaveCSS("border-radius", "50%");
-  const box = await faces.nth(0).boundingBox();
-  expect([box!.width, box!.height]).toEqual([192, 192]);
+  expect(await faces.nth(0).evaluate(e => [(e as HTMLElement).offsetWidth, (e as HTMLElement).offsetHeight])).toEqual([192, 192]);   // layout size: the focused tile grows 1.10 by transform (DEB-11331, FR-7)
   expect(await faces.nth(0).evaluate(e => getComputedStyle(e, "::before").content)).toBe('"TV"');
   await expect(page.locator("#profile-picker-body .profile-name")).toHaveText(["Test Viewer", "qa-lab", "Add user"]);
 

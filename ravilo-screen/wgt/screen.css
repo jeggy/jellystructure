@@ -34,8 +34,8 @@
     #idle-server { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 15px; color: rgba(255,255,255,.45); margin-top: 14px; }
     /* R269 — the receiver's one exception to no-navigation: server setup, shown only with no address stored. */
     #setup input { font-size: 26px; padding: 14px 18px; width: 480px; max-width: 80vw; border-radius: 10px; border: 2px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; text-align: center; outline: none; }
-    #setup input:focus { border-color: #3fb6f5; box-shadow: 0 0 0 4px #8e82ff; }
-    #setup button:focus { outline: none; box-shadow: 0 0 0 4px #8e82ff; background: #7b6ef0; }
+    #setup input:focus { border-color: transparent; background: #fff; color: #0a0c13; }   /* DEB-11331 (DEB-11324 FR-4, FR-11): the white face, nothing outside it */
+    #setup button:focus { outline: none; background: #fff; color: #0a0c13; }
     #setup button { margin-top: 22px; font-size: 20px; font-weight: 700; padding: 14px 40px; border-radius: 999px; border: none; background: #3c2c8a; color: #fff; cursor: pointer; }
     #setupHint { font-size: 16px; color: rgba(255,255,255,.45); margin-top: 16px; max-width: 480px; }
     /* paused / seeked overlay */
@@ -201,17 +201,22 @@
     #nav-profile::before { content: attr(data-initial); }
     #shell-body { padding: 90px 72px; }
     .shell-placeholder { font-size: 48px; font-weight: 700; display: inline-block; padding: 16px 24px; border-radius: 14px; }
-    .shell-placeholder.focused { box-shadow: 0 0 0 4px #8e82ff; }
+    .shell-placeholder.focused { background: #fff; color: #0a0c13; }
     /* DEB-4663 FR-11 — Settings: language, server, about. Margins, never flex gap (FR-13). */
     #shell-body h1 { font-size: 56px; margin: 0 0 8px; }   /* DEB-6300 (DEB-5852 FR-1): PageTitle, 28 sp */
     #shell-body h2 { font-size: 24px; font-weight: 600; letter-spacing: 2px; color: #AEB4CB; margin: 64px 0 24px; }   /* SectionHeader, 12 sp; 32 dp above, 12 dp below */
     .set-choices { display: flex; flex-wrap: wrap; }
-    .set-choice { font-size: 28px; padding: 24px 48px; margin: 0 24px 24px 0; border-radius: 20px; background: rgba(255,255,255,.08); color: #F3F4FB; }
-    .set-choice.cur { border: 2px solid #7b6ef0; padding: 22px 46px; }
-    .set-choice.focused { background: rgba(255,255,255,.16); }
+    .set-choice { font-size: 28px; padding: 24px 48px; margin: 0 24px 24px 0; border-radius: 20px; background: rgba(255,255,255,.08); color: #F3F4FB; transition: transform .15s cubic-bezier(.22,.61,.36,1); }
+    /* DEB-11331 (DEB-11324 FR-3, FR-4, FR-11) — a chosen pill rests on the dim accent with a ✓ before the word; in focus it is the white face like every other kind. */
+    .set-choice.cur { background: #3c2c8a; color: #fff; }
+    .set-choice.cur::before { content: "\2713\00a0"; }
+    .set-choice.focused { background: #fff; color: #0a0c13; transform: scale(1.05); }
     /* DEB-5632 — a playback switch: its label, and a track whose knob sits right while it is on. */
     .set-switch { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 1600px; font-size: 30px; padding: 32px 40px; margin: 0 0 16px; border-radius: 20px; background: rgba(255,255,255,.08); color: #F3F4FB; }
-    .set-switch.focused { background: rgba(255,255,255,.16); }
+    .set-switch.focused { background: #fff; color: #0a0c13; }
+    .set-switch.focused .set-switch-track { background: #0a0c13; }   /* the switch redrawn in faceInk: On filled with a white knob, Off outlined with a dark knob */
+    .set-switch.focused:not(.on) .set-switch-track { background: transparent; box-shadow: inset 0 0 0 4px #0a0c13; }
+    .set-switch.focused:not(.on) .set-switch-track::after { background: #0a0c13; }
     .set-switch-track { position: relative; width: 112px; height: 56px; border-radius: 28px; background: rgba(255,255,255,.25); flex: none; }
     .set-switch-track::after { content: ""; position: absolute; top: 8px; left: 8px; width: 40px; height: 40px; border-radius: 50%; background: #fff; }
     .set-switch.on .set-switch-track { background: #7b6ef0; }
@@ -219,12 +224,12 @@
     /* DEB-8928 (FR-5a, design round 2026-12-17-still-watching-count) — the still-watching count: one focus target shaped like the switch row, the label and
        a round − key, the number and a round + key. The ring is the ::after layer every target here uses; the key just pressed fills for 200 ms (a plain class toggle, so a cut and never a fade). */
     .set-count { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 1600px; font-size: 30px; padding: 32px 32px 32px 40px; margin: 0 0 12px; border-radius: 20px; background: rgba(255,255,255,.08); color: #F3F4FB; }
-    .set-count.focused { background: rgba(255,255,255,.16); }
+    .set-count.focused { background: #fff; color: #0a0c13; }
     .set-count-step { display: flex; align-items: center; flex: none; }
     .set-count-key { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.08); color: #AEB4CB; display: flex; align-items: center; justify-content: center; }
     .set-count-key svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
     .set-count-num { min-width: 80px; margin: 0 8px; text-align: center; font-size: 36px; font-weight: 600; }
-    .set-count.focused .set-count-key { background: rgba(255,255,255,.16); color: #F3F4FB; }
+    .set-count.focused .set-count-key { background: rgba(10,12,19,.12); color: #0a0c13; }
     .set-count .set-count-key.pressed { background: #7b6ef0; color: #fff; }
     .set-count .set-count-key.disabled { background: transparent; box-shadow: inset 0 0 0 2px rgba(255,255,255,.12); color: rgba(174,180,203,.34); }
     #set-server-address { font-size: 26px; margin-bottom: 14px; }
@@ -256,7 +261,9 @@
     .auth-tv { color: #AEB4CB; font-size: 28px; margin-top: 16px; }
     .auth-tv strong { color: #F3F4FB; margin-left: 12px; }
     .auth-button, .profile-choice { background: rgba(255,255,255,.08); color: #F3F4FB; border: 2px solid transparent; border-radius: 11px; padding: 14px 24px; font: inherit; font-size: 28px; cursor: pointer; }
-    .auth-button:focus, .profile-choice:focus, .profile-choice.focused { outline: none; border-color: #8e82ff; background: rgba(255,255,255,.16); }
+    .auth-button, .profile-choice { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
+    .auth-button:focus, .profile-choice:focus, .profile-choice.focused { outline: none; border-color: transparent; background: #fff; color: #0a0c13; transform: scale(1.05); }
+    #profile-menu .profile-choice:focus, #profile-menu .profile-choice.focused { transform: none; }   /* a list row fills its column and does not grow */
     #signin-password-instead { margin-top: 30px; }
     #signin-wrong-server { margin-top: 40px; }
     #signin-server { color: #AEB4CB; font-size: 22px; margin-top: 10px; }
@@ -267,21 +274,22 @@
     #signin-code-only-button { margin-top: 24px; }
     #signin-form label { display: block; margin: 18px 0 7px; font-size: 18px; }
     #signin-form input { box-sizing: border-box; width: 100%; padding: 14px 18px; font: inherit; font-size: 24px; border: 2px solid rgba(255,255,255,.2); border-radius: 10px; color: #F3F4FB; background: rgba(255,255,255,.07); }
-    #signin-form input:focus { outline: none; border-color: #8e82ff; }
+    #signin-form input:focus { outline: none; border-color: transparent; background: #fff; color: #0a0c13; caret-color: #3c2c8a; }
+    #signin-form input:focus::-webkit-input-placeholder { color: rgba(10,12,19,.6); }
     .auth-actions { display: flex; justify-content: center; margin-top: 24px; }
     .auth-actions button + button { margin-left: 14px; }
     .profile-choices { display: flex; justify-content: center; flex-wrap: wrap; }
     .profile-choice { min-width: 165px; min-height: 130px; margin: 12px; }
     /* DEB-6630 (DEB-4654 FR-3): the picker's tile is Android TV's — a 192 px round face (96 dp), the name 28 px under it, 48 px between tiles. */
     #profile-picker .profile-choices { align-items: flex-start; }
-    #profile-picker .profile-tile { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; margin: 0 24px 48px; padding: 0; border: 0; border-radius: 0; background: none; color: #AEB4CB; font-size: 28px; }
-    #profile-picker .profile-tile.focused { background: none; color: #F3F4FB; }
+    #profile-picker .profile-tile { transition: transform .15s cubic-bezier(.22,.61,.36,1); display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; margin: 0 24px 48px; padding: 0; border: 0; border-radius: 0; background: none; color: #AEB4CB; font-size: 28px; }
+    #profile-picker .profile-tile.focused { background: none; color: #F3F4FB; transform: scale(1.1); }
     .profile-face { position: relative; display: block; box-sizing: border-box; width: 192px; height: 192px; border-radius: 50%; background: #202431; color: #fff; text-align: center; font-weight: 700; font-size: 77px; line-height: 192px; margin-bottom: 24px; }
     .profile-face::before { content: attr(data-initial); }
     .profile-plus { color: #AEB4CB; font-size: 72px; font-weight: 200; }
     .profile-plus::before { content: "+"; }
     .profile-tile.focused .profile-plus { color: #F3F4FB; }
-    .profile-face::after { content: ""; position: absolute; top: -6px; right: -6px; bottom: -6px; left: -6px; border: 6px solid #8e82ff; border-radius: 50%; opacity: 0; }
+    .profile-face::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border: 6px solid #8e82ff; border-radius: 50%; opacity: 0; transition: opacity .15s cubic-bezier(.22,.61,.36,1); }   /* DEB-11331 (FR-7): the line is drawn flush inside the circle, nothing outside it */
     .profile-tile.focused .profile-face::after { opacity: 1; }
     .profile-name { display: block; }
     #profile-menu { background: rgba(10,12,19,.96); }
@@ -335,9 +343,10 @@
     .tl-page { position: relative; }
     .tl-hdr { position: relative; display: flex; align-items: center; height: 64px; white-space: nowrap; }
     #shell-body .tl-hdr h1 { margin: 0 40px 0 0; font-size: 56px; line-height: 64px; font-weight: 700; letter-spacing: -1.2px; color: #F3F4FB; }
-    .tl-chip { display: flex; align-items: center; box-sizing: border-box; height: 64px; padding: 0 24px 0 28px; margin-right: 20px; border-radius: 36px; background: #202431; color: #AEB4CB; font-size: 28px; }
-    .tl-chip.focused { color: #F3F4FB; box-shadow: 0 0 0 4px #8e82ff; }
+    .tl-chip { transition: transform .15s cubic-bezier(.22,.61,.36,1); display: flex; align-items: center; box-sizing: border-box; height: 64px; padding: 0 24px 0 28px; margin-right: 20px; border-radius: 36px; background: #202431; color: #AEB4CB; font-size: 28px; }
+    .tl-chip.focused { background: #fff; color: #0a0c13; transform: scale(1.05); }   /* DEB-11331 (FR-3, FR-11): the white face, 1.05, nothing outside it */
     .tl-chip.picked { color: #F3F4FB; padding-left: 12px; }
+    .tl-chip.picked.focused { color: #0a0c13; }
     .tl-clear { padding: 0 28px 0 22px; }
     .tl-band-h { display: flex; align-items: baseline; height: 40px; margin-bottom: 20px; white-space: nowrap; }
     .tl-band-h b { font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: -.6px; color: #F3F4FB; }
@@ -382,8 +391,10 @@
     .detail-rail { margin: -35px -96px; }
     .rail-track { position: relative; display: flex; transition: transform .22s cubic-bezier(.22,.61,.36,1); }
     .rail-track > * + * { margin-left: 32px; }
-    .home-tile, .home-channel, .detail-ep { transition: transform .2s cubic-bezier(.22,.61,.36,1); }
-    .home-tile.focused, .home-channel.focused, .detail-ep.focused { transform: scale(1.1); }
+    .home-tile, .home-channel, .detail-ep { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
+    .home-tile.focused, .detail-ep.focused { transform: scale(1.1); }
+    .home-channel.focused { background: #fff; color: #0a0c13; transform: scale(1.05); }   /* DEB-11331 (FR-5, FR-11): the channel card is the white face, its name and logo re-inked, and grows as a control */
+    .home-channel.focused img { -webkit-filter: brightness(0); filter: brightness(0); }
     .home-channel { box-sizing: border-box; flex: 0 0 448px; height: 188px; border-radius: 26px; background: #202431; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 36px; }
     .home-channel img { max-width: 80%; max-height: 112px; object-fit: contain; }
     .channel-name { font-size: 32px; font-weight: 650; }
@@ -402,7 +413,8 @@
     .tile-square .tile-see-all { height: 360px; }
     .see-all-arrow { font-size: 52px; font-weight: 600; color: #7b6ef0; }
     .see-all-label { margin-top: 12px; font-size: 28px; font-weight: 600; }
-    .home-tile.focused .tile-see-all { background: #2b3040; }
+    .home-tile.focused .tile-see-all { background: #fff; }   /* DEB-11331 (FR-7, FR-11): the See-all tile is not a picture; it takes the white face and grows 1.10 with its row */
+    .home-tile.focused .see-all-arrow, .home-tile.focused .see-all-label { color: #0a0c13; }
     /* DEB-5693 (FR-62) — no art, or art that failed: the title's first two letters over a gradient from its own colour. */
     .tile-letters { width: 100%; height: 100%; line-height: 464px; text-align: center; font-size: 64px; font-weight: 700; color: rgba(255,255,255,.7); }
     .tile-landscape .tile-letters { line-height: 288px; }
@@ -411,29 +423,29 @@
     .tile-watched .tile-art { opacity: .62; transition: opacity .2s ease-out; }
     .tile-watched.focused .tile-art { opacity: 1; }
     .tile-title { font-size: 36px; line-height: 44px; font-weight: 600; padding: 16px 4px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* DEB-5852 (FR-3) — Android TV's focus ring: 6 px drawn INSIDE the edge on the corner radius, in the ring colour, with the theme's glow (focusGlow,
-       #7B6EF0 at 55 %, 48 px blur). It is one ::after layer, drawn once with both shadows and never animated: only its opacity moves, 200 ms on
-       EASE in and out, while the target scales by transform. No box-shadow, border or size changes on a key (the constitution's draw-only rule).
-       A tile's layer sits on .tile-frame (the art holder's parent: the holder clips, and the glow must not be); an episode's on the card, over the
-       still's own height; a face's over its photo's circle. A glow inside a clipping parent (the toggles) is cut at its edge, as Android TV's is. */
+    /* DEB-11331 (DEB-11324 FR-7, FR-11) — the picture answer, one of the TV's two focus looks: one 6 px (3 dp) line in the ring colour drawn INSIDE the edge on the
+       corner radius, with no glow and nothing outside the picture. It is one ::after layer, drawn once and never animated: only its opacity moves, 150 ms on EASE
+       in and out, while the target scales by transform. No box-shadow, border or size changes on a key (the constitution's draw-only rule). A tile's layer sits on
+       .tile-frame (the art holder's parent: the holder clips); an episode's on the card, over the still's own height; a face's over its photo's circle; the
+       viewer's avatar's over its circle. Everything that has a face of its own (a button, a channel card, the See-all tile, a toggle, a row) takes the white face instead. */
     .tile-see-all, .home-channel, .detail-ep, .detail-face, .detail-ep-toggle { position: relative; }
-    .tile-frame::after, .tile-see-all::after, .home-channel::after, .detail-ep::after, .detail-face::after, .detail-ep-toggle::after {
+    .tile-frame::after, .detail-ep::after, .detail-face::after {
       content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 24px; pointer-events: none; opacity: 0;
-      box-shadow: inset 0 0 0 6px #8e82ff, 0 0 48px rgba(123,110,240,.55); transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
-    .home-channel::after { border-radius: 26px; }
+      box-shadow: inset 0 0 0 6px #8e82ff; transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
     .detail-ep::after { bottom: auto; height: 360px; }
     .detail-face::after { right: auto; bottom: auto; left: 28px; width: 144px; height: 144px; border-radius: 50%; }
-    .detail-ep-toggle::after { border-radius: 20px; }
-    /* Buttons, settings choices and the avatar keep their own look (a 4 px ring just outside, and the primary's accent fill), and the same rule:
-       the ring is an ::after layer and the primary's fill an ::before layer under its label, each shown by a 200 ms opacity fade, nothing else moves. */
+    /* The top-bar avatar takes the same line inside its 80 px circle and grows 1.05. A button's white face is one ::before layer under its label, shown by a 150 ms
+       opacity fade (the label's ink flips with the class: a cut, as the shell bar's has always been); the primary's accent layer is gone. */
     .detail-btn, .set-choice, .set-switch, .set-count, #nav-profile { position: relative; z-index: 0; }
-    .detail-btn::after, .set-choice::after, .set-switch::after, .set-count::after, #nav-profile::after { content: ""; position: absolute; top: -4px; right: -4px; bottom: -4px; left: -4px;
-      border-radius: inherit; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 4px #8e82ff; transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
-    .detail-btn.primary::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit; background: #7b6ef0; opacity: 0;
-      transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
-    .detail-btn.focused::after, .set-choice.focused::after, .set-switch.focused::after, .set-count.focused::after, #nav-profile.focused::after, .detail-btn.primary.focused::before { opacity: 1; }
-    .home-tile.focused .tile-frame::after, .home-tile.focused .tile-see-all::after, .home-channel.focused::after, .detail-ep.focused::after,
-    .detail-face.focused::after, .detail-ep-toggle.focused::after { opacity: 1; }
+    #nav-profile { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
+    #nav-profile.focused { transform: scale(1.05); }
+    #nav-profile::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 6px #8e82ff;
+      transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
+    .detail-btn { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
+    .detail-btn::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit; background: #fff; opacity: 0;
+      transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
+    .detail-btn.focused::before, #nav-profile.focused::after { opacity: 1; }
+    .home-tile.focused .tile-frame::after, .detail-ep.focused::after, .detail-face.focused::after { opacity: 1; }
     .hero-logo { display: block; max-width: 600px; max-height: 160px; object-fit: contain; object-position: left bottom; }
     .hero-badge { display: inline-block; margin-top: 14px; padding: 6px 12px; border-radius: 7px; background: rgba(0,0,0,.62); font-size: 17px; }
     /* DEB-5852 (FR-4) — Tile.kt's progress: 8 px (4 dp) on the foot of the art, the accent over progressBg. It sits after the frame in the DOM and is drawn
@@ -484,11 +496,16 @@
     .badge-watched { width: 48px; height: 48px; max-width: none; border-radius: 24px; background: #2dd49a; line-height: 48px; text-align: center; }
     .badge-quality { right: 16px; bottom: 20px; padding: 4px 12px; border-radius: 12px; background: rgba(0,0,0,.62); font-size: 22px; letter-spacing: 1px; }
     .tile-sub { font-size: 28px; color: #AEB4CB; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .detail-btn { font-size: 30px; font-weight: 650; padding: 16px 36px; margin: 0 16px 12px 0; border-radius: 20px; background: rgba(255,255,255,.12); color: #F3F4FB; text-shadow: none; }
+    .detail-btn { font-size: 30px; font-weight: 650; padding: 16px 36px; margin: 0 16px 12px 0; border-radius: 20px; background: rgba(255,255,255,.14); color: #F3F4FB; text-shadow: none; }
     .detail-btn.primary { background: #3c2c8a; color: #fff; }
-    .detail-btn.cur { box-shadow: inset 0 0 0 2px #7b6ef0; }
-    .detail-btn.focused { background: rgba(255,255,255,.22); }
-    .detail-btn.primary.focused { background: #3c2c8a; }   /* the accent arrives by the ::before layer's fade, so the fill under it does not change */
+    .detail-btn.primary.focused { color: #0a0c13; }
+        .detail-btn.cur { box-shadow: inset 0 0 0 2px #7b6ef0; }
+    /* DEB-11331 (DEB-11324 FR-1, FR-2, FR-10, FR-11) — a button in focus is the white face (the ::before layer above) with a dark label, grown 1.05 away from the
+       gutter, and nothing outside it; its resting edge is gone. The secondary rests on the soft fill (FR-2's 14 %), the primary on the dim accent. */
+    .detail-btn.focused { color: #0a0c13; transform: scale(1.05); box-shadow: none; }
+    .detail-actions .detail-btn:first-child { transform-origin: left center; }   /* it rests on the gutter, so it grows away from it */
+    .detail-btn.focused .detail-btn-progress { background: rgba(10,12,19,.2); }
+    .detail-btn.focused .detail-btn-progress i { background: #0a0c13; }
     .detail-episodes { position: relative; z-index: 1; margin-top: 30px; }
     .detail-ep { box-sizing: border-box; flex: 0 0 640px; min-width: 0; }
     .detail-ep-art { position: relative; width: 100%; height: 360px; border-radius: 24px; background: #202431; overflow: hidden; }
@@ -505,11 +522,12 @@
     .detail-ep-toggles { margin-top: -25px; }
     .detail-ep-toggle { box-sizing: border-box; flex: 0 0 640px; min-width: 0; padding: 12px 20px; border-radius: 20px; background: rgba(255,255,255,.12); font-size: 28px; font-weight: 650; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .detail-ep-toggle.on { color: #3fb6f5; }
-    .detail-ep-toggle.focused { background: rgba(255,255,255,.22); }
+    .detail-ep-toggle.on.focused { color: #0a0c13; }
+    .detail-ep-toggle.focused { background: #fff; color: #0a0c13; }   /* DEB-11331 (FR-11): the white face; it does not grow, its neighbours abut */
     /* DEB-5631 (FR-7 amended) — the cast row: Android TV's CastCircle in DOM. The photo's holder is a .tile-art (FR-42's image cap counts
        it); the initials sit under it, so a person with no photo, or an image that fails, shows them on the plain circle. */
     .detail-cast { position: relative; z-index: 1; margin-top: 30px; }
-    .detail-face { box-sizing: border-box; flex: 0 0 200px; min-width: 0; text-align: center; transition: transform .2s cubic-bezier(.22,.61,.36,1); }
+    .detail-face { box-sizing: border-box; flex: 0 0 200px; min-width: 0; text-align: center; transition: transform .15s cubic-bezier(.22,.61,.36,1); }
     .detail-face.focused { transform: scale(1.1); }
     .face-photo { position: relative; width: 144px; height: 144px; margin: 0 auto; border-radius: 50%; background: #202431; overflow: hidden; }
     .face-initials { position: absolute; top: 0; right: 0; bottom: 0; left: 0; line-height: 144px; font-size: 44px; font-weight: 700; color: #AEB4CB; }
@@ -555,7 +573,7 @@
     .person-more, .person-close { flex: none; box-sizing: border-box; border-radius: 26px; background: rgba(255,255,255,.12); color: #F3F4FB; font-family: "Sora", system-ui, sans-serif; font-weight: 600; white-space: nowrap; }
     .person-more { height: 44px; line-height: 44px; padding: 0 20px; font-size: 20px; margin-right: 22px; border-radius: 22px; }
     .person-more::after { content: ""; display: inline-block; width: 0; height: 0; margin-left: 10px; vertical-align: middle; border-style: solid; border-width: 7px 5px 0 5px; border-color: currentColor transparent transparent transparent; opacity: .6; }   /* the round's small ▾, drawn: Sora has no U+25BE (DEB-7508) */
-    .person-more.focused, .person-close.focused { background: #F3F4FB; color: #0a0c13; box-shadow: 0 0 0 4px #8e82ff; }
+    .person-more.focused, .person-close.focused { background: #fff; color: #0a0c13; }   /* DEB-11331 (FR-11): the white face, nothing outside it */
     .person-scrim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #05060a; }
     .person-panel { box-sizing: border-box; display: flex; width: 1560px; max-height: 920px; padding: 44px 48px; border-radius: 24px; background: #0e111b; border: 1px solid rgba(255,255,255,.12); }
     .person-panel-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
@@ -577,7 +595,8 @@
     .browse-grid .browse-gap { flex: 0 0 100%; margin: 0; }
     /* DEB-4662 FR-8 — the search field is a real input; the results reuse the browse grid. */
     .search-field { box-sizing: border-box; display: block; width: 100%; margin-top: 18px; height: 120px; padding: 0 48px; font: inherit; font-size: 32px; color: #F3F4FB; background: rgba(255,255,255,.08); border: 2px solid transparent; border-radius: 28px; outline: none; }
-    .search-field.focused { box-shadow: 0 0 0 4px #8e82ff; background: rgba(255,255,255,.16); }
+    .search-field.focused { background: #fff; color: #0a0c13; caret-color: #3c2c8a; }   /* DEB-11331 (FR-4, FR-11): the white face, the placeholder at 60 %, a dim-accent caret */
+    .search-field.focused::-webkit-input-placeholder { color: rgba(10,12,19,.6); }
     .search-hint { color: #AEB4CB; font-size: 32px; }
 
     /* DEB-4893 (DEB-4889 FR-19) — a title's page shows its audio and subtitle languages as flags: Android TV's
@@ -597,7 +616,7 @@
     .skel-block, .skel-bar { background: #202431; }
     .skel-bar { border-radius: 7px; }
     .skel-hero { box-sizing: border-box; border-radius: 14px; background: #161922; }
-    .skel-hero.focused { box-shadow: 0 0 0 4px #8e82ff; }
+    .skel-hero.focused { box-shadow: inset 0 0 0 6px #8e82ff; }
     /* DEB-5852 (FR-6) — every block takes the size of what replaces it, so nothing jumps when content arrives: a tile's art is the real .tile-art
        (310 x 464, 24 px corners), and a bar is the real line's box with the bar drawn inside it (a transparent border, the fill clipped to the padding box). */
     .skel-heading, .skel-caption, .skel-title, .skel-meta, .skel-line { box-sizing: border-box; border: solid transparent; background-clip: padding-box; }
@@ -621,8 +640,8 @@
     .skel-btn::before { content: "\200b"; }
     .skel-btn-primary { width: 320px; }
     .skel-btn-second { width: 260px; }
-    .skel-btn.focused, .detail-btn.skel-btn.focused { background: #202431; box-shadow: 0 0 0 4px #8e82ff; }
-    .detail-btn.skel-btn::after { display: none; }
+    .skel-btn.focused, .detail-btn.skel-btn.focused { background: #202431; box-shadow: inset 0 0 0 4px #8e82ff; transform: none; }
+    .detail-btn.skel-btn::before { position: static; z-index: auto; border-radius: 0; background: none; opacity: 1; transition: none; }   /* the skeleton's ::before is its one line of text height, not the white face */
 
     /* A load that failed replaces the skeleton: the page's own type, a title, a body line, one focused Retry. */
     /* DEB-6630 (DEB-5852 FR-1): LoadError's Box is centred, title and body centred, the Retry a compact 168 x 94 pill under 24 dp. The app bar stays.
