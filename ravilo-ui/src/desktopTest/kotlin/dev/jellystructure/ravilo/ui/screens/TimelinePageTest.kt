@@ -9,7 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
@@ -69,6 +72,8 @@ class TimelinePageTest {
 
     private val requests = AtomicInteger()
 
+    private var portrait = false
+
     private fun page(c: Channel = channel(), f: HomeFeed = feed(), block: SkikoComposeUiTest.() -> Unit) {
         requests.set(0)
         val api = fakeTvApiClient { path ->
@@ -83,7 +88,7 @@ class TimelinePageTest {
     }
 
     @Composable private fun Screen(c: Channel, store: ChannelStore) {
-        CompositionLocalProvider(LocalLayoutFamily provides LayoutFamily.DESKTOP, LocalHandset provides false) {
+        CompositionLocalProvider(LocalLayoutFamily provides LayoutFamily.DESKTOP, LocalHandset provides false, dev.jellystructure.ravilo.ui.LocalPortrait provides portrait) {
             Box(Modifier.fillMaxSize()) {
                 ChannelScreen(channel = c, store = store, displayName = "A", onBack = {}, onNavSelect = {}, onProfile = {}, onSearch = {}, onItemSelect = {})
             }
@@ -153,6 +158,30 @@ class TimelinePageTest {
         onNodeWithTag(TIMELINE_CLEAR_TAG, useUnmergedTree = true).performClick(); waitForIdle()
         assertTrue(text("2015–2019 · 4 videos") && text("Birthday party"))
         assertTrue(!shown(TIMELINE_CLEAR_TAG))
+    }
+
+    @Test fun `on a phone the People control opens a bottom sheet that filters live and keeps the picks`() {
+        portrait = true
+        try {
+            page {
+                onNodeWithTag(TIMELINE_PEOPLE_TAG, useUnmergedTree = true).performClick(); waitForIdle()
+                assertTrue(shown("timeline-person--1") && shown("timeline-person--2"), "a row per person")
+                assertTrue(text("3 videos") || text("4 videos"), "each row carries its count")
+                onNodeWithTag("timeline-person--1", useUnmergedTree = true).performClick(); waitForIdle()
+                assertTrue(shown("timeline-person--1"), "the sheet stays open")
+                assertTrue(!text("Birthday party") && !text("School play"), "the page narrows behind the sheet")
+                onRoot().performTouchInput { click(Offset(1050f, 3100f)) }; waitForIdle()  // a tap outside the sheet (Back is the platform's, not drawn here)
+                waitUntil(timeoutMillis = 5_000) { !shown("timeline-person--1") }
+                assertTrue(shown(TIMELINE_CLEAR_TAG) && text("Anna"), "dismissing keeps the pick")
+                onNodeWithTag(TIMELINE_CLEAR_TAG, useUnmergedTree = true).performClick(); waitForIdle()
+                assertTrue(text("Birthday party"))
+            }
+        } finally { portrait = false }
+    }
+
+    @Test fun `off a phone the People control keeps the overlay list`() = page {
+        onNodeWithTag(TIMELINE_PEOPLE_TAG, useUnmergedTree = true).performClick(); waitForIdle()
+        assertTrue(shown("timeline-list") && !shown("timeline-person--1"))
     }
 
     @Test fun `a pick that leaves nothing shows the no-match line`() = page(f = feed().let { f ->

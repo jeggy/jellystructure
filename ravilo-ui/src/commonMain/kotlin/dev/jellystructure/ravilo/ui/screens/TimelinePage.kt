@@ -4,6 +4,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -295,7 +297,24 @@ internal fun TimelineBody(
                     timeline.people.map { p -> Choice(p.id, p.name, selected = p.id in picked, person = p, count = counts[p.id] ?: 0) }
                 }
             }
-            TimelineChoiceList(
+            if (which == TimelineControl.PEOPLE && LocalPortrait.current && !tv) {
+                // FR-14 (amendment 2026-12-28) — on a phone the People list is the handset's bottom sheet; a tap toggles, dismissing keeps the picks.
+                dev.jellystructure.ravilo.ui.PlatformBackHandler(enabled = true) { open = null }
+                HandsetSheet(visible = true, onDismiss = { open = null }) {
+                    Column(Modifier.testTag("timeline-list").fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 24.dp).verticalScroll(rememberScrollState())) {
+                        Text(str("tl.people"), color = RaviloTheme.colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = Sora, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                        choices.forEach { c ->
+                            val n = c.count ?: 0
+                            PhoneSheetRow(
+                                c.label, "timeline-person-${c.key}",
+                                secondary = if (n == 1) oneVideo else nVideos.replace("{n}", "$n"),
+                                marked = c.selected,
+                                glyph = c.person?.let { p -> { TimelineFace(p, 32.dp) } },
+                            ) { picked = if (c.key in picked) picked - c.key else picked + c.key }
+                        }
+                    }
+                }
+            } else TimelineChoiceList(
                 modifier = Modifier.align(Alignment.TopStart).padding(start = raviloHPad, top = 130.dp),
                 choices = choices,
                 onPick = { key ->
