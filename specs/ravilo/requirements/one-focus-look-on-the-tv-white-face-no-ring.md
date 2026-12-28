@@ -1,0 +1,244 @@
+# One focus look on the TV: a white face, no ring, and no outline at rest
+
+Task: DEB-11324
+
+## The ask
+
+The owner, on DEB-9778 (2026-12-21): *"also borders have been an issue. When something is in focus the border becomes
+double in a weird not modern and proper design way."* He then picked **white face, no ring** in the Decisions tab
+(decision `78299d7c`), **on every screen**. The new player draws it (`a-calmer-video-player-behind-an-experimental-setting.md`,
+FR-4). Nothing else does.
+
+The owner again, on DEB-11083 (2026-12-28), with a photo of the TV title page: *"These buttons still have the ugly
+bordering and double focus bordering. How can we make this feel way more nice?"* The photo shows the hero row Resume ·
+Shuffle · My List · More. Each secondary button has a hard outline at rest. The focused one draws a blue ring outside
+its own outline, so focus reads as two borders.
+
+Rannvá's round DEB-9945 (`design/incoming/2026-12-22-tv-focus-one-look/`, `REPORT.md`, commit `6c37b1a73`) drew the
+rule for every kind of TV focus stop. This spec adopts that rule, with one change the owner's second message asks for
+(FR-2): **a button has no outline at rest at all.**
+
+## Scope
+
+- **Applies to** `LayoutFamily.TV`: Android TV, and Ravilo Web in a computer's browser, where focus shows after a key
+  press (`focus-rings-and-loaded-content-fade-in.md`, FR-7). The Samsung app (`ravilo-screen/wgt/screen.css`) follows
+  in FR-11.
+- **Unchanged:** the phone, which draws no focus (R298), and keeps its resting looks. The desktop app
+  (`LayoutFamily.DESKTOP`) keeps its 2 dp ring inside the control. Its primary button rests white, and a mouse has
+  hover, so the white face needs a round of its own there (round `REPORT.md`, § Desktop and web). The new player is
+  unchanged: it already draws this look.
+- **No wire change, no new string, no new dependency.** No focus stop is added or removed, and no D-pad path changes.
+- **Amends, in their own files (2026-12-28):** `focus-rings-and-loaded-content-fade-in.md` FR-1 and FR-2;
+  R374 FR-R374-2; `tv-screen-scale-and-slim-header.md` FR-11; R349 FR-R349-5's and FR-R349-7's rings; R365 FR-R365-1's *Clear* (its ring and underline);
+  R308 FR-R308-1's plate colour; `ravilo-on-samsung-looks-like-ravilo-on-android-tv.md` FR-3 and FR-4;
+  `ravilo-on-a-samsung-tv-is-a-full-app.md` FR-28's *Focus is the app's focus ring*.
+- **Still holds, unamended:** R350 FR-R350-8 (every focus stop shows focus, now by the face), R374 FR-R374-1 (the hero
+  draws nothing), R223 FR-R223-1 (a focused season pill is visibly focused whether selected or not), R298 FR-R298-1,
+  `focus-rings-and-loaded-content-fade-in.md` FR-3, FR-4 and FR-7.
+- **Open with the owner (2026-12-28):** what a picture does in focus, FR-7. Decision `e9ec2279`. The pictures are
+  inline on this task. **b · white caption** is recommended, and it is what gets built if he has not answered when FR-7's
+  piece starts.
+
+## Requirements
+
+### FR-1 — One focus look: the face turns white, the label dark
+
+Every focus stop on the TV that has a face of its own draws, in focus:
+
+- **a white face** (the theme's `text`, as the round measured it) and its label, glyph, ✓, bar or radio in **`faceInk`,
+  `#0a0c13`**. A second line on the face (a meta line, a count) is `faceInk` at 72 %;
+- **nothing outside the face.** No ring, no outset, no glow, no lift, no second stroke. A resting edge, where one is
+  left (FR-2), is drawn inside the face and is gone in focus, so there is never more than one edge;
+- **growth by kind:** **1.05** for a control, **1.10** for anything in a row of pictures (the See-all tile too, so a
+  row grows evenly), **none** for a row, a cell or a field that fills a column or a grid (a settings row grown 5 %
+  would move 32 dp);
+- **whatever rests on the page's gutter grows away from it.** Its transform origin is on that edge, so the first and
+  last column, and the hero's first button, never grow past the gutter;
+- **motion:** 150 ms on the player's curve (`CALM_FOCUS_MS`, `EASE`), in both directions, for the face, the ink and the
+  growth together. No spring. Under `LocalReducedMotion` each value jumps to its end. The animated values are read in
+  the draw phase only (`focus-rings-and-loaded-content-fade-in.md`, FR-3 still holds);
+- **gated by `rememberFocusVisual()`**, as today, so a phone and a mouse on the web draw no face.
+
+**One shared modifier draws it.** The player's face is private to it (`PlayerCalmChrome.kt` `CalmFace`, with copies in
+`PlayerCalmSlot.kt` and `PlayerCalmTracksPanel.kt`). The face moves into `ui/focus/`, and every kind below uses it. The
+player may adopt it later. That is a refactor, not part of this spec.
+
+**The one shadow.** A face that stands on a picture (the title page's hero buttons over the backdrop) adds a 12 dp
+shadow under the face in focus. Nothing else casts one, except the lifted picture of FR-7 b.
+
+### FR-2 — A button has no outline at rest
+
+The round kept a 1 dp edge (`textSecondary` at 40 %) on a secondary button at rest. The owner calls the edge itself
+ugly, and it was under the 3 : 1 a control's boundary needs anyway (2.40–2.53 : 1, round § Contrast). So:
+
+- **A secondary button at rest** is a soft fill: **`text` at 14 %**, no edge, its label in `text`. The tvOS and
+  Netflix buttons rest this way. Over the title page's backdrop the fill sits on the hero's scrim, as the buttons do
+  today. *The value is checked by eye in Rannvá's narrow redraw* (FR-12). If she lands on 12 % or 16 %, that number
+  replaces 14 % here and in the one token. Nothing else changes.
+- **A primary button at rest** is unchanged: `primaryRest`, the theme's dim accent, label `onAccentDim`.
+- **In focus both** are FR-1's white face, grown 1.05, with nothing outside it. The primary button's focused label
+  failure is gone by construction: today it is white on the accent, 3.94 : 1 on aurora and 3.25 on graphite. It
+  becomes dark on white, 17.5 : 1 or better.
+- **Every TV button takes this.** It is drawn in `RaviloButton`'s TV branch, so every site on the TV layout follows at
+  once: the title pages' hero row, the More menu, Discover's detail page, Home, Apps, TV sign-in and the error retry.
+  A TV button drawn outside `RaviloButton` takes the same face in the piece that owns its kind: the trailer's *Close*,
+  the person page's *More*, and the update toast's and install card's buttons. Those last two draw no focus today, by
+  omission.
+- **A destructive button** (TV Settings' *Sign out*, and the confirm in its dialog) rests on `#e0393a` with a white
+  label, and takes the white face in focus. The dialog's *Cancel* rests on `surfaceVariant`.
+
+### FR-3 — Chips, pills, tabs and the top bar
+
+Each takes FR-1's face in focus, with the growth and the resting look below. *Selected is never colour alone*: a
+**3 dp bar** under the word marks *where you are*, a **✓** before the word marks *what you chose*, and in focus each
+mark turns `faceInk`.
+
+| Kind | At rest | Selected | Grows |
+|---|---|---|---|
+| Chip that filters (genre, facet, Coming Soon, TV-guide category) | `surfaceVariant`, label `textSecondary` | `accentDim`, label `onAccentDim` SemiBold, a ✓ before the word | 1.05 |
+| Chip that leads somewhere (genre on a title page) | `text` at 6 %, label `textSecondary`; the lead chip `accent` at 22 % with its 1 dp edge, gone in focus; the › arrow fades in on focus | — | 1.05 |
+| Season pill | `surfaceVariant`, label `textSecondary` | `accentDim`, label `onAccentDim` SemiBold, a 3 dp bar under the word. **A bar, not a ✓**: a ✓ on a season already means *watched* | 1.05 |
+| Top-nav tab, and the Discover segment | No fill, label `textSecondary` | Label `text` SemiBold, a 3 dp `accent` bar under the word | 1.05 |
+| Date in the Coming Soon strip | `surfaceVariant`; weekday and month `textSecondary`, day `text`, count `accent`. In focus every line is `faceInk`, the count too | — (the strip has none today) | 1.05 |
+| Round icon button (the top bar's Search) | No fill, glyph `text`. In focus a white disc, the glyph `faceInk`, nothing outside the circle | — | 1.05 |
+| Text link (Search › *Clear*) | The word in `accent`, no fill. In focus a white face behind the word (8 × 4 dp padding, radius 8 dp), the word `faceInk`, no underline | — | 1.05 |
+| *Surprise me* pill in the bar | As a secondary button (FR-2) | — | 1.05 |
+
+**Selected chips and pills rest on the dim accent, not the accent.** Beside a white face, noir's amber and midnight's
+teal are under 3 : 1 from it, while the dim accent is 5.7–11.4 : 1. It is the token the primary button already rests on.
+
+### FR-4 — Rows, fields and dialogs
+
+None of these grows. Each takes FR-1's face across its whole row in focus.
+
+- **A list row** (profile menu, popover, the sign-out choice): no fill at rest, label `textSecondary`. Selected is a
+  radio: an 11 dp ring and dot in `accent`, label `text`. In focus the radio is `faceInk`.
+- **A row with a switch:** `surfaceVariant` at rest. The switch gets a knob. On is an `accentDim` pill with the word
+  and the knob on the right, and Off is an outlined pill with the word and the knob on the left, so On and Off differ by
+  fill, position and word. In focus the switch is redrawn in `faceInk`, On filled and Off outlined.
+- **A row with a choice of pills** (theme, quality): the row has no face of its own. Each pill is FR-3's filter chip,
+  with the ✓ when chosen, and grows 1.05.
+- **A row that opens a dialog:** `surfaceVariant`, label `text`, › in `textSecondary`. In focus the › is `faceInk`.
+- **A text field** (sign-in, server address) and **the search field:** `surfaceVariant`, text `text`, placeholder
+  `textSecondary`. In focus there is a white face, the text and glyph in `faceInk`, the placeholder at 60 %, and a 2 dp
+  caret in **`accentDim`**. *Not the accent*: on white the accent is 1.64–3.59 : 1, and the dim accent 5.67–11.43.
+- **A dialog** opens over 200 ms (scrim and card fade in, the card rises 12 dp), a cut under reduced motion, and focus
+  lands on the safe button already white.
+
+### FR-5 — Cards and cells that are not pictures
+
+- **Channel card:** `accent` at 28 % over `card`, logo and name in `text`. In focus a white face, with the name, the
+  number and a re-inked logo in `faceInk`. Grows 1.05.
+- **Studio and Network card:** **the logo plate rests at `#7e818c` on the TV**, not the near-white `#e8eaf0`. A wall
+  of near-white plates looks like a wall of focused things. The logos keep their dark ink (4.27 : 1 on the new plate),
+  and focus turns the plate white (3.47–3.67 : 1 from rest). Grows 1.05. The phone and the desktop keep `#e8eaf0`
+  (R308's amendment).
+- **Genre card:** `surfaceVariant`, name `text`. Grows 1.05.
+- **TV-guide cell:** `surfaceVariant`. The airing cell is `accentDim`, with its 3 dp progress bar and the word for
+  *now*. In focus the face, bar and word are `faceInk`. Cells abut, so none grows.
+- **Synopsis block** (where it is still a focus stop): text `textSecondary`, no face at rest. The face's padding is
+  reserved, so nothing moves. In focus a white face behind the block, the text `faceInk`, and *More* `faceInk`
+  SemiBold. Does not grow.
+
+### FR-6 — Noir's label on the dim accent is white
+
+`NoirColors.onAccentDim` becomes white. It is `onAccent` today (`#08070a`), which is 3.20 : 1 on noir's `#7a5b1f`, so
+noir's resting primary label is already under 4.5 : 1. With selected chips on the dim accent (FR-3), the gap would
+spread. White is 6.28 : 1. This is a theme token, so it holds on every layout that draws the dim accent.
+
+### FR-7 — A picture in focus *(the owner's pick, decision `e9ec2279`)*
+
+A poster, landscape, square, episode card, cast face, profile avatar, Apps tile or Coming Soon card has no face to
+turn white. Under either answer it grows **1.10**, over FR-1's 150 ms, with no glow and no ring outside it.
+
+- **b · white caption** *(recommended; built if unanswered)*. The picture lifts on a shadow. The title under it, with
+  its meta line for an episode card and its name and role for a cast face (centred), becomes a **white plate** with
+  `faceInk` text. The label sits 12 dp in from the picture's edge at rest too, so the plate never moves it. A
+  progress bar on the picture stays as it is.
+- **a · white edge.** One 3 dp white line flush inside the picture's own edge (inside the circle for a face), with
+  no gap and no glow.
+
+**The top-bar avatar** is the one picture with no label: under b it becomes a white disc with the viewer's initial in
+`faceInk`, and under a it takes the line. It grows 1.05. **The See-all tile** is not a picture: `card` with its → in
+`accent` and words in `text`, it takes the white face, and grows 1.10 with its row.
+
+### FR-8 — No control is white at rest on the TV
+
+White means *the remote is here*. On the TV layout nothing is `text`-filled or near-white at rest. That is why R308's
+plate (FR-5) moves. The music player's 72 dp play circle (`OneRemoteMusic.kt`) is a solid `text` circle at rest and
+breaks this. It is not drawn, so it stays as it is, and it is filed as its own row after this spec's pieces.
+
+### FR-9 — Counted, not guessed
+
+On the TV layout, after FR-1 to FR-7: **two** focus looks (the face, and the picture answer), **two** growth amounts
+(1.05, 1.10) plus none, **no** glow under a control, and **one** motion (150 ms). `focusScaleGlow` and the
+`BUTTON_FOCUS_SCALE` spring are not used on the TV layout outside the old player behind its switch.
+
+### FR-10 — The title page, the most-seen surface, is the first proof
+
+On the film and series title pages (`MovieTabsPage.kt`, `SeriesTabsPage.kt`), the hero row at rest shows the primary
+on the dim accent and every other button as FR-2's soft fill. No button has an outline. With focus on any one button,
+that button alone is white with a dark label and a shadow, grown 5 % away from the gutter, and **nothing is drawn
+outside it**.
+
+### FR-11 — Samsung follows
+
+`ravilo-screen/wgt/screen.css` draws its own copy of every kind above. Its six focus families (1 tiles · 2 flush
+ring and lightened face · 3 box-shadow ring · 4 white inversion · 5 border colour · 6 profile ring; round `REPORT.md`,
+§ Samsung) collapse into two: **W**, the white face (family 4, `.shell-nav .shell-target.focused`, is already it),
+and **P**, the picture answer (FR-7). Each kind's family today and after is in the round's rule table, last column.
+
+- Written as literal aurora values, in one block, as `screen.css` already writes them. No custom properties, grid,
+  flex `gap`, mask, blur or backdrop-filter (Chromium 49+).
+- Motion by `opacity` and `transform` only (FR-R264-7). The 0.2 s ease becomes 0.15 s.
+- `.detail-btn` at rest is already the soft fill (`rgba(255,255,255,.12)`). Its value follows FR-2's number. Its
+  outside `::after` ring goes.
+
+### FR-12 — The design side
+
+Rannvá's, in one narrow addition to her round, and no new direction:
+
+- Redraw only the **resting secondary button** at 12, 14 and 16 % on the title page hero, over a near-white and a
+  near-black backdrop and on the four themes, and on the round's button sheet. She names the value. FR-2 and FR-11 take
+  it.
+- Land the round's proposed focus paragraph in `design/SKILL-house.md` (round `REPORT.md`, § New wording), with
+  FR-2's *no edge at rest* in place of *a resting edge is an inset shadow*, and the picture answer the owner picks.
+- Promote the round into the TV mockup and prune `design/incoming/2026-12-22-tv-focus-one-look/` at adoption, per
+  `design/PROCESS.md`.
+
+## Build order
+
+One piece per row, each `blocked` by the one before it on the same seat.
+
+1. **The face and every button** (FR-1, FR-2, FR-6, FR-10). The shared modifier, the `faceInk` token and the secondary
+   resting token, `RaviloButton`'s TV branch, the title pages' hero shadow, noir's `onAccentDim`, and the destructive
+   button. This fixes the owner's photo on Android TV and Ravilo Web.
+2. **Chips, pills, tabs and the top bar** (FR-3). Home's bar is the next most-seen surface.
+3. **Pictures** (FR-7, the owner's pick), with the See-all tile. In parallel with piece 2.
+4. **Rows, fields, dialogs, cards and cells** (FR-4, FR-5, FR-8's count, FR-9).
+5. **Samsung** (FR-11).
+
+## Verification
+
+**Automated (`:ravilo-ui:desktopTest`):**
+- **FR-1:** the shared modifier, under a test clock: face, ink and scale move over 150 ms and reach their end in the
+  first frame under `LocalReducedMotion`. With `LocalFocusVisible` false nothing is drawn.
+- **FR-2:** a `RaviloButton` on the TV layout, primary and secondary, at rest and focused. Nothing is drawn outside its
+  bounds (the walk tests' `focusRingShown` semantics becomes the face's), there is no resting stroke on the secondary,
+  and the focused label is `faceInk`. The desktop branch is unchanged.
+- **FR-3/FR-4:** one test per kind that has a selected state: the ✓, the bar or the radio is present when selected,
+  and is `faceInk` in focus.
+- **FR-6:** noir's `onAccentDim` on `accentDim` is 4.5 : 1 or better (a contrast test over every theme's token pair).
+- **FR-9:** a source scan, the way the house guards are written: no `focusScaleGlow` and no `outset =` on a
+  `focusRing` call reached by the TV layout outside the old player.
+- `FocusRecompositionTest` stays green (FR-3 of the focus-ring spec).
+
+**Samsung (FR-11):** a Playwright case on the screen app: a focused `.detail-btn` has a white background and no
+visible `::after`, and a resting one has no border.
+
+**On a device (QA, one leg per piece; the test plan goes with the piece).** The proof the owner asked for is a
+photo-like check of **the title page hero, with focus on each button in turn**: Resume (or Play), Shuffle or *Another
+one*, My List, the trailer, More. Each shows one white face with a dark label, nothing round it, and no outline on the
+others. Film and series pages, aurora and noir, on a `TV`-type Android TV device (any free one per the board) and Ravilo
+Web on a wide window after one arrow key. Pieces 2 to 4 add Home's bar, a library row, Settings and the guide. Piece 5
+runs on the lab Tizen emulator. The phone check: no button looks different on a Pixel.

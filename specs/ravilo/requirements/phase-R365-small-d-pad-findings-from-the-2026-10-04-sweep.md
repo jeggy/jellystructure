@@ -3,10 +3,10 @@
 > Owner, 2026-10-04: *"Please just do a bunch of navigating around on the TV and make sure that everything feels
 > smooth and makes sense UI/UX wise. And spec any big or small bugs or things that could be improved."*
 
-## Status
+## Scope
 
-`✓ Built` 2026-10-04 (build notes at the end). Was `Planned` — written 2026-10-04 (dev-authored) from a D-pad sweep on the living-room Sony BRAVIA (release
-`1.49-11-g76f351b4`, = `main` for every screen below). Dev-reviewed 2026-10-04 against `main` `5210045a` (see the end; still `Planned`). Client only. The larger findings of the same
+Written 2026-10-04 (dev-authored) from a D-pad sweep on the living-room Sony BRAVIA (release `1.49-11-g76f351b4`,
+= `main` for every screen below). Dev-reviewed 2026-10-04 against `main` `5210045a` (see the end). Client only. The larger findings of the same
 sweep are **R361** (a title that is gone), **R362** (Movies/Series), **R363** (Skip Intro), **R364** (My List) and
 phase **269**'s 2026-10-04 amendment. Each item below is small and independent; they can be built and ticked one by one.
 
@@ -280,3 +280,9 @@ left in `ravilo-ui/src` (one KDoc mention in a test); `browse.from_row` absent f
 Device only: every item's walk on the Sony (FR-5's wiring through the real menu, FR-6 on a two-row collection
 without a hero, FR-7 on a See all / cast face / genre chip / Discover wall, FR-8 on the release build, FR-10's
 auto-advance resuming and a channel's hero).
+
+## Amendment 2026-12-28 (DEB-11324) — *Clear* is a white face, not a ring and an underline
+
+FR-R365-1's *Clear* stays focusable and reachable exactly as written. What it draws in focus changes: on a TV it is a
+text link that takes a white face behind the word (8 × 4 dp padding, radius 8 dp), with the word in `#0a0c13`, **no
+ring and no underline**, and it grows 1.05 ([`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md), FR-3).

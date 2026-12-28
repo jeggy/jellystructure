@@ -151,3 +151,12 @@ announcement are unchanged. No new string, no DTO or config change, and no new f
 - **QA on `lab-tv`** (demo backend): on arrival the bar fills and the slide changes when it is full; Down makes the
   pill solid; Up again resumes the count; reduced motion on the set shows the woken dots; contrast of the bar on
   the bright *Big Buck Bunny* slide.
+
+## Amendment 2026-12-28 (DEB-11324) — the buttons' ring goes too
+
+FR-R374-1 holds: the hero still draws nothing. FR-R374-2's list of rings that stay is cut down:
+
+- **`RaviloButton`'s ring goes on the TV.** A focused button is a white face with a dark label and nothing outside it
+  ([`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md), FR-2).
+- **`DetailSynopsis`'s ring and the trailer's *Close* ring go** the same way (FR-5 and FR-2 there).
+- **The desktop app keeps its ring inside the control.**

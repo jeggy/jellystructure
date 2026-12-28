@@ -6,13 +6,12 @@
 > logo image available it just displays the text. But also without a logo, let's make it so, it always
 > uses this white background."*
 
-## Status
+## Scope
 
-`✓ Built` 2026-09-27 (see *Build notes* at the end). Written 2026-09-26, **dev-reviewed 2026-09-26** against `main` `0e5e434f` (see *Dev review*
-at the end). Client (`ravilo-ui`, every platform: TV, phone, web) plus one backend judgement that
-extends Phase 232. **Every open question decided the same day**: the owner handed the calls over (*"You
-just decide for me. We want all best solutions for everything"*). See *Decisions* at the end.
-**Numbering:** verified against `STATUS.md` the same day — Ravilo taken through **R307**.
+Written 2026-09-26, **dev-reviewed 2026-09-26** against `main` `0e5e434f` (see *Dev review* at the end). Client
+(`ravilo-ui`, every platform: TV, phone, web) plus one backend judgement that extends Phase 232. **Every open question
+was decided the same day**: the owner handed the calls over (*"You just decide for me. We want all best solutions for
+everything"*). See *Decisions* at the end.
 
 Supersedes, for the Studios and Networks walls only: **R243 FR-R243-2**'s "a wordmark tile sets the name
 on the dark card", **R257 FR-R257-3**'s "a wordmark tile keeps the dark card", and **R259 FR-R259-5**'s
@@ -247,3 +246,15 @@ the tile's background, ink and tint. No migration.
    production logo is in the repository.
 
 **Verified 2026-09-27:** production's boot pass judged 221 logos and wrote `1` for exactly the four predicted. The release app on the stue TV draws every Studios/Networks tile on the plate (seen against the old backend too); the new app on the soveværelse TV's debug package draws Channel 4 re-inked and Hulu/TV3 in their own colours; the Play app 1.36 on the same TV draws both walls exactly as before (acceptance 5).
+
+## Amendment 2026-12-28 (DEB-11324) — on the TV the plate rests grey, and turns white in focus
+
+On the TV, white now means *the remote is here* ([`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md), FR-1 and FR-8), and a wall of near-white plates read as
+a wall of focused tiles. So, on `LayoutFamily.TV` only, FR-R308-1's plate **rests at `#7e818c`** instead of `#E8EAF0`,
+and **turns white in focus**. That spec's FR-5 has the details.
+
+- **Still holds:** the rule of one ground on both walls, the dark ink of FR-R308-2 and FR-R308-3 (4.27 : 1 on the grey
+  plate), size, corner, padding and the 1.05 growth.
+- **Goes:** the focus ring the tile drew against the plate.
+- **The phone and the desktop keep `#E8EAF0`:** neither draws a remote's focus.
+- **The Samsung walls** follow in that spec's FR-11.

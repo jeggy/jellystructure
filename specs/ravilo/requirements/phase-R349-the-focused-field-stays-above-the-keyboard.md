@@ -2,10 +2,9 @@
 
 > Found live on the living-room TV, 2026-10-02 (backend v1.48-33), on the same screen as R348.
 
-## Status
+## Scope
 
-`✓ Built` 2026-10-02 (see Build notes). Written 2026-10-02 (dev-authored), against `main` `145fc0f9`. Number verified free (Ravilo specs top at
-R348). Not dev-reviewed.
+Written 2026-10-02 (dev-authored), against `main` `145fc0f9`. Not dev-reviewed.
 
 **Amends** R175 (the sign-in screen), R226 (server setup) and R234 (change your password): their layout and D-pad
 paths. What each screen says and does is unchanged, and so is R225's server line. R269 is the Tizen receiver's setup
@@ -154,3 +153,13 @@ still scrolls with the D-pad but the keyboard would cover the lower half.
   overlay is gone from `ProfilePickerScreen`. Test: `KeyboardFormTest` — at 540 dp and at the keyboard's 240 dp,
   Cancel is displayed, below Sign in and never overlapping it, the D-pad walks through it, OK cancels.
   **TV re-test owed:** Add user with Gboard up — *Sign in* and *Cancel* both readable and reachable.
+
+## Amendment 2026-12-28 (DEB-11324) — the field and the link take the white face
+
+On a TV, what is drawn in focus changes. Where focus goes, and the keyboard paths, do not.
+
+- **FR-R349-5:** a focused *Wrong server?* is a white face with its word in `#0a0c13`, like *Sign in*, with no ring.
+- **FR-R349-7:** the server-address frame's 3 dp ring is replaced by the field's white face. The address is in
+  `#0a0c13`, the placeholder at 60 %, and there is a 2 dp caret in `accentDim`.
+
+Both rules come from [`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md), FR-2 and FR-4.

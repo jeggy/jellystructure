@@ -225,3 +225,18 @@ DEB-9945's, not this flip.
   player's row shows a lifted grey fill under the mouse and the white face only after a key (FR-4 there, and FR-10's
   amendment of 2026-12-23). In v1.88 the hover highlight *exactly as it is* holds only for the old player. From v1.89
   that bullet governs nothing.
+
+## Amendment 2026-12-28 (DEB-11324) — the rest of the TV takes the white face
+
+The owner picked white face, no ring on every screen (DEB-9778), and on 2026-12-28 asked for it beyond the player.
+[`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md) carries the rule. On `LayoutFamily.TV`, Android TV and Ravilo Web:
+
+- **FR-1** (one easing ring): there is no ring. A focus stop is a white face with a dark label, grown 1.05 (or 1.10 in
+  a row of pictures), over 150 ms on `EASE`. Its resting edge does not stay under the face. The one shared modifier is
+  that face's, not a ring's. *The stroke is permanent and only its alpha animates* still applies to anything drawn
+  permanently, so a face is never added or removed by an `if`. The desktop app keeps FR-1's ring inside the control.
+- **FR-2** (scale and glow on the button spring): `RaviloButton` on the TV layout has no glow, no lift and no spring.
+  It grows 1.05 over the same 150 ms. A face that stands on a picture (the title page's hero buttons) casts the one
+  12 dp shadow.
+- **Hold as written:** FR-3, FR-4 and FR-7. A move recomposes only what changed focus, reduced motion jumps to the end,
+  and the web draws focus only after a key.

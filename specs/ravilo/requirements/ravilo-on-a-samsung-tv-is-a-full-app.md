@@ -2949,3 +2949,9 @@ They are not copied again from the new player.
   Samsung app.
 - **FR-47 and FR-48** are unchanged: the new player keeps R182's skip settings and the card's modes, words and keys
   (FR-7 there), so the Samsung still matches them.
+
+## Amendment 2026-12-28 (DEB-11324) — *focus is the app's focus look*
+
+FR-28's *Focus is the app's focus ring (`--ring`, as on Home's tiles)* becomes ***Focus is the app's focus look***: the
+white face with a dark label, as on Android TV ([`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md), FR-1 and FR-11). Everything else in FR-28, and the later
+amendments that name the shell's ring, follow that spec's FR-11.
