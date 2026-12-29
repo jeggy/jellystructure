@@ -124,6 +124,27 @@ change, a fix or a layer.
      admin enters (`at`) is cut as asked, black or not, and a series' `at` needs its `episode` (`400` otherwise). A
      picture that is not a JPEG, PNG or WebP by its signature, or is over 30 MB, is refused (`400`, `413`); a PNG or WebP
      is converted to the token's JPEG. Tokens are held in memory: a restart deletes the directory's files with them.
+   - **Amendment (2026-12-29, DEB-11494) — a cut is interactive work, and it has a ceiling.** The owner opened the studio on a
+     4-minute 1080p film and every tile stayed on *Cutting…* (*"it just loads forever"*). Prod's log that evening has ten
+     `POST …/artwork/snapshots` answers, all `200`, taking 39 s to 266 s. A deep check (Phase 254) was reading whole files
+     on the same disk. The cause is the idle IO class (`ionice -c3`). This host's `mq-deadline` serves it only when no
+     best-effort reader is waiting, so every cut queued behind the deep check, a scan or a download. Measured on prod's
+     disk with the deep check running: one frame took 1.0–42.7 s at `ionice -c3` (ten cuts, typically 2–7 s) and
+     0.45–0.70 s at `ionice -c2 -n7`. Six frames, each nudged past black frames and gated two at a time, add up to the
+     minutes in the log. The rule above changes in three ways:
+     1. **Priority.** Every ffmpeg run of the studio (a cut, an upload's conversion, *Enlarge*) runs at `nice -n 19` and the
+        lowest **best-effort** IO priority, `ionice -c2 -n7`, never the idle class. An admin waiting at the grid outranks
+        background batch work. The gate of two runs and the size of one cut (a seek plus one group of pictures, about
+        half a second) bound what the studio can take from a viewer. Phase 178's deferral is for heavy steps and does not
+        apply to a cut.
+     2. **A ceiling per run.** One ffmpeg or ffprobe run of the studio is stopped after 20 s. A stopped cut counts as a cut
+        that failed: the rule moves to the next nudge, as for a black frame.
+     3. **A ceiling per request.** `POST …/artwork/snapshots` answers within 60 s with the frames cut so far. If it has none,
+        it answers `502` with *"The video is slow to read right now. Try again in a minute."*, which the grid shows on the
+        failed tile (FR-2.7's existing line). A cut still running at the ceiling is stopped, so a studio closed and opened
+        again never queues behind its own earlier session for longer than that.
+
+     No wire change: the answer's shape and statuses are the ones above.
 
 ### FR-3 — Crop and fix: the target's ratio
 
@@ -489,7 +510,10 @@ server after every change.
   - `at` past the runtime gives `400`;
   - a missing file gives `502`, and no video file gives `404`;
   - frames are written under the data directory and deleted on expiry;
-  - a series' six come from more than one episode when it has more than one.
+  - a series' six come from more than one episode when it has more than one;
+  - (DEB-11494) with a fake tool whose cuts never finish, the request answers within its ceiling: the frames cut so far,
+    or `502` with the slow-read line when there are none; and the studio's ffmpeg lines carry `ionice -c2 -n7` and never
+    `ionice -c3`.
 - `StudioResizeTest` (`linuxX64Test`): a `resize` redraws unless a field has focus and the width is unchanged (FR-6.7).
 - `ArtworkCropTest` (`commonTest` or `wasmJsTest`): the crop maths (largest box, clamped moves, output size, never
   above source size) and *Fit*'s band sizes for 16:9 into 2:3.
