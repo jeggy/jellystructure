@@ -211,9 +211,16 @@ jobs:
           PORT: ${{ matrix.smoke_port }}
           SMOKE_PATH: ${{ matrix.smoke_path }}
         run: |
+          # DEB-11601 — `docker image inspect` on a manifest-list digest returned an empty Architecture, so the old check
+          # failed in 6 s on every run and the container was never started. The smoke names the arm64 child by its own digest.
+          CHILD=$(timeout 60 docker buildx imagetools inspect --raw "$REF" \
+            | jq -r '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "arm64")][0].digest // empty')
+          [ -n "$CHILD" ] || { echo "::warning::$REF lists no linux/arm64 manifest"; exit 1; }
+          REF="${REF%@*}@$CHILD"
+          echo "arm64 child: $REF"
           timeout 240 docker pull --platform linux/arm64 "$REF"
-          ARCH=$(timeout 30 docker image inspect --format '{{.Architecture}}' "$REF")
-          [ "$ARCH" = "arm64" ] || { echo "::warning::$REF pulled as $ARCH, not arm64"; exit 1; }
+          ARCH=$(timeout 30 docker image inspect --format '{{.Architecture}}' "$REF" || true)
+          [ -z "$ARCH" ] || [ "$ARCH" = "arm64" ] || { echo "::warning::$REF pulled as $ARCH, not arm64"; exit 1; }
           CONFIG=$(mktemp -d)
           chmod 777 "$CONFIG"   # the image runs as uid 1000; /config starts empty
           docker run -d --name smoke --platform linux/arm64 -p "$PORT:$PORT" -v "$CONFIG:/config" "$REF"

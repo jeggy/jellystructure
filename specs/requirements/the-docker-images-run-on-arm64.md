@@ -141,6 +141,13 @@ A failure turns the run red. This catches the failures a cross build can hide: a
 > - `Verify the manifest platforms` is the arm64 **gate**: it is deterministic, and it is what makes the pull work.
 > - The amd64 path is unchanged and still gates through `ci / e2e`.
 
+> **Amendment, 2026-12-29 (DEB-11601; DEB-11596 S6).** The smoke had never run: its `docker image inspect` of the
+> manifest-list digest printed an empty `Architecture`, so every run (`28324354d`, `eb0b02edb`, `c8ea6ab0b`) stopped in
+> 6 s with `pulled as , not arm64` before the container started. The step now resolves the arm64 child digest with
+> `docker buildx imagetools inspect --raw`, pulls and runs that digest, and treats an empty `Architecture` as unknown, not
+> as a failure. It stays advisory and bounded as above. Acceptance: a `main` run whose log says `GET /api/health -> 200
+> after ~Ns` for `jellystructure` (and `GET / -> 200` for `ravilo-web`).
+
 **FR-6 — The README says which architectures there are.** `README.md`'s *Running it* section says that the images cover
 `linux/amd64` and `linux/arm64` (Apple Silicon, 64-bit Raspberry Pi, ARM NAS). It also says the A/V sync sidecar is
 amd64 with an NVIDIA GPU only.
