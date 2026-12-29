@@ -1,5 +1,10 @@
 # TV focus — a picture's edge in the theme's colour · REPORT
 
+> **Adopted 2026-12-28 (FR-7, promoted in `fd90c6a5f`) and pruned to this file 2026-12-29**, with the colour-fill
+> round whose kit carried it unchanged (`design/incoming/2026-12-29-tv-focus-colour-fill/`). Answer **e** is the
+> *PICTURES* part of the *ONE FOCUS LOOK ON THE TV* block in `design/ravilo/ravilo.css`. Every source, frame and
+> PNG this report cites is read from `f1b0b8398`.
+
 A narrow redraw on the one-focus-look round (`design/incoming/2026-12-22-tv-focus-one-look/`, pruned to its
 REPORT.md; this kit is its `fo-data.js`, `fo-kit.js`, `fo-round.css` and `frames.html` from `39e484864`, with
 one answer added). The owner answered the picture pick on 2026-12-28: *"Theme coloured edge is prefered here

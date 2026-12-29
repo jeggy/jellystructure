@@ -79,14 +79,19 @@ tracking. Do not introduce a fourth family, and do not swap a role.
   works in aurora is not done; noir in particular inverts the accent to amber.
 - **Focus is a class, not a pseudo-class.** Everything focusable gets `.focused`, driven by the app's
   own focus engine, because a D-pad has no hover and no `:focus-visible` to lean on. **There is one
-  focus look on the TV: the face turns white (`var(--ink)`) and its label dark (`#0a0c13`); nothing is
-  drawn round it and nothing glows.** A button has no edge at rest — a secondary rests on a soft fill,
-  `text` at 14 % — so focus turns one fill into another and two strokes are never drawn. Controls grow
-  1.05, anything in a row of pictures 1.10, rows, cells and fields not at all; whatever rests on the
-  gutter grows away from it. A picture has no face: it takes one 3 dp line in the theme's ring colour,
-  flush inside its edge, no glow, its label as it rests (the owner, 2026-12-28). No control is white at rest,
-  and selected is a ✓, a bar or a radio as well as a fill. A third treatment needs a reason in the
-  report. A computer and the web keep their 2 dp keyboard ring (R337) until a round draws them.
+  focus look on the TV: the theme's focus colour fills the face (`var(--ring)`, `focusRing`) and its
+  label — a second line on it included — is dark (`#0a0c13`) at full strength; nothing is drawn round
+  it and nothing glows** (B-flat, the owner, 2026-12-28). The label switches colour in one step at the
+  75 ms midpoint while the fill eases, so it never fades through the fill's lightness. A button has no
+  edge at rest — a secondary rests on a soft fill, `text` at 14 % — so focus turns one fill into
+  another and two strokes are never drawn. Controls grow 1.05, anything in a row of pictures 1.10,
+  rows, cells and fields not at all; whatever rests on the gutter grows away from it. A picture has no
+  face: it takes one 3 dp line in the theme's ring colour, flush inside its edge, no glow, its label as
+  it rests (the owner, 2026-12-28). No control rests in its theme's focus colour, and selected is a ✓,
+  a bar or a radio on the dim accent as well as a fill. The destructive button never takes the theme
+  colour: it rests on red at 24 % and fills `#ff6b6b`. The Calm player keeps its own white face until
+  the owner answers its question. A third treatment needs a reason in the report. A computer and the
+  web keep their 2 dp keyboard ring (R337) until a round draws them.
 - **Hover is not available on a TV and not reliable on a phone.** Any affordance that only appears on
   hover must have a focus and a touch equivalent drawn.
 - **Safe area.** TV panels and focused items stay inside the horizontal gutter (`raviloHPad`); no text
@@ -166,7 +171,7 @@ off, `prefers-reduced-motion: reduce` on web and admin.
 
 - **Every motion a round draws names its reduced variant in the report**, one of three: *jumps to its
   end value*, *becomes a cut*, or *does not run*.
-- Focus keeps its end state — the white face and its growth — and loses the travel.
+- Focus keeps its end state — the colour face and its growth — and loses the travel.
 - Sheets and pushed pages appear as a cut; player chrome shows and hides as a cut; a skeleton shows
   and does not sweep; loaded content shows without a fade; the hero holds (no auto-advance, no
   Ken Burns, a slide change is a cut); row-open falls back to the one-line detail.
@@ -193,7 +198,7 @@ names live in shared `ravilo-ui`, so a round draws them anyway. The admin is rea
 
 | Surface | Text | Target |
 |---|---|---|
-| TV, 1920 stage at 100 % | 20 px (10 sp) for badges and captions only; 24 px for anything read to act | the white face stays |
+| TV, 1920 stage at 100 % | 20 px (10 sp) for badges and captions only; 24 px for anything read to act | the colour face stays |
 | Phone | 13 sp; 11.5 sp for bottom-bar labels only | 48 × 48 dp hit, centred on what is drawn, which keeps its size |
 | Admin, `pointer: coarse` | fields 16 px | 44 px tall (`min-height`), icon-only 44 × 44, chips 36 to see / 44 to hit, 8 px between neighbours |
 | Mouse (desktop, web, admin) | as the page | the drawn size is the target |

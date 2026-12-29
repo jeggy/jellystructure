@@ -1,5 +1,16 @@
 # TV focus as a colour fill (direction B) · REPORT
 
+> **Adopted and pruned to this file, 2026-12-29.** The owner picked **B-flat** (decision `4107261e`, 2026-12-28).
+> It is FR-13 of `specs/ravilo/requirements/one-focus-look-on-the-tv-white-face-no-ring.md` (`b4a00da50`), and it is
+> promoted into the TV reference's *ONE FOCUS LOOK ON THE TV* block at the foot of `design/ravilo/ravilo.css`
+> (scoped to `#stage`) and into `design/SKILL-house.md`'s focus paragraph. Two lines differ from this round, both
+> measured by Bárður: a **second line on a face** is `#0a0c13` at full strength (72 % is 4.17 / 4.03 : 1 on aurora /
+> graphite), and the label switches colour at the **75 ms** midpoint, not 60 ms. B-glow, the deeper fill, *selected
+> neutral* and the destructive button's *accent* and *bright* answers were not adopted. **The player is not part of
+> this:** it keeps its white face while its question is open with the owner (decision `66c88285`). Every source,
+> frame and PNG this report cites is read from `c8b4aadeb`. Where the text below says *nothing here is adopted*, it
+> describes the round as reported.
+
 An exploration round on the owner's 2026-12-28 answer: *"I just very much hated the two bordered design… I think I
 like the 'B · Colour' designs the most, let's explore going this direction"*, the pick being **"B for controls: the
 theme's colour fills the face, no glow; posters keep the coloured line"**. Nothing here is adopted, and no spec is

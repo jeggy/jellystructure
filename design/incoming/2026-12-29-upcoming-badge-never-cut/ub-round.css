@@ -1,0 +1,190 @@
+/* ================================================================================================
+   ub-round.css — the upcoming-episode badge, never cut off.
+
+   Loads AFTER ../../ravilo/ravilo.css (the fonts and the reset only; no component of it is used — the
+   mockup's .tile has drifted from Tile.kt, so every size here is Tile.kt's or screen.css's).
+
+   UNITS: dp, written as CSS px. Every .frame carries `zoom: 2`, so 1 dp is 2 PNG px and a TV frame is
+   the 1920 × 1080 stage. Theme colours arrive as custom properties from ub-data.js THEMES.
+
+   CANVAS: no backdrop-filter, no filter: blur, no infinite animation, no content-visibility. The badge
+   rules (the block headed THE BADGE) use nothing an eleven-year-old engine lacks: inline-block, flexbox
+   without `gap`, border-radius, absolute positioning.
+   ================================================================================================ */
+html, body { height: auto; overflow: visible; background: #d9dbe2; }
+body { font-family: 'Sora', sans-serif; margin: 0; }
+.ub-frames { display: flex; flex-direction: column; align-items: flex-start; padding: 0; }
+.ub-frames > * + * { margin-top: 20px; }
+
+.ubf { zoom: 2; position: relative; background: var(--bg); color: var(--ink); font-family: 'Sora', sans-serif; line-height: 1.3; }
+.ubf svg { display: block; }
+
+/* ================================================================================================
+   THE TILE — Tile.kt: the picture, then 8 dp, then the title (TV 18 sp Medium textSecondary; desktop
+   13 sp SemiBold text; phone grid 13 sp), then the year (14 / 12 sp textDim)
+   ================================================================================================ */
+.t { position: relative; flex: none; }
+.t .art { position: relative; overflow: hidden; border-radius: var(--tr); }
+.t .ttl { position: absolute; left: 10px; right: 10px; top: 52%; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 17px; line-height: 19px; color: rgba(255,255,255,.86); text-shadow: 0 1px 5px rgba(0,0,0,.5); }
+.t .art.light .ttl { color: rgba(20,22,30,.82); text-shadow: none; }
+.s-phone .ttl, .s-desk .ttl { font-size: 14px; line-height: 16px; }
+.t.land .ttl { top: 58%; font-size: 18px; }
+.t .scrim { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.38); }          /* R142: a watched poster dims */
+.t .cap { margin-top: 8px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t .cap.c-soft { color: var(--soft); } .t .cap.c-text { color: var(--ink); }
+.t .csub { color: var(--dim); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the progress bar — 4 dp, full width, on the picture's foot (progressBg / progressFill) */
+.prog { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--prog-bg); }
+.prog i { display: block; height: 100%; background: var(--prog); }
+.prog.in { position: relative; }
+.prog.in > i { display: block; }
+
+/* ================================================================================================
+   THE BADGE — R149's style, kept: solid `accent`, radius 4 dp, padding 6 × 3 dp, a 5 dp dot and 4 dp,
+   Sora Bold 11 sp on the TV and 10 sp elsewhere. The ink is the theme's onAccent (white in aurora,
+   near-black on noir's amber), where the shipped code writes white on every theme.
+   ================================================================================================ */
+.ub { display: inline-flex; align-items: center; max-width: 100%; box-sizing: border-box; vertical-align: top;
+  padding: 3px var(--padx, 6px); border-radius: 4px; background: var(--acc); color: var(--on-acc);
+  font-family: 'Sora', sans-serif; font-weight: 700; font-size: var(--sp); line-height: 1.3; white-space: nowrap; overflow: hidden; }
+.ub .dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: currentColor; margin-right: 4px; flex: none; }
+.ub .w { display: inline-flex; align-items: center; flex: none; }
+.ub .c, .ub .sep { flex: none; }
+.ub .l { display: block; white-space: nowrap; overflow: hidden; }
+/* today: the whole text is one run and ellipsizes */
+.ub.m-never .tx { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* two lines: the day over the code; the line break is the separator, so the • goes. The two lines are
+   flush left and the pill is as wide as its wider line. */
+.ub.two { flex-direction: column; align-items: flex-start; }
+.ub.two .sep { display: none; }
+/* the ribbon's badge has no pill of its own */
+.ub.bare { background: none; padding: 0; border-radius: 0; }
+
+/* Continue's episode badge (R113): black 60 %, radius 4 dp, 6 × 2 dp, Bold, 0.3 sp tracking */
+.eb { display: inline-block; max-width: 100%; box-sizing: border-box; vertical-align: top; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,.6); color: #fff;
+  font-weight: 700; font-size: var(--sp); line-height: 1.3; letter-spacing: .3px; white-space: nowrap; overflow: hidden; }
+.eb .l { text-overflow: ellipsis; }
+/* NEW (gradient, 7 × 3 dp, 0.5 sp) */
+.nb { display: inline-block; padding: 3px 7px; border-radius: 4px; background: var(--grad); color: #fff; font-weight: 700; font-size: var(--sp); line-height: 1.3; letter-spacing: .5px; }
+/* the ✓ — a 24 dp green disc, the tick drawn at 14 dp */
+.tk { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #2dd49a; flex: none; }
+.tk svg { width: 14px; height: 14px; }
+/* the quality badge (R325): 11 sp Bold white, 0.5 sp, black 62 %, radius 6 dp, 6 × 2 dp — 11 sp on every surface */
+.qb { display: inline-block; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.62); color: #fff; font-weight: 700; font-size: 11px; line-height: 1.3; letter-spacing: .5px; white-space: nowrap; }
+/* the downloaded chip (DownloadedMark POSTER): 20 dp, radius 7 dp, at 7 dp; MarkFill, the arrow 12 dp in MarkInk */
+.dm { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 7px; background: #f3f4fb; }
+.dm svg { width: 12px; height: 12px; }
+
+/* a cut badge, as the kit finds it after layout: a red dashed edge outside the pill */
+.ub.cut, .eb.cut { outline: 1.5px dashed #ff4d4d; outline-offset: 1.5px; overflow: visible; }
+
+/* ---- placement ----------------------------------------------------------------------------------- */
+/* the corner row (Tile.kt R295 FR-6): inset 8 dp, gap 6 dp, top-aligned */
+.ubrow { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; align-items: flex-start; }
+.ubrow .grow { flex: 1 1 auto; min-width: 0; }
+.ubrow .keep { flex: none; max-width: 100%; }
+.ubrow .cs + .ce { margin-left: 6px; }
+.ubrow .ce { display: flex; justify-content: flex-end; }
+.ubrow .ce.grow { min-width: 0; }
+/* Samsung today: two anchors, 16 px in, max-width 70 % (screen.css .tile-badge) */
+.anc { position: absolute; top: 8px; max-width: 70%; }
+.anc.st70 { left: 8px; } .anc.en70 { right: 8px; }
+.anc .ub { max-width: 100%; }
+/* bottom-start marks: the quality badge 10 dp up (8 dp in), or standing 4 dp on the downloaded chip at 7 dp */
+.foot { position: absolute; left: 8px; bottom: 10px; }
+.foot.end { left: auto; right: 8px; }          /* screen.css puts the quality badge bottom-right */
+.marks { display: flex; flex-direction: column-reverse; align-items: flex-start; }
+.marks .dm { margin: 4px 0 0 -1px; }
+.foot .marks .dm:only-child { margin-top: 0; }
+.foot .marks:has(.dm) { margin-bottom: -3px; }
+
+/* A — the badge on a line of its own; Continue's episode badge above it, 4 dp; the ✓ bottom-end */
+.cline { position: absolute; top: 8px; left: 8px; right: 8px; }
+.cline > div + div { margin-top: 4px; }
+.tkb { position: absolute; right: 8px; bottom: 8px; }
+.tkb.over-prog { bottom: 12px; }
+
+/* C — a ribbon across the foot: full width, accent, 8 × 4 dp, just above the progress bar; the marks
+   stand 6 dp on it */
+.rfoot { position: absolute; left: 0; right: 0; bottom: 0; }
+.rfoot .marks.on-rib { padding: 0 0 6px 8px; }
+.rib { background: var(--acc); padding: 4px 8px; }
+.rib .ub { display: flex; }
+
+/* ---- focus ---------------------------------------------------------------------------------------
+   TV (answer e, 2026-12-28): the picture grows 1.10 — its badges with it — and draws one 3 dp line in the
+   theme's focusRing flush inside its edge; the watched dim lifts. The badge itself is not focusable.
+   Desktop (R337): no growth; the same line and a 24 dp glow. */
+.t.focused { z-index: 6; }
+.t.focused .art { transform: scale(1.1); box-shadow: 0 14px 28px -6px rgba(0,0,0,.6); }
+.t.focused .art::after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--ring); pointer-events: none; }
+.t.focused.desk-focus .art { transform: none; box-shadow: 0 0 24px var(--glow); }
+
+/* ================================================================================================
+   FRAMES
+   ================================================================================================ */
+/* a frame header: the dark frame's own top band, light ink */
+.fh { padding: 22px 24px 14px; }
+.fh-t { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; line-height: 28px; letter-spacing: -.01em; }
+.fh-l { font-size: 12px; color: var(--soft); margin-top: 4px; line-height: 17px; max-width: 900px; }
+.fh-m { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; color: var(--soft); margin-top: 6px; line-height: 14px; }
+.fh-cut { font-size: 12px; font-weight: 700; margin-top: 8px; color: var(--ink); }
+
+/* the sheet */
+.ubs { display: inline-block; padding-bottom: 20px; }
+.sh { padding: 0 24px; }
+.sh-r { display: flex; align-items: center; border-top: 1px solid rgba(255,255,255,.09); }
+.sh-r.sh-hd { border-top: none; align-items: flex-end; }
+.sh-r.rec { background: rgba(123,110,240,.10); }
+.sh-hd .sh-c { font-size: 10px; font-weight: 600; color: var(--soft); text-transform: uppercase; letter-spacing: .6px; padding: 0 12px 8px; line-height: 13px; display: block; text-align: left; }
+.sh-k { width: 150px; flex: none; padding: 14px 12px 14px 0; }
+.sh-k.wide { width: 230px; }
+.sh-k .k1 { font-size: 12px; font-weight: 700; line-height: 16px; }
+.sh-k .k2 { font-size: 10px; color: var(--soft); margin-top: 3px; line-height: 14px; }
+.sh-c { flex: none; padding: 16px 12px; box-sizing: border-box; display: flex; justify-content: flex-start; }
+
+/* the widths table */
+.wt { padding: 4px 24px 8px; }
+.wt table { border-collapse: collapse; font-size: 11px; }
+.wt th { font-size: 10px; font-weight: 600; color: var(--soft); text-align: left; padding: 4px 10px 8px 0; vertical-align: bottom; line-height: 13px; }
+.wt th span { font-family: 'JetBrains Mono', monospace; color: var(--ink); }
+.wt td { padding: 5px 10px 5px 0; border-top: 1px solid rgba(255,255,255,.08); font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+.wt td.s { font-family: 'Sora', sans-serif; font-weight: 700; }
+.wt td.s span { font-weight: 400; color: var(--soft); }
+.wt td.ok { color: #2dd49a; } .wt td.two { color: #f5c76b; } .wt td.no { color: #ff6b6b; font-weight: 700; }
+.wt td.note { font-family: 'Sora', sans-serif; color: var(--soft); }
+.specimens { position: absolute; left: 0; top: 0; visibility: hidden; }
+.specimens .spec { position: absolute; left: 0; top: 0; }
+.ref100 { position: absolute; left: 0; top: 0; width: 100px; height: 1px; }
+
+/* the TV stage: 960 × 540 dp */
+.ubf.tv { width: 960px; height: 540px; overflow: hidden; }
+.slot { position: absolute; }
+.tvbar { position: absolute; left: 0; right: 0; top: 0; height: 60px; display: flex; align-items: center; padding: 0 48px; }
+.ubbrand { display: flex; align-items: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 19px; letter-spacing: -.5px; margin-right: 20px; }
+.ubbrand i { width: 22px; height: 22px; border-radius: 50%; background: var(--grad); margin-right: 7px; display: block; }
+.tab { font-size: 15px; color: var(--soft); padding: 6px 12px; line-height: 19px; }
+.tab.sel { color: var(--ink); font-weight: 600; }
+.tvbar .sp, .ph-sb .sp { flex: 1; }
+.ubclock { font-size: 15px; color: var(--soft); margin-right: 14px; }
+.av { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 17px; color: #fff; }
+.rh { position: absolute; left: 48px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; line-height: 24px; letter-spacing: -.01em; }
+.rh.d { left: 28px; font-size: 18px; }
+.stamp { position: absolute; right: 12px; top: 64px; font-family: 'JetBrains Mono', monospace; font-size: 8px; color: var(--dim); background: var(--bg); padding: 2px 6px; border-radius: 4px; }
+.stamp.ph { left: 12px; right: 12px; top: auto; bottom: 8px; text-align: center; }
+
+/* the phone: 412 × 915 dp */
+.ubf.phone { width: 412px; height: 915px; overflow: hidden; }
+.ph-sb { position: absolute; left: 0; right: 0; top: 0; height: 32px; display: flex; align-items: center; padding: 0 20px; font-size: 13px; font-weight: 600; }
+.ph-top { position: absolute; left: 0; right: 0; top: 32px; height: 64px; display: flex; align-items: center; padding: 0 12px; }
+.ph-top .bk { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 30px; line-height: 30px; color: var(--ink); }
+.ph-top .tt { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -.01em; }
+
+/* the Mac window: 1280 × 720 dp */
+.ubf.mac { width: 1280px; height: 720px; overflow: hidden; border-radius: 10px; }
+.mac-chrome { position: absolute; left: 0; right: 0; top: 0; height: 28px; display: flex; align-items: center; padding: 0 12px; background: rgba(255,255,255,.04); }
+.mac-chrome i { width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; display: block; }
+.mac-chrome span { flex: 1; text-align: center; font-size: 12px; color: var(--soft); margin-right: 60px; }
+.mac-bar { position: absolute; left: 0; right: 0; top: 28px; height: 52px; display: flex; align-items: center; padding: 0 28px; }
+.mac-bar .tab { font-size: 13px; }

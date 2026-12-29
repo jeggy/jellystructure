@@ -1570,33 +1570,40 @@ body.fd-line #chrome { bottom: 122px; }
 .tl-band-h .tl-face { width: 40px; height: 40px; font-size: 20px; margin-right: 14px; align-self: center; }
 
 /* ================================================================================================
-   ONE FOCUS LOOK ON THE TV — promoted from the 2026-12-22 round (white face, no ring) and its
-   2026-12-28 addendum (a secondary button has no edge at rest). The rule is
-   specs/ravilo/requirements/one-focus-look-on-the-tv-white-face-no-ring.md; the round's REPORT.md (kept
-   under design/incoming/2026-12-22-tv-focus-one-look/) has the per-kind table and every number.
+   ONE FOCUS LOOK ON THE TV — promoted from the 2026-12-22 round (one face, no ring), its 2026-12-28
+   addendum (a secondary button has no edge at rest), and the 2026-12-29 colour-fill round's B-flat (the
+   owner's pick, FR-13). The rule is specs/ravilo/requirements/one-focus-look-on-the-tv-white-face-no-ring.md;
+   the rounds' REPORT.md files (kept under design/incoming/2026-12-22-tv-focus-one-look/ and
+   design/incoming/2026-12-29-tv-focus-colour-fill/) have the per-kind tables and every number.
 
-   In focus a control's face turns white (var(--ink)) and its label dark (#0a0c13); nothing is drawn
-   round it and nothing glows. Controls grow 1.05; rows, cells and fields not at all. No control is
-   white at rest, and selected is a ✓, a bar or the shipped radio as well as a fill.
+   In focus a control's face fills with the theme's focus colour (var(--ring), focusRing) and its label,
+   a second line on it included, is dark (#0a0c13) at full strength; nothing is drawn round it and nothing
+   glows. Controls grow 1.05; rows, cells and fields not at all. No control rests in its theme's focusRing,
+   and selected is a ✓, a bar or the shipped radio on the dim accent as well as a fill. The destructive
+   button never takes the theme colour: it rests on a red tint and fills #ff6b6b.
 
    Scoped to #stage, the element Ravilo TV.html mounts the app in, so it wins over every rule above
    whatever their order, and the directions pages that link this file keep the looks they argued.
    PICTURES take the owner's answer (2026-12-28, "theme coloured edge"): one 3 dp line in the theme's
    ring colour flush inside the picture's edge, no gap, no glow, no plate; the label stays as it rests.
    ================================================================================================ */
-#stage { --face: var(--ink); --face-ink: #0a0c13; --face-soft: rgba(10,12,19,.72);
-  --accent-dim: #3c2c8a; --on-accent-dim: #fff; --rest-soft: rgba(243,244,251,.14); --plate-rest: #7e818c; }
+/* a second line on the face is the face's ink at full strength: 72 % was 4.17 : 1 on aurora's fill */
+#stage { --face: var(--ring); --face-ink: #0a0c13; --face-soft: var(--face-ink);
+  --accent-dim: #3c2c8a; --on-accent-dim: #fff; --rest-soft: rgba(243,244,251,.14); --plate-rest: #e8eaf0; }
 [data-skin="midnight"] #stage { --accent-dim: #0a3d38; --rest-soft: rgba(234,252,255,.14); }
 /* noir's label on the dim accent is white: the shipped dark ink is 3.20 : 1 on #7a5b1f, white 6.28 */
 [data-skin="noir"] #stage { --accent-dim: #7a5b1f; --rest-soft: rgba(247,243,234,.14); }
 
 /* ---- resting looks the rule forces ------------------------------------------------------------- */
-/* the primary rests on the dim accent, not white: white means "the remote is here" */
+/* the primary rests on the dim accent, never the focus colour: that colour means "the remote is here"
+   (focusRing is 3.54 / 7.70 / 4.30 : 1 from the dim accent in aurora / midnight / noir) */
 #stage .btn.primary { background: var(--accent-dim); color: var(--on-accent-dim); }
 /* the secondary rests on a soft fill, text at 14 %, NO EDGE; its label in text (the owner: "ugly bordering") */
 #stage .btn, #stage .btn.ghost { background: var(--rest-soft); border-color: transparent; color: var(--ink); }
-#stage .btn.danger { background: #e0393a; border-color: transparent; color: #fff; }
-#stage .btn.danger .ic { color: #fff; }
+/* the destructive button rests on red at 24 %, its label #ffa29c (5.95–7.52 : 1); a red that turned purple in
+   focus would read as a different button, and a solid red beside a focused Cancel is two strong colours */
+#stage .btn.danger { background: rgba(224,57,58,.24); border-color: transparent; color: #ffa29c; }
+#stage .btn.danger .ic { color: #ffa29c; }
 /* selected chips and pills rest on the dim accent with a ✓; the inset accent edge goes (two strokes can never be drawn) */
 #stage .gchip.cur, #stage .facet.active, #stage .srcchip.cur { background: var(--accent-dim); color: var(--on-accent-dim); box-shadow: none; }
 #stage .gchip.cur::before, #stage .facet.active::before { content: '\2713'; margin-right: 8px; font-weight: 700; }
@@ -1606,10 +1613,10 @@ body.fd-line #chrome { bottom: 122px; }
 /* a tab or a Discover segment where you are: SemiBold and a 3 dp accent bar */
 #stage .navitem.cur, #stage .discseg .dseg.cur { position: relative; }
 #stage .navitem.cur::after, #stage .discseg .dseg.cur::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--accent); }
-/* the Studios / Networks logo plate rests at #7e818c, not near-white: a wall of near-white plates was a wall of things that look focused */
+/* the Studios / Networks logo plate rests near-white again (#e8eaf0, R308 as it was): white no longer means focus */
 #stage .taxo:not(.genre) .taxo-card, #stage .taxo-card:has(.taxo-logo) { background: var(--plate-rest); }
 
-/* ---- FOCUS: the white face ----------------------------------------------------------------------- */
+/* ---- FOCUS: the colour face ------------------------------------------------------------------------ */
 #stage .navitem.focused, #stage .search-ic.focused, #stage .profmenu .foc.focused, #stage .profmenu .pm-switch.focused,
 #stage .discseg .dseg.focused, #stage .dsearch.focused, #stage .rv-tr-close.focused, #stage .gchip2.focused,
 #stage .btn.focused, #stage .btn.primary.focused, #stage .btn.ghost.focused, #stage .btn.fetching.focused, #stage .btn.danger.focused,
@@ -1624,6 +1631,12 @@ body.fd-line #chrome { bottom: 122px; }
   background: var(--face); color: var(--face-ink); border-color: transparent; box-shadow: none; transform: none; }
 /* the hero's buttons stand on a picture: the face carries the one shadow a face gets. The hero itself draws nothing (R374). */
 #stage .hero-body .btn.focused, #stage .dhero-body .btn.focused, #stage .ddt-hero .btn.focused { box-shadow: 0 24px 48px -12px rgba(0,0,0,.6); }
+/* the destructive button fills solid #ff6b6b, never the theme colour: 5.00–5.22 : 1 from its tint, label 7.04 */
+#stage .btn.danger.focused { background: #ff6b6b; color: var(--face-ink); }
+#stage .btn.danger.focused .ic { color: var(--face-ink); }
+/* a focused field's placeholder and caret take the face's ink at full strength (60 % is 3.18–3.26 : 1 on the fill) */
+#stage .signin-field .inp.focused .ph { color: var(--face-ink); }
+#stage .signin-field .inp.focused .cursor { background: var(--face-ink); }
 /* every part of a face follows its label; a selected mark turns the face's ink */
 #stage .btn.focused .ic, #stage .btn.focused svg, #stage .ep-tog.focused svg, #stage .search-ic.focused svg, #stage .dsearch.focused svg,
 #stage .dprow.focused .sub, #stage .fpop .opt.focused .cnt-side, #stage .fpop .opt.focused .rar,
@@ -1632,7 +1645,7 @@ body.fd-line #chrome { bottom: 122px; }
 #stage .spill.focused .spill-prog { background: var(--face-ink); }
 #stage .facet.focused .cnt { background: var(--face-ink); color: var(--face); }
 #stage .navitem.cur.focused::after, #stage .discseg .dseg.cur.focused::after, #stage .spill.cur.focused::after, #stage .dtab.cur.focused::after { background: var(--face-ink); }
-/* the logo plate turns white; its logo is already dark ink */
+/* the logo plate fills with the focus colour; its logo keeps its dark ink */
 #stage .taxo.focused .taxo-card { background: var(--face); border-color: transparent; box-shadow: none; transform: scale(1.05); }
 #stage .taxo.genre.focused .taxo-card .taxo-wm, #stage .taxo.focused .taxo-wm { color: var(--face-ink); }
 /* the armed reset chip keeps its warning in the label, not in a ring */
@@ -1649,10 +1662,12 @@ body.fd-line #chrome { bottom: 122px; }
   border-color: transparent; box-shadow: none; outline: 6px solid var(--ring); outline-offset: -6px; transform: none; }
 #stage .avatar.focused { transform: scale(1.05); }
 #stage .tile.focused .label, #stage .rtile.focused .label, #stage .ep-play.focused .ep-t, #stage .prof.focused .nm { color: var(--ink-soft); }
-/* See all is not a picture: the white face, grown with its row (above) */
+/* See all is not a picture: the colour face, grown with its row (above) */
 #stage .tile.seeall.focused .art { outline: none; }
 
-/* motion: 150 ms on the arrive curve, colour, fill and scale together; no spring. Reduced: jumps to its end value. */
+/* motion: 150 ms on the arrive curve, fill and scale together; no spring. The label does not fade: it switches in
+   one step at the 75 ms midpoint, because a fading label passes through the fill's lightness and disappears for
+   about a frame (the colour-fill round's finding 1). Reduced: everything jumps to its end value. */
 #stage .btn, #stage .gchip, #stage .facet, #stage .spill, #stage .key, #stage .srcchip, #stage .dtab, #stage .dpill, #stage .navitem, #stage .dseg {
-  transition: background-color .15s var(--ease), color .15s var(--ease), box-shadow .15s var(--ease), transform .15s var(--ease); }
+  transition: background-color .15s var(--ease), color 0s linear 75ms, box-shadow .15s var(--ease), transform .15s var(--ease); }
 @media (prefers-reduced-motion: reduce) { #stage .focused { transition: none; } }

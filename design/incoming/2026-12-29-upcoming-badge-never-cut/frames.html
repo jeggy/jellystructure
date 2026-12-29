@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fo">
+<head>
+<meta charset="utf-8">
+<title>The upcoming-episode badge, never cut off — frames</title>
+<!--
+  frames.html — every still of this round, built from ub-data.js by ub-kit.js.
+
+  The element's id IS the PNG's name (render-design.sh `--all .frame` names each file after it, with the
+  prefix ub-): <option>-sheet-<surface>, <option>-tv-row-<skin>, d-phone-grid, d-mac-row,
+  compare-longest-string, widths-measured.
+
+  LINKED, NOT COPIED:
+      ../../ravilo/ravilo.css       the fonts and the reset (no component of it is used — see ub-round.css)
+      ../../ravilo/ravilo-data.js   the stand-in corpus
+  ub-round.css loads last.
+
+  ?set=compare|widths|sheet|tv|phone|mac    only that set (default: all)
+  ?id=<frame id>                            one frame
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="ub-round.css">
+</head>
+<body>
+<div class="ub-frames" id="frames"></div>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="ub-data.js"></script>
+<script src="ub-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.UB, K = window.UBKit, q = new URLSearchParams(location.search), set = q.get('set'), id = q.get('id');
+  var h = '';
+  S.FRAMES.forEach(function (f) { if ((!set || f.set === set) && (!id || f.id === id)) h += K.frame(f); });
+  var root = document.getElementById('frames');
+  root.innerHTML = h;
+  K.settle(root);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { K.settle(root); document.body.setAttribute('data-settled', '1'); });
+})();
+</script>
+</body>
+</html>
