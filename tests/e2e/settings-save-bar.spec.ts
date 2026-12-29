@@ -215,7 +215,7 @@ for (const [w, h] of [[412, 915], [375, 667]] as const) {
     });
 
     test("DEB-8256 FR-2/FR-3 — the scan dock is a 12 px-edged strip that starts collapsed, and the toggle opens it", async ({ browser }) => {
-      // a touch context: the head row grows to hold the 44 px toggle (FR-4 of DEB-11445), which only a coarse pointer gets: 72 px collapsed, 171 open
+      // a touch context: the head row grows to hold the 44 px toggle (FR-4 of DEB-11445), which only a coarse pointer gets: 72 px collapsed; open it grows with the file line
       const touch = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
       const tp = await touch.newPage();
       try {
@@ -230,7 +230,12 @@ for (const [w, h] of [[412, 915], [375, 667]] as const) {
         await tp.locator("#dock-toggle").click();
         await expect(dock).not.toHaveClass(/collapsed/);
         await expect(tp.locator("#dock-toggle")).toHaveText("⌄");
-        expect((await box()).h).toBe(171);
+        // open height depends on the current-file line (152 px with it empty, about 171 with a name), so it is bounded, not pinned
+        const open = await box();
+        expect(open.h).toBeGreaterThan(72);
+        expect(open.h).toBeLessThanOrEqual(200);
+        expect(open).toMatchObject({ l: 12, r: 12 });
+        await expect(tp.locator("#dock-activity-link")).toBeVisible();
         await tp.locator("#dock-toggle").click();
         await expect(dock).toHaveClass(/collapsed/);
         expect(await tp.evaluate(() => document.documentElement.scrollWidth === window.innerWidth)).toBe(true);

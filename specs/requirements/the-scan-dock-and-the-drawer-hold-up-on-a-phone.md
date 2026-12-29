@@ -51,7 +51,8 @@ the corner.
   the dock, so nothing on the page sits under it.
 - *Amendment 2026-12-29 (DEB-8256):* the 51 px and 150 px first written here are the heights with a mouse pointer
   (50.8 and 140.3, measured). Under the touch tier FR-4's 44 px toggle sets the head row, so the strip is **72 px**
-  collapsed and **171 px** expanded at 375 and 412, measured in Chromium with `hasTouch`. 12 + 72 = 84 px is still
+  collapsed at 375 and 412, measured in CI's Chromium with `hasTouch`. Expanded it is **152 px** with the current-file line
+  empty and about 171 px with a file name showing. 12 + 72 = 84 px is still
   inside the 120 px of bottom padding. FR-4 is unchanged; only the numbers are corrected.
 - The toggle works as it does today, and the state is not remembered.
 
