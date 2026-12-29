@@ -23,6 +23,7 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.writeString
 import platform.posix.getpid
+import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicReference
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -42,12 +43,18 @@ class ExtrasScanTest {
     /** Per Jellyfin id: the `SpecialFeatures` and `LocalTrailers` bodies, or "503". */
     private val features = AtomicReference(mapOf<String, String>())
     private val trailers = AtomicReference(mapOf<String, String>())
+    private val usersHits = AtomicInt(0)
+    private val usersDown = AtomicReference(false)
     private val seasons = AtomicReference("""{"Items":[]}""")
     private fun set(ref: AtomicReference<Map<String, String>>, id: String, body: String) { while (true) { val b = ref.value; if (ref.compareAndSet(b, b + (id to body))) return } }
 
     private val jellyfin = embeddedServer(CIO, port = 0, host = "127.0.0.1") {
         routing {
-            get("/Users") { call.respondText("""[{"Id":"u-admin","Name":"admin","Policy":{"IsAdministrator":true}}]""", ContentType.Application.Json) }
+            get("/Users") {
+                usersHits.incrementAndGet()
+                if (usersDown.value) call.respondText("not mocked", status = HttpStatusCode.NotFound)
+                else call.respondText("""[{"Id":"u-admin","Name":"admin","Policy":{"IsAdministrator":true}}]""", ContentType.Application.Json)
+            }
             get("/Items/{id}/SpecialFeatures") {
                 val body = features.value[call.parameters["id"]!!] ?: "[]"
                 if (body == "503") call.respondText("busy", status = HttpStatusCode.ServiceUnavailable) else call.respondText(body, ContentType.Application.Json)
@@ -141,6 +148,13 @@ class ExtrasScanTest {
         set(features, "jf-v1", "[]")
         store.addOrUpdate(scanner.scanItem(homeVideo())!!)
         assertEquals(emptyList(), store.resolveByJellyfinId("jf-v1")!!.extras, "a good empty read does empty it")
+    }
+
+    @Test
+    fun `a Jellyfin that cannot list its users is asked once and not once per title`() = runBlocking {
+        usersDown.value = true
+        repeat(5) { assertNull(reader.read("jf-v$it", MediaKind.HOME_VIDEO, lib)) }
+        assertEquals(1, usersHits.value, "the failed lookup is remembered for a moment")
     }
 
     @Test

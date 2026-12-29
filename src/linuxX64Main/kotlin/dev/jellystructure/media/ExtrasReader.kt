@@ -21,11 +21,14 @@ import kotlin.time.TimeSource
 class ExtrasReader(private val jellyfin: JellyfinClient, private val configStore: ConfigStore) {
     private class Account(val id: String, val at: TimeSource.Monotonic.ValueTimeMark)
     private val account = AtomicReference<Account?>(null)
+    /** When the account lookup last failed: a scan reads hundreds of titles, and a Jellyfin that cannot list its users answers every one of them the same, so it is asked again after [FAILED_LOOKUP_TTL], not per title. */
+    private val lookupFailedAt = AtomicReference<TimeSource.Monotonic.ValueTimeMark?>(null)
 
     /** An account that sees every item: Jellyfin answers 404 for an item an account's tag lists or folders hide (DEB-7316). */
     private suspend fun accountId(url: String, token: String): String? {
         account.value?.takeIf { it.at.elapsedNow() < ACCOUNT_TTL }?.let { return it.id }
-        val users = jellyfin.getUsersOrNull(url, token) ?: return null
+        lookupFailedAt.value?.takeIf { it.elapsedNow() < FAILED_LOOKUP_TTL }?.let { return null }
+        val users = jellyfin.getUsersOrNull(url, token) ?: run { lookupFailedAt.value = TimeSource.Monotonic.markNow(); return null }
         // Measured on prod, 2026-12-29: of 18 accounts, only the administrators that keep every folder and have no tag list read all 941 titles;
         // every other account got a 404 for 170–930 of them, so a list read as one of those would silently miss the extras of a hidden title.
         val user = users.firstOrNull { it.policy.isAdministrator && it.policy.enableAllFolders && it.policy.allowedTags.isEmpty() && it.policy.blockedTags.isEmpty() }
@@ -61,6 +64,7 @@ class ExtrasReader(private val jellyfin: JellyfinClient, private val configStore
 
     companion object {
         private val ACCOUNT_TTL = kotlin.time.Duration.parse("60s")
+        private val FAILED_LOOKUP_TTL = kotlin.time.Duration.parse("30s")
 
         /** FR-5 order: a series' own extras first, then each season's by number (specials, season 0, last); by name in natural order inside each. */
         internal fun buildList(own: List<JellyfinExtraRead>, bySeason: List<Pair<Int, List<JellyfinExtraRead>>>, lib: LibraryMapping?): List<MediaExtra> {
