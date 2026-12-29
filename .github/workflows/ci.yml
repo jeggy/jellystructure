@@ -22,7 +22,7 @@ on:
 
 permissions:
   contents: read
-  actions: read   # DEB-7140: ci-macos.yml's `changed` job reads earlier runs
+  actions: write   # DEB-11607: the fail-fast step cancels the run (`gh run cancel`); also DEB-7140: ci-macos.yml's `changed` job reads earlier runs
 
 jobs:
   # ── Fast fences (seconds). The two design-sync fences existed only as "run by hand" until 231. ──
@@ -41,6 +41,18 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: ./scripts/run-checks.sh
 
+      # DEB-11607 — a job that failed gives the Publish slot back: the run is cancelled, so the queued run starts. The failed job
+      # still reads `failure`; the run reads `cancelled`, and a cancelled run with a failed `ci / *` job is RED (the deploy kit
+      # and the CI watch say so). Not on a pull request (a fork's token is read-only). A run whose ci is green is never touched.
+      - name: Fail fast, give the slot back
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "::error title=fail-fast::fail-fast: ${{ github.job }} failed — run cancelled so the queued run starts"
+          gh run cancel ${{ github.run_id }}
+
   # ── The Home Assistant integration (DEB-8533, FR-18): pytest against a fake jellystructure, in the image the README builds. ──
   home-assistant:
     runs-on: ubuntu-24.04
@@ -54,6 +66,16 @@ jobs:
       - name: Run the integration's tests
         run: docker run --rm jellystructure-ha-tests
 
+      # DEB-11607 — fail fast, as in `checks`: a failed job cancels the run so the queued Publish run starts.
+      - name: Fail fast, give the slot back
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "::error title=fail-fast::fail-fast: ${{ github.job }} failed — run cancelled so the queued run starts"
+          gh run cancel ${{ github.run_id }}
+
   # ── The Auto-fetch sandbox (DEB-8874, FR-17.1, FR-17.3): the image, run as compose runs it, and what a program inside it can reach. ──
   autofetch-sandbox:
     runs-on: ubuntu-24.04
@@ -64,6 +86,16 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
       - name: The sandbox cannot reach the network, keeps to its workspace, and hands every request to the proxy
         run: ./scripts/check-sandbox-reach.sh
+
+      # DEB-11607 — fail fast, as in `checks`: a failed job cancels the run so the queued Publish run starts.
+      - name: Fail fast, give the slot back
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "::error title=fail-fast::fail-fast: ${{ github.job }} failed — run cancelled so the queued run starts"
+          gh run cancel ${{ github.run_id }}
 
   # ── Backend unit tests (Kotlin/Native). 342 tests that CI had never run before 231. ──
   unit:
@@ -164,6 +196,16 @@ jobs:
           name: backend-test-reports
           path: build/reports/tests/
           retention-days: 7
+
+      # DEB-11607 — fail fast, as in `checks`: a failed job cancels the run so the queued Publish run starts.
+      - name: Fail fast, give the slot back
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "::error title=fail-fast::fail-fast: ${{ github.job }} failed — run cancelled so the queued run starts"
+          gh run cancel ${{ github.run_id }}
 
   # ── The Ravilo client: unit tests, the REAL R8 release APK, and ART's own verifier on it. ──
   # The release-only player VerifyError (2026-09-06 to the Play Store, 2026-09-17 to the living-room TV)
@@ -342,6 +384,15 @@ jobs:
           name: ravilo-release-debugid-mapping
           path: ravilo-android/build/outputs/mapping/release/mapping.txt
           retention-days: 7
+      # DEB-11607 — fail fast, as in `checks`: a failed job cancels the run so the queued Publish run starts.
+      - name: Fail fast, give the slot back
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "::error title=fail-fast::fail-fast: ${{ github.job }} failed — run cancelled so the queued run starts"
+          gh run cancel ${{ github.run_id }}
 
   # ── DEB-11600 — the images are built ONCE, here, at t=0 beside unit and android-release, and handed on as artifacts: `e2e` runs
   #    exactly these, and `publish` (publish.yml) pushes exactly these once every `ci / *` job is green. Nothing is pushed to a
@@ -538,6 +589,16 @@ jobs:
           name: playwright-traces
           path: tests/test-results/
           retention-days: 3
+
+      # DEB-11607 — fail fast, as in `checks`: a failed job cancels the run so the queued Publish run starts.
+      - name: Fail fast, give the slot back
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "::error title=fail-fast::fail-fast: ${{ github.job }} failed — run cancelled so the queued run starts"
+          gh run cancel ${{ github.run_id }}
 
   # ── R331 (FR-R331-7) — the Mac app built on a Mac between releases. The job itself lives in ci-macos.yml.
   #    DEB-3603, DEB-10252: on a push to main it is NOT part of this workflow, nor of publish.yml — ci-macos-push.yml runs

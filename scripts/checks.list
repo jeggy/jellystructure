@@ -41,3 +41,4 @@ slow|No scrubbed real value is back in the tree (DEB-7082)|./scripts/check-deano
 |Every character Ravilo draws is in a bundled font|./scripts/check-web-glyphs.sh
 |The Mac .dmg window is the drawn window, laid out before it is signed|./scripts/check-dmg-layout.sh
 |run-checks.sh reports every failure and only what is flagged slow is skipped (DEB-11599)|./scripts/test-run-checks.sh
+|A failed ci / * job cancels its own run, and every workflow that holds ci.yml may (DEB-11607)|./scripts/test-ci-fail-fast.sh
