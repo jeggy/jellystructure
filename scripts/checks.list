@@ -1,0 +1,43 @@
+# The guards `ci / checks` runs, one per line: flags | title | command (DEB-11599). Read by scripts/run-checks.sh, which runs
+# every line and reports every failure; ci.yml's `checks` job and the pre-push hook both call that script, so they cannot
+# disagree. A new guard is one line here and nothing in ci.yml.
+#   flags    empty, or `slow` — skipped under `run-checks.sh --fast` (the hook); CI never passes --fast.
+#   title    the check's name in the log group and in the ::error annotation. No `|`.
+#   command  run by `bash -c` from the repository root; $BASE_SHA is the commit a push replaced (empty when there is none).
+|Spec numbering consistency|./scripts/check-phases.sh
+slow|No scrubbed real value is back in the tree (DEB-7082)|./scripts/check-deanonymization.sh
+|yt-dlp is pinned, checksummed and backend-only (DEB-2480)|./scripts/check-ytdlp-pin.sh
+|The site readers pass their own tests against a stand-in of the site (DEB-9662, FR-17.15)|./scripts/check-site-seeds.sh
+|In-place media writers ask the seeding guard (315)|./scripts/check-inplace-guard.sh
+|The in-place guard script still fails what it should (315 FR-315-6)|./scripts/test-inplace-guard.sh
+|Work files never beside a library file (phase 311)|./scripts/check-workfiles.sh
+|A film's artwork never lands in a library root (phase 316)|./scripts/check-artwork-paths.sh
+|CSS scoping|./scripts/check-css-scoping.sh
+|Tizen Chromium 63 CSS and planted feature regression (DEB-4656)|./scripts/check-tizen-engine.sh && ./scripts/check-tizen-engine.sh --selftest
+|Tizen 5.0 AbortController polyfill and its guard (DEB-4727)|./scripts/check-tizen-abort.sh && ./scripts/check-tizen-abort.sh --selftest
+|Samsung loader decisions and packaging (DEB-9215)|./scripts/check-tizen-loader.sh && ./scripts/check-tizen-loader.sh --selftest
+|Tizen widget icon and packed mark, and their guard (DEB-4818)|./scripts/check-tizen-assets.sh && ./scripts/check-tizen-assets.sh --selftest
+|A change to the Samsung package raises its version (DEB-9214)|./scripts/check-tizen-assets.sh --version-bump "$BASE_SHA"
+|Design-sync-fragile CSS|./scripts/check-mobile-css.sh
+|Only the caller's own cancellation is rethrown (phase 310)|./scripts/check-cancellation-rethrow.sh
+|Test names compile on Kotlin/Native (DEB-4942)|./scripts/check-native-names.sh && ./scripts/check-native-names.sh --selftest
+|No raw withTimeoutOrNull creeps back (phase 310)|./scripts/check-timeouts.sh
+|No inline event handler in the admin (CSP blocks it, DEB-1670)|./scripts/check-inline-handlers.sh
+|Cast receiver ABR wrapper (309 / R291)|./scripts/check-receiver-abr.sh
+|Cast receiver sync broadcast never sends a null target (DEB-9165)|./scripts/check-receiver-sync-broadcast.sh
+|Shared Docker toolchain cache ids|./scripts/check-docker-cache-ids.sh
+|The image build retries a transient registry error and nothing else (DEB-4106)|./scripts/test-retry-transient.sh
+|mac-diff-base.sh picks the last Mac decision that held (DEB-7140)|./scripts/test-mac-diff-base.sh
+|The Flatpak launcher starts the app with core dumps off (DEB-8301, FR-R333-9)|./scripts/test-flatpak-launcher.sh
+|The image build fetches no test-only dependency and starts from the carried set (DEB-5992)|./scripts/test-gradle-dep-seed.sh
+|The Android unit tests take their Robolectric jars from the carried set (DEB-6209)|./scripts/test-robolectric-android-all-set.sh
+|The images cross-build linuxArm64 (DEB-1490)|./scripts/check-arm64-images.sh
+|The A/V sync sidecar builds from pinned weights and stops only itself (DEB-3118)|./scripts/check-avsync-publish.sh
+|No Jellyfin version branching|./scripts/check-jellyfin-version-use.sh
+|No Jellyfin token in a query string|./scripts/check-jellyfin-query-token.sh
+|No device token in a socket URL|./scripts/check-events-query-token.sh
+|No hardcoded viewer-facing text in Ravilo|./scripts/check-ravilo-strings.sh
+|No new hard-coded white in Ravilo's shared UI|./scripts/check-theme-whites.sh
+|Every character Ravilo draws is in a bundled font|./scripts/check-web-glyphs.sh
+|The Mac .dmg window is the drawn window, laid out before it is signed|./scripts/check-dmg-layout.sh
+|run-checks.sh reports every failure and only what is flagged slow is skipped (DEB-11599)|./scripts/test-run-checks.sh

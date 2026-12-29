@@ -161,9 +161,9 @@ test.describe.serial("Live TV on a phone (DEB-8239)", () => {
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(vp.viewport.width);
         });
 
-        test("B8, B10, D3 — the badge is not drawn, the hint says Reorder, the Guide hint is a hint", async () => {
+        test("B8 (B11 amendment, DEB-8330), B10, D3 — the badge is drawn, the hint says Reorder, the Guide hint is a hint", async () => {
           await open();
-          await expect(page.locator("#ltv-body tr.removed .ltv-gone-say")).toBeHidden();
+          await expect(page.locator("#ltv-body tr.removed .ltv-gone-say").first()).toBeVisible();
           await expect(page.locator("#ltv-body tr.removed [data-rm]")).toBeVisible();
           await expect(page.locator(".card:has(#ltv-body) > .tiny.muted").first()).toHaveText(/^Reorder with ▲▼/);
           expect(await page.locator(".ltv-guidecard").evaluate((el) => getComputedStyle(el).width)).toBe("340px");
