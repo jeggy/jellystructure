@@ -10,6 +10,7 @@
 #   JELLYFIN_PASS    — Jellyfin admin password used by Playwright login test (default: password)
 #   BAZARR_API_KEY   — key the bazarr-mock service expects (default: mock-bazarr-key)
 #   APP_IMAGE, RAVILO_WEB_IMAGE, RAVILO_SCREEN_IMAGE — the image each built service runs (DEB-11600); CI loads the ones it built
+#   PW_ARGS          — extra `playwright test` arguments; CI's shard n of 4 passes `--shard=n/4 --reporter=list,blob` (DEB-11604)
 
 services:
   jellyfin-mock:
@@ -258,7 +259,7 @@ services:
       BAZARR_URL: http://bazarr-mock:6767
       BAZARR_API_KEY: ${BAZARR_API_KEY:-mock-bazarr-key}
     command: >
-      sh -c "apt-get update -qq && apt-get install -y --no-install-recommends ffmpeg && npm ci && npx playwright install --with-deps chromium && npx playwright test"
+      sh -c "apt-get update -qq && apt-get install -y --no-install-recommends ffmpeg && npm ci && npx playwright install --with-deps chromium && npx playwright test ${PW_ARGS:-}"
     depends_on:
       app:
         condition: service_healthy

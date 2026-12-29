@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# e2e builds its fixtures inside the tested app image and installs nothing from apt (DEB-11645, FR-1..FR-2).
+# e2e builds its fixtures inside the tested app image and installs nothing from apt (DEB-11645, FR-1..FR-2). DEB-11604: the job is `e2e-shard`.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 python3 -I - <<'PY'
 import re, sys
 text = open('.github/workflows/ci.yml').read()
-m = re.search(r'^  e2e:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)', text, re.S | re.M)
+m = re.search(r'^  e2e-shard:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)', text, re.S | re.M)
 body = m.group(1) if m else ''
 # strip comments so a note about the removed install does not trip the check
 code = '\n'.join(l for l in body.split('\n') if not l.lstrip().startswith('#'))

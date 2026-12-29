@@ -7,6 +7,12 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      e2e_shards:
+        description: "How many runners ci / e2e splits Playwright over (DEB-11604): 1 = one sequence on one stack (what every push runs), 4 = four shards"
+        type: choice
+        options: ["1", "4"]
+        default: "1"
   workflow_call:
     inputs:
       ref:
@@ -397,11 +403,24 @@ jobs:
           build_version: ${{ inputs.build_version }}
 
   # ── The full stack against mocks + Playwright (unchanged by 231, only renamed from `test`). ──
-  e2e:
+  # DEB-11604 — up to four shards, each on a runner of its own with its own full stack (backend, SQLite, mocks), so the one-backend-per-worker
+  #    rule of tests/playwright.config.ts holds inside every shard. How many is the dispatch input `e2e_shards` (default 1: one shard,
+  #    `--shard=1/1`, the whole suite in today's sequence; a `workflow_call` from publish.yml has no input and so runs 1). Dispatching
+  #    `ci.yml` on main with `e2e_shards=4` is the trial of the split; the default moves to 4 once two such runs are green. `e2e` below is the summary and keeps the name `ci / e2e` the deploy
+  #    kit and the CI watch read; the shards are `ci / e2e (n/4)`, matched by the prefix `ci / e2e`.
+  e2e-shard:
+    name: e2e (${{ matrix.shard }}/${{ inputs.e2e_shards == '4' && 4 || 1 }})
     needs: image   # DEB-11600: the three amd64 images, built at t=0 beside unit and android-release
     runs-on: ubuntu-24.04   # pinned (DEB-3837): ubuntu-latest became 26.04, whose ffmpeg 8 / mkvtoolnix 97 fail two tests; prod runs ffmpeg 5.1
-    # DEB-11600: this job no longer builds anything, so its time is the stack's start and the Playwright run (DEB-11645: no apt install either).
-    timeout-minutes: 120
+    # DEB-11600: this job no longer builds anything, so its time is the stack's start and its share of the Playwright run (DEB-11645: no apt install either).
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false   # each shard reports its own result; the summary and fail-fast-e2e read them once all four are done
+      matrix:
+        shard: ${{ fromJSON(inputs.e2e_shards == '4' && '[1, 2, 3, 4]' || '[1]') }}
+    env:
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ inputs.e2e_shards == '4' && 4 || 1 }}
 
     steps:
       - uses: actions/checkout@v4
@@ -426,6 +445,8 @@ jobs:
           sudo docker image prune -af 2>/dev/null || true
 
       - name: Check CSS scoping
+        # DEB-11604 FR-2 — a check of the tree, not of a shard: it runs once.
+        if: matrix.shard == 1
         run: ./scripts/check-css-scoping.sh
 
       # DEB-11600 — the images the `image` job built, byte for byte the ones `publish` pushes after this job is green.
@@ -472,23 +493,31 @@ jobs:
 
       - name: Run test stack
         run: |
-          # DEB-7142 (DEB-7042 FR-4) — a SIGTERM stops the image inside Docker's grace and the log file ends on the stop line.
-          # Ktor's native engine replaces a handler installed before it starts, and a deploy then read as a crash.
-          ./scripts/check-graceful-stop.sh "$APP_IMAGE"
-          # DEB-4674 FR-13: inspect the exact bundle in the image Playwright will serve.
-          docker compose -f docker-compose.test.yml create --no-build ravilo-screen
-          bundle_container=$(docker compose -f docker-compose.test.yml ps -aq ravilo-screen)
-          docker cp "$bundle_container:/srv/ravilo-screen.js" /tmp/ravilo-screen.js
-          ./scripts/check-tizen-bundle.sh /tmp/ravilo-screen.js
-          ./scripts/check-tizen-abort.sh /tmp/ravilo-screen.js
-          # DEB-4893: the image Playwright serves packs a flag for every language the title page can draw.
-          mkdir -p /tmp/ravilo-screen-wgt && docker cp "$bundle_container:/srv/." /tmp/ravilo-screen-wgt
-          ./scripts/check-tizen-assets.sh --packed /tmp/ravilo-screen-wgt
+          # DEB-11604 FR-2 — these inspect the loaded images, not a test, so shard 1 runs them and the others do not repeat them.
+          if [ "$SHARD" = 1 ]; then
+            # DEB-7142 (DEB-7042 FR-4) — a SIGTERM stops the image inside Docker's grace and the log file ends on the stop line.
+            # Ktor's native engine replaces a handler installed before it starts, and a deploy then read as a crash.
+            ./scripts/check-graceful-stop.sh "$APP_IMAGE"
+            # DEB-4674 FR-13: inspect the exact bundle in the image Playwright will serve.
+            docker compose -f docker-compose.test.yml create --no-build ravilo-screen
+            bundle_container=$(docker compose -f docker-compose.test.yml ps -aq ravilo-screen)
+            docker cp "$bundle_container:/srv/ravilo-screen.js" /tmp/ravilo-screen.js
+            ./scripts/check-tizen-bundle.sh /tmp/ravilo-screen.js
+            ./scripts/check-tizen-abort.sh /tmp/ravilo-screen.js
+            # DEB-4893: the image Playwright serves packs a flag for every language the title page can draw.
+            mkdir -p /tmp/ravilo-screen-wgt && docker cp "$bundle_container:/srv/." /tmp/ravilo-screen-wgt
+            ./scripts/check-tizen-assets.sh --packed /tmp/ravilo-screen-wgt
+          fi
           echo "Disk space before starting stack:"
           df -h /
+          started=$(date +%s)
+          rc=0
           docker compose -f docker-compose.test.yml up --no-build \
             --abort-on-container-exit \
-            --exit-code-from playwright
+            --exit-code-from playwright || rc=$?
+          # DEB-11604 FR-4 — an annotation is public, the job log is not: how long this shard's stack and tests took.
+          echo "::notice title=shard $SHARD/$SHARDS::stack and Playwright took $(( $(date +%s) - started )) s, exit $rc"
+          exit $rc
         env:
           FIXTURE_DIR: /tmp/jellystructure-fixtures
           JELLYFIN_USER: admin
@@ -497,22 +526,70 @@ jobs:
           APP_IMAGE: jellystructure-ci/app:amd64
           RAVILO_WEB_IMAGE: jellystructure-ci/ravilo-web:amd64
           RAVILO_SCREEN_IMAGE: jellystructure-ci/ravilo-screen:amd64
+          # DEB-11604 FR-1 — this shard's share of the suite, written as a blob the summary merges.
+          PW_ARGS: --shard=${{ matrix.shard }}/${{ inputs.e2e_shards == '4' && 4 || 1 }} --reporter=list,blob
 
-      - name: Upload Playwright report
+      - name: Upload the blob report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-blob-${{ matrix.shard }}
+          path: tests/blob-report/
+          retention-days: 3
+          if-no-files-found: warn
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-${{ matrix.shard }}
+          path: tests/test-results/
+          retention-days: 3
+
+  # DEB-11604 FR-3 — the summary keeps the name `e2e` (`ci / e2e`): the deploy kit's ci-gate, the CI watch and fail-fast-e2e read it.
+  #    It fails when any shard did not succeed, and merges the blobs into one report whose annotations name each failed test (FR-4).
+  e2e:
+    needs: e2e-shard
+    # skipped when the shards were (the image job failed: that run is red there already); never skipped by a failed shard
+    if: ${{ !cancelled() && needs.e2e-shard.result != 'skipped' }}
+    runs-on: ubuntu-24.04   # pinned (DEB-3837)
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Download the blob reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: playwright-blob-*
+          path: tests/all-blob-reports
+          merge-multiple: true
+      - name: Merge the shards into one report
+        # A shard that died before it wrote a blob leaves fewer than four; the verdict below fails the job anyway.
+        working-directory: tests
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+          PLAYWRIGHT_JSON_OUTPUT_NAME: merged.json
+        run: |
+          ls -l all-blob-reports || true
+          if ! ls all-blob-reports/*.zip >/dev/null 2>&1; then echo "::warning title=no blob reports::no shard wrote a blob report"; exit 0; fi
+          npm ci --no-audit --no-fund
+          npx playwright merge-reports --reporter=github,html,json ./all-blob-reports
+          echo "::notice title=e2e tests::$(jq -r '.stats | "\(.expected + .unexpected + .flaky + .skipped) tests: \(.expected) passed, \(.unexpected) failed, \(.flaky) flaky, \(.skipped) skipped"' merged.json)"
+      - name: Upload the merged Playwright report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: tests/playwright-report/
           retention-days: 7
-
-      - name: Upload Playwright traces
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-traces
-          path: tests/test-results/
-          retention-days: 3
+          if-no-files-found: ignore
+      - name: Every shard must have succeeded
+        env:
+          SHARDS: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "shards: $SHARDS"
+          [ "$SHARDS" = success ] || { echo "::error title=e2e::e2e shards finished '$SHARDS', not success"; exit 1; }
 
   # ── R331 (FR-R331-7) — the Mac app built on a Mac between releases. The job itself lives in ci-macos.yml.
   #    DEB-3603, DEB-10252: on a push to main it is NOT part of this workflow, nor of publish.yml — ci-macos-push.yml runs

@@ -34,3 +34,8 @@ apt-install status file, or if "Build test fixtures" does not run the script in 
 Locally, `build-fixtures.sh` in a prod image (`docker run --entrypoint bash`, 4 GB cap): 3.9 s, ffmpeg 5.1.9, mkvpropedit v74. The removed
 step ran `apt-get update` plus the install of ffmpeg and mkvtoolnix in the background beside the artifact download (off the critical path
 since DEB-11602, so the gain is reliability, not minutes) and, when the mirror was stale, three attempts plus a dpkg repair.
+
+## Amendment 2026-12-29 (DEB-11604)
+
+The `e2e` job this spec names is now the matrix job `e2e-shard` (four shards, each with these steps); `e2e` is the summary job
+(`e2e-runs-on-four-runners-and-one-summary-keeps-its-name.md`). FR-1 to FR-3 hold for every shard, and `scripts/test-e2e-fixtures-in-image.sh` reads `e2e-shard`.
