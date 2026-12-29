@@ -10,6 +10,7 @@ import dev.jellystructure.config.PipelineStep
 import dev.jellystructure.db.createDatabase
 import dev.jellystructure.model.MusicArt
 import dev.jellystructure.model.MusicCredit
+import dev.jellystructure.model.MusicAlbum
 import dev.jellystructure.model.MusicMatch
 import dev.jellystructure.model.MusicFormats
 import dev.jellystructure.model.reencodesOnPhone
@@ -128,6 +129,19 @@ class MusicIngestTest {
         assertTrue(album.matchLocked)
         assertEquals(1000, album.updatedAt)                // nothing Jellyfin reports changed
         assertEquals(first.tracks.single(), again.tracks.single())
+    }
+
+    @Test
+    fun a_lock_holds_the_fields_only_while_the_album_holds_a_match() {
+        val first = MusicIngest.build(lib, jf(track("t1", 1)), emptyMap(), emptyMap(), emptyMap(), 1000, { false })
+        val fresh = first.albums.single()
+        fun rescan(prev: MusicAlbum) = MusicIngest.build(lib, jf(track("t1", 1)),
+            first.artists.associateBy { it.id }, mapOf(prev.id to prev), first.tracks.associateBy { it.id }, 2000, { false }).albums.single()
+        val edited = fresh.copy(title = "Held Title", year = 1950, genres = listOf("Held"), matchLocked = true)
+        val unmatched = rescan(edited.copy(matchState = MusicMatch.UNMATCHED))
+        assertEquals(fresh.title, unmatched.title); assertEquals(fresh.year, unmatched.year); assertEquals(fresh.genres, unmatched.genres)
+        val matched = rescan(edited.copy(matchState = MusicMatch.MATCHED))
+        assertEquals("Held Title", matched.title); assertEquals(1950, matched.year); assertEquals(listOf("Held"), matched.genres)
     }
 
     @Test

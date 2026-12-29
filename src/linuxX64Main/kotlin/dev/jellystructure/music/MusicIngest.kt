@@ -7,6 +7,7 @@ import dev.jellystructure.config.LibraryMapping
 import dev.jellystructure.model.MusicAlbum
 import dev.jellystructure.model.MusicArt
 import dev.jellystructure.model.MusicArtist
+import dev.jellystructure.model.MusicMatch
 import dev.jellystructure.model.MusicCredit
 import dev.jellystructure.model.MusicTrack
 import dev.jellystructure.util.isoToEpochSeconds
@@ -205,7 +206,8 @@ object MusicIngest {
         if (prev == null) return fresh.copy(createdAt = now, updatedAt = now)
         // Phase 284 (FR-284-4) — a foreign edit found by a scan is new information: the file wins — unless the album is
         // locked, the one thing that holds our version (the Files tab then says the file disagrees).
-        val held = prev.matchLocked
+        // FR-276-B1 — a lock holds an album's fields only while it holds a match: a locked, unmatched one takes the scan's.
+        val held = prev.matchLocked && prev.matchState == MusicMatch.MATCHED
         val merged = prev.copy(
             libraryId = fresh.libraryId, title = if (held) prev.title else fresh.title, sortName = if (held) prev.sortName else fresh.sortName, year = if (held) prev.year else fresh.year,
             path = fresh.path, albumArtists = if (held) prev.albumArtists else fresh.albumArtists, genres = if (held) prev.genres else fresh.genres, trackCount = fresh.trackCount,

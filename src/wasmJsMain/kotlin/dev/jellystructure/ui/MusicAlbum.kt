@@ -157,7 +157,7 @@ private fun alBar(p: MusicAlbumPageDto): String {
         if (linkItems.isNotEmpty()) append("""<div class="pb-sect"><div class="mh">External links</div>$linkItems</div>""")
         append("""<div class="pb-sect"><div class="mh">Re-pull</div>$repullItems</div>""")
         if (matched || locked) append("""<div class="menu-item" data-a="lock"><span class="mi-ic">${if (locked) "🔓" else "🔒"}</span><span>${if (locked) "Unlock match" else "Lock match"}<span class="mi-sub">${if (locked) "Let the next run match it again" else "The next run leaves this match alone"}</span></span></div>""")
-        if (matched) append("""<div class="menu-item" data-a="clear"><span class="mi-ic">✕</span><span>Clear match<span class="mi-sub">Forget the MusicBrainz ids and lock it; the fields it filled stay</span></span></div>""")
+        if (matched) append("""<div class="menu-item" data-a="clear"><span class="mi-ic">✕</span><span>Clear match<span class="mi-sub">Forget this match and everything it filled in. The album goes back to what its files and album.nfo say, and isn't matched again automatically.</span></span></div>""")
         append("""<div class="menu-item" data-a="find"><span class="mi-ic">⌕</span><span>${if (matched) "Change match…" else "Find match…"}<span class="mi-sub">Search MusicBrainz for this album</span></span></div>""")
         append("</div></span>")
         // Phase 284 (FR-284-7) — with tag writing on, the first entry is *Save everything* and *Save → files* joins the menu.
@@ -640,7 +640,7 @@ private fun alClick(t: Element, ev: org.w3c.dom.events.Event, scope: CoroutineSc
             else muToast("That didn’t save")
         }
         "lock" -> scope.launch { MusicApi.lock(id, !p.album.matchLocked)?.let { muToast(if (it.matchLocked) "Locked · runs leave this match alone" else "Unlocked · the next run may re-match it"); alReload(scope) } }
-        "clear" -> scope.launch { MusicApi.clear(id)?.let { muToast("Match cleared and locked · the fields it filled stay"); alReload(scope) } }
+        "clear" -> scope.launch { MusicApi.clear(id)?.let { muToast("Match cleared · the album shows what its files say"); alReload(scope) } }
         "convert" -> muOpenConvert(scope, MusicConvertRequest(albumId = id)) { alReload(scope) }
         "reassert" -> scope.launch { alSaved(MusicApi.saveAlbum(id, sync = true), sync = true); alReload(scope) }
         "savesync" -> scope.launch { alSaved(MusicApi.saveAlbum(id, sync = true, files = p.writeTags), sync = true); alReload(scope) }

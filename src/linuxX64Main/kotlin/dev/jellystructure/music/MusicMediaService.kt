@@ -590,6 +590,14 @@ class MusicMediaService(
         return writeArtistNfo(ar, configStore.current.behavior.overwriteNfo).outcome
     }
 
+    /** FR-276-B1 — *Clear match* rewrites `album.nfo` from the cleared album, but only a file that is still the one jellystructure
+     *  last wrote ([MusicAlbum.nfoHash]); a drifted file, or an album that never had one, is left byte for byte. */
+    suspend fun rewriteClearedNfo(albumId: String) {
+        val a = store.album(albumId) ?: return
+        if (a.nfoHash == null || a.path == null) return
+        writeAlbumNfo(a, overwrite = false)
+    }
+
     /** Save → NFO / Re-assert: one album (and its album artists), overwriting whatever is there — the admin asked. */
     suspend fun saveAlbum(albumId: String, sync: Boolean): MusicNfo.Outcome? {
         val a = store.album(albumId) ?: return null

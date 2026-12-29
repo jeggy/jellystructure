@@ -179,7 +179,10 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
                 call.respond(matcher.setLocked(call.parameters["id"]!!, req.locked) ?: return@post call.respond(HttpStatusCode.NotFound))
             }
             post("/clear") {
-                call.respond(matcher.clear(call.parameters["id"]!!) ?: return@post call.respond(HttpStatusCode.NotFound))
+                val id = call.parameters["id"]!!
+                val cleared = matcher.clear(id) ?: return@post call.respond(HttpStatusCode.NotFound)
+                music.media?.rewriteClearedNfo(id)
+                call.respond(music.store.album(id) ?: cleared)
             }
             put("/genres") {
                 val req = call.receive<MusicGenresRequest>()
@@ -679,7 +682,7 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
                 }
                 "lock" -> { ids.forEach { matcher.setLocked(it, true) }; "${albums(n)} locked — runs leave them alone" }
                 "unlock" -> { ids.forEach { matcher.setLocked(it, false) }; "${albums(n)} unlocked" }
-                "clear" -> { ids.forEach { matcher.clear(it) }; "Match cleared on ${albums(n)} — locked so no run re-matches them" }
+                "clear" -> { ids.forEach { matcher.clear(it); music.media?.rewriteClearedNfo(it) }; "Match cleared on ${albums(n)} — locked so no run re-matches them" }
                 else -> return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "unknown action"))
             }
             call.respond(MusicBulkResult(sentence))

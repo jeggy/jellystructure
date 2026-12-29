@@ -11,6 +11,7 @@ import dev.jellystructure.model.MusicCredit
 import dev.jellystructure.model.MusicGenrePick
 import dev.jellystructure.model.MusicGenreVote
 import dev.jellystructure.model.MusicMatch
+import dev.jellystructure.model.MusicMbCredit
 import dev.jellystructure.model.MusicRecording
 import dev.jellystructure.model.MusicTrack
 import dev.jellystructure.nowEpochSec
@@ -263,6 +264,19 @@ class MusicMatchTest {
         val cleared = svc.clear("alb")!!
         assertEquals(MusicMatch.UNMATCHED, cleared.matchState); assertTrue(cleared.matchLocked); assertNull(cleared.releaseGroupMbid)
         assertNull(store.track("t1")!!.recordingMbid)
+    }
+
+    @Test
+    fun clear_puts_the_files_version_back_and_keeps_the_override_and_the_lock() = runBlocking {
+        store.putTracks(listOf(track("t1", 1, 200).copy(year = 2003), track("t2", 2, 210).copy(year = 2001)))
+        store.putAlbum(store.album("alb")!!.copy(
+            year = 1999, matchState = MusicMatch.MATCHED, primaryType = "Album", secondaryTypes = listOf("Compilation"), firstReleaseDate = "1999-05-01",
+            mbArtists = listOf(MusicMbCredit("mb-a", "Other Band", "")), mbGenres = listOf(MusicGenreVote("rock", 3)), urls = mapOf("discogs" to "https://example.test/x"),
+            discogsReleaseId = 42L, genresOverride = listOf("Folk")))
+        val c = service(FakeMb(emptyList(), emptyMap())).clear("alb")!!
+        assertNull(c.primaryType); assertTrue(c.secondaryTypes.isEmpty()); assertNull(c.firstReleaseDate); assertTrue(c.mbArtists.isEmpty())
+        assertTrue(c.mbGenres.isEmpty()); assertTrue(c.urls.isEmpty()); assertNull(c.discogsReleaseId)
+        assertEquals(2001, c.year); assertEquals(listOf("Folk"), c.genresOverride); assertTrue(c.matchLocked)
     }
 
     @Test

@@ -324,6 +324,33 @@ class MusicTagSyncTest {
         }
     }
 
+    // ── DEB-11673 (FR-276-B1): Clear match rewrites our own album.nfo, never a drifted one ──
+
+    @Test
+    fun clear_match_rewrites_our_own_album_nfo_without_the_match_and_leaves_a_drifted_one() {
+        val dir = folder("clear-own")
+        val drifted = folder("clear-drift")
+        withJellyfin(Jellyfin(hashMapOf("a1" to mutableListOf(), "a2" to mutableListOf()))) { cfg ->
+            val matched = { id: String, d: String -> album(id, d).copy(releaseMbid = "rel-1", releaseGroupMbid = "rg-1", primaryType = "Album", secondaryTypes = listOf("Compilation")) }
+            val r = rig(cfg, listOf(matched("a1", dir), matched("a2", drifted)), emptyList())
+            val media = MusicMediaService(r.store, ArtworkDownloader(TmdbClient(cfg), Screengrabber()), cfg, JellyfinClient(), FanartTvClient { "" })
+            runBlocking { media.saveAlbum("a1", sync = false); media.saveAlbum("a2", sync = false) }
+            assertTrue("musicbrainzalbumid" in FileIo.readText(Path("$dir/album.nfo")))
+            val foreign = "<album>\n  <title>Someone else's</title>\n</album>\n"
+            FileIo.writeText(Path("$drifted/album.nfo"), foreign)
+            runBlocking {
+                for (id in listOf("a1", "a2")) {
+                    val a = r.store.album(id)!!
+                    r.store.putAlbum(a.copy(matchState = MusicMatch.UNMATCHED, releaseMbid = null, releaseGroupMbid = null, primaryType = null, secondaryTypes = emptyList()))
+                    media.rewriteClearedNfo(id)
+                }
+            }
+            val text = FileIo.readText(Path("$dir/album.nfo"))
+            assertTrue("musicbrainzalbumid" !in text && "releasetype" !in text && "compilation" !in text, text)
+            assertEquals(foreign, FileIo.readText(Path("$drifted/album.nfo")))
+        }
+    }
+
     // ── Acceptance 3: it survives an upgrade ──
 
     @Test

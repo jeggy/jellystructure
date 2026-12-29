@@ -765,8 +765,9 @@ class MusicMatchService(
         return cleared.also { store.putArtist(it) }
     }
 
-    /** FR-276-6 — forget the ids and the tracks' recordings; the fields the match filled stay. The album is **locked**
-     *  as well (174's rule for *Clear TMDB match*): otherwise the next run would find the same wrong album again. */
+    /** FR-276-6, FR-276-B1 — forget the ids and the tracks' recordings **and everything the match filled in**: the type, the
+     *  date, the credit, the votes, the links; the year is the songs' earliest. `genresOverride` and the cover stay. The album is
+     *  **locked** as well (174's rule for *Clear TMDB match*): otherwise the next run would find the same wrong album again. */
     suspend fun clear(albumId: String): MusicAlbum? {
         dropPickIfOtherGroup(albumId, null)
         val a = store.album(albumId) ?: return null
@@ -774,6 +775,9 @@ class MusicMatchService(
             official = null, userOfficial = null, extraOrigins = emptyMap(), singleFrom = null, relsReadAt = null,
             releaseGroupMbid = null, releaseMbid = null, matchState = MusicMatch.UNMATCHED, matchLocked = true,
             matchSource = null, matchedAt = null, candidates = emptyList(), release = null,
+            primaryType = null, secondaryTypes = emptyList(), firstReleaseDate = null, mbArtists = emptyList(), mbGenres = emptyList(),
+            urls = emptyMap(), discogsReleaseId = null, discogsForRelease = null,
+            year = tracksOf(albumId).mapNotNull { it.year }.minOrNull(),
             matchNote = "Cleared by hand — won't be matched again until you unlock it or choose a match",
         )
         store.putAlbum(cleared)
