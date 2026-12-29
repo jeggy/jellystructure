@@ -163,8 +163,9 @@ class MusicBrainzOnlyArtistArtworkTest {
     fun an_upload_for_an_mb_artist_writes_to_the_data_folder_and_the_row_follows() = runBlocking {
         val svc = service(FanartTvClient { "" })
         store.syncMusicBrainzArtists(10)
-        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0)
-        assertTrue(svc.uploadArtistImage("mb-m-gus", "thumb", png))
+        // FR-277-U1: folder.jpg holds a JPEG, so this takes a real picture (a bare signature cannot be converted)
+        val jpg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 0, 0, 0)
+        assertTrue(svc.uploadArtistImage("mb-m-gus", "thumb", jpg))
         assertTrue(SystemFileSystem.exists(Path("${folderOf("m-gus")}/folder.jpg")))
         assertEquals(MusicArt.FILE, row("mb-m-gus").imageState)
         assertEquals("upload", row("mb-m-gus").imageSource)

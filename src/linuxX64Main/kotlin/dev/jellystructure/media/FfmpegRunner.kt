@@ -384,6 +384,20 @@ object FfmpegRunner {
         return ResizeResult(false, last ?: if (run.rc < 0) "ffmpeg did not start" else "ffmpeg exit ${run.rc}")
     }
 
+    /** DEB-11492 (FR-277-U1) — [input] re-encoded as the format [output]'s extension names (`.jpg` at `-q:v 2`, `.png`
+     *  with its alpha), at the source's own pixel size: no scale filter, so an odd size stays odd. */
+    suspend fun convertImageResult(input: String, output: String): ResizeResult {
+        val inEsc = input.replace("'", "'\\''")
+        val outEsc = output.replace("'", "'\\''")
+        val q = if (output.endsWith(".png")) "" else "-q:v 2 "
+        val cmd = "ffmpeg -y -hide_banner -v error -i '$inEsc' -frames:v 1 $q'$outEsc' 2>&1"
+        Logger.info("ffmpeg: $cmd", "track")
+        val run = runCommandCapture(cmd)
+        if (run.rc == 0) return ResizeResult(true, null)
+        val last = run.output.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }
+        return ResizeResult(false, last ?: if (run.rc < 0) "ffmpeg did not start" else "ffmpeg exit ${run.rc}")
+    }
+
     /** Phase 232 (FR-232-2) — [input] as one [size]×[size] raw RGBA frame ([size]² × 4 bytes) in [output].
      *  ffmpeg does the decoding so no PNG decoder is needed (and a file that is not the format its
      *  extension claims — 192 found some — still reads). `flags=area` averages, so thin strokes survive. */

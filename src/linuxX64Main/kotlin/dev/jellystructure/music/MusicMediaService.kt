@@ -7,7 +7,9 @@ import dev.jellystructure.log.Logger
 import dev.jellystructure.media.ArtworkDownloader
 import dev.jellystructure.media.ArtworkFetch
 import dev.jellystructure.media.KnownFailures
+import dev.jellystructure.media.FfmpegRunner
 import dev.jellystructure.media.MediaHistory
+import dev.jellystructure.media.SniffedImage
 import dev.jellystructure.media.sniffImageSignature
 import dev.jellystructure.model.MusicAlbum
 import dev.jellystructure.model.MusicArt
@@ -702,10 +704,38 @@ class MusicMediaService(
         return true
     }
 
+    /** FR-277-U1 — JPEG, PNG and WebP only; the file holds the format its name says (`.png` a PNG, every other name a
+     *  JPEG). A picture already in that format is written byte for byte, any other is converted first; a failed
+     *  conversion leaves the file already at [dest] as it was. */
     private suspend fun writeImage(dest: String, bytes: ByteArray): Boolean {
-        if (bytes.isEmpty() || sniffImageSignature(bytes) == null) return false
+        val format = bytes.takeIf { it.isNotEmpty() }?.let { sniffImageSignature(it) }
+        val want = if (dest.endsWith(".png", true)) SniffedImage.PNG else SniffedImage.JPEG
+        if (format != SniffedImage.JPEG && format != SniffedImage.PNG && format != SniffedImage.WEBP) return false
         ensureFolderOf(dest)
-        val ok = runCatching { val tmp = "$dest.tmp"; FileIo.writeBytes(Path(tmp), bytes); platform.posix.rename(tmp, dest) == 0 }.getOrDefault(false)
+        val tmp = "$dest.tmp"
+        val ok = runCatching {
+            if (format == want) {
+                FileIo.writeBytes(Path(tmp), bytes)
+            } else {
+                val ext = if (want == SniffedImage.PNG) "png" else "jpg"
+                val src = "$dest.src.${format.name.lowercase()}"
+                val out = "$dest.conv.$ext"
+                try {
+                    FileIo.writeBytes(Path(src), bytes)
+                    val r = FfmpegRunner.convertImageResult(src, out)
+                    val made = if (r.ok) runCatching { FileIo.readBytes(Path(out)) }.getOrNull() else null
+                    if (made == null || sniffImageSignature(made) != want) {
+                        Logger.warn("Music: upload for $dest not converted from $format: ${r.error ?: "ffmpeg produced no ${want.name}"}", "music")
+                        return@runCatching false
+                    }
+                    FileIo.writeBytes(Path(tmp), made)
+                } finally {
+                    for (leftover in listOf(src, out)) runCatching { if (SystemFileSystem.exists(Path(leftover))) SystemFileSystem.delete(Path(leftover)) }
+                }
+            }
+            platform.posix.rename(tmp, dest) == 0
+        }.getOrDefault(false)
+        if (!ok) runCatching { if (SystemFileSystem.exists(Path(tmp))) SystemFileSystem.delete(Path(tmp)) }
         if (ok) artwork.markManual(dest)
         return ok
     }

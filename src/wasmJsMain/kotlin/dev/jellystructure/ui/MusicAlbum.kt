@@ -87,7 +87,7 @@ fun renderMusicAlbum(container: Element, scope: CoroutineScope, id: String, quer
         if (inp.id == "al-upload") {
             val file = muPickedFile(inp) ?: return@addEventListener
             muToast("Uploading…")
-            muUpload("/api/music/album/${alId}/artwork/upload", file) { ok -> muToast(if (ok) "cover.jpg written · Jellyfin re-reads it on the next sync" else "That image couldn't be used"); alReload(scope) }
+            muUpload("/api/music/album/${alId}/artwork/upload", file) { ok -> muToast(if (ok) "cover.jpg written · Jellyfin re-reads it on the next sync" else "Use a JPG, PNG or WebP picture"); alReload(scope) }
         }
     }
     alReload(scope, openFind = query["find"] == "1")
@@ -465,7 +465,7 @@ private suspend fun alArtwork(p: MusicAlbumPageDto): String {
             if (art?.inUse != null) append("""<span class="chip" style="font-size:.66rem;cursor:pointer" data-a="coverlock">${if (art.locked) "🔒 locked" else "🔓 lock"}</span><span class="chip" style="font-size:.66rem;cursor:pointer" data-a="coverclear">Clear</span>""")
             append("</div></div>")
         } else append("""<div class="mu-aw"><div class="im chk" style="display:flex;align-items:center;justify-content:center;"><span class="tiny" style="color:var(--warn);font-weight:600">no cover on disk</span></div><div class="cap"><b>cover.jpg</b><span class="d">missing — a task</span></div></div>""")
-        append("""<label class="mu-aw" style="cursor:pointer;border-style:dashed;"><div class="im" style="display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;color:var(--ink-soft);font-size:.8rem;">⬆<span>Upload a cover</span><span class="tiny muted">JPG or PNG, square</span></div><input type="file" id="al-upload" accept="image/*" style="display:none"></label></div>""")
+        append("""<label class="mu-aw" style="cursor:pointer;border-style:dashed;"><div class="im" style="display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;color:var(--ink-soft);font-size:.8rem;">⬆<span>Upload a cover</span><span class="tiny muted">JPG, PNG or WebP, square</span></div><input type="file" id="al-upload" accept="image/jpeg,image/png,image/webp" style="display:none"></label></div>""")
         val caa = art?.candidates.orEmpty().filter { it.source == "Cover Art Archive" }
         val fan = art?.candidates.orEmpty().filter { it.source == "fanart.tv" }
         val disc = art?.candidates.orEmpty().filter { it.source == "Discogs" }

@@ -47,7 +47,7 @@ fun renderMusicArtist(container: Element, scope: CoroutineScope, id: String, que
         val kind = inp.getAttribute("data-upload") ?: return@addEventListener
         val file = muPickedFile(inp) ?: return@addEventListener
         muToast("Uploading…")
-        muUpload("/api/music/artist/$arId/artwork/upload?kind=$kind", file) { ok -> muToast(if (ok) "Picture written · Jellyfin re-reads it on the next sync" else "That image couldn't be used"); arReload(scope) }
+        muUpload("/api/music/artist/$arId/artwork/upload?kind=$kind", file) { ok -> muToast(if (ok) "Picture written · Jellyfin re-reads it on the next sync" else "Use a JPG, PNG or WebP picture"); arReload(scope) }
     }
     arReload(scope)
 }
@@ -214,7 +214,7 @@ private suspend fun arArtwork(p: MusicArtistPageDto): String {
         val url = "/api/music/image/artist/${r.id}/$kind?v=${r.updatedAt}"
         val locked = art?.locked?.contains(kind) == true
         return if (file != null) """<div class="mu-aw use"><div class="im${if (wide) " wide" else ""}${if (kind == "logo") " chk" else ""}" style="${if (kind == "logo") "background-size:contain;background-position:center;background-repeat:no-repeat;background-image:url('$url')" else muImageStyle(url)}${if (kind == "thumb") ";border-radius:50%" else ""}"></div><div class="cap"><b>${file.esc()}</b><span class="d">$label</span><span class="spacer" style="flex:1"></span><span class="chip" style="font-size:.66rem;cursor:pointer" data-lock="$kind" data-locked="$locked">${if (locked) "🔒 locked" else "🔓 lock"}</span><span class="chip" style="font-size:.66rem;cursor:pointer" data-clear="$kind">Clear</span></div></div>"""
-            else """<label class="mu-aw" style="cursor:pointer;border-style:dashed;"><div class="im${if (wide) " wide" else ""}" style="display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;color:var(--ink-soft);font-size:.8rem;">⬆<span>Upload a ${label.substringBefore(' ')}</span><span class="tiny muted">${if (kind == "thumb") "missing — a task" else "optional"}</span></div><input type="file" accept="image/*" data-upload="$kind" style="display:none"></label>"""
+            else """<label class="mu-aw" style="cursor:pointer;border-style:dashed;"><div class="im${if (wide) " wide" else ""}" style="display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;color:var(--ink-soft);font-size:.8rem;">⬆<span>Upload a ${label.substringBefore(' ')}</span><span class="tiny muted">${if (kind == "thumb") "missing — a task" else "optional"}</span></div><input type="file" accept="image/jpeg,image/png,image/webp" data-upload="$kind" style="display:none"></label>"""
     }
     return buildString {
         append("""<div class="mu-sec">Currently in use</div><div class="mu-art">""")
