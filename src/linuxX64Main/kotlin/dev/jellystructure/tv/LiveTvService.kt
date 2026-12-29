@@ -53,6 +53,7 @@ import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlin.concurrent.AtomicInt
@@ -251,7 +252,7 @@ class LiveTvService(
         eventBus?.notifyGlobalConfigChanged()
         // DEB-11491 (FR-6) — the record is put back in Jellyfin after every channel sync, off the request: a pass reads every channel.
         if (reachable) scope?.launch {
-            try { tagSync.passAfterSync() } catch (e: Throwable) { if (e is CancellationException) throw e; Logger.warn("live tv tags: the pass failed — ${e.message}", "livetv") }
+            try { tagSync.passAfterSync() } catch (e: Throwable) { if (e is CancellationException && !isActive) throw e; Logger.warn("live tv tags: the pass failed — ${e.message}", "livetv") }
         }
         buildOverview(reachable)
     }
