@@ -15,7 +15,14 @@ Owner's decisions, 2026-12-29, from the Decisions tab:
 - **A local trailer file is just another extra.** The *Trailer* button keeps playing TMDB's link (decision `7d335ae8`).
 - **An extra never shows in *Continue*** (decision `f8883d4a`).
 - **Series are in this piece**, not a later one (decision `8d658242`).
-- Where an extra's name comes from is decision `cee9a97c`. FR-5 follows its answer.
+- Where an extra's name comes from (decision `cee9a97c`) was answered in prose. The decision was withdrawn as answered:
+
+> Owner, DEB-11501, 2026-12-29: *"Lets always try to follow jellyfin structure. But lets build tools to help out. So in
+> Jellystructure, we can detect things that look like extras and then we provide ways to rename/restructure, so it's
+> all correct etc"*
+
+  That is FR-5 (the name is the file name, as Jellyfin has it) and FR-11 to FR-13 (find what looks like an extra, and an
+  operator press that puts it where Jellyfin looks).
 
 ## Scope
 
@@ -24,18 +31,27 @@ Owner's decisions, 2026-12-29, from the Decisions tab:
   - let an extra play through the existing routes when its title is visible (FR-3);
   - keep extras out of everything that lists or counts titles (FR-4);
   - send them to the apps (FR-6).
-- **Admin:** the title page lists a title's extras (FR-9).
+- **Admin:**
+  - the title page lists a title's extras (FR-9);
+  - **Arrange extras**: files that look like extras but sit where Jellyfin does not look are found (FR-11), shown with
+    a proposed layout (FR-12), and moved into it by one operator press (FR-13).
 - **Ravilo:**
   - an Extras tab on the title page in the Compose apps (TV, phone, desktop and web) and on Samsung (FR-7);
   - music mode, on the phone and desktop (FR-8);
   - the player when it plays an extra (FR-10).
-- **No folder layout is written by jellystructure.** The operator puts the files where Jellyfin looks (FR-1), and
-  jellystructure only reads what Jellyfin made of them. Nothing here moves, renames or writes beside an extra.
+- **Jellyfin's layout is the only layout.** FR-1 to FR-10 read what Jellyfin made of the files and never move, rename
+  or write beside one. The one thing that moves files is FR-13's **Apply**, an operator press, which puts files into
+  Jellyfin's own layout and nothing of ours.
 - **Builds on:**
   - the TV title page's tabs ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md), FR-5/FR-23: a tab with nothing in it is not drawn);
   - home videos ([`a-home-video-is-indexed-as-jellyfin-has-it.md`](../../requirements/a-home-video-is-indexed-as-jellyfin-has-it.md), DEB-9243). Reading Jellyfin's extras is a read: its FR-4 ("jellystructure writes nothing else for a home video") and its no-TMDB rule hold unchanged;
   - music mode ([R321](phase-R321-a-listening-mode-on-the-phone.md), FR-R321-11: a concert in the artist's *Videos* row is video-mode content);
-  - tolerant decoding of the wire ([R318](phase-R318-a-row-kind-the-app-does-not-know-never-breaks-home.md)).
+  - tolerant decoding of the wire ([R318](phase-R318-a-row-kind-the-app-does-not-know-never-breaks-home.md));
+  - **the mover** of [phase 316](../../requirements/phase-316-a-loose-film-keeps-its-artwork-to-itself.md)
+    (`LooseFilmsService`), with every rule it carries: FR-316-4 (rename never copy, qBittorrent, Radarr with
+    `moveFiles=false`, user data carried, verify), FR-316-6 (provenance), FR-316-7's lesson (bind by path, never the
+    first item Jellyfin returns), FR-316-8 (a sweep never costs a row being moved) and FR-316-9/10 (the record kept).
+    FR-13 reuses it and builds no second mover.
 - **Not touched:**
   - R163's trailer: the *Trailer* button still plays TMDB's link. A local trailer file is an extra like any other (owner);
   - phase-314's versions: an extra is its own Jellyfin item, never a version or a media source of its title;
@@ -134,15 +150,13 @@ it to no Bazarr or arr, and runs no segment detection, prewarm or subtitle work 
 
 ### FR-5 — An extra's name
 
-**Pending decision `cee9a97c`. Recommended answer, which this FR assumes until the owner answers:**
+Settled by the owner, 2026-12-29: *"Lets always try to follow jellyfin structure."*
 - An extra's name is **Jellyfin's `Name` for the item**. Jellyfin takes it from the file name, or from an NFO the
-  operator put beside the file. To rename an extra, rename its file.
-- jellystructure writes nothing.
+  operator put beside the file.
+- jellystructure writes no NFO and no name for an extra.
 - It shows the name as it is, with no tidying and no invented title.
 - The kind label (FR-7) says what sort of extra it is.
-
-If the owner picks *editable in the admin*, this FR gains an amendment before the build: a name field on the admin's
-Extras card (FR-9), written as a tags-free `<file>.nfo` beside the extra by the atomic NFO write (Key Invariant 3).
+- **To rename an extra, its file is renamed.** FR-12/FR-13 is the tool for that.
 
 **Order:** in a list, extras sort by name in natural order, so `2 …` comes before `10 …`. An operator orders them by
 naming the files. A series lists its own extras first, then each season's, by season number. Specials (season 0) go
@@ -206,8 +220,9 @@ last, as on the Episodes tab.
   - runtime;
   - season, for a series;
   - the file's path relative to the title's folder.
-- It is read-only, unless FR-5 is amended. It uses the existing card and table classes in `wf.css`, with no new CSS.
-- A title with no extras shows no card.
+- It is read-only. It uses the existing card and table classes in `wf.css`, with no new CSS.
+- A title with no extras and no FR-11 finding shows no card. With a finding, the card carries FR-12's line and its
+  **Arrange…** door.
 
 ### FR-10 — The player with an extra
 
@@ -218,6 +233,114 @@ last, as on the Episodes tab.
 - The player shows the extra's name, with the title's name as the context line.
 - No skip-intro or credits segments. No *Up next*. No *Something to watch when it ends*.
 - When it ends, or the viewer backs out, the app returns to the title page with the Extras tab and that card focused.
+
+### FR-11 — Finding what looks like an extra
+
+The Library run finds **video files that look like extras but are not where Jellyfin looks**. It covers film,
+music-video, home-video and series libraries. Finding is read-only: it lists, and nothing moves.
+
+- **A candidate** is a video file that Jellyfin has **not** resolved as an extra, version or stacked part, and that:
+  - **in a film, music-video or home-video library,** shares a folder (or a subfolder of it) with another video, and
+    shows at least one signal below;
+  - **in a series library,** sits under a series folder and is neither an episode nor an extra.
+- **Signals**, each recorded on the finding so the overview can say why the file was picked:
+  1. **An extras word in its name**, in any case: *trailer, teaser, featurette, making of, behind the scenes, bts,
+     deleted, interview, bonus, extra, special feature, gag reel, blooper*. The list is one constant. Adding a word
+     adds no other code.
+  2. **A disc-rip title name** with no real name: MakeMKV's `title_t00`, `A1_t00` and `B3_t00` style, or DVD
+     `VTS_01_1`.
+  3. **A folder Jellyfin does not read as extras:**
+     - *bonus*, *bonus material*, *special features*, *extra material*, *extras* with no title file beside it;
+     - an extras folder one level too deep or too shallow.
+  4. **Much shorter than the longest video in the same folder** (under half its runtime). This counts only together
+     with signal 2. On its own it says nothing, since a folder of home videos holds short clips by nature.
+- **What is never a candidate:**
+  - a file Jellyfin already lists as an extra (FR-1);
+  - a version (`<folder> - <label>`, phase-314);
+  - a stacked part (`-part1`, `-cd1`, `-disc1`, …);
+  - an episode;
+  - a sample;
+  - a file the operator dismissed (FR-12). A dismissal is remembered by path and file size, and it returns if the
+    file changes.
+- **The finding groups candidates under the title they most likely belong to:**
+  - the title whose row shares the folder;
+  - else the longest video in the folder, as the proposed main title, marked *proposed*;
+  - in a folder holding several titles (a music-video artist folder with several concerts loose), the title whose
+    name the candidate shares, else none ("which title is this?" — the operator picks).
+- **The count shows as a warning row on the Dashboard**, in phase 285's grammar at the yellow level: *"5 videos look
+  like extras that Jellyfin can't see · 3 titles"*. It opens the FR-12 overview. With nothing found, there is no row.
+
+### FR-12 — The proposal: where each file would go
+
+The overview lists each finding's title, and under it each candidate file. A candidate's row shows:
+- the file's current path relative to the library, its runtime and size, and the signals that picked it (FR-11);
+- **what it becomes**, chosen per file:
+  - an **extra of this title** (the default);
+  - **the main title** (the first row is pre-set to the proposed main title when FR-11 had to propose one);
+  - **leave it** (dismiss, FR-11).
+- **for an extra, its kind**, which is a folder Jellyfin reads:
+  - *Extra* (`extras/`, the default), *Behind the scenes*, *Featurette*, *Deleted scene*, *Interview*;
+  - *Scene*, *Short*, *Clip*, *Trailer*.
+
+  The default comes from the name's extras word (*trailer* → *Trailer*, *making of*/*behind the scenes*/*bts* →
+  *Behind the scenes*, and so on).
+- **for an extra, its name**, an editable field:
+  - The default is the file name with the disc-rip token and the extension removed.
+  - When nothing is left (`title_t01`), the field is **empty and required**, with the hint *"Name it as viewers should
+    see it"*. A row with an empty name cannot be applied.
+  - The name must be a valid file name. `/`, `\` and a leading `.` are refused, and the field says so.
+- **the resulting path**, recomputed as the row changes: `<title folder>/<kind folder>/<name>.<ext>`.
+  - **The main title gets a folder of its own when it has none.** In a folder that holds other titles' videos, the
+    title and its extras move to `<folder>/<title name>/`. Jellyfin needs that (FR-1), and the overview says so in one
+    line.
+- **Refusals, shown on the row with the reason and never applied:**
+  - the target exists;
+  - the target is on another filesystem, since a move must be a rename (FR-13);
+  - the file is the file Radarr or Sonarr has for a film or episode;
+  - someone is playing it;
+  - a job holds it (`MediaFileLock`).
+
+Each title has its own **Apply** for its ticked rows. Nothing moves without it. The admin title page's Extras card
+(FR-9) shows the same finding for its title (*"2 videos beside this film look like extras · Arrange…"*), opening the
+overview at that title.
+
+### FR-13 — Apply puts the files where Jellyfin looks, through the phase-316 mover
+
+For each title, in order, stopping that title at the first failure and saying why. A title is never half-moved.
+1. **Preconditions,** re-checked at the press: FR-12's refusals, and the overview's view is not stale (the files are
+   still where it read them).
+2. **Rename, never copy:**
+   - each file goes to its resulting path with `rename()` on the same filesystem, never copy+delete and never over an
+     existing file;
+   - its own sidecars go with it under the new name: `<basename>.*.srt`/`.ass`, `<basename>.nfo`,
+     `<basename>-*` artwork and `<basename>.trickplay/`;
+   - a `rename` keeps the inode, so every hard link elsewhere stays valid and every torrent keeps seeding (FR-316-4
+     step 2). A torrent whose own content path is the moved file is pointed at the new path as in FR-316-4 step 3.
+3. **A main title that moves into a folder of its own is a phase-316 move**, carried out by that mover:
+   - Radarr with `moveFiles=false`;
+   - user data read before and written back after;
+   - rows keyed by the old Jellyfin id moved to the new one, bound by path (FR-316-7's lesson);
+   - provenance (FR-316-6) and the record (FR-316-9).
+4. **A file that becomes an extra loses its own Jellyfin item** and gains an extra's id:
+   - its user data is read before the move and written to the extra's new id after the scan, when Jellyfin has none
+     there;
+   - a jellystructure row it had (a home video, or a film matched by mistake) is removed by the next scan as any
+     vanished file's row is;
+   - no sweep deletes a row of a title being moved (FR-316-8).
+5. **Jellyfin:** one library scan of the affected folders, the way the mover asks for it. Never a per-item metadata
+   refresh (jellystructure owns item metadata).
+6. **Verify:**
+   - after the scan, FR-1's read of the title lists every moved file as an extra of the chosen kind with the chosen
+     name, and the main title plays;
+   - a file Jellyfin has not picked up yet leaves the title `partial` (*"Jellyfin hasn't found it in its new place
+     yet"*), never guessed.
+7. **The record.** One history entry on the title, `moved_into_extras`, lists every file's old and new path, with a
+   `before_snapshot` as in FR-316-9. The history trim never deletes it (FR-316-10).
+   - The title's History offers **Undo**: it renames each file back while every new path is unchanged and every old
+     path is free, then repeats steps 4 to 6 the other way.
+8. **Nothing outside the library is told** except Jellyfin, qBittorrent and Radarr/Sonarr as above. A library folder
+   that another service also shows (a synced or shared folder) catches up through that service's own scan.
+   jellystructure runs no other service's command.
 
 ## Acceptance
 
@@ -238,3 +361,29 @@ last, as on the Episodes tab.
    Extras tab on a TV, a phone and the lab Samsung. One featurette plays, resumes from where it stopped, and does not
    appear in *Continue*. A restricted viewer who cannot see the film cannot start the featurette by its id. In music
    mode, a concert with extras behaves as the amended FR-8 says.
+7. **Finding** (`ExtrasFinderTest`, on a fixture tree). It finds, each with its signals:
+   - a film folder with `title_t00` (97 min), `title_t01` (80 min) and `title_t02` (11 min);
+   - a `Making of.mkv` beside a film;
+   - a `Bonus/` folder;
+   - an artist folder with two concerts loose and one `Soundcheck.mkv`.
+
+   It finds none of these:
+   - a correct `extras/` folder;
+   - a `<folder> - 4K.mkv` version;
+   - a `-part1`/`-part2` pair;
+   - a home-video folder of ten short clips with real names;
+   - a dismissed file.
+
+   A dismissed file whose size changes is found again.
+8. **Proposal.** For the disc-rip folder, the main title is pre-set to the 97-minute file, and both others are *Extra*
+   with an empty required name. *Making of* defaults to *Behind the scenes*. The concert with its soundcheck gets a
+   folder of its own. A target that exists, another filesystem and Radarr's own file each refuse the row with their
+   reason.
+9. **Apply** (`ExtrasApplyTest`, fakes for Jellyfin, qBittorrent and Radarr).
+   - Every move is a `rename`, sidecars and trickplay included. Nothing is copied or overwritten.
+   - A main title's own-folder move goes through the phase-316 mover's steps.
+   - User data reaches the extra's new id.
+   - A failure stops that title and leaves it whole.
+   - The `moved_into_extras` record lists every path.
+   - Undo restores every path.
+   - A fresh finding afterwards lists nothing for that title, and FR-1's read lists the moved files as its extras.
