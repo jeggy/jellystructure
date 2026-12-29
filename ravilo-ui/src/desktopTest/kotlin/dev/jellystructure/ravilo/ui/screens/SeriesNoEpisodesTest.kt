@@ -17,7 +17,7 @@ import dev.jellystructure.shared.tv.SeriesDetail
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** DEB-6729 (DEB-5835 FR-9) — a series with no episode draws no Play, says so, and focus lands on My List. */
+/** DEB-6729 (DEB-5835 FR-9), DEB-11497 (FR-30) — a series with no episode draws no Play, says so, and focus lands on More, whose first row is My List. */
 @OptIn(ExperimentalTestApi::class)
 class SeriesNoEpisodesTest {
     private val detail = SeriesDetail(
@@ -28,7 +28,7 @@ class SeriesNoEpisodesTest {
         cast = emptyList(), related = emptyList(), startOver = false, shuffle = false,
     )
 
-    @Test fun `a series with no episodes draws the line, no Play, and focuses My List`() = runSkikoComposeUiTest {
+    @Test fun `a series with no episodes draws the line, no Play, and focuses More, which holds My List`() = runSkikoComposeUiTest {
         val favorites = mutableListOf<Boolean>()
         setContent {
             WithLocale("en") {
@@ -45,7 +45,10 @@ class SeriesNoEpisodesTest {
         waitForIdle()
         onNodeWithTag(SeriesDetailTags.NO_EPISODES).assertExists()
         onNodeWithTag(SeriesDetailTags.PLAY).assertDoesNotExist()
-        onNodeWithText("+ My List").assertIsFocused()
+        onNodeWithText("+ My List").assertDoesNotExist()   // FR-30: not a button
+        onNodeWithTag(TitleTabsTags.MORE).assertIsFocused()
+        onNodeWithTag(TitleTabsTags.MORE).performClick()
+        waitForIdle()
         onNodeWithText("+ My List").performClick()
         waitForIdle()
         assertEquals(listOf(true), favorites)
