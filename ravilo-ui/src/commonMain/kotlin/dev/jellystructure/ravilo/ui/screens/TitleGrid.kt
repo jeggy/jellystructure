@@ -80,6 +80,8 @@ internal fun TitleGrid(
     onUp: () -> Unit,
     modifier: Modifier = Modifier,
     window: Dp? = null,
+    /** DEB-11543 (DEB-11329 FR-7) — false for a grid of pictures with no face of their own to turn white (a cast face): the cell draws no white card and no 4 % growth, and the picture grows and draws its own line. */
+    drawsFace: Boolean = true,
     cellTag: (Int) -> String,
     cell: @Composable (GridCell) -> Unit,
 ) {
@@ -116,7 +118,7 @@ internal fun TitleGrid(
                         for (i in rowStart until minOf(rowStart + columns, count)) {
                             val column = i - rowStart
                             GridFace(
-                                width = slot, pad = pad, growsFrom = gridGrowthOriginX(column, columns), grows = tenFoot,
+                                width = slot, pad = pad, growsFrom = gridGrowthOriginX(column, columns), grows = tenFoot, drawsFace = drawsFace,
                                 modifier = Modifier.testTag(cellTag(i)), onKey = { key -> move(i, key) },
                             ) { cell(GridCell(i, slot, pad, column, columns)) }
                         }
@@ -151,18 +153,19 @@ private fun GridFace(
     pad: Dp,
     growsFrom: Float,
     grows: Boolean,
+    drawsFace: Boolean,
     modifier: Modifier,
     onKey: (GridKey) -> Boolean,
     content: @Composable () -> Unit,
 ) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
-    val scale by animateFloatAsState(if (focused && grows) 1.04f else 1f, if (LocalReducedMotion.current) snap() else tween(150), label = "gridFace")
+    val scale by animateFloatAsState(if (focused && grows && drawsFace) 1.04f else 1f, if (LocalReducedMotion.current) snap() else tween(150), label = "gridFace")
     Box(
         modifier.width(width)
             .zIndex(if (focused) 1f else 0f)
             .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(growsFrom, 0.5f) }
-            .clip(RoundedCornerShape(12.dp)).background(if (focused) colors.text else androidx.compose.ui.graphics.Color.Transparent)
+            .clip(RoundedCornerShape(12.dp)).background(if (focused && drawsFace) colors.text else androidx.compose.ui.graphics.Color.Transparent)
             .onFocusChanged { focused = it.hasFocus }
             .onKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -220,13 +223,17 @@ internal fun CastGrid(
     onFocused: (Person) -> Unit,
     onSelect: ((Person) -> Unit)?,
 ) {
+    // DEB-11543 (DEB-11329 FR-7) — on the TV a cast face is a picture: it grows 1.10 and draws its own 3 dp line, so the cell paints no white card under it.
+    val tenFoot = titlePageIsTenFoot(LocalLayoutFamily.current, isWebPlatform)
     TitleGrid(
         count = people.size, requesters = people.map { requesters.getValue(it.id) }, tileWidth = titleGridTileWidth(), onUp = onUp, window = window,
+        drawsFace = !tenFoot,
         cellTag = { TitleTabsTags.cast(people[it].id) },
     ) { cell ->
         val person = people[cell.index]
         CastCircle(
-            person = person, focusRequester = requesters[person.id], faceSize = TITLE_GRID_FACE_DP.dp, width = cell.inner, onFace = true,
+            person = person, focusRequester = requesters[person.id], faceSize = TITLE_GRID_FACE_DP.dp, width = cell.inner, onFace = !tenFoot,
+            growOriginX = gridGrowthOriginX(cell.column, cell.columns),
             onFocused = { onFocused(person) }, onSelect = onSelect?.let { cb -> { cb(person) } },
         )
     }
