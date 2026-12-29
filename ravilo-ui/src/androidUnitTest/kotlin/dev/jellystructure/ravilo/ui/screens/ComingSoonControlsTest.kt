@@ -218,9 +218,9 @@ class ComingSoonControlsTest {
 
     private fun near(a: Color, b: Color) = abs(a.red - b.red) < 0.02f && abs(a.green - b.green) < 0.02f && abs(a.blue - b.blue) < 0.02f
 
-    // DEB-11328 (FR-3, supersedes DEB-9909 FR-3's ring) — the focused date is FR-1's white face: its fill turns `text`, there is no ring at its edge, and the
-    // date beside it keeps its `surfaceVariant`.
-    @Test fun `the focused date is a white face with no ring and the dates beside it keep their fill`() {
+    // DEB-11328 (FR-3, supersedes DEB-9909 FR-3's ring) — the focused date is FR-1's face, filled with the theme's `focusRing` since FR-13 (DEB-11504; it was
+    // `text`, white): there is no ring at its edge, and the date beside it keeps its `surfaceVariant`.
+    @Test fun `the focused date is a focusRing face with no ring and the dates beside it keep their fill`() {
         render()
         press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
         press(Key.DirectionRight)   // date 2: a date on each side
@@ -231,8 +231,8 @@ class ComingSoonControlsTest {
         // The fill is read in the cell's 8 dp top padding, clear of the text; the edge one pixel in from the left, at mid height.
         fun edge(n: SemanticsNode) = n.unclipped().let { pixels[it.left.toInt() + 1, it.center.y.toInt()] }
         fun fill(n: SemanticsNode) = n.unclipped().let { pixels[it.center.x.toInt(), it.top.toInt() + (5 * density).toInt()] }
-        assertTrue(near(fill(focused), colors.text), "the focused date's face is white (${colors.text}), is ${fill(focused)}")
-        assertTrue(near(edge(focused), colors.text), "no ring at the focused date's edge: it is the face (${colors.text}), is ${edge(focused)}")
+        assertTrue(near(fill(focused), colors.focusRing), "the focused date's face is the theme's focusRing (${colors.focusRing}), is ${fill(focused)}")
+        assertTrue(near(edge(focused), colors.focusRing), "no ring at the focused date's edge: it is the face (${colors.focusRing}), is ${edge(focused)}")
         assertTrue(near(fill(beside), colors.surfaceVariant), "the date beside it keeps its fill (${colors.surfaceVariant}), is ${fill(beside)}")
     }
 }
