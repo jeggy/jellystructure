@@ -24,6 +24,12 @@ internal enum class DropReason(val word: String, val cause: String) {
     PINGS_STOPPED("no answer for 30 s", "pings_stopped"),
     /** FR-10 — the receiver moved onto a group (or off one) and the TV could not find it there. */
     FOLLOW_FAILED("the receiver could not be followed", "follow_failed"),
+    /** DEB-11488 (FR-27) — the speaker said FINISHED while the film stood more than 30 s before the end of the sound. */
+    ENDED_EARLY("the speaker finished before the end", "ended_early"),
+    /** DEB-11488 (FR-27) — the speaker answers pings and reports no position for 12 s. */
+    NO_POSITION("no position for 12 s while pings answer", "no_position"),
+    /** DEB-11488 (FR-27) — PLAYING reports whose position stood still for 12 s. */
+    POSITION_FROZEN("the position stood still for 12 s", "position_frozen"),
 }
 
 /** DEB-8494 (FR-2, FR-12) — why a start never got going. The film then plays on with the TV's own sound. */
@@ -114,7 +120,34 @@ internal data class SoundTiming(
     val pauseTakesMs: Long = 500L,
     /** FR-24 (DEB-11351) — a PAUSED report with no FINISHED after it this long is a pause made elsewhere, not the stream's end (DEB-9924: its PAUSED comes just before FINISHED). */
     val pausedElsewhereMs: Long = 500L,
+    /** DEB-11488 (FR-27) — a FINISHED while the film stands more than this before the sound's end is a drop (DEB-9924's end rule holds inside it). */
+    val endedEarlyMs: Long = 30_000L,
+    /** DEB-11488 (FR-27) — no PLAYING position for this long while pongs answer is a stall; [stallDropMs] more is a drop. */
+    val noPositionMs: Long = 2_000L,
+    /** DEB-11488 (FR-27) — a pong this much after the last position says the link lives on: positions and pongs that stopped together are FR-5's. */
+    val pongAfterPositionMs: Long = 500L,
+    /** DEB-11488 (FR-27) — PLAYING reports whose position moves less than [frozenMoveMs] over [frozenMs] of the receiver's time are a stall. */
+    val frozenMs: Long = 2_000L,
+    val frozenMoveMs: Long = 500L,
 )
+
+/**
+ * DEB-11488 (FR-27) — a speaker that says PLAYING and does not move: the first PLAYING report since the position last moved by [moveMs],
+ * and whether a later one comes [standMs] of the receiver's time after it with the position still inside that distance. Any report that
+ * is not PLAYING starts it again.
+ */
+internal class StandingPosition(private val standMs: Double, private val moveSec: Double) {
+    private var refPos = Double.NaN
+    private var refRx = 0.0
+
+    /** A PLAYING report at [pos] seconds, receiver time [rx] ms: true while the position has stood still for [standMs]. */
+    fun onPlaying(pos: Double, rx: Double): Boolean {
+        if (refPos.isNaN() || abs(pos - refPos) >= moveSec) { refPos = pos; refRx = rx; return false }
+        return rx - refRx >= standMs
+    }
+
+    fun reset() { refPos = Double.NaN }
+}
 
 /**
  * DEB-8494 (FR-5, FR-6, FR-7, FR-12, FR-13) — the TV's end of a film's sound on one speaker: the receiver on it, the ping/`pos`
@@ -139,6 +172,8 @@ internal class SpeakerSoundEngine(
     private val vsyncMs: () -> Double = { 0.0 },
     /** FR-19 — the speaker's model as its own record names it, for the end gap's line; null when the record has none. */
     private val speakerModel: String? = null,
+    /** DEB-11488 (FR-27) — the sound's length ([dev.jellystructure.shared.tv.SoundStream.durationMs]); a FINISHED well before it is not the end. Null = not known, as before. */
+    private val soundDurationMs: Long? = null,
 ) {
     private enum class Phase { OFF, STARTING, RUNNING, PAUSED, DROPPED }
 
@@ -190,6 +225,13 @@ internal class SpeakerSoundEngine(
     @Volatile private var pongSeen = false
     @Volatile private var everLocked = false
     @Volatile private var lastPosMs = 0L
+    /** DEB-11488 (FR-27) — the place of the last report that was not a FINISHED (its position is 0), ms: where the speaker had got to. */
+    @Volatile private var lastPlayedMs = 0L
+    /** The TV time of the last PLAYING position, and whether one is expected (the speaker has played since the last pause, stall or end). */
+    @Volatile private var lastPlayingPosAt = 0.0
+    @Volatile private var expectPositions = false
+    @Volatile private var stallCause = DropReason.STALL
+    private val standing = StandingPosition(timing.frozenMs.toDouble(), timing.frozenMoveMs / 1000.0)
     @Volatile private var lastPongAt = 0.0
     /** FR-10 — until this TV time a closed link is a move onto a group (or off one), not a drop; negative = no move expected. */
     @Volatile private var moveUntil = -1.0
@@ -261,8 +303,9 @@ internal class SpeakerSoundEngine(
         finished = false; stalledSince = -1.0; playingSeen = false; pongSeen = false; everLocked = false; loadAt = -1.0
         playingReported = false; pausedSince = -1.0; speakerTookPause = false
         launchedAt = tvNowMs(); firstPongAt = -1.0; firstPlayingAt = -1.0; firstLockAt = -1.0
-        lastPosMs = startMs
+        lastPosMs = startMs; lastPlayedMs = startMs
         lastPongAt = tvNowMs()
+        lastPlayingPosAt = tvNowMs(); expectPositions = false; stallCause = DropReason.STALL; standing.reset()
         playAskedAt = tvNowMs(); playAskedBy = "launch"
         pauseAskedAt = tvNowMs(); playsUnderPauseSince = -1.0
         lastPing = Double.NEGATIVE_INFINITY
@@ -299,6 +342,7 @@ internal class SpeakerSoundEngine(
         // start here (DEB-10541). A PLAYING from before the pause, a LOAD's own moment of play, is not this play's.
         if (!everLocked) { playingSeen = false; playAskedAt = tvNowMs(); playAskedBy = "play" }
         log("SOUND: play, re-locking from ${frozenMs} ms")
+        standing.reset(); lastPlayingPosAt = tvNowMs(); expectPositions = true
         playingReported = false; pausedSince = -1.0; speakerTookPause = false
         synchronized(transport) {
             phase = Phase.RUNNING
@@ -313,6 +357,7 @@ internal class SpeakerSoundEngine(
         synchronized(clock) { clock.relock(); endGap.reset() }
         pauseAskedAt = tvNowMs(); playsUnderPauseSince = -1.0
         pausedSince = -1.0; speakerTookPause = false
+        expectPositions = false; standing.reset()
         log("SOUND: pause at ${frozenMs} ms")
         link.sendSync { SyncMessage.Pause.encode() }
     }
@@ -321,12 +366,14 @@ internal class SpeakerSoundEngine(
     fun seek(ms: Long) {
         if (phase == Phase.OFF || phase == Phase.DROPPED) return
         synchronized(clock) { clock.relock(); endGap.reset() }; stalledSince = -1.0
-        frozenMs = ms; lastPosMs = ms
+        frozenMs = ms; lastPosMs = ms; lastPlayedMs = ms
+        standing.reset()
         finished = false
         if (phase == Phase.PAUSED) {
             log("SOUND: seek to $ms ms (paused)")
         } else {
             phase = Phase.RUNNING
+            lastPlayingPosAt = tvNowMs(); expectPositions = true
             log("SOUND: seek to $ms ms, re-locking")
         }
         link.sendSync { SyncMessage.Seek(ms / 1000.0).encode() }
@@ -358,6 +405,7 @@ internal class SpeakerSoundEngine(
         synchronized(volumeLock) { askedLevel = null; askedMuted = null; ownLevel = null; seenVolume = null }   // the group's volume is its own
         moveUntil = -1.0
         lastPongAt = tvNowMs()
+        lastPlayingPosAt = tvNowMs(); standing.reset()   // the new link has its own 2 s to report a position
         lastPing = Double.NEGATIVE_INFINITY
         stalledSince = -1.0
         log("SOUND: following the receiver on $speakerName's group; the lock is held at ${positionMs() ?: lastPosMs} ms")
@@ -497,22 +545,54 @@ internal class SpeakerSoundEngine(
         }
     }
 
+    /** The picture holds from here (the lock is given up) and the host is told; [cause] is what the drop is called if the stall lasts [SoundTiming.stallDropMs]. */
+    private fun stall(cause: DropReason) {
+        stalledSince = tvNowMs(); stallCause = cause
+        events(SoundEvent.Stalled)
+    }
+
+    /** FR-27 — how far before the sound's end the film stands, ms, when a FINISHED just now comes more than [SoundTiming.endedEarlyMs] before it; else null. */
+    private fun endedEarlyBy(): Long? {
+        val duration = soundDurationMs ?: return null
+        if (phase != Phase.RUNNING && phase != Phase.STARTING) return null
+        return (duration - lastPlayedMs).takeIf { it > timing.endedEarlyMs }
+    }
+
     private fun onPos(m: SyncMessage.Pos) {
         lastPosMs = (m.pos * 1000.0).toLong()
+        if (m.state != SyncState.FINISHED) lastPlayedMs = lastPosMs
         val last = synchronized(clock) { endReports.onPos(m) }
+        // FR-27 — only PLAYING can stand still, and only a PLAYING one is a position the picture is timed by.
+        val standsStill = if (m.state == SyncState.PLAYING) standing.onPlaying(m.pos, m.rx) else { standing.reset(); false }
         when (m.state) {
             SyncState.PLAYING -> {
                 pausedSince = -1.0; playingReported = true
+                lastPlayingPosAt = tvNowMs(); expectPositions = true
                 if (firstPlayingAt < 0) firstPlayingAt = tvNowMs()
                 if (!playingSeen) { playingSeen = true; log("SOUND: PLAYING on $speakerName at $lastPosMs ms, ${(tvNowMs() - playAskedAt).toLong()} ms after $playAskedBy") }
-                if (stalledSince >= 0) { stalledSince = -1.0; log("SOUND: $speakerName resumed after a stall") }
+                if (standsStill) {
+                    // FR-27 — a position that stands still is a stall: the picture holds with no lock, and 10 s of it is a drop.
+                    if (phase == Phase.RUNNING && stalledSince < 0) { stall(DropReason.POSITION_FROZEN); log("SOUND: $speakerName's position stands at $lastPosMs ms; stall") }
+                    if (phase == Phase.RUNNING) { synchronized(clock) { clock.relock(); endGap.reset() }; return }
+                } else if (stalledSince >= 0) { stalledSince = -1.0; log("SOUND: $speakerName resumed after a stall") }
             }
             SyncState.BUFFERING -> if (phase == Phase.RUNNING || phase == Phase.STARTING) {
-                pausedSince = -1.0
-                if (stalledSince < 0) { stalledSince = tvNowMs(); log("SOUND: stall on $speakerName at $lastPosMs ms"); events(SoundEvent.Stalled) }
+                pausedSince = -1.0; expectPositions = false
+                if (stalledSince < 0) { stall(DropReason.STALL); log("SOUND: stall on $speakerName at $lastPosMs ms") }
             }
-            SyncState.PAUSED -> if ((phase == Phase.RUNNING || phase == Phase.STARTING) && playingReported && pausedSince < 0) pausedSince = tvNowMs()
-            SyncState.FINISHED -> { pausedSince = -1.0; finished = true; log("SOUND: $speakerName finished at $lastPosMs ms"); events(SoundEvent.Finished) }
+            SyncState.PAUSED -> { expectPositions = false; if ((phase == Phase.RUNNING || phase == Phase.STARTING) && playingReported && pausedSince < 0) pausedSince = tvNowMs() }
+            SyncState.FINISHED -> {
+                pausedSince = -1.0; expectPositions = false
+                val early = endedEarlyBy()
+                if (early == null) { finished = true; log("SOUND: $speakerName finished at ${(m.pos * 1000.0).toLong()} ms"); events(SoundEvent.Finished) }
+                else {
+                    // FR-27 — the speaker's end is not the film's: the picture never runs on by itself, muted. The film pauses where the speaker had got to, and the TV asks.
+                    log("SOUND: $speakerName finished at $lastPlayedMs ms, $early ms before the end; drop (ended_early)")
+                    last?.let { reports -> log("SOUND: end reports on $speakerName: " + reports.joinToString(", ") { "${it.state} ${ms(it.posMs)} ms at ${ms(it.atMs)} ms" }) }
+                    drop(DropReason.ENDED_EARLY, "$early ms before the end", at = (lastPlayedMs - delayMs()).coerceAtLeast(0L))
+                    return
+                }
+            }
             else -> {}
         }
         // FR-19 — what the speaker reported on its way to FINISHED, each against FINISHED's own time on the receiver's clock.
@@ -585,7 +665,7 @@ internal class SpeakerSoundEngine(
             frozenMs = place
             phase = Phase.PAUSED
             pausedSince = -1.0; stalledSince = -1.0; playsUnderPauseSince = -1.0
-            speakerTookPause = true
+            speakerTookPause = true; expectPositions = false
             pauseAskedAt = now
             synchronized(clock) { clock.relock(); endGap.reset() }
         }
@@ -598,6 +678,7 @@ internal class SpeakerSoundEngine(
         val reported = lastPosMs
         val place = (reported - delayMs()).coerceAtLeast(0L)
         speakerTookPause = false; playsUnderPauseSince = -1.0; playingReported = true; stalledSince = -1.0
+        standing.reset(); lastPlayingPosAt = now; expectPositions = true
         synchronized(clock) { clock.relock(); endGap.reset() }
         if (!everLocked) { playingSeen = false; playAskedAt = now; playAskedBy = "play elsewhere" }
         phase = Phase.RUNNING
@@ -708,7 +789,18 @@ internal class SpeakerSoundEngine(
             if (!playingSeen && now - playAskedAt > timing.notPlayingMs) { unavailable(UnavailableReason.NOT_PLAYING); return false }
             if (playingSeen && now - playAskedAt > timing.notPlayingMs + timing.lockGraceMs) { unavailable(UnavailableReason.NO_LOCK); return false }
         } else if (phase == Phase.RUNNING) {
-            if (stalledSince >= 0 && now - stalledSince > timing.stallDropMs) { drop(DropReason.STALL, "BUFFERING for ${((now - stalledSince) / 1000).toInt()} s"); return false }
+            // FR-27 — pongs answer (one came well after the last position) and no position has: the speaker is not playing. With the pongs gone too it is FR-5's.
+            if (expectPositions && stalledSince < 0 && !finished && now - lastPlayingPosAt >= timing.noPositionMs &&
+                now - lastPongAt < timing.noPositionMs && lastPongAt - lastPlayingPosAt >= timing.pongAfterPositionMs
+            ) {
+                synchronized(clock) { clock.relock(); endGap.reset() }
+                stall(DropReason.NO_POSITION)
+                log("SOUND: no position from $speakerName for ${timing.noPositionMs / 1000} s (pongs answer); stall")
+            }
+            if (stalledSince >= 0 && now - stalledSince > timing.stallDropMs) {
+                val what = if (stallCause == DropReason.STALL) "BUFFERING" else stallCause.cause
+                drop(stallCause, "$what for ${((now - stalledSince) / 1000).toInt()} s"); return false
+            }
             if (now - lastPongAt > timing.pingsStoppedMs) { drop(DropReason.PINGS_STOPPED, ""); return false }
         }
         return true
@@ -723,8 +815,9 @@ internal class SpeakerSoundEngine(
         events(SoundEvent.Unavailable(r))
     }
 
-    private fun drop(r: DropReason, detail: String) {
-        val at = positionMs() ?: (lastPosMs - delayMs())
+    private fun drop(r: DropReason, detail: String, at: Long? = null) {
+        if (phase == Phase.OFF || phase == Phase.DROPPED) return
+        val at = at ?: positionMs() ?: (lastPosMs - delayMs())
         endLine()
         frozenMs = at
         phase = Phase.DROPPED

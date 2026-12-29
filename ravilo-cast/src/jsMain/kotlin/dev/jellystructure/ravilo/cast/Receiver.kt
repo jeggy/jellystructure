@@ -6,6 +6,7 @@ import dev.jellystructure.ravilo.receiver.hms
 import dev.jellystructure.ravilo.receiver.nowMs
 import dev.jellystructure.ravilo.receiver.subtitleTracksOf
 import dev.jellystructure.shared.tv.CAST_LOG_NAMESPACE
+import dev.jellystructure.shared.tv.CastSoundRecovery
 import dev.jellystructure.shared.tv.SoundForTvMark
 import dev.jellystructure.shared.tv.CAST_NAMESPACE
 import dev.jellystructure.shared.tv.CastCommand
@@ -172,7 +173,7 @@ private class Receiver {
     private val context: dynamic = cast.framework.CastReceiverContext.getInstance()
     private val playerManager: dynamic = context.getPlayerManager()
     /** DEB-8494 (FR-4) — the sync channel for a film's sound on this speaker; inert unless a LOAD armed it (see [interceptSoundForTv]). */
-    private val sync = ReceiverSync(context, playerManager)
+    private val sync = ReceiverSync(context, playerManager) { line -> note(line) }
 
     private var serverUrl: String = ""
     private var token: String? = localStorage.getItem(TOKEN_KEY)
@@ -855,8 +856,32 @@ private class Receiver {
         request.media.streamType = cast.framework.messages.StreamType.BUFFERED
         request.autoplay = true
         note("sound for a TV (session ${mark.sessionId})")
-        sync.arm()
+        soundPlaybackConfig()
+        sync.arm(mark)
         return request
+    }
+
+    /**
+     * DEB-11488 (FR-25) — a sound for a TV is not a film: it buffers two minutes ahead (192 kb/s, under 3 MB) and retries a segment or the
+     * playlist for over a minute before Shaka calls it fatal, so a restart of the server is never heard. Without this Shaka's defaults
+     * (10 s ahead, about 2 s of retries) left the speaker silent for any outage longer than that. A film's LOAD sets its own config over this.
+     */
+    private fun soundPlaybackConfig() {
+        runCatching {
+            val cfg: dynamic = playerManager.getPlaybackConfig() ?: js("new cast.framework.PlaybackConfig()")
+            val sc: dynamic = js("({ streaming: {}, manifest: {} })")
+            sc.streaming.bufferingGoal = CastSoundRecovery.BUFFERING_GOAL_SEC
+            sc.streaming.bufferBehind = CastSoundRecovery.BUFFER_BEHIND_SEC
+            val policy = CastSoundRecovery.shakaRetryParameters
+            val retry: dynamic = js("({})")
+            retry.maxAttempts = policy.maxAttempts; retry.baseDelay = policy.baseDelayMs
+            retry.backoffFactor = policy.backoffFactor; retry.fuzzFactor = policy.fuzzFactor; retry.timeout = policy.timeoutMs
+            sc.streaming.retryParameters = retry
+            sc.manifest.retryParameters = retry
+            cfg.shakaConfig = sc
+            cfg.initialBandwidth = js("undefined")
+            playerManager.setPlaybackConfig(cfg)
+        }.onFailure { note("SOUND: no playback config on this framework: ${it.message}") }
     }
 
     private suspend fun intercept(request: dynamic): dynamic {
@@ -866,6 +891,8 @@ private class Receiver {
             runCatching { JSON.stringify(request.media?.customData) as String? }.getOrNull(),
             runCatching { JSON.stringify(request.customData) as String? }.getOrNull(),
         )?.let { return interceptSoundForTv(request, it) }
+        // DEB-11488 (FR-25) — the sound's player config is the sound's: what follows it starts from the framework's own.
+        if (sync.armed) runCatching { val cfg: dynamic = playerManager.getPlaybackConfig(); if (cfg != null) { cfg.shakaConfig = js("undefined"); playerManager.setPlaybackConfig(cfg) } }
         sync.disarm()
         // DEB-8090 (FR-1, FR-3) — CAF moved on to the item the receiver armed: that is the next song, inside the same media session.
         (request.media?.contentId as? String)?.takeIf { it.startsWith(NEXT_PREFIX) }?.let { return advanceInSession(request, it) }

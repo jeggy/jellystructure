@@ -324,19 +324,19 @@ internal class SpeakerSoundHost(
                     ?: return@post failToTv("the server has no sound stream for this track", positionMs, SoundFailureCause.NO_STREAM)
                 correctionMs = SpeakerSoundDelay.correctionFrom(stream.delayCorrectionMs)
                 soundIndex = stream.audioStreamIndex
-                begin(d, app, stream.url, positionMs, playing)
+                begin(d, app, stream.url, positionMs, playing, stream.durationMs)
             }
         }
     }
 
-    private fun begin(d: CastDevice, app: String, path: String, positionMs: Long, playing: Boolean) {
+    private fun begin(d: CastDevice, app: String, path: String, positionMs: Long, playing: Boolean, durationMs: Long? = null) {
         val l = soundLink ?: link(d, app).also { soundLink = it }
         endWaitOver()
         SpeakerClock.lockAsked = true   // a start: the wait for its lock is the start's own (DEB-10543)
         engine?.detach()
         keysEngine = null
         setAutoDelay(d)
-        val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { autoDelayMs + delayMs }, log, ::onEvent, timing, port::droppedVideoFrames, { vsync }, d.model)
+        val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { autoDelayMs + delayMs }, log, ::onEvent, timing, port::droppedVideoFrames, { vsync }, d.model, durationMs)
         engine = e
         SpeakerClock.engine = e
         vsync = port.vsyncMs(); vsyncReadAt = nowMs()

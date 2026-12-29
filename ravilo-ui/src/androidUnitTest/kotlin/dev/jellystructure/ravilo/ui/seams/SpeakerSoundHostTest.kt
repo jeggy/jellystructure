@@ -124,7 +124,8 @@ class SpeakerSoundHostTest {
             latency = { 43 }, playerNowNs = { playerNs }, nameOf = { if (it == "away") "Kitchen" else null }, build = { "1.85-test" })
         reports.clear()
         TvSpeakerSound.reporter = { reports += it }
-        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1) }
+        // 30 s long: every FINISHED these tests send is inside FR-27 (DEB-11488)'s last 30 s, so it is the end, as DEB-9924 has it.
+        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 30_000L, it ?: 1) }
     }
 
     @After fun tearDown() {
@@ -393,7 +394,7 @@ class SpeakerSoundHostTest {
 
     // ── DEB-10542: a start with a picked row — the screen picks the viewer's track a moment after every load ──
 
-    private fun stream(index: Int) = SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, index)
+    private fun stream(index: Int) = SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 30_000L, index)
 
     /** The numbers the server is asked for from here on (null = the screen's own track), each answered with that track's stream. */
     private fun askedIndexes(): MutableList<Int?> = java.util.concurrent.CopyOnWriteArrayList<Int?>().also { asked ->
@@ -713,6 +714,18 @@ class SpeakerSoundHostTest {
         assertTrue(drop.detail.orEmpty().isNotBlank(), "a drop says why in its own words")
     }
 
+    @Test fun `a speaker that says FINISHED ten minutes before the end pauses the film, asks, and is told to the server as ended_early (DEB-11488, FR-27)`() {
+        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1) }
+        host.choose(speaker); idle(); lockAt(5_000L); idle()
+        assertTrue(player.playWhenReady)
+        now += 200; report(SyncState.FINISHED, 0L); idle()
+        assertFalse(player.playWhenReady, "the picture never runs on by itself, muted")
+        assertNotNull(TvSpeakerSound.drop.value, "FR-7's question comes")
+        val drop = reports.last()
+        assertEquals("dropped", drop.kind); assertEquals("ended_early", drop.cause)
+        assertFalse(host.currentEngine!!.isFinished)
+    }
+
     @Test fun `a failure the server cannot be told of does not touch the film`() {
         TvSpeakerSound.reporter = { throw IllegalStateException("offline") }
         TvSpeakerSound.source = null
@@ -887,7 +900,7 @@ class SpeakerSoundHostTest {
 
     @Test fun `the request names the TV's and the speaker's model, and the correction the server served goes on top of FR-16 and the viewer's delay`() {
         hostWithTables(mapOf("Google Home" to 210), mapOf("BRAVIA_4K_TEST" to 70))
-        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1, delayCorrectionMs = -25) }
+        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 30_000L, it ?: 1, delayCorrectionMs = -25) }
         host.choose(speaker); idle()
         assertEquals(SoundModels("BRAVIA_4K_TEST", "Google Home"), TvSpeakerSound.soundModels)
         assertEquals(1, logged.count { it == "SOUND: delay auto 120 ms (R 210 ms from table, P 70 ms from table, bias 20, fine-tune 0, correction -25)" }, logged.joinToString("\n"))
@@ -906,7 +919,7 @@ class SpeakerSoundHostTest {
 
     @Test fun `20 minutes of play with the delay left alone becomes the vote, FR-16's value and the whole distance from it, and a change takes it back`() {
         hostWithTables(mapOf("Google Home" to 210), mapOf("BRAVIA_4K_TEST" to 70))
-        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1, delayCorrectionMs = -25) }
+        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 30_000L, it ?: 1, delayCorrectionMs = -25) }
         host.choose(speaker); idle(); lockAt(5_000L); idle()
         host.setDelay(35)
         TestPlayerRunHelper.runUntilPlaybackState(player, Player.STATE_READY)
