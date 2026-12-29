@@ -25,6 +25,8 @@ type Opts = {
   profile?: object | null | "hang"; lang?: string; delay?: Promise<void>;
   /** DEB-9863 — the profile by the language the read says the app is drawn in, and the `X-Ravilo-Language` of each profile read. */
   profileIn?: Record<string, object>; asked?: string[];
+  /** DEB-11618 — the Danish read is asked for but not answered until this resolves. */
+  holdDanish?: Promise<void>;
 };
 
 async function boot(page: Page, opts: Opts = {}) {
@@ -51,6 +53,7 @@ async function boot(page: Page, opts: Opts = {}) {
       if (opts.profile === "hang") return new Promise(() => {});
       const language = route.request().headers()["x-ravilo-language"] ?? "";
       opts.asked?.push(language);
+      if (language === "da" && opts.holdDanish) await opts.holdDanish;
       if (opts.profileIn?.[language]) return json(route, 200, opts.profileIn[language]);
       return opts.profile === null ? json(route, 404) : json(route, 200, opts.profile ?? profile);
     }
@@ -289,14 +292,8 @@ test("Danish: the born and died lines read as FR-2 gives them (FR-7)", async ({ 
   await expect(page.locator(".person-panel-fact")).toHaveText(["Født 14. marts 1950 · Springfield", "Død 11. januar 2019 (68 år)"]);
 });
 
-test("Dansk picked in Settings over a person's page: Back reads the profile again in Danish, and More and the biography follow (DEB-9863, FR-3 amended)", async ({ page }) => {
-  const asked: string[] = [];
-  const danish = { ...profile, biography: "Første afsnit af livet.", biography_language: "da" };
-  await boot(page, { asked, profileIn: { en: profile, da: danish } });
-  await openPerson(page);
-  await expect(page.locator("#person-more")).toHaveText("More");
-  expect(asked).toEqual(["en"]);
-  // Up to More, Up to the bar, along it to the face, the profile menu's Settings row, Dansk.
+/** From the person page with focus on the grid: Up to More, Up to the bar, along it to the face, the profile menu's Settings row, Dansk. Leaves Settings open. */
+async function pickDanishInSettings(page: Page, asked: string[]) {
   await page.keyboard.press("ArrowUp");
   await expect(page.locator("#person-more")).toHaveClass(/focused/);
   await page.keyboard.press("ArrowUp");
@@ -312,6 +309,16 @@ test("Dansk picked in Settings over a person's page: Back reads the profile agai
   await page.keyboard.press("Enter");
   await expect(page.locator("#set-title")).toHaveText("Indstillinger");
   expect(asked).toEqual(["en"]);
+}
+
+test("Dansk picked in Settings over a person's page: Back reads the profile again in Danish, and More and the biography follow (DEB-9863, FR-3 amended)", async ({ page }) => {
+  const asked: string[] = [];
+  const danish = { ...profile, biography: "Første afsnit af livet.", biography_language: "da" };
+  await boot(page, { asked, profileIn: { en: profile, da: danish } });
+  await openPerson(page);
+  await expect(page.locator("#person-more")).toHaveText("More");
+  expect(asked).toEqual(["en"]);
+  await pickDanishInSettings(page, asked);
   await page.keyboard.press("Escape");
   await expect.poll(() => asked).toEqual(["en", "da"]);
   await expect(page.locator("#person-more")).toHaveText("Mere");
@@ -319,4 +326,27 @@ test("Dansk picked in Settings over a person's page: Back reads the profile agai
   await page.keyboard.press("Enter");
   await expect(page.locator(".person-panel-bio")).toHaveText("Første afsnit af livet.");
   await expect(page.locator(".person-panel-fact").first()).toHaveText("Født 14. marts 1950 · Springfield");
+});
+
+test("More opened before the Danish answer lands: the open panel draws the Danish biography and facts when it does (DEB-11618, DEB-9863 FR-68)", async ({ page }) => {
+  const asked: string[] = [];
+  let release!: () => void;
+  const holdDanish = new Promise<void>(resolve => { release = resolve; });
+  const danish = { ...profile, biography: "Første afsnit af livet.", biography_language: "da" };
+  await boot(page, { asked, profileIn: { en: profile, da: danish }, holdDanish });
+  await openPerson(page);
+  await expect(page.locator("#person-more")).toHaveText("More");
+  await pickDanishInSettings(page, asked);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => asked).toEqual(["en", "da"]);
+  await expect(page.locator("#person-more")).toHaveText("Mere");
+  while (!(await page.locator("#person-more.focused").count())) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  // The Danish answer is still held: the panel opens on what the page holds.
+  await expect(page.locator(".person-panel-bio")).toHaveText("First paragraph of the life.Second paragraph of the life.");
+  await expect(page.locator("#person-close")).toHaveClass(/focused/);
+  release();
+  await expect(page.locator(".person-panel-bio")).toHaveText("Første afsnit af livet.");
+  await expect(page.locator(".person-panel-fact").first()).toHaveText("Født 14. marts 1950 · Springfield");
+  await expect(page.locator("#person-close")).toHaveClass(/focused/);
 });

@@ -25,6 +25,8 @@ internal class ScreenPersonProfile(private val name: String, private val carried
     private var panel: HTMLElement? = null
     private var bio: HTMLElement? = null
     private var closeNode: HTMLElement? = null
+    private var body: HTMLElement? = null
+    private var factsNode: HTMLElement? = null
 
     /** The line pitch the engine really draws in the biography, in px; [LINE_PX] until the panel is open and a probe has measured it. */
     private var pitch = LINE_PX
@@ -37,6 +39,8 @@ internal class ScreenPersonProfile(private val name: String, private val carried
     /** The profile's answer, or null for every way of not having one. */
     fun arrived(answer: PersonProfile?) {
         profile = answer
+        // DEB-11618 (FR-68) — an answer that lands while the panel is open redraws it: a panel opened a moment before the Danish answer must not keep the English one.
+        if (answer != null) panel?.let { redraw(answer) }
     }
 
     /**
@@ -76,17 +80,7 @@ internal class ScreenPersonProfile(private val name: String, private val carried
         box.appendChild(photo("person-panel-photo", sharpToo = true))
         val body = node("div", "person-panel-body")
         body.appendChild(node("div", "person-panel-name").also { it.textContent = name })
-        val facts = personFacts(answer, lang)
-        if (facts.isNotEmpty()) {
-            val lines = node("div", "person-panel-facts")
-            facts.forEach { line -> lines.appendChild(node("div", "person-panel-fact").also { it.textContent = line }) }
-            body.appendChild(lines)
-        }
         val text = node("div", "person-panel-bio")
-        // Paragraphs are TMDB's own blank-line breaks.
-        answer.biography?.split("\n\n")?.map { it.trim() }?.filter { it.isNotEmpty() }?.forEach { paragraph ->
-            text.appendChild(node("p", "person-panel-para").also { it.textContent = paragraph })
-        }
         body.appendChild(text)
         val close = node("div", "shell-target person-close")
         close.id = CLOSE_ID
@@ -100,8 +94,45 @@ internal class ScreenPersonProfile(private val name: String, private val carried
         panel = scrim
         bio = text
         closeNode = close
+        this.body = body
+        drawFacts(answer, lang)
+        drawBio(text, answer)
         wholeLines(text)
         return close
+    }
+
+    /** DEB-11618 (FR-68) — the open panel's facts, biography and *Close* drawn again from [answer]; focus stays on *Close* and the text is sized and scrolled to the top again. */
+    private fun redraw(answer: PersonProfile) {
+        val text = bio ?: return
+        val lang = ScreenLanguage.lang
+        drawFacts(answer, lang)
+        drawBio(text, answer)
+        closeNode?.textContent = t("action.close", lang)
+        text.scrollTop = 0.0
+        text.style.height = ""
+        text.style.flex = ""
+        wholeLines(text)
+    }
+
+    /** The facts block before the biography, replaced; none for a person with no life date. */
+    private fun drawFacts(answer: PersonProfile, lang: String) {
+        val body = body ?: return
+        factsNode?.let { body.removeChild(it) }
+        factsNode = null
+        val facts = personFacts(answer, lang)
+        if (facts.isEmpty()) return
+        val lines = node("div", "person-panel-facts")
+        facts.forEach { line -> lines.appendChild(node("div", "person-panel-fact").also { it.textContent = line }) }
+        body.insertBefore(lines, bio)
+        factsNode = lines
+    }
+
+    private fun drawBio(text: HTMLElement, answer: PersonProfile) {
+        while (text.firstChild != null) text.removeChild(text.firstChild!!)
+        // Paragraphs are TMDB's own blank-line breaks.
+        answer.biography?.split("\n\n")?.map { it.trim() }?.filter { it.isNotEmpty() }?.forEach { paragraph ->
+            text.appendChild(node("p", "person-panel-para").also { it.textContent = paragraph })
+        }
     }
 
     /**
@@ -152,6 +183,8 @@ internal class ScreenPersonProfile(private val name: String, private val carried
         panel = null
         bio = null
         closeNode = null
+        body = null
+        factsNode = null
     }
 
     /** A photo: hidden until it has loaded, gone if it fails, so a missing picture is the initial and never a broken-image mark. */
