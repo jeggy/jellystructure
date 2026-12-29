@@ -1159,14 +1159,27 @@ private fun facetPopoverWidth(store: SeededBrowseStore, values: List<FacetValue>
  */
 internal class PopoverRowInk(val fill: Color, val label: Color, val quiet: Color, val count: Color, val mark: Color, val glyph: Color)
 
-internal fun popoverRowInk(colors: RaviloColors, focus: Float): PopoverRowInk = PopoverRowInk(
-    fill = colors.text.copy(alpha = focus),
-    label = lerp(colors.text, colors.background, focus),
-    quiet = lerp(colors.textSecondary, colors.background, focus),
-    count = lerp(colors.textSecondary, colors.background.copy(alpha = 0.7f), focus),
-    mark = lerp(colors.accent, colors.background, focus),
-    glyph = lerp(colors.text, colors.background, focus),   // DEB-4077 (FR-9): the kind glyph, inverted with the row like the check
-)
+internal fun popoverRowInk(colors: RaviloColors, focus: Float, tv: Boolean = false): PopoverRowInk =
+    // DEB-11547 (FR-4, FR-13 of one-focus-look-on-the-tv-white-face-no-ring.md) — on the TV the row's face is the theme's `focusRing` and every line is `faceInk`
+    // at full strength, changing in one step at the midpoint of the fill's move, never a fade through the fill's own lightness.
+    if (tv) {
+        val on = focus >= 0.5f
+        PopoverRowInk(
+            fill = colors.focusRing.copy(alpha = focus),
+            label = if (on) colors.faceInk else colors.text,
+            quiet = if (on) colors.faceInk else colors.textSecondary,
+            count = if (on) colors.faceInk else colors.textSecondary,
+            mark = if (on) colors.faceInk else colors.accent,
+            glyph = if (on) colors.faceInk else colors.text,
+        )
+    } else PopoverRowInk(
+        fill = colors.text.copy(alpha = focus),
+        label = lerp(colors.text, colors.background, focus),
+        quiet = lerp(colors.textSecondary, colors.background, focus),
+        count = lerp(colors.textSecondary, colors.background.copy(alpha = 0.7f), focus),
+        mark = lerp(colors.accent, colors.background, focus),
+        glyph = lerp(colors.text, colors.background, focus),   // DEB-4077 (FR-9): the kind glyph, inverted with the row like the check
+    )
 
 /** The fill change follows the focus ring's FR-1 timing (DEB-2204): 200 ms on [RaviloMotion.EASE], a jump under reduced motion. */
 @Composable
@@ -1176,7 +1189,7 @@ internal fun rememberPopoverRowInk(focused: Boolean): PopoverRowInk {
         if (LocalReducedMotion.current) snap() else tween(RaviloMotion.FOCUS_RING_MS, easing = RaviloMotion.EASE),
         label = "popoverRowFocus",
     )
-    return popoverRowInk(RaviloTheme.colors, focus)
+    return popoverRowInk(RaviloTheme.colors, focus, tv = LocalLayoutFamily.current == LayoutFamily.TV)
 }
 
 @Composable

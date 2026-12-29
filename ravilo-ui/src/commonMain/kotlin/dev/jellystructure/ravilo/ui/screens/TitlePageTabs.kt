@@ -90,7 +90,10 @@ import dev.jellystructure.ravilo.ui.components.HeroPictureLayer
 import dev.jellystructure.ravilo.ui.components.HeroTextBlock
 import dev.jellystructure.ravilo.ui.components.heroTextBlock
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
 import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.components.rememberRowLook
 import dev.jellystructure.ravilo.ui.focus.playerBackGesture
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetrying
@@ -362,6 +365,9 @@ internal fun TitleTabRow(
                 tabs.forEachIndexed { i, tab ->
                     var focused by rememberFocusVisual()
                     val isOpen = tab == open
+                    // DEB-11547 (FR-3, FR-13) — on the TV a tab's focused face is the theme's focusRing with a faceInk word, not white; the first one grows away from the gutter.
+                    val tabTv = LocalLayoutFamily.current == LayoutFamily.TV
+                    val tabFace = rememberFocusFace(tabTv && focused, RoundedCornerShape(12.dp), Color.Transparent, colors.focusRing, GROW_CONTROL, if (i == 0) 0f else 0.5f)
                     val season = seasonTab.takeIf { tab == TitleTab.EPISODES }
                     val name = season?.word ?: str(tab.labelKey)
                     val spoken = season?.let { str("detail.season_tab_a11y", mapOf("n" to it.number.toString())) } ?: name
@@ -382,12 +388,13 @@ internal fun TitleTabRow(
                             ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        // The focused face is white with a dark label and no ring (the house look); its word sits 14 dp inside the gutter.
+                        // The focused face has no ring; its word sits 14 dp inside the gutter. A computer keeps its white face.
                         Box(
-                            Modifier.clip(RoundedCornerShape(12.dp)).background(if (focused) colors.text else Color.Transparent).padding(horizontal = 14.dp, vertical = 8.dp),
+                            (if (tabTv) tabFace.modifier else Modifier.clip(RoundedCornerShape(12.dp)).background(if (focused) colors.text else Color.Transparent))
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                         ) {
-                            val ink = when { focused -> colors.background; isOpen -> colors.text; else -> colors.textSecondary }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            val ink = when { tabTv -> if (isOpen) colors.text else colors.textSecondary; focused -> colors.background; isOpen -> colors.text; else -> colors.textSecondary }
+                            Row(if (tabTv) tabFace.inkedBy(ink, colors.faceInk) else Modifier, verticalAlignment = Alignment.CenterVertically) {
                                 Text(name, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
                                 // FR-27 — the one tab that also opens a list says so: a ▾ at the word's size.
                                 if (season != null) {
@@ -500,21 +507,27 @@ internal fun PanelRow(
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
     val shape = RoundedCornerShape(8.dp)
+    // DEB-11547 (FR-4, FR-13) — on the TV a row's focused face is the theme's focusRing and every line on it is faceInk, with no growth (a row fills its column).
+    // A computer keeps its white face.
+    val look = rememberRowLook(focused, shape, colors, Color.Transparent, Modifier.clip(shape).background(if (focused) colors.text else Color.Transparent))
+    val legacyFocus = focused && !look.tv
     Row(
-        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(if (focused) colors.text else Color.Transparent)
+        modifier.fillMaxWidth().heightIn(min = 44.dp).then(look.surface)
             .dpadFocusable(focusRequester = requester, onFocused = { focused = true }, onBlurred = { focused = false }, onLeft = {}, onRight = {}, onUp = onUp, onDown = onDown, onBack = onBack, onSelect = onSelect)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ink = if (focused) colors.background else colors.text
-        Text(text, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
-        if (secondary != null) {
-            Spacer(Modifier.width(14.dp))
-            Text(secondary, color = if (focused) colors.background else colors.textSecondary, fontSize = 13.sp, fontFamily = Sora, maxLines = 1, softWrap = false)
-        }
-        if (marked) {
-            Spacer(Modifier.weight(1f).widthIn(min = 14.dp))
-            dev.jellystructure.ravilo.ui.components.CheckGlyph(if (focused) colors.background else colors.accent, 16.dp)
+        Row(Modifier.weight(1f).then(look.ink()), verticalAlignment = Alignment.CenterVertically) {
+            val ink = if (legacyFocus) colors.background else colors.text
+            Text(text, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
+            if (secondary != null) {
+                Spacer(Modifier.width(14.dp))
+                Text(secondary, color = if (legacyFocus) colors.background else colors.textSecondary, fontSize = 13.sp, fontFamily = Sora, maxLines = 1, softWrap = false)
+            }
+            if (marked) {
+                Spacer(Modifier.weight(1f).widthIn(min = 14.dp))
+                dev.jellystructure.ravilo.ui.components.CheckGlyph(if (legacyFocus) colors.background else colors.accent, 16.dp)
+            }
         }
     }
 }

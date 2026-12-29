@@ -4,7 +4,9 @@ import dev.jellystructure.ravilo.ui.components.ChipLabel
 import dev.jellystructure.ravilo.ui.components.rememberChipLook
 import dev.jellystructure.ravilo.ui.components.rememberRowLook
 import dev.jellystructure.ravilo.ui.focus.dialogOpens
+import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
 import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
 import dev.jellystructure.ravilo.ui.focus.keepsFocusInside
 import dev.jellystructure.ravilo.ui.components.PageTitle
 import dev.jellystructure.ravilo.ui.theme.accentGradient
@@ -414,12 +416,15 @@ fun SettingsScreen(
                 // R337 — a computer's Settings is a column of its own width (the mockup's 600 dp sheet), under the toolbar.
                 .then(if (deskLayout) Modifier.padding(top = 58.dp, bottom = 28.dp).widthIn(max = 640.dp) else Modifier),
         ) {
+            // DEB-11547 (FR-1, FR-3, FR-13) — on the TV Back is a text link: the theme's focusRing face behind the word, the word faceInk, no ring; it rests on the
+            // gutter, so it grows away from it. The phone keeps its ring.
+            val backTv = LocalLayoutFamily.current == LayoutFamily.TV
+            val backFace = rememberFocusFace(backTv && backFocused, RoundedCornerShape(8.dp), Color.Transparent, colors.focusRing, GROW_CONTROL, 0f)
             if (!deskLayout) Text(
                 "‹ ${str("action.back")}",
-                color = if (backFocused) colors.text else colors.textSecondary,
+                color = if (backTv || !backFocused) colors.textSecondary else colors.text,
                 fontSize = 13.sp,
-                modifier = Modifier
-                    .focusRing(backFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
+                modifier = (if (backTv) backFace.modifier else Modifier.focusRing(backFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp))
                     .dpadFocusable(
                         focusRequester = backFR,
                         onFocused = { backFocused = true }, onBlurred = { backFocused = false },
@@ -429,7 +434,8 @@ fun SettingsScreen(
                             else focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
                         },
                     )
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .then(if (backTv) backFace.inkedBy(colors.textSecondary, colors.faceInk) else Modifier),
             )
             Spacer(Modifier.height(8.dp))
             PageTitle(str("nav.settings"))   // R364 (FR-R364-4) — the TV's heading was the platform's default font
