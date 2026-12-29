@@ -206,7 +206,15 @@ There are two places where it is not:
 - **On the top-bar avatar in aurora and graphite** it is 1.01–1.23 : 1: the avatar is drawn in the theme's own
   accent gradient, which is the ring colour.
 
-Both went to the owner on 2026-12-28 with the pictures. Until he answers, this FR is built as written.
+Both went to the owner on 2026-12-28 with the pictures (bundle `49eaa5fe`). He answered at 11:18Z. The answers were
+recorded here on 2026-12-29, after piece 3 had been built as written:
+- **The top-bar avatar keeps the theme-coloured line** (decision `7ea2a9a1`, *Keep the theme-coloured line*). It is
+  built that way; nothing changes.
+- **A near-white poster gets a drawn fix** (decision `6d117981`, *Have Rannvá draw a fix for light posters*). Until
+  the fix is drawn, picked and amended into this FR, the line is built as written above. The constraints on the fix:
+  - still one edge, nothing outside the picture and no glow (FR-1);
+  - the theme's colour stays the mark (the owner's answer of 2026-12-28 and FR-13);
+  - it is visible on a near-white poster in all four themes, and loses nothing on a near-black one.
 
 ### FR-8 — No control is white at rest on the TV
 
