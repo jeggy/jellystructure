@@ -51,6 +51,9 @@ data class RaviloColors(
     // DEB-11327 (FR-1) — the ink on the TV's white face ([text] in focus): the player's `CalmFaceInk`. Daylight's [text] is near-black, so the
     // face there is dark and its ink is the page's white.
     val faceInk: Color = Color(0xFF0A0C13),
+    // DEB-11706 (DEB-11324, FR-7) — the deeper shade of [focusRing] that a picture's line takes on light artwork: the ring's own hue darkened to 3.2 : 1 or better on near-white.
+    // Only a picture's line uses it; a control's face stays [focusRing]. Daylight's ring is already deep, so it keeps it.
+    val ringDeep: Color = focusRing,
 )
 
 val AuroraColors = RaviloColors(
@@ -64,6 +67,7 @@ val AuroraColors = RaviloColors(
     textSecondary   = Color(0xFFAEB4CB),
     textDim         = Color(0xFF6B7290),
     focusRing       = Color(0xFF8E82FF),
+    ringDeep        = Color(0xFF6b5cff),
     focusGlow       = Color(0x8C7B6EF0),
     overlay         = Color(0xCC0A0C13),
     progressFill    = Color(0xFF7B6EF0),
@@ -87,6 +91,7 @@ val MidnightColors = RaviloColors(
     textSecondary   = Color(0xFF9FC2CF),
     textDim         = Color(0xFF5A7D8A),
     focusRing       = Color(0xFF28E6D6),
+    ringDeep        = Color(0xFF0f847a),
     focusGlow       = Color(0x8028E6D6),
     overlay         = Color(0xCC04101A),
     progressFill    = Color(0xFF19D6C6),
@@ -110,6 +115,7 @@ val NoirColors = RaviloColors(
     textSecondary   = Color(0xFFC7BFAE),
     textDim         = Color(0xFF807868),
     focusRing       = Color(0xFFFFCF6B),
+    ringDeep        = Color(0xFF9e6b00),
     focusGlow       = Color(0x80FFCF6B),
     overlay         = Color(0xCC080807),
     progressFill    = Color(0xFFF5B542),
@@ -134,6 +140,7 @@ val GraphiteColors = RaviloColors(
     textSecondary   = Color(0xFFB4B4BB),
     textDim         = Color(0xFF85858D),
     focusRing       = Color(0xFF4F8EF0),
+    ringDeep        = Color(0xFF2070ec),
     focusGlow       = Color(0x804F8EF0),
     overlay         = Color(0xCC1C1C1F),
     progressFill    = Color(0xFF4F8EF0),

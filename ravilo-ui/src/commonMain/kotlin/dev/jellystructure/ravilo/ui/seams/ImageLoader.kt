@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -59,6 +60,8 @@ fun RemoteImage(
     onFailed: (@Composable () -> Unit)? = null,
     /** DEB-11472 — told once the picture has loaded whether it is a mark on a transparent ground ([LogoInk.isMark]); null = not probed. */
     onLogoKind: ((isMark: Boolean) -> Unit)? = null,
+    /** DEB-11706 — told once per loaded bitmap, with the painter that now shows it: a picture's focus line reads its outer band here ([dev.jellystructure.ravilo.ui.focus.PictureEdgeProbe]). */
+    onLoaded: ((Painter) -> Unit)? = null,
 ) {
     // R85: relative paths (e.g. /api/tv/image/{id}/poster) are resolved against the server base URL.
     // Absolute TMDB/Jellyfin URLs (https://…) pass through unchanged.
@@ -132,6 +135,7 @@ fun RemoteImage(
             onSuccess = { s ->
                 failures = 0; retryNudged = false; showFailed = false
                 onLogoKind?.invoke(LogoInk.isMark(s.painter))
+                onLoaded?.invoke(s.painter)
             },
         )
     }

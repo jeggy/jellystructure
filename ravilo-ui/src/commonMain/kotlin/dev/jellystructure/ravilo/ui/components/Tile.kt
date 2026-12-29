@@ -3,6 +3,7 @@ package dev.jellystructure.ravilo.ui.components
 import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
 import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
+import dev.jellystructure.ravilo.ui.focus.rememberPictureEdgeProbe
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.animateDpAsState
@@ -205,9 +206,11 @@ fun Tile(
     val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
     val tileShape = remember(colors.tileRadius) { RoundedCornerShape(colors.tileRadius) }
     // DEB-11329 (FR-7) — a picture in focus grows 1.10 and draws one 3 dp line in the ring colour inside its own edge: no spring, no glow, no width animation.
+    // DEB-11706 — on light artwork the line takes `ringDeep`: one read of the poster's outer band when it has loaded, never per focus move.
+    val probe = rememberPictureEdgeProbe(posterUrl)
     val picture = rememberFocusPicture(
         focused && !onFace, tileShape, colors.focusRing, if (desk) 1f else GROW_PICTURE, growOriginX,
-        glow = if (desk) 24.dp else 0.dp, glowColor = colors.focusGlow,
+        glow = if (desk) 24.dp else 0.dp, glowColor = colors.focusGlow, deep = colors.ringDeep, probe = probe,
     )
 
     val (baseW, baseH) = posterSize?.let { it.width to it.height } ?: tileSize(variant)
@@ -268,6 +271,7 @@ fun Tile(
                     requestedWidth = tileRequestedWidth(variant),
                     // DEB-5837 (FR-6): a failed load waits for its retry showing the title, as a tile with no artwork does.
                     onFailed = { TileTitleFallback(title, fallbackHue, colors.surface, Modifier.matchParentSize()) },
+                    onLoaded = { probe.onLoaded(it) },
                 )
             } else {
                 TileTitleFallback(title, fallbackHue, colors.surface, Modifier.matchParentSize())

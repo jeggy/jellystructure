@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
+import dev.jellystructure.ravilo.ui.focus.rememberPictureEdgeProbe
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -63,7 +64,8 @@ fun CastCircle(
     val sora = Sora
     var isFocused by rememberFocusVisual()
     // DEB-11329 (FR-7) — a face in focus grows 1.10 and draws one 3 dp line in the ring colour inside its circle: no spring, no glow, nothing outside it.
-    val picture = rememberFocusPicture(isFocused && !onFace, CircleShape, colors.focusRing, GROW_PICTURE, growOriginX)
+    val probe = rememberPictureEdgeProbe(person.imageUrl)   // DEB-11706 — the line takes `ringDeep` on a light photo
+    val picture = rememberFocusPicture(isFocused && !onFace, CircleShape, colors.focusRing, GROW_PICTURE, growOriginX, deep = colors.ringDeep, probe = probe)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -88,6 +90,7 @@ fun CastCircle(
                     url = photoUrl,
                     contentDescription = person.name,
                     modifier = Modifier.matchParentSize().clip(CircleShape),
+                    onLoaded = { probe.onLoaded(it) },
                 )
             } else if (castFaceShowsInitial(isFocused, onSelect != null)) {
                 Text(

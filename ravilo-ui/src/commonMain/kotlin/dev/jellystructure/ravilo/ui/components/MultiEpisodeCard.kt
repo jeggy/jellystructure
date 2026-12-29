@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
+import dev.jellystructure.ravilo.ui.focus.rememberPictureEdgeProbe
 import dev.jellystructure.ravilo.ui.downloads.Amber
 import dev.jellystructure.ravilo.ui.downloads.DownloadedMark
 import dev.jellystructure.ravilo.ui.downloads.MarkSize
@@ -89,12 +90,13 @@ fun MultiEpisodeCard(
     // DEB-11329 (FR-7) — a card in focus grows 1.10 and draws one 3 dp line in the ring colour inside its edge: no spring, no glow, nothing outside it.
     // A computer's card keeps its 1.06 growth and glow (the desktop is unchanged).
     val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
+    val ordered = remember(episodes) { episodes.sortedBy { it.partIndex } }
+    val probe = rememberPictureEdgeProbe(ordered.take(3).map { it.stillUrl })   // DEB-11706 — the line takes `ringDeep` on light stills; each panel reports its own slot
     val picture = rememberFocusPicture(
         focused, cardShape, colors.focusRing, if (desk) RaviloMotion.CARD_FOCUS_SCALE else GROW_PICTURE, growOriginX,
-        glow = if (desk) 20.dp else 0.dp, glowColor = colors.focusGlow,
+        glow = if (desk) 20.dp else 0.dp, glowColor = colors.focusGlow, deep = colors.ringDeep, probe = probe,
     )
 
-    val ordered = remember(episodes) { episodes.sortedBy { it.partIndex } }
     val first = ordered.first()
     val last = ordered.last()
     val totalRuntime = ordered.sumOf { it.runtime }
@@ -135,6 +137,7 @@ fun MultiEpisodeCard(
                 stillUrls = panels.map { it.stillUrl },
                 contentDescriptions = panels.map { it.title },
                 modifier = Modifier.matchParentSize().alpha(if (allWatched) 0.62f else 1f),
+                onLoaded = { painter, slot -> probe.onLoaded(painter, slot) },
             )
 
             // Duration badge (top-end) — combined runtime.

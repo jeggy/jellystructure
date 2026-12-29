@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -66,6 +67,8 @@ fun ProfileFace(
     avatarUrl: String?,
     size: Dp,
     modifier: Modifier = Modifier,
+    /** DEB-11706 — told once per loaded photo, for the Who's-watching avatar's focus line. */
+    onLoaded: ((Painter) -> Unit)? = null,
 ) {
     val (from, to) = ProfileRamp[profileRampIndex(userId)]
     Box(
@@ -99,7 +102,7 @@ fun ProfileFace(
         // Drawn after the text so a photo wins; a transparent placeholder keeps the letter showing while
         // it loads or if it fails, never the grey surfaceVariant circle.
         if (avatarUrl != null) {
-            RemoteImage(avatarUrl, null, Modifier.matchParentSize(), placeholderColor = Color.Transparent)
+            RemoteImage(avatarUrl, null, Modifier.matchParentSize(), placeholderColor = Color.Transparent, onLoaded = onLoaded)
         }
     }
 }

@@ -71,6 +71,7 @@ import dev.jellystructure.ravilo.ui.focus.RowBand
 import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
+import dev.jellystructure.ravilo.ui.focus.rememberPictureEdgeProbe
 import dev.jellystructure.ravilo.ui.focus.rememberEdgeBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.rememberGutterBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
@@ -457,11 +458,12 @@ private fun UpcomingCard(entry: UpcomingEntry, focusRequester: FocusRequester?, 
     val cardShape = remember { RoundedCornerShape(10.dp) }
     // DEB-11329 (FR-7) — the card in focus grows 1.10 and draws one 3 dp line in the ring colour inside its front face: no spring, no glow. The whole
     // footprint grows as one, so the deck stays behind the face; the line traces the face you press and never the deck.
-    val picture = rememberFocusPicture(focused, cardShape, colors.focusRing, GROW_PICTURE, clip = false)
     // Cross-module `val` properties (item.posterUrl is declared in :shared) aren't
     // smart-cast — bind to a local val first. R167: not-held items have no on-disk poster —
     // fall back to the client-direct-CDN remote poster before the gradient placeholder.
     val posterUrl = item.posterUrl ?: item.posterRemoteUrl
+    val probe = rememberPictureEdgeProbe(posterUrl)   // DEB-11706 — the line takes `ringDeep` on a light poster (the front face's)
+    val picture = rememberFocusPicture(focused, cardShape, colors.focusRing, GROW_PICTURE, clip = false, deep = colors.ringDeep, probe = probe)
 
     Column(modifier = Modifier.width(220.dp)) {
         // FR-5 — the whole footprint is the one focus stop and scales together; the shadow, the clip and the ring
@@ -485,7 +487,7 @@ private fun UpcomingCard(entry: UpcomingEntry, focusRequester: FocusRequester?, 
                     .then(picture.edge),
             ) {
                 if (posterUrl != null) {
-                    RemoteImage(posterUrl, item.title, Modifier.fillMaxSize())
+                    RemoteImage(posterUrl, item.title, Modifier.fillMaxSize(), onLoaded = { probe.onLoaded(it) })
                 } else {
                     Box(Modifier.fillMaxSize().background(gradient))
                 }

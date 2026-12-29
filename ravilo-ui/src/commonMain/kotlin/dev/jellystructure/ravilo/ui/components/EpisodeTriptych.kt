@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -35,6 +36,8 @@ fun EpisodeTriptych(
     stillUrls: List<String?>,
     modifier: Modifier = Modifier,
     contentDescriptions: List<String?> = emptyList(),
+    /** DEB-11706 — told once per loaded panel, with its index, for the card's focus line. */
+    onLoaded: ((Painter, slot: Int) -> Unit)? = null,
 ) {
     val panels = stillUrls.take(3)
     BoxWithConstraints(modifier = modifier) {
@@ -59,6 +62,7 @@ fun EpisodeTriptych(
                         url = url,
                         contentDescription = contentDescriptions.getOrNull(i),
                         modifier = Modifier.matchParentSize(),
+                        onLoaded = onLoaded?.let { f -> { painter: Painter -> f(painter, i) } },
                     )
                 }
             }

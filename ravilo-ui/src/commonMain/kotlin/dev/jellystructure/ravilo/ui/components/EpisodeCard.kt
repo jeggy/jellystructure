@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
+import dev.jellystructure.ravilo.ui.focus.rememberPictureEdgeProbe
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
@@ -89,9 +90,10 @@ fun EpisodeCard(
     // DEB-11329 (FR-7) — a card in focus grows 1.10 and draws one 3 dp line in the ring colour inside its edge: no spring, no glow, nothing outside it.
     // A computer's card keeps its 1.06 growth and glow (the desktop is unchanged).
     val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
+    val probe = rememberPictureEdgeProbe(episode.stillUrl)   // DEB-11706 — the line takes `ringDeep` on a light still
     val picture = rememberFocusPicture(
         focused, cardShape, colors.focusRing, if (desk) RaviloMotion.CARD_FOCUS_SCALE else GROW_PICTURE, growOriginX,
-        glow = if (desk) 20.dp else 0.dp, glowColor = colors.focusGlow,
+        glow = if (desk) 20.dp else 0.dp, glowColor = colors.focusGlow, deep = colors.ringDeep, probe = probe,
     )
     val lines = airLabel?.let { newestCardLines(episode.title, it) }   // DEB-5432 (FR-9)
 
@@ -136,6 +138,7 @@ fun EpisodeCard(
                     url = stillUrl,
                     contentDescription = episode.title,
                     modifier = Modifier.matchParentSize().alpha(if (isWatched) 0.62f else 1f),
+                    onLoaded = { probe.onLoaded(it) },
                 )
             }
 

@@ -62,6 +62,7 @@ import dev.jellystructure.ravilo.ui.components.RaviloButton
 import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
+import dev.jellystructure.ravilo.ui.focus.rememberPictureEdgeProbe
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.keepsFocusInside
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
@@ -380,7 +381,8 @@ private fun AppTile(
     var focused by rememberFocusVisual()
     val shape = RoundedCornerShape(8.dp)
     // DEB-11329 (FR-7) — an Apps tile in focus grows 1.10 and draws one 3 dp line in the ring colour inside its edge: nothing outside it.
-    val picture = rememberFocusPicture(focused, shape, colors.focusRing, GROW_PICTURE, growOriginX)
+    val probe = rememberPictureEdgeProbe((cell.art as? Art.Banner)?.packageName)   // DEB-11706 — the line takes `ringDeep` on a light banner; a plate or a glyph has no picture edge
+    val picture = rememberFocusPicture(focused, shape, colors.focusRing, GROW_PICTURE, growOriginX, deep = colors.ringDeep, probe = probe)
     Box(
         Modifier
             .fillMaxWidth()
@@ -402,7 +404,10 @@ private fun AppTile(
                     value = withContext(Dispatchers.Default) { runCatching { model.banner(art.packageName) }.getOrNull() }
                 }
                 val b = bitmap
-                if (b != null) Image(b, cell.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (b != null) {
+                    LaunchedEffect(b) { probe.onLoaded(b) }
+                    Image(b, cell.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
                 else NameOnPlate(cell.label)
             }
             is Art.Plate -> {

@@ -44,6 +44,8 @@ val PICTURE_EDGE_WIDTH: Dp = 3.dp
  * @param originX where the growth is anchored across the width, 0..1: 0 on the left edge, 1 on the right. Whatever rests on the page's gutter (the first and
  *   last column of a grid or a row) grows away from it.
  * @param clip true clips the picture to [shape] while it grows (a tile, a card); false leaves it (the Coming Soon card's deck, which grows as one footprint).
+ * @param deep DEB-11706 — the deeper shade ([edge]'s `ringDeep`) the line takes when [probe]'s reading says the picture's own edge is light ([PictureEdge.pick]).
+ *   Read in the draw phase, so a reading lands without recomposing. No [probe] (the top bar's avatar, a control) is [edge] always.
  * @param glow a shadow under the picture, in [glowColor]: **a computer's tile only**, which keeps today's look (the spec leaves the desktop as it is). 0 on the TV.
  */
 @Composable
@@ -56,6 +58,8 @@ fun rememberFocusPicture(
     clip: Boolean = true,
     glow: Dp = 0.dp,
     glowColor: Color = Color.Transparent,
+    deep: Color = edge,
+    probe: PictureEdgeProbe? = null,
 ): FocusPicture {
     val reduced = LocalReducedMotion.current
     val target = if (focused) 1f else 0f
@@ -79,7 +83,10 @@ fun rememberFocusPicture(
     val edgeDraw = Modifier.drawWithContent {
         drawContent()
         val f = current.value()
-        if (f > 0f && edge.alpha > 0f) drawEdge(shape, edge.copy(alpha = edge.alpha * f), PICTURE_EDGE_WIDTH.toPx() / scaleOf())
+        if (f > 0f && edge.alpha > 0f) {
+            val line = if (probe == null) edge else PictureEdge.pick(edge, deep, probe.band)
+            drawEdge(shape, line.copy(alpha = line.alpha * f), PICTURE_EDGE_WIDTH.toPx() / scaleOf())
+        }
     }
     return FocusPicture(growLayer, edgeDraw)
 }

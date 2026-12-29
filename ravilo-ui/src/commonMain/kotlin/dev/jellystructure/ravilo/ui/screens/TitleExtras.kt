@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -73,6 +74,7 @@ import dev.jellystructure.ravilo.ui.components.CheckGlyph
 import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
+import dev.jellystructure.ravilo.ui.focus.rememberPictureEdgeProbe
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.isWebPlatform
@@ -263,12 +265,12 @@ internal fun ExtraKindIcon(kind: ExtraKind, tint: Color, size: Dp, modifier: Mod
  * the house's watched ✓ (top right) when played. The bar is inset so the TV's focus line cannot cover it.
  */
 @Composable
-private fun ExtraPicture(extra: TvExtra, modifier: Modifier = Modifier) {
+private fun ExtraPicture(extra: TvExtra, modifier: Modifier = Modifier, onLoaded: ((Painter) -> Unit)? = null) {
     val colors = RaviloTheme.colors
     BoxWithConstraints(modifier.aspectRatio(16f / 9f).background(colors.surfaceVariant)) {
         val pictureWidth = maxWidth
         val url = extra.imageUrl
-        if (url != null) RemoteImage(url = url, contentDescription = null, modifier = Modifier.matchParentSize(), placeholderColor = colors.surfaceVariant)
+        if (url != null) RemoteImage(url = url, contentDescription = null, modifier = Modifier.matchParentSize(), placeholderColor = colors.surfaceVariant, onLoaded = onLoaded)
         else Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
             ExtraKindIcon(extraKindOf(extra.kind), colors.textSecondary, pictureWidth * 0.30f)
         }
@@ -305,7 +307,8 @@ private fun ExtraCard(
     val hovered by hover.collectIsHoveredAsState()
     val reduced = LocalReducedMotion.current
     val shape = RoundedCornerShape(12.dp)
-    val picture = rememberFocusPicture(focused && tenFoot, shape, colors.focusRing, GROW_PICTURE, growOriginX)
+    val probe = rememberPictureEdgeProbe(extra.imageUrl)   // DEB-11706 — the line takes `ringDeep` on a light still
+    val picture = rememberFocusPicture(focused && tenFoot, shape, colors.focusRing, GROW_PICTURE, growOriginX, deep = colors.ringDeep, probe = probe)
     val lift by animateFloatAsState(if (hovered && !tenFoot) 1.03f else 1f, if (reduced) snap() else tween(150), label = "extraLift")
     val disc by animateFloatAsState(if (hovered && !tenFoot) 1f else 0f, if (reduced) snap() else tween(150), label = "extraDisc")
     val spoken = extraSpoken(extra)
@@ -321,7 +324,7 @@ private fun ExtraCard(
                 .clip(shape)
                 .then(if (!tenFoot && focused) Modifier.border(2.dp, colors.focusRing, shape) else Modifier),
         ) {
-            ExtraPicture(extra, Modifier.fillMaxWidth())
+            ExtraPicture(extra, Modifier.fillMaxWidth(), onLoaded = { probe.onLoaded(it) })
             if (disc > 0f) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.10f * disc)), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(44.dp).alpha(disc).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
                     dev.jellystructure.ravilo.ui.components.PlayOutlineGlyph(Color.White, 24.dp)
