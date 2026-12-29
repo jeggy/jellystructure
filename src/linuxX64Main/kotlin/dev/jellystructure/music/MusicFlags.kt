@@ -23,9 +23,10 @@ object MusicFlags {
     fun roots(cfg: dev.jellystructure.config.AppConfig): Set<String> =
         MusicScanner.musicLibraries(cfg).map { it.localPath.trimEnd('/') }.filter { it.isNotBlank() }.toSet()
 
-    /** Case-, punctuation- and space-blind: what two names are compared on. */
+    /** Artist-folder names, folded by [key], that stand for many artists (FR-283-7). */
     private val VARIOUS = setOf("variousartists", "various", "va")
 
+    /** Case-, punctuation- and space-blind: what two names are compared on. */
     fun key(s: String?): String = s.orEmpty().lowercase().filter { it.isLetterOrDigit() }
 
     /** A folder name without what folder names carry and tags do not: `(Single)`, `[FLAC]`, `(2004)`, a year, and a
