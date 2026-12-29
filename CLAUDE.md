@@ -81,6 +81,11 @@ and it is how the constitution's "CI green" becomes something you can actually r
 waits behind it as the one pending run. The one exception is the run's own doing (DEB-11607): a run with a failed `ci / *` job cancels itself, and
 a cancelled run with a failed `ci / *` job is red, so there is no point pushing more often than once a finished task. Tags and GitHub Releases are
 Tróndur's.
+The shared checkout's `.git/hooks/pre-push` (not versioned: its first block, DEB-2299, refuses Emmy5 by agent id) also runs
+`scripts/run-checks.sh --fast` on the commit being pushed, exported with `git archive`, never on the working tree (DEB-11603), and
+refuses the push with the full list of what failed; it reads `scripts/pre-push-checks.sh` from the pushed commit. `--fast` skips only
+`check-deanonymization.sh`, so the recipe above still runs it. A hook that is missing there is re-installed from the spec
+`specs/requirements/pre-push-runs-the-fast-guards-on-the-pushed-commit.md` (FR-4).
 
 **`main` reaches GitHub from the shared checkout only, and a rejected push is merged, not left**
 (Tróndur, DEB-2254, 2026-10-23). This replaces the old "stop and say so": that rule left ten
