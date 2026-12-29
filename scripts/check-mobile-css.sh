@@ -496,8 +496,12 @@ check "$WF" "Live TV: the lineup's name field takes the Channel column's width, 
   ".lineup .nameinput { width: 0; }"
 check "$WF" "Live TV: the lineup scrolls inside its own box between 641 and 1279 px (B9, .ltv-tablebox)" \
   ".ltv-tablebox { overflow-x: auto; }"
-check "$WF" "Live TV: the No-longer-in-Jellyfin badge is phone-only (B8)" \
-  ".ltv-gone-say { display: none; }"
+check "$WF" "Live TV: the No-longer-in-Jellyfin badge is shown at every width (B8, 147 B11)" \
+  ".ltv-gone-say { display: inline-flex; }"
+check "$WF" "Live TV desktop: a hidden row carries a dashed left rule, not a fade (147 B11)" \
+  ".lineup tr.off td:first-child {"
+check "$WF" "Live TV desktop: an unavailable row carries a solid bad left rule (147 B11)" \
+  ".lineup tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--bad); }"
 check "$WF" "Live TV on a phone: option A's card per channel, four grid columns (B5)" \
   "grid-template-columns: 68px 86px minmax(0, 1fr) 44px;"
 check "$WF" "Live TV on a phone: a hidden or unavailable card is marked, not faded (B7)" \

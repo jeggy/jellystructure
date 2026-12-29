@@ -1309,8 +1309,22 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
   font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line); }
 .lineup td { padding:10px;border-bottom:1px solid var(--line);vertical-align:middle; }
 .lineup tr:hover td { background:var(--hi-soft); }
-.lineup tr.off td { opacity:.5; }
-.lineup tr.removed td { opacity:.55;background:color-mix(in srgb,var(--bad) 10%,transparent); }
+.lineup tr.removed td { background:color-mix(in srgb,var(--bad) 10%,transparent); }
+/* 147 B11 (DEB-8330) — on a desktop a hidden or unavailable row is drawn at FULL ink and marked, not
+   faded: no opacity value gets *Hidden* to 4.5:1. Hidden = a dashed rule down the row's left edge
+   (a background, not a border: under border-collapse a border on one first cell shifts the column).
+   Unavailable = a solid bad-colour rule, and light uses its shipped bad ink because --bad is 2.40:1
+   on the wash there. Both outrank `.lineup tr:hover td`. Above 640 px only; the phone's cards say it
+   with their own surface. Round DEB-11440, option A. */
+@media (min-width: 641px) {
+  .lineup tr.off td:first-child {
+    background-image: repeating-linear-gradient(180deg, var(--ink-soft) 0 5px, transparent 5px 9px);
+    background-size: 3px 100%; background-repeat: no-repeat; background-position: left top;
+  }
+  .lineup tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  [data-theme="light"] .lineup tr.removed td:first-child { box-shadow: inset 3px 0 0 #ad3528; }
+  .ltv-gone-say { margin-right: 8px; }
+}
 .lineup .cnum { font-family:'JetBrains Mono',monospace;font-size:.9rem;color:var(--ink);width:54px; }
 .lineup .cname { font-weight:600;font-size:.95rem; }
 .lineup .ord { display:inline-flex;flex-direction:column;gap:1px; }
@@ -1335,12 +1349,9 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
    `.row` beside the `.fill` Source card. The page emits `class="card ltv-guidecard"`. */
 .ltv-guidecard { width: 340px; }
 
-/* B8 — the *No longer in Jellyfin* badge is PHONE-ONLY, so the desktop Status column does not move.
-   `renderLineupBody` puts EITHER the status badge OR *Remove from layout* in the Status cell, so on
-   an unavailable row the only desktop cue is the row's red tint — read there under a heading, beside
-   eight other rows. A phone has neither heading nor column, so the badge is drawn there and hidden
-   here. Its phone rule is in the 640 block below. */
-.ltv-gone-say { display: none; }
+/* B8 / 147 B11 — the *No longer in Jellyfin* badge is drawn at every width. B8 hid it on a desktop
+   because the row's red tint was the only cue; B11 shows it there too, beside the solid left rule. */
+.ltv-gone-say { display: inline-flex; }
 
 /* B9 — THE LINEUP FITS ITS CARD. At 1280 px the eight-column table asked for 1045 px inside a
    922 px card and ran past its right edge. Two causes, two lines.
