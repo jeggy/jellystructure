@@ -21,6 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -296,18 +302,12 @@ fun Tile(
             // to say which episode you are on.
             val corners = resolveCornerBadges(episodeBadge = episodeBadge, upcomingLabel = upcomingLabel, isNew = isNew, watched = watched)
             // R295 (FR-R295-6) — both corners in ONE row: the top-end badge keeps its place and the
-            // top-start badge gets what is left, ellipsizing. Anchored separately, a long "Soon • S01E21"
+            // top-start badge gets what is left. Anchored separately, a long "Soon • S01E21"
             // on a narrow phone tile ran underneath the ✓. Same 8 dp inset as before, so a wide TV tile
-            // draws exactly what it did.
-            Row(
-                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Box(Modifier.weight(1f)) {
-                    CornerBadgeContent(corners.topStart, Modifier, episodeBadge, episodeBadgeColor, upcomingLabel, upcomingAirUtc, colors, sora)
-                }
-                CornerBadgeContent(corners.topEnd, Modifier, episodeBadge, episodeBadgeColor, upcomingLabel, upcomingAirUtc, colors, sora)
+            // draws exactly what it did. DEB-11489 (FR-5) — the upcoming badge is measured against what the row leaves it and
+            // takes one line or two; it is never cut off.
+            BoxWithConstraints(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+                CornerRow(maxWidth - 16.dp, corners, episodeBadge, episodeBadgeColor, upcomingLabel, upcomingAirUtc, colors, sora)
             }
             if (radioMark) RadioMarkPlate(Modifier.align(Alignment.TopEnd).padding(8.dp))
             // R325 (FR-R325-3) — the picture badge, bottom-start, clear of the two top corners and above the progress bar.
@@ -477,11 +477,24 @@ internal fun resolveCornerBadges(episodeBadge: String?, upcomingLabel: String?, 
     return CornerBadges(topStart, topEnd)
 }
 
-/** R249 — draws whichever badge [resolveCornerBadges] assigned to one corner; [modifier] carries the anchor. */
+/** DEB-10241 (DEB-9839 FR-12) — on the TV's 2x stage 10 sp is 20 px; the title page's tiles keep the 22 px floor. */
 @Composable
-private fun CornerBadgeContent(
-    badge: CornerBadge?,
-    modifier: Modifier,
+private fun cornerBadgeSp(): TextUnit = if (LocalLayoutFamily.current == LayoutFamily.TV) 11.sp else 10.sp
+
+/** The `S17:E8` badge's text, as drawn — measured by [CornerRow] to give the upcoming badge the rest of the row. */
+private fun episodeBadgeStyle(sp: TextUnit, sora: FontFamily) =
+    TextStyle(fontSize = sp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.3.sp)
+
+/**
+ * DEB-11489 (FR-5, FR-5a) — the two top corners in one row of [rowWidth]. The upcoming badge measures its one-line text
+ * against the room the row leaves it (the ✓'s 24 dp, or a Continue tile's `S17:E8` at its own width, and the gap between) and
+ * takes the two-line form when that does not fit; when even that is wider, the 6 dp gap gives way to 2 dp ([planUpcomingBadge]).
+ * On a Continue tile the upcoming badge sits top-end, right-aligned in the rest of the row.
+ */
+@Composable
+private fun CornerRow(
+    rowWidth: Dp,
+    corners: CornerBadges,
     episodeBadge: String?,
     episodeBadgeColor: Color,
     upcomingLabel: String?,
@@ -489,8 +502,62 @@ private fun CornerBadgeContent(
     colors: RaviloColors,
     sora: FontFamily,
 ) {
-    // DEB-10241 (DEB-9839 FR-12) — on the TV's 2x stage 10 sp is 20 px; the title page's tiles keep the 22 px floor.
-    val badgeSp = if (LocalLayoutFamily.current == LayoutFamily.TV) 11.sp else 10.sp
+    val sp = cornerBadgeSp()
+    val upcomingAtStart = corners.topStart == CornerBadge.UPCOMING
+    val upcomingAtEnd = corners.topEnd == CornerBadge.UPCOMING
+    val parts = if (upcomingAtStart || upcomingAtEnd) upcomingParts(upcomingLabel.orEmpty(), upcomingAirUtc) else null
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    var gap = CORNER_GAP
+    var plan: UpcomingPlan? = null
+    var episodeMax = Dp.Unspecified
+    if (parts != null) {
+        val style = upcomingTextStyle(sp, sora)
+        val oneLine = upcomingOneLineWidth(measurer.widthDp(parts.oneLine, style, density))
+        val twoLines = upcomingTwoLinesWidth(measurer.widthDp(parts.whenText, style, density), measurer.widthDp(parts.label, style, density))
+        // The badge beside it: the watched ✓ (24 dp), or the Continue tile's episode badge at its own width, kept to what the
+        // two-line upcoming badge leaves it.
+        val episodeWidth = if (upcomingAtEnd) {
+            val natural = measurer.widthDp(episodeBadge.orEmpty(), episodeBadgeStyle(sp, sora), density) + 12f
+            natural.coerceAtMost((rowWidth.value - CORNER_GAP_TIGHT - twoLines).coerceAtLeast(0f))
+        } else null
+        val neighbour = if (upcomingAtStart) (if (corners.topEnd == CornerBadge.WATCHED) 24f else null) else episodeWidth
+        val room = rowWidth.value - (neighbour?.let { it + CORNER_GAP } ?: 0f)
+        plan = planUpcomingBadge(room, oneLine, twoLines, hasNeighbour = neighbour != null)
+        gap = plan.gap
+        if (episodeWidth != null) episodeMax = episodeWidth.dp
+    }
+    val pill: @Composable () -> Unit = {
+        if (parts != null && plan != null) UpcomingBadgePill(parts, plan.form, colors.accent, colors.onAccent, upcomingTextStyle(sp, sora))
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        when {
+            upcomingAtStart -> Box(Modifier.weight(1f)) { pill() }
+            upcomingAtEnd -> Box(Modifier.widthIn(max = episodeMax)) {
+                CornerBadgeContent(corners.topStart, Modifier, episodeBadge, episodeBadgeColor, colors, sora)
+            }
+            else -> Box(Modifier.weight(1f)) { CornerBadgeContent(corners.topStart, Modifier, episodeBadge, episodeBadgeColor, colors, sora) }
+        }
+        if (upcomingAtEnd) Box(Modifier.weight(1f), contentAlignment = Alignment.TopEnd) { pill() }
+        else CornerBadgeContent(corners.topEnd, Modifier, episodeBadge, episodeBadgeColor, colors, sora)
+    }
+}
+
+/** R249 — draws whichever badge [resolveCornerBadges] assigned to one corner, but the upcoming one, which [CornerRow] draws. */
+@Composable
+private fun CornerBadgeContent(
+    badge: CornerBadge?,
+    modifier: Modifier,
+    episodeBadge: String?,
+    episodeBadgeColor: Color,
+    colors: RaviloColors,
+    sora: FontFamily,
+) {
+    val badgeSp = cornerBadgeSp()
     when (badge) {
         null -> {}
         // R142: watched ✓.
@@ -513,15 +580,8 @@ private fun CornerBadgeContent(
         ) {
             Text(text = episodeBadge.orEmpty(), color = Color.White, fontSize = badgeSp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // R149: "Soon • SxxExx" badge. Solid accent background so it reads on any poster.
-        CornerBadge.UPCOMING -> Row(
-            modifier = modifier.background(colors.accent, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(modifier = Modifier.size(5.dp).background(Color.White, CircleShape))
-            Spacer(Modifier.width(4.dp))
-            Text(text = upcomingBadgeText(upcomingLabel.orEmpty(), upcomingAirUtc), color = Color.White, fontSize = badgeSp, fontWeight = FontWeight.Bold, fontFamily = sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        // R149 / DEB-11489: the upcoming badge is drawn by [CornerRow], which knows its room.
+        CornerBadge.UPCOMING -> {}
     }
 }
 

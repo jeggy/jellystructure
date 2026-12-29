@@ -6,6 +6,7 @@ import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /*
  * DEB-5640 (FR-52) — the pure text behind a Home tile's badges and a row's count, moved here from `ravilo-ui` so the
@@ -26,6 +27,53 @@ fun monthKey(m: Month): String = when (m) {
     Month.APRIL -> "month.apr"; Month.MAY -> "month.may"; Month.JUNE -> "month.jun"
     Month.JULY -> "month.jul"; Month.AUGUST -> "month.aug"; Month.SEPTEMBER -> "month.sep"
     Month.OCTOBER -> "month.oct"; Month.NOVEMBER -> "month.nov"; else -> "month.dec"
+}
+
+/** DEB-1482 (FR-3) — when a poster's upcoming episode airs, in the viewer's own calendar. */
+sealed interface UpcomingWhen {
+    /** Today, or 1–6 days ahead. */
+    data class Weekday(val day: DayOfWeek) : UpcomingWhen
+    /** 7 or more days ahead. */
+    data class DayMonth(val day: Int, val month: Month) : UpcomingWhen
+}
+
+/**
+ * DEB-1482 (FR-3) — the decidable half, pure so a fixed [now] and [zone] test it (the R270 `lastSeenKey` split; DEB-11489 FR-7
+ * moved it here so the Samsung reads the same rule). [airUtc] is Sonarr's `airDateUtc`. The day is the one in [zone], not the
+ * UTC one: `…T01:00:00Z` on a Friday is Thursday evening in New York. Returns null for a missing, unparseable or already-past
+ * date, and the tile then keeps `tile.badge_soon` — a row Sonarr has not refreshed, or a server that predates the field, never
+ * shows a day that has gone.
+ */
+fun upcomingWhen(airUtc: String?, now: Instant, zone: TimeZone): UpcomingWhen? {
+    val air = airUtc?.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
+    val date = air.toLocalDateTime(zone).date
+    val days = date.toEpochDays() - now.toLocalDateTime(zone).date.toEpochDays()
+    return when {
+        days < 0 -> null
+        days <= 6 -> UpcomingWhen.Weekday(date.dayOfWeek)
+        else -> UpcomingWhen.DayMonth(date.day, date.month)
+    }
+}
+
+/**
+ * DEB-11489 (FR-5, FR-7) — the upcoming badge's text in both of its forms. [oneLine] is `tile.badge_upcoming`
+ * (`Thu • S01E07`) or, when there is no readable day, `tile.badge_soon` (`Soon • S01E07`). [whenText] and [label] are
+ * the two halves of the two-line form — the day over the code, with no `•` between them — and [whenText] is the
+ * `tile.badge_soon_word` for the safety net.
+ */
+data class UpcomingBadgeParts(val whenText: String, val label: String, val oneLine: String)
+
+fun upcomingBadgeParts(
+    label: String, airUtc: String?, now: Instant = Clock.System.now(), zone: TimeZone = TimeZone.currentSystemDefault(),
+    tr: (key: String, vars: Map<String, String>) -> String,
+): UpcomingBadgeParts {
+    val whenAir = upcomingWhen(airUtc, now, zone)
+        ?: return UpcomingBadgeParts(tr("tile.badge_soon_word", emptyMap()), label, tr("tile.badge_soon", mapOf("label" to label)))
+    val whenText = when (whenAir) {
+        is UpcomingWhen.Weekday -> tr(weekdayKey(whenAir.day), emptyMap())
+        is UpcomingWhen.DayMonth -> tr("date.day_month", mapOf("day" to whenAir.day.toString(), "month" to tr(monthKey(whenAir.month), emptyMap())))
+    }
+    return UpcomingBadgeParts(whenText, label, tr("tile.badge_upcoming", mapOf("when" to whenText, "label" to label)))
 }
 
 /**

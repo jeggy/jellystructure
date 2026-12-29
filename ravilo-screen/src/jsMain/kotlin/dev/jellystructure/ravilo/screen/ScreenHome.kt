@@ -5,6 +5,8 @@ import dev.jellystructure.shared.tv.HomeFeed
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.RowKind
 import dev.jellystructure.shared.tv.TileShape
+import dev.jellystructure.shared.tv.UpcomingBadgeParts
+import dev.jellystructure.shared.tv.upcomingBadgeParts
 import dev.jellystructure.shared.tv.continueDateBadge
 import dev.jellystructure.shared.tv.episodeCode
 import dev.jellystructure.shared.tv.offersSeeAll
@@ -183,20 +185,22 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
             episodeCode(card.seasonNumber!!, card.episodeNumber!!, card.episodeNumberEnd) else null
         val dateBadge = if (isContinue) continueDateBadge(card.episodeAirDate, card.progressPct ?: 0f) { k, v -> t(k, language, v) } else null
         val episodeBadge = dateBadge ?: code
-        val upcoming = card.upcomingEpisode?.let { t("tile.badge_soon", language, mapOf("label" to it)) }
+        // DEB-11489 (FR-7) — the day Android TV names (`upcomingBadgeParts`, the one shared rule), in the form [fitUpcomingBadge] picks once the tile is on screen.
+        val upcoming = card.upcomingEpisode?.let { upcomingBadgeParts(it, card.upcomingAirUtc) { k, v -> t(k, language, v) } }
         // resolveCornerBadges: top-left is the episode, else the upcoming; top-right the ✓, else the upcoming the top-left did not take.
         val topStart = when {
             episodeBadge != null -> badge("badge-episode", episodeBadge)
-            upcoming != null -> badge("badge-upcoming", upcoming)
+            upcoming != null -> upcomingBadge(upcoming)
             else -> null
         }
         val topEnd = when {
             card.watched -> badge("badge-watched", "✓")
-            upcoming != null && episodeBadge != null -> badge("badge-upcoming", upcoming)
+            upcoming != null && episodeBadge != null -> upcomingBadge(upcoming)
             else -> null
         }
         topStart?.let { it.classList.add("badge-start"); frame.appendChild(it) }
         topEnd?.let { it.classList.add("badge-end"); frame.appendChild(it) }
+        if (upcoming != null) fitUpcomingBadgeWhenShown(frame)
         card.qualityBadge?.takeIf { it.isNotBlank() }?.let { frame.appendChild(badge("badge-quality", it)) }
         target.appendChild(frame)
         if (showProgress) card.progressPct?.let { progress ->
@@ -244,6 +248,45 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
 
     private fun badge(className: String, text: String): HTMLElement = label("div", "tile-badge $className", text)
 
+    /**
+     * DEB-11489 (FR-5, FR-7) — the upcoming badge, both forms in one element: `.ub-one` (`Ley • S01E01`) and `.ub-two` (the dot and the day
+     * over the code, no `•`). [fitUpcomingBadge] shows one of them by class once it can measure. A wrapped one-line pill stays as wide as
+     * its box, so the two-line form is two block lines, not a wrap.
+     */
+    private fun upcomingBadge(parts: UpcomingBadgeParts): HTMLElement {
+        val el = node("div", "tile-badge badge-upcoming")
+        val one = node("span", "ub-one")
+        one.appendChild(node("i", "ub-dot"))
+        one.appendChild(document.createTextNode(parts.oneLine))
+        val two = node("span", "ub-two")
+        val day = node("span", "ub-w")
+        day.appendChild(node("i", "ub-dot"))
+        day.appendChild(document.createTextNode(parts.whenText))
+        two.appendChild(day)
+        two.appendChild(label("span", "ub-c", parts.label))
+        el.appendChild(one)
+        el.appendChild(two)
+        return el
+    }
+
+    /** The tile is built detached and attached by its caller, so the form is chosen on the next frames (and again when the font lands). */
+    private fun fitUpcomingBadgeWhenShown(frame: HTMLElement, tries: Int = 8) {
+        window.requestAnimationFrame {
+            if (frame.clientWidth == 0 && tries > 0) fitUpcomingBadgeWhenShown(frame, tries - 1) else fitUpcomingBadge(frame)
+        }
+        if (tries == 8) document.asDynamic().fonts?.ready?.then { fitUpcomingBadge(frame) }
+    }
+
+    private fun fitUpcomingBadge(frame: HTMLElement) {
+        val badge = frame.querySelector(".badge-upcoming") as? HTMLElement ?: return
+        if (frame.clientWidth == 0) return
+        badge.classList.remove("ub-two-lines")
+        // The room: the tile's width less the two 16 px insets, and the badge beside it (the 48 px ✓, or a Continue tile's episode badge) and the 12 px gap.
+        val beside = frame.querySelector(".badge-episode, .badge-watched") as? HTMLElement
+        val room = upcomingRoomPx(frame.clientWidth, beside?.offsetWidth ?: 0)
+        if (!upcomingFitsOneLine(badge.scrollWidth, room)) badge.classList.add("ub-two-lines")
+    }
+
     private fun image(url: String): HTMLElement? {
         if (url.isBlank()) return null
         val img = node("img", "")
@@ -283,3 +326,12 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
         private const val LANDSCAPE_IMAGE_W = 640
     }
 }
+
+/**
+ * DEB-11489 (FR-7) — the room the tile leaves the upcoming badge, in px: its width less the two 16 px insets, and the badge beside it
+ * (the 48 px ✓, or a Continue tile's episode badge) with the 12 px gap between them. Pure, so a test names the numbers.
+ */
+internal fun upcomingRoomPx(tileWidth: Int, besideWidth: Int): Int = tileWidth - 2 * 16 - if (besideWidth > 0) besideWidth + 12 else 0
+
+/** The badge keeps its one line when its whole natural width fits the room; otherwise the day goes over the code. */
+internal fun upcomingFitsOneLine(oneLineWidth: Int, room: Int): Boolean = oneLineWidth <= room

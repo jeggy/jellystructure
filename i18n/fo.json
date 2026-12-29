@@ -940,6 +940,10 @@
     "text": "Skjótt • {label}",
     "note": "Draft Faroese — review before release."
   },
+  "tile.badge_soon_word": {
+    "text": "Skjótt",
+    "note": "Draft Faroese — review before release."
+  },
   "tile.badge_upcoming": {
     "text": "{when} • {label}",
     "note": "Draft Faroese — review before release."

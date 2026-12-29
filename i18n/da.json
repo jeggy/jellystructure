@@ -940,6 +940,10 @@
     "text": "Snart • {label}",
     "note": "Draft Danish — review before release."
   },
+  "tile.badge_soon_word": {
+    "text": "Snart",
+    "note": "Draft Danish — review before release."
+  },
   "tile.badge_upcoming": {
     "text": "{when} • {label}",
     "note": "Draft Danish — review before release."

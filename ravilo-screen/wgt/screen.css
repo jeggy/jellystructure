@@ -489,10 +489,20 @@
     /* DEB-5640 FR-52 — Android TV's corner badges (Tile.kt): episode/upcoming top-left, ✓ top-right, picture quality bottom-right. */
     .tile-frame { position: relative; }
     .tile-badge { position: absolute; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; font-weight: 700; color: #fff; }
+    /* DEB-11489 (FR-5, FR-7) — the upcoming badge is never cut: no max-width, no ellipsis. One line when it fits (.ub-one), else the dot and the day
+       over the code, two block lines (.ub-two; a wrapped pill would stay as wide as its box). ScreenHome picks the form by measuring. The ink is the
+       theme's onAccent — white on the aurora accent this screen draws (#7b6ef0). */
+    .tile-badge.badge-upcoming { max-width: none; overflow: visible; text-overflow: clip; }
     .badge-start { top: 16px; left: 16px; }
     .badge-end { top: 16px; right: 16px; }
     .badge-episode { padding: 4px 12px; border-radius: 8px; background: rgba(0,0,0,.6); letter-spacing: .6px; }
-    .badge-upcoming { padding: 6px 12px; border-radius: 8px; background: #7b6ef0; }
+    .badge-upcoming { padding: 6px 12px; border-radius: 8px; background: #7b6ef0; color: #fff; }
+    .badge-upcoming .ub-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 5px; background: #fff; vertical-align: middle; }
+    .badge-upcoming .ub-two { display: none; }
+    .badge-upcoming.ub-two-lines { padding: 6px 8px; }
+    .badge-upcoming.ub-two-lines .ub-one { display: none; }
+    .badge-upcoming.ub-two-lines .ub-two { display: block; }
+    .badge-upcoming .ub-w, .badge-upcoming .ub-c { display: block; white-space: nowrap; }
     .badge-watched { width: 48px; height: 48px; max-width: none; border-radius: 24px; background: #2dd49a; line-height: 48px; text-align: center; }
     .badge-quality { right: 16px; bottom: 20px; padding: 4px 12px; border-radius: 12px; background: rgba(0,0,0,.62); font-size: 22px; letter-spacing: 1px; }
     .tile-sub { font-size: 28px; color: #AEB4CB; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

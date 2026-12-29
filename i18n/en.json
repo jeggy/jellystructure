@@ -980,6 +980,10 @@
     "text": "Soon • {label}",
     "note": "R279 — the corner badge on a title that has not arrived yet. {label} is an episode code like S02E04, already formatted."
   },
+  "tile.badge_soon_word": {
+    "text": "Soon",
+    "note": "DEB-11489 — the first word of tile.badge_soon on its own, for the two-line badge (the word over the episode code). Keep it the same word as tile.badge_soon."
+  },
   "tile.badge_upcoming": {
     "text": "{when} • {label}",
     "note": "DEB-1482 — the corner badge on a series with a next episode scheduled. {when} is the weekday it airs (wd.abbr.*, drawn as written, not upper-cased) in the viewer's own time zone, or a date from date.day_month when it is a week or more away; {label} is an episode code like S02E04, already formatted. Reorder as your language needs. Where this key is untranslated the English template is used around your own weekday."

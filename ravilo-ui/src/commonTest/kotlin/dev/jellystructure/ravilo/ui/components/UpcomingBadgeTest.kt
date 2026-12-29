@@ -1,5 +1,7 @@
 package dev.jellystructure.ravilo.ui.components
 
+import dev.jellystructure.shared.tv.UpcomingWhen
+import dev.jellystructure.shared.tv.upcomingWhen
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
