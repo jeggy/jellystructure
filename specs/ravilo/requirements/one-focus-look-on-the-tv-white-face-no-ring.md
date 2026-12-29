@@ -210,11 +210,49 @@ Both went to the owner on 2026-12-28 with the pictures (bundle `49eaa5fe`). He a
 recorded here on 2026-12-29, after piece 3 had been built as written:
 - **The top-bar avatar keeps the theme-coloured line** (decision `7ea2a9a1`, *Keep the theme-coloured line*). It is
   built that way; nothing changes.
-- **A near-white poster gets a drawn fix** (decision `6d117981`, *Have Rannvá draw a fix for light posters*). Until
-  the fix is drawn, picked and amended into this FR, the line is built as written above. The constraints on the fix:
-  - still one edge, nothing outside the picture and no glow (FR-1);
-  - the theme's colour stays the mark (the owner's answer of 2026-12-28 and FR-13);
-  - it is visible on a near-white poster in all four themes, and loses nothing on a near-black one.
+- **A near-white poster gets a drawn fix** (decision `6d117981`, *Have Rannvá draw a fix for light posters*). Rannvá
+  drew three directions (DEB-11699, `design/incoming/2026-12-29-tv-picture-edge-light-poster/`, `REPORT.md`, commit
+  `2f4a3b5e3`). The owner picked **Probe** from the pictures, shown inline (decision `499309a3`, 2026-12-29). The
+  other two were *Fixed*, a deeper line in midnight and noir only, and keeping the line as it ships. *A shade under
+  the line* was drawn and failed: it read as a second edge.
+
+**Amended 2026-12-29 (DEB-11324): on light artwork the line takes a deeper shade of the theme colour.**
+
+- **`ringDeep`, one token per theme.** It keeps the ring's hue and saturation, darkened until it is ≥ 3.2 : 1 on the
+  near-white stand-in:
+
+  | Theme | `focusRing` | `ringDeep` |
+  |---|---|---|
+  | aurora | `#8e82ff` | `#6b5cff` |
+  | midnight | `#28e6d6` | `#0f847a` |
+  | noir | `#ffcf6b` | `#9e6b00` |
+  | graphite | `#4f8ef0` | `#2070ec` |
+
+  Only a picture's line uses it. A focused control's face (FR-13) stays `focusRing`.
+- **The probe, once per loaded picture.** When a picture's bitmap has loaded, read its outer band once: the 3 dp the
+  line covers plus about 3 dp inside it, all the way round. Take the band's relative luminance. If `focusRing` is
+  under 3 : 1 against that band, and `ringDeep` contrasts more, the line is `ringDeep`. Otherwise it is `focusRing`.
+  - It follows the DEB-11472 logo probe (FR-5's amendment): one place, decided at load, kept with the picture, never
+    re-run per frame or per focus move.
+  - Until the bitmap has loaded, and for a picture with no bitmap (a gradient stand-in, a missing poster), the line
+    is `focusRing`.
+  - The choice is made before the picture can take focus, so the line never changes colour while it is focused.
+- **A mid-tone edge** (band luminance about 0.2–0.45) reaches 3 : 1 in neither shade. It takes whichever contrasts
+  more, and the 1.10 growth and the page carry the focus, as they do today.
+- **Everything else in this FR is unchanged:** one 3 dp line flush inside the edge, no glow, nothing outside, the
+  150 ms, the resting label. A dark poster looks exactly as it ships.
+- **The top-bar avatar does not probe.** It keeps `focusRing` (decision `7ea2a9a1`).
+- **Samsung (FR-11).** The same rule in `ravilo-screen`. The probe draws the loaded poster small onto a canvas and reads
+  its band. If the browser refuses the pixels (a cross-origin image taints the canvas), or the read throws, the tile
+  keeps the shipped ring, `#8e82ff`. The deeper line is one extra class, with aurora's literal `#6b5cff`, on the tile's
+  `::after` ring. Nothing here is beyond the Chromium 49 floor.
+- **Verification:**
+  - A unit test of the decision: a near-white band → `ringDeep`, a near-black band → `focusRing`, and a mid-tone band
+    → the higher-contrast one, in every theme.
+  - A contrast test: every theme's `ringDeep` is ≥ 3 : 1 on `#ebe7dd`.
+  - A test that the probe runs once per bitmap.
+  - QA photographs a light poster and a dark one, focused, in midnight and noir, on Android TV and the lab Tizen
+    emulator.
 
 ### FR-8 — No control is white at rest on the TV
 
