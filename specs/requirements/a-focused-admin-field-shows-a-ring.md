@@ -15,9 +15,8 @@ Drawn in round DEB-11440 (`design/incoming/2026-12-28-admin-three-marks/`: `mark
 The rules below are that round's `:where(.m3-fb)` rules, with the `:where()` and the still-picture class `.rnd-f`
 dropped. The round's `rnd-*` classes are canvas scaffolding and promote to nothing.
 
-The look is option **B**, the round's recommendation. It is the owner's decision `37a1dc5c` (bundle `0473aa21`,
-open until 2027-01-04). If no answer has come by then, B is built as written here. If he picks A instead, FR-1's and
-FR-2's `box-shadow` becomes `0 0 0 3px var(--hi-soft)` through a dated amendment here, before the build.
+The look is option **B**, the round's recommendation. The owner picked B on 2026-12-28 (decision `37a1dc5c`, bundle
+`0473aa21`), so the requirements below are built as written.
 
 ## Requirements
 

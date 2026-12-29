@@ -93,3 +93,65 @@ labels' colour. No Kotlin, no backend, no wire.
 the prod admin's Dashboard, in both themes, the computed `color` of a `.ov-fix.k-here` and of a `.ov-fix.k-info`
 row is as above. A Dashboard with no *For information* row at the time is fine: FR-5 is then checked on the
 stylesheet.
+
+## Amendment — 2026-12-29 (DEB-11446): a placeholder, a hovered lineup row, the bad badge on a wash, and the light bad edge
+
+Rannvá's contrast check in the three-marks round (DEB-11440, report of 2026-12-28) found four shipped colours below
+their floor, outside that round's scope. None needs a new look: each is a measured value in an existing rule. They
+join this file because it is where the admin's inks are decided. Text floor 4.5 : 1; an edge is non-text, 3 : 1.
+
+Measured composited as drawn: a field is `--fill-2` (`#20242f` dark, `#f3f5fa` light); a `.card` is `--card-bg` over
+`--bg` (`#282c39` dark, `#fbfbfd` light); the lineup's hover tint and the unavailable row's `--bad` 10 % wash lie
+over that card, and `.badge.bad`'s own `--bad-soft` tint lies over the wash. Dark / light:
+
+| What | Rule today | Today | After |
+|---|---|---|---|
+| A field's placeholder | none: the browser's `#757575` | **3.36** / **4.22** | 5.95 / 5.47 |
+| `--ink-soft` on a hovered lineup row | `.lineup tr:hover td { background: var(--hi-soft) }` (16 %) | **4.42** / 4.80 | 4.64 / 5.03 |
+| `.badge.bad` on the unavailable row's wash | `#ff8a7e` / `#ad3528` (FR-1) | **4.26** / 4.87 | 5.05 / 4.87 |
+| `--bad` as a field's or card's edge | `var(--bad)` (`#ff6f61`) | 5.68 / **2.50** | 5.68 / 5.80 |
+
+**FR-7 — A placeholder is drawn in `--ink-soft`.** `design/app/wf.css` gains, after the `.input, .select` rules,
+`::placeholder { color: var(--ink-soft); opacity: 1; }`. It is global because the admin is the only page that loads
+`wf.css`, and every field that shows a placeholder (`.input`, the lineup's inputs, `.code-inputs`) then reads the
+same. The `opacity: 1` undoes Firefox's own placeholder fade. On `--fill` (`#262a37` / `#ffffff`) it is 5.49 / 5.96.
+It is the same ink `.input.ph`, the drawn placeholder, already uses.
+
+**FR-8 — A hovered lineup row is tinted at 12 %.** `.lineup tr:hover td` draws `rgba(123,110,240,.12)` instead of
+`var(--hi-soft)`, in both themes. The `--hi-soft` token does not change, because chips, segments and selected rows
+use it under `--acc-ink`, which passes. The row still visibly answers the pointer: it is the accent at three
+quarters of its old strength. B11's dashed rule on a hidden row (147, DEB-8330) still outranks this rule.
+
+**FR-9 — The bad badge on the unavailable row is lighter in dark.** `.lineup tr.removed .badge.bad { color: #ffa29c; }`
+in the dark theme: 5.05 : 1 on the wash, the TV's red label colour (DEB-11504). A light-theme rule,
+`[data-theme="light"] .lineup tr.removed .badge.bad`, keeps FR-1's `#ad3528` so the dark value never reaches light.
+It covers the phone's card (B7, *No longer in Jellyfin*) and, after DEB-8330, the same badge on the desktop row
+(B11). FR-1's shared `#ff8a7e` is unchanged everywhere else.
+
+**FR-10 — In light, a bad edge is `#ad3528`.** FR-1's light bad ink becomes the light bad edge, 5.80 : 1 on a field
+and 6.12 on a card. In `design/app/wf.css`:
+- `[data-theme="light"] .field .input.rec-bad { border-color: #ad3528; }`, after the shipped `.field .input.rec-bad`
+  rule. Its `--bad-soft` halo stays.
+- `[data-theme="light"] .sch .input.bad, [data-theme="light"] .sch .select.bad { border-color: #ad3528; }`, after the
+  shipped `.sch` rule.
+- Inside the phone block, after B7's `.lineup tr.removed` card rule,
+  `[data-theme="light"] .lineup tr.removed { border-color: #ad3528; }`. The desktop's solid rule is B11's own and
+  already uses `#ad3528`.
+
+The dark theme keeps `var(--bad)` on every edge. The `--bad` token does not change (FR-1's reason still holds).
+
+**FR-11 — Fences.** `scripts/check-mobile-css.sh` gains three `wf.css` checks: the FR-7 `::placeholder` rule, the
+FR-9 dark badge rule, and the FR-10 `.field .input.rec-bad` light rule, labelled *Admin inks at their floor
+(DEB-11446)*. The shipped `.field .input.rec-bad {` check stays.
+
+**Order.** This builds after DEB-8259 (which edits the `.input` focus and `.sch .bad` lines) and DEB-8330 (which
+edits the lineup's row rules), so the three do not collide in `wf.css`.
+
+No Kotlin, no backend, no wire, no wording. Nothing else changes colour.
+
+**Verification.** `scripts/check-mobile-css.sh` passes, and fails with any FR-11 rule removed. In a desktop browser at
+1280, both themes: the computed `color` of a Settings field's `::placeholder` is `--ink-soft`; a hovered lineup row's
+`td` background is `rgba(123, 110, 240, 0.12)`; a Settings field marked invalid has `border-color` `rgb(173, 53, 40)`
+in light. At 412 on the Live TV lineup, an unavailable card's *No longer in Jellyfin* is `rgb(255, 162, 156)` in
+dark and its edge `rgb(173, 53, 40)` in light. A lineup with no unavailable channel at the time is fine: FR-9 and the
+card edge are then checked on the stylesheet.

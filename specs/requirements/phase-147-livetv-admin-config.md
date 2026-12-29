@@ -225,9 +225,8 @@ closed here.
 This replaces the *"Not changed: the desktop's hidden-row fade"* line of the 2026-12-12 amendment.
 - Drawn in round DEB-11440 (`design/incoming/2026-12-28-admin-three-marks/`: `marks-round.css` §5 and `REPORT.md`).
   The rules below are its `:where(.m3-la)` rules, with the `:where()` dropped.
-- The look is option **A**, the round's recommendation. It is the owner's decision `c329ef17` (bundle `0473aa21`,
-  open until 2027-01-04). If no answer has come by then, A is built as written.
-- If he picks B (muted `--ink-soft` text and a grey logo), B11 is rewritten here before the build.
+- The look is option **A**, the round's recommendation. The owner picked A on 2026-12-28 (decision `c329ef17`, bundle
+  `0473aa21`), so B11 is built as written.
 
 **Measured** by the round, composited over the card: the shipped `.5` fade puts a hidden row's name at 4.07 : 1 (dark) and
 3.22 : 1 (light), and *Hidden* at 2.43 / 2.12. The `.55` fade on an unavailable row puts its name at 4.60 / 3.84. The floor

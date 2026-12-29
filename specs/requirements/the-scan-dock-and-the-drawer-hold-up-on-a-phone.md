@@ -19,10 +19,8 @@ Drawn in round DEB-11440 (`design/incoming/2026-12-28-admin-three-marks/`: `mark
 `REPORT.md`). The rules below are that round's `:where(.m3-da)` and `:where(.m3-wc)` rules, with the `:where()`
 dropped. The phone dock is the round's **A, starting collapsed**, and the drawer its option **c**.
 
-The dock is the owner's decision `2e237032` (bundle `0473aa21`, open until 2027-01-04). If no answer has come by
-then, the collapsed strip is built as written. If he picks the full strip, FR-3 is dropped. If he picks the corner
-pill, FR-2 and FR-3 are rewritten by a dated amendment here, before the build. The drawer (FR-5, FR-6) and the rise
-(FR-1) are not part of that decision.
+The owner picked the collapsed strip on 2026-12-28 (decision `2e237032`, bundle `0473aa21`), so FR-2 and FR-3 are
+built as written. The drawer (FR-5, FR-6) and the rise (FR-1) were not part of that decision.
 
 ## Requirements
 
