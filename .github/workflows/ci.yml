@@ -402,7 +402,7 @@ jobs:
   image:
     name: image (${{ matrix.name }})
     runs-on: ubuntu-24.04   # pinned (DEB-3837)
-    timeout-minutes: 90
+    timeout-minutes: 60   # DEB-11600: run 52492471959 had a checkout hang for 80 min; the slowest leg takes 30
     strategy:
       matrix:
         include:
@@ -440,7 +440,7 @@ jobs:
     name: image (${{ matrix.name }})
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04   # pinned (DEB-3837)
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       matrix:
         include:
@@ -504,10 +504,20 @@ jobs:
         # "Wait for the housekeeping" reports the result; build-fixtures.sh is the first thing that needs ffmpeg.
         run: |
           rm -f /tmp/apt-install.status
-          setsid nohup bash -c '
-            install() { sudo apt-get install -y --no-install-recommends ffmpeg mkvtoolnix; }
-            if install || { sudo apt-get update -qq && install; }; then echo 0; else echo 1; fi > /tmp/apt-install.status
-          ' >/tmp/apt-install.log 2>&1 &
+          # DEB-11600 — run 52492471959: the install without an update 404ed three packages on the mirror, and the one retry after
+          # `update` did not recover (status 1, job red). Three attempts, an update before each retry, apt's own retries and
+          # --fix-missing; the log keeps every attempt.
+          cat > /tmp/apt-install.sh <<'EOF'
+          install() { sudo apt-get -o Acquire::Retries=5 install -y --fix-missing --no-install-recommends ffmpeg mkvtoolnix; }
+          ok=1
+          install && ok=0
+          for _ in 2 3; do
+            [ "$ok" = 0 ] && break
+            sleep 5; sudo apt-get -o Acquire::Retries=5 update && install && ok=0
+          done
+          echo "$ok" > /tmp/apt-install.status
+          EOF
+          setsid nohup bash /tmp/apt-install.sh >/tmp/apt-install.log 2>&1 &
 
       # DEB-11600 — the images the `image` job built, byte for byte the ones `publish` pushes after this job is green.
       - name: Download the images
