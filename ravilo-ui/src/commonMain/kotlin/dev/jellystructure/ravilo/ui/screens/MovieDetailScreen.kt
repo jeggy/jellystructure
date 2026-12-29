@@ -117,6 +117,8 @@ fun MovieDetailScreen(
     // originalLanguage into Dest.Player for per-series remembered tracks + the "Dubbed" badge.
     onPlay: (MovieDetail) -> Unit,
     onRelatedSelect: (MediaCard) -> Unit,
+    /** DEB-11525 (DEB-11501 FR-10) — play one of the film's extras; the caller opens the player. */
+    onPlayExtra: (MovieDetail, dev.jellystructure.shared.tv.TvExtra) -> Unit = { _, _ -> },
     // R190 §A — OK on a cast/crew face; sourceTitle is this detail's own title (for the person
     // browse page's breadcrumb, FR-RV-PPL1-3). null = face stays inert (no call site opts in yet).
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)? = null,
@@ -172,6 +174,7 @@ fun MovieDetailScreen(
                     store.setContinueHidden(hide) { MusicToasts.show(t(if (hide) "toast.continue_removed" else "toast.continue_restored", lang)) }
                 },
                 onRelatedSelect = onRelatedSelect,
+                onPlayExtra = onPlayExtra,
                 onCastSelect = onCastSelect,
                 onGenreSelect = onGenreSelect,
                 returnTarget = store.returnTarget,
@@ -200,6 +203,7 @@ internal fun MovieDetailLoaded(
     /** DEB-5840 (FR-6) — the `⋯` item: true takes the film out of Continue Watching, false puts it back. */
     onContinueHidden: (Boolean) -> Unit = {},
     onRelatedSelect: (MediaCard) -> Unit,
+    onPlayExtra: (MovieDetail, dev.jellystructure.shared.tv.TvExtra) -> Unit = { _, _ -> },
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
     onGenreSelect: ((genres: List<String>, sourceTitle: String) -> Unit)?,
     displayName: String,
@@ -215,7 +219,7 @@ internal fun MovieDetailLoaded(
     if (drawsTitleTabs()) {
         MovieTabsLoaded(
             detail = detail, overlay = overlay, onPlay = onPlay, onMarkPlayed = onMarkPlayed, onMarkFavorite = onMarkFavorite, onMarkFavoriteFromMore = onMarkFavoriteFromMore,
-            onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onCastSelect = onCastSelect, onGenreSelect = onGenreSelect,
+            onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onPlayExtra = onPlayExtra, onCastSelect = onCastSelect, onGenreSelect = onGenreSelect,
             onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, onAnother = onAnother,
             anotherEntryFocus = anotherEntryFocus, onAnotherFocused = onAnotherFocused, returnTarget = returnTarget,
         )
@@ -223,7 +227,7 @@ internal fun MovieDetailLoaded(
     }
     MoviePhoneLoaded(
         detail = detail, overlay = overlay, onPlay = onPlay, onMarkPlayed = onMarkPlayed, onMarkFavorite = onMarkFavorite,
-        onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onCastSelect = onCastSelect, onGenreSelect = onGenreSelect,
+        onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onPlayExtra = onPlayExtra, onCastSelect = onCastSelect, onGenreSelect = onGenreSelect,
         onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, onAnother = onAnother,
         anotherEntryFocus = anotherEntryFocus, onAnotherFocused = onAnotherFocused, returnTarget = returnTarget,
     )

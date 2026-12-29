@@ -138,6 +138,8 @@ fun SeriesDetailScreen(
     onBack: () -> Unit,
     onPlay: (EpisodePlayContext) -> Unit,
     onRelatedSelect: (MediaCard) -> Unit,
+    /** DEB-11525 (DEB-11501 FR-10) — play one of the series' extras; the caller opens the player. */
+    onPlayExtra: (dev.jellystructure.shared.tv.SeriesDetail, dev.jellystructure.shared.tv.TvExtra) -> Unit = { _, _ -> },
     // R190 §A — see MovieDetailScreen's identical parameter doc.
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)? = null,
     // R221 §B — see MovieDetailScreen's identical parameter doc.
@@ -194,6 +196,7 @@ fun SeriesDetailScreen(
                     store.setContinueHidden(hide) { MusicToasts.show(t(if (hide) "toast.continue_removed" else "toast.continue_restored", lang)) }
                 },
                 onRelatedSelect = onRelatedSelect,
+                onPlayExtra = onPlayExtra,
                 onCastSelect = onCastSelect,
                 onGenreSelect = onGenreSelect,
                 displayName = displayName,
@@ -448,6 +451,7 @@ internal fun SeriesDetailLoaded(
     /** DEB-5840 (FR-6) — the `⋯` item: true takes the series out of Continue Watching, false puts it back. */
     onContinueHidden: (Boolean) -> Unit = {},
     onRelatedSelect: (MediaCard) -> Unit,
+    onPlayExtra: (dev.jellystructure.shared.tv.SeriesDetail, dev.jellystructure.shared.tv.TvExtra) -> Unit = { _, _ -> },
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
     onGenreSelect: ((genres: List<String>, sourceTitle: String) -> Unit)?,
     displayName: String,
@@ -466,7 +470,7 @@ internal fun SeriesDetailLoaded(
     if (drawsTitleTabs()) {
         SeriesTabsLoaded(
             wireDetail = wireDetail, overlay = overlay, onBack = onBack, onPlay = onPlay, onMarkEpisode = onMarkEpisode, onMarkGroup = onMarkGroup,
-            onMarkFavorite = onMarkFavorite, onMarkFavoriteFromMore = onMarkFavoriteFromMore, onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onCastSelect = onCastSelect,
+            onMarkFavorite = onMarkFavorite, onMarkFavoriteFromMore = onMarkFavoriteFromMore, onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onPlayExtra = onPlayExtra, onCastSelect = onCastSelect,
             onGenreSelect = onGenreSelect, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, onShuffle = onShuffle,
             onAnother = onAnother, anotherEntryFocus = anotherEntryFocus, onAnotherFocused = onAnotherFocused, returnTarget = returnTarget,
         )
@@ -474,7 +478,7 @@ internal fun SeriesDetailLoaded(
     }
     SeriesPhoneLoaded(
         wireDetail = wireDetail, overlay = overlay, onPlay = onPlay, onMarkEpisode = onMarkEpisode, onMarkGroup = onMarkGroup,
-        onMarkFavorite = onMarkFavorite, onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onCastSelect = onCastSelect,
+        onMarkFavorite = onMarkFavorite, onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onPlayExtra = onPlayExtra, onCastSelect = onCastSelect,
         onGenreSelect = onGenreSelect, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, onShuffle = onShuffle,
         onAnother = onAnother, anotherEntryFocus = anotherEntryFocus, onAnotherFocused = onAnotherFocused, returnTarget = returnTarget,
     )

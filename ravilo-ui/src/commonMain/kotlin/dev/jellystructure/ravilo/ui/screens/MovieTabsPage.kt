@@ -42,6 +42,7 @@ import dev.jellystructure.shared.tv.subtitleEntriesOf
 import dev.jellystructure.shared.tv.CardPlayState
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.MovieDetail
+import dev.jellystructure.shared.tv.TvExtra
 
 /**
  * DEB-9839 (DEB-10103) — the film page on the TV and the computer: the lean hero (no genres, flags, watched chip or *Watched* button),
@@ -58,6 +59,8 @@ internal fun MovieTabsLoaded(
     onMarkFavoriteFromMore: (Boolean) -> Unit = onMarkFavorite,
     onContinueHidden: (Boolean) -> Unit,
     onRelatedSelect: (MediaCard) -> Unit,
+    /** DEB-11525 (DEB-11501 FR-10) — OK on an extra's card: it plays in the normal player and Back returns here with that card focused. */
+    onPlayExtra: (MovieDetail, TvExtra) -> Unit = { _, _ -> },
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
     onGenreSelect: ((genres: List<String>, sourceTitle: String) -> Unit)?,
     onNavSelect: (Int) -> Unit,
@@ -83,6 +86,8 @@ internal fun MovieTabsLoaded(
     var lastButton by remember { mutableStateOf(playFR) }
     val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
+    val extraFRs = remember(detail.card.id, detail.extras.map { it.id }) { detail.extras.associate { it.id to FocusRequester() } }
+    val extraSections = rememberExtraSections(detail.extras, seriesName = null, seasons = null)
     val rowsBack = remember(detail.card.id) {
         returnTarget?.rows()?.let { back ->
             RowPlaces(back.cast?.takeIf { p -> detail.cast.any { it.id == p.tileId } }, back.related?.takeIf { p -> detail.related.any { it.id == p.tileId } })
@@ -100,12 +105,13 @@ internal fun MovieTabsLoaded(
     val aboutAny = detail.about?.let { dev.jellystructure.ravilo.ui.components.aboutRows(it, false).isNotEmpty() } == true
     var synopsisCut by remember(detail.card.id) { mutableStateOf(false) }
     val hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut
-    val tabs = titleTabs(series = false, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = hasDetails)
+    val tabs = titleTabs(series = false, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = hasDetails, hasExtras = detail.extras.isNotEmpty())
     var openTabState by remember(detail.card.id) {
         mutableStateOf(
             when (returnFocus?.first) {
                 is DetailReturnFocus.Cast -> TitleTab.CAST
                 is DetailReturnFocus.Related -> TitleTab.RELATED
+                is DetailReturnFocus.Extra -> TitleTab.EXTRAS
                 DetailReturnFocus.Genre -> TitleTab.DETAILS
                 else -> null
             },
@@ -130,6 +136,7 @@ internal fun MovieTabsLoaded(
         when (val f = returnFocus?.first) {
             is DetailReturnFocus.Cast -> requestFocusRetrying(scope, castFRs[f.personId] ?: playFR)
             is DetailReturnFocus.Related -> requestFocusRetrying(scope, relatedFRs[f.cardId] ?: playFR)
+            is DetailReturnFocus.Extra -> requestFocusRetrying(scope, extraFRs[f.extraId] ?: playFR)   // DEB-11525 (FR-10)
             DetailReturnFocus.Genre -> requestFocusRetrying(scope, if (detail.genres.isNotEmpty()) genreFR else playFR)
             else -> requestFocusRetrying(scope, playFR)
         }
@@ -228,6 +235,7 @@ internal fun MovieTabsLoaded(
                             TitleTab.RELATED -> enterGrid(detail.related.firstOrNull()?.let { relatedFRs[it.id] })
                             TitleTab.CAST -> enterGrid(castShown.firstOrNull()?.let { castFRs[it.id] })
                             TitleTab.DETAILS -> if (detail.genres.isNotEmpty()) runCatching { genreFR.requestFocus() } else detailsPaging.down()
+                            TitleTab.EXTRAS -> enterGrid(detail.extras.firstOrNull()?.let { extraFRs[it.id] })
                             TitleTab.EPISODES -> {}
                         }
                     },
@@ -250,6 +258,11 @@ internal fun MovieTabsLoaded(
                             genres = detail.genres, audio = detail.audioLanguages, subtitles = subtitleEntriesOf(detail.subtitleVariants, detail.subtitleLanguages),
                             watchedLine = null, about = detail.about, series = false, genreFR = genreFR, paging = detailsPaging, onUp = focusOpenTab,
                             onGenre = onGenreSelect?.let { cb -> { values: List<String> -> park(DetailReturnFocus.Genre); cb(values, detail.card.title) } },
+                        )
+                        TitleTab.EXTRAS -> ExtrasTab(
+                            sections = extraSections, requesters = extraFRs, onUp = focusOpenTab, window = LocalTitleBodyHeight.current,
+                            onFocused = {},
+                            onSelect = { extra -> park(DetailReturnFocus.Extra(extra.id)); onPlayExtra(detail, extra) },
                         )
                         TitleTab.EPISODES -> {}
                     }

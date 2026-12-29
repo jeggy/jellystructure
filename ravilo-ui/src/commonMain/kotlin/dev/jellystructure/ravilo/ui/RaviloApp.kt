@@ -400,6 +400,8 @@ internal sealed class Dest {
         val related: List<MediaCard>? = null,
         /** DEB-5841 (FR-5) — the film's backdrop for the after-film page; null when the play did not begin on the film's page. */
         val backdropUrl: String? = null,
+        /** DEB-11525 (DEB-11501 FR-10) — the title's name when this play is one of its extras (the player's context line); null for every other play. Client-side only. */
+        val extraOf: String? = null,
     ) : Dest()
     /** DEB-5841 (FR-1) — what opens in the player's place when a film ends; it holds no stream. No route of its own: a reload opens Home. */
     data class PostFilm(
@@ -2515,6 +2517,21 @@ fun RaviloApp(
         // bar and the player hand-off stay keyed on it, because a session can exist while the list is empty.
         val airplayAvailable by (platformAirPlay?.available ?: remember { MutableStateFlow(false) }).collectAsState()
         val castActive = if (castAppId != null || screensEnabled || airplayAvailable) castController else null
+        // DEB-11525 (DEB-11501 FR-10) — an extra plays in the normal player (or on the connected TV), as a film does: no segments, no next, no after-film page,
+        // and its title's name as the context line. [titleId] is the title's own remembered-tracks bucket; the title's own played state is never touched.
+        fun playExtra(extra: dev.jellystructure.shared.tv.TvExtra, titleId: String, titleName: String, posterUrl: String?, displayName: String) {
+            val art = resolveCastArt(apiClient.baseUrl, extra.imageUrl ?: posterUrl)
+            val facts = dev.jellystructure.shared.tv.CastCardFacts(posterUrl = posterUrl)
+            playOrAsk("film", extra.id, extra.title, kicker = titleName, artUrl = art, facts = facts) {
+                if (castActive?.connectedForVideo == true) {
+                    castActive.cast(itemId = extra.id, title = extra.title, kicker = titleName, artUrl = art, positionMs = null, lang = lang, facts = facts)
+                    push(Dest.Remote(displayName))
+                } else push(Dest.Player(
+                    extra.id, extra.title, kicker = titleName, displayName = displayName, seriesId = titleId, posterUrl = extra.imageUrl ?: posterUrl,
+                    nothingFollows = true, extraOf = titleName,
+                ))
+            }
+        }
         // R265 (FR-R265-7) — reconnect is a list, not a session: on app start and on every return to the
         // screen, the server's device list decides. A screen playing something THIS viewer started ⇒
         // link to it, and the mini bar shows its live position; none ⇒ nothing at all (R245's silent
@@ -3410,6 +3427,7 @@ fun RaviloApp(
                         ))
                     } },
                     onRelatedSelect = { openDetail(it, dest.displayName) },
+                    onPlayExtra = { d, extra -> playExtra(extra, d.card.id, d.card.title, d.card.posterUrl, dest.displayName) },   // DEB-11525 (FR-10)
                     onCastSelect = { person, sourceTitle -> openPersonBrowse(person, sourceTitle, dest.displayName) },
                     onGenreSelect = { genres, sourceTitle -> openGenreBrowse(genres, sourceTitle, dest.displayName) },
                     displayName = dest.displayName,
@@ -3466,6 +3484,7 @@ fun RaviloApp(
                         } else push(playerDestFor(first, dest.displayName, plan, 0))
                     },
                     onRelatedSelect = { openDetail(it, dest.displayName) },
+                    onPlayExtra = { d, extra -> playExtra(extra, d.card.id, d.card.title, d.card.posterUrl, dest.displayName) },   // DEB-11525 (FR-10)
                     onCastSelect = { person, sourceTitle -> openPersonBrowse(person, sourceTitle, dest.displayName) },
                     onGenreSelect = { genres, sourceTitle -> openGenreBrowse(genres, sourceTitle, dest.displayName) },
                     displayName = dest.displayName,
@@ -3524,6 +3543,7 @@ fun RaviloApp(
                         isFilm = dest.isFilm,
                         year = dest.year,   // DEB-10068 (FR-2) — the calm chrome's line under a film's logo
                         overview = dest.overview,   // DEB-10070 (DEB-9778 FR-6)
+                        contextLine = dest.extraOf,   // DEB-11525 (DEB-11501 FR-10)
                         onFilmEnded = if (dev.jellystructure.ravilo.ui.screens.filmEndOpensPage(
                                 dest.isFilm, dest.fromDownload,
                                 picksKnownEmpty = dest.related?.let { dev.jellystructure.ravilo.ui.screens.postFilmPicks(it, dest.itemId).isEmpty() } ?: false,

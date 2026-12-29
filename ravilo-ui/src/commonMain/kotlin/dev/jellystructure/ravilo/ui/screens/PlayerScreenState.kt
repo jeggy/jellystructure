@@ -83,7 +83,11 @@ internal data class PlayerScreenInputs(
  * PlayerScreen's note on the dex register cliff). [isFilm] is a play of a `MediaKind.MOVIE`. [onFilmEnded] is set only when
  * [filmEndOpensPage] says a finished film leaves for the after-film page, and null otherwise: then `skipCredits()` closes as before.
  */
-internal class FilmEnd(val isFilm: Boolean = false, val onFilmEnded: (() -> Unit)? = null, val year: Int? = null, val overview: String? = null)   // DEB-10068 (FR-2) — [year] is the calm chrome's line under a film's logo · DEB-10070 (FR-6) — [overview] is its paused card's synopsis
+internal class FilmEnd(
+    val isFilm: Boolean = false, val onFilmEnded: (() -> Unit)? = null, val year: Int? = null, val overview: String? = null,
+    /** DEB-11525 (DEB-11501 FR-10) — set when the play is one of a title's extras: the title's name, which the calm chrome shows as the context line in a film's year's place. */
+    val contextLine: String? = null,
+)   // DEB-10068 (FR-2) — [year] is the calm chrome's line under a film's logo · DEB-10070 (FR-6) — [overview] is its paused card's synopsis
 
 internal val LocalFilmEnd = androidx.compose.runtime.staticCompositionLocalOf { FilmEnd() }
 

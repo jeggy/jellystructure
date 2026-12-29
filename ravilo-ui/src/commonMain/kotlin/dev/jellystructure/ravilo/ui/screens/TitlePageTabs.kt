@@ -127,6 +127,7 @@ internal enum class TitleTab(val labelKey: String) {
     RELATED("section.related"),
     CAST("detail.cast"),
     DETAILS("detail.details"),
+    EXTRAS("xt.tab"),   // DEB-11525 (DEB-11501 FR-7)
 }
 
 /**
@@ -137,11 +138,12 @@ internal fun titlePageIsTenFoot(family: LayoutFamily, isWeb: Boolean): Boolean =
 
 /**
  * FR-5, FR-23 — a tab with nothing in it is not drawn; *Episodes* is always drawn on a series, and a film with no tab has no row. The order is
- * *Episodes · Details · Cast & Crew · More Like This* (a film starts at *Details*), on the phone too.
+ * *Episodes · Details · Extras · Cast & Crew · More Like This* (a film starts at *Details*), on the phone too.
  */
-internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean): List<TitleTab> = buildList {
+internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean, hasExtras: Boolean = false): List<TitleTab> = buildList {
     if (series) add(TitleTab.EPISODES)
     if (hasDetails) add(TitleTab.DETAILS)
+    if (hasExtras) add(TitleTab.EXTRAS)   // DEB-11525 (DEB-11501 FR-7) — after Details, only when the title has an extra
     if (hasCast) add(TitleTab.CAST)
     if (hasRelated) add(TitleTab.RELATED)
 }
@@ -172,6 +174,9 @@ internal object TitleTabsTags {
     const val ABOUT = "title-about"   // DEB-11360 (FR-29) — the phone's About column
     const val SYNOPSIS_FULL = "title-synopsis-full"
     const val STATUS = "title-status"
+    const val EXTRAS = "title-extras"   // DEB-11525 (DEB-11501 FR-7) — the open Extras tab
+    fun extra(id: String) = "title-extra-$id"
+    fun extrasHeading(section: Int) = "title-extras-heading-$section"
     const val GRID = "title-grid"   // FR-24 — the open More Like This or Cast & Crew grid
     const val FLAGS = "title-flags-line"   // FR-22
     const val BELOW = "title-below"   // the page-coloured column under the hero: tabs and the open tab

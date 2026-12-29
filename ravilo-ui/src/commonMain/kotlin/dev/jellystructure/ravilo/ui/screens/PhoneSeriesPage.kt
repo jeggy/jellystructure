@@ -59,6 +59,7 @@ internal fun SeriesPhoneLoaded(
     onMarkFavorite: (Boolean) -> Unit,
     onContinueHidden: (Boolean) -> Unit,
     onRelatedSelect: (MediaCard) -> Unit,
+    onPlayExtra: (dev.jellystructure.shared.tv.SeriesDetail, dev.jellystructure.shared.tv.TvExtra) -> Unit = { _, _ -> },
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
     onGenreSelect: ((genres: List<String>, sourceTitle: String) -> Unit)?,
     onNavSelect: (Int) -> Unit,
@@ -141,6 +142,7 @@ internal fun SeriesPhoneLoaded(
             is SeriesReturnFocus.Cast -> returnFocus.scroll
             is SeriesReturnFocus.Related -> returnFocus.scroll
             is SeriesReturnFocus.Genre -> returnFocus.scroll
+            is SeriesReturnFocus.Extra -> returnFocus.scroll
             is SeriesReturnFocus.Play -> returnFocus.scroll
             is SeriesReturnFocus.Episode -> returnFocus.scroll   // FR-26 — the page where its list was left
             else -> null
@@ -152,12 +154,15 @@ internal fun SeriesPhoneLoaded(
     val flagsAny = detail.audioLanguages.isNotEmpty() || detail.subtitleLanguages.isNotEmpty()
     val aboutAny = detail.about?.let { dev.jellystructure.ravilo.ui.components.aboutRows(it, true).isNotEmpty() } == true
     var synopsisCut by remember(detail.card.id) { mutableStateOf(false) }
-    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut)
+    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut, hasExtras = detail.extras.isNotEmpty())
+    val extraSections = rememberExtraSections(detail.extras, seriesName = detail.card.title, seasons = detail.seasons)
+    val extraFRs = remember(detail.card.id, detail.extras.map { it.id }) { detail.extras.associate { it.id to androidx.compose.ui.focus.FocusRequester() } }
     var openTabState by remember(detail.card.id) {
         mutableStateOf(
             when (returnFocus) {
                 is SeriesReturnFocus.Cast -> TitleTab.CAST
                 is SeriesReturnFocus.Related -> TitleTab.RELATED
+                is SeriesReturnFocus.Extra -> TitleTab.EXTRAS
                 is SeriesReturnFocus.Genre -> TitleTab.DETAILS
                 else -> TitleTab.EPISODES
             },
@@ -318,6 +323,10 @@ internal fun SeriesPhoneLoaded(
                         }
                     }
                 }
+                TitleTab.EXTRAS -> PhoneExtrasList(
+                    extraSections, extraFRs, onFocused = {},
+                    onSelect = { extra -> returnTarget?.remember(SeriesReturnFocus.Extra(selectedSeasonIdx, extra.id, here())); onPlayExtra(detail, extra) },
+                )
                 TitleTab.RELATED -> PhoneRelatedGrid(detail.related) { card ->
                     returnTarget?.remember(SeriesReturnFocus.Related(selectedSeasonIdx, card.id, here())); onRelatedSelect(card)
                 }

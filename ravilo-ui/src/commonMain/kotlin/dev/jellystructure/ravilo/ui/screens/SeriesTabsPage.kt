@@ -121,6 +121,8 @@ internal fun SeriesTabsLoaded(
     onMarkFavoriteFromMore: (Boolean) -> Unit = onMarkFavorite,
     onContinueHidden: (Boolean) -> Unit,
     onRelatedSelect: (MediaCard) -> Unit,
+    /** DEB-11525 (DEB-11501 FR-10) — OK on an extra's card: it plays in the normal player and Back returns here with that card focused. */
+    onPlayExtra: (dev.jellystructure.shared.tv.SeriesDetail, dev.jellystructure.shared.tv.TvExtra) -> Unit = { _, _ -> },
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
     onGenreSelect: ((genres: List<String>, sourceTitle: String) -> Unit)?,
     onNavSelect: (Int) -> Unit,
@@ -218,6 +220,8 @@ internal fun SeriesTabsLoaded(
     var lastButton by remember { mutableStateOf(openFR) }
     val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
+    val extraFRs = remember(detail.card.id, detail.extras.map { it.id }) { detail.extras.associate { it.id to FocusRequester() } }
+    val extraSections = rememberExtraSections(detail.extras, seriesName = detail.card.title, seasons = detail.seasons)
     val rowsBack = remember(detail.card.id) {
         returnTarget?.rows()?.let { back ->
             RowPlaces(back.cast?.takeIf { p -> detail.cast.any { it.id == p.tileId } }, back.related?.takeIf { p -> detail.related.any { it.id == p.tileId } })
@@ -234,12 +238,13 @@ internal fun SeriesTabsLoaded(
     val aboutAny = detail.about?.let { dev.jellystructure.ravilo.ui.components.aboutRows(it, true).isNotEmpty() } == true
     var synopsisCut by remember(detail.card.id) { mutableStateOf(false) }
     val hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut
-    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = hasDetails)
+    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = hasDetails, hasExtras = detail.extras.isNotEmpty())
     var openTabState by remember(detail.card.id) {
         mutableStateOf(
             when (returnFocus) {
                 is SeriesReturnFocus.Cast -> TitleTab.CAST
                 is SeriesReturnFocus.Related -> TitleTab.RELATED
+                is SeriesReturnFocus.Extra -> TitleTab.EXTRAS
                 is SeriesReturnFocus.Genre -> TitleTab.DETAILS
                 else -> TitleTab.EPISODES
             },
@@ -281,6 +286,7 @@ internal fun SeriesTabsLoaded(
             }
             is SeriesReturnFocus.Cast -> requestFocusRetrying(scope, castFRs[returnFocus.personId] ?: openFR)
             is SeriesReturnFocus.Related -> requestFocusRetrying(scope, relatedFRs[returnFocus.cardId] ?: openFR)
+            is SeriesReturnFocus.Extra -> requestFocusRetrying(scope, extraFRs[returnFocus.extraId] ?: openFR)   // DEB-11525 (FR-10)
             is SeriesReturnFocus.Genre -> requestFocusRetrying(scope, if (detail.genres.isNotEmpty()) genreFR else openFR)
             else -> requestFocusRetrying(scope, openFR)
         }
@@ -437,6 +443,7 @@ internal fun SeriesTabsLoaded(
                 onDown = {
                     when (openTab) {
                         TitleTab.EPISODES -> enterEpisodes()
+                        TitleTab.EXTRAS -> enterGrid(detail.extras.firstOrNull()?.let { extraFRs[it.id] })
                         TitleTab.RELATED -> enterGrid(detail.related.firstOrNull()?.let { relatedFRs[it.id] })
                         TitleTab.CAST -> enterGrid(castShown.firstOrNull()?.let { castFRs[it.id] })
                         TitleTab.DETAILS -> if (detail.genres.isNotEmpty()) runCatching { genreFR.requestFocus() } else detailsPaging.down()
@@ -520,6 +527,11 @@ internal fun SeriesTabsLoaded(
                         )
                     }
                 }
+                TitleTab.EXTRAS -> ExtrasTab(
+                    sections = extraSections, requesters = extraFRs, onUp = focusOpenTab, window = LocalTitleBodyHeight.current,
+                    onFocused = {},
+                    onSelect = { extra -> returnTarget?.remember(SeriesReturnFocus.Extra(selectedSeasonIdx, extra.id, ListScroll(0, 0))); onPlayExtra(detail, extra) },
+                )
                 TitleTab.RELATED -> RelatedGrid(
                     related = detail.related, requesters = relatedFRs, onUp = focusOpenTab, window = LocalTitleBodyHeight.current,
                     onFocused = { rowsLeft.related = it.id },

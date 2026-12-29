@@ -215,12 +215,20 @@ val generateRaviloStrings by tasks.registering {
         }
         out.append(")\n")
 
+        // DEB-11525 — a language is built from chunks of 250 entries, each its own function. One `mapOf` per language put all three
+        // languages' entries into the file's single static initializer, and the JVM refuses a method over 64 KB ("Method too large"):
+        // the table was about 1,400 keys × 3 languages, and 39 more keys crossed it. Insertion order is kept (buildMap is a LinkedHashMap).
         for (l in ordered) {
-            out.append("\nprivate val _${l.code.replace('-', '_')}: Map<String, String> = mapOf(\n")
-            for ((key, text) in l.strings) {
-                out.append("    ${kotlinLiteral(key)} to ${kotlinLiteral(text)},\n")
+            val id = l.code.replace('-', '_')
+            val chunks = l.strings.entries.chunked(250)
+            chunks.forEachIndexed { n, part ->
+                out.append("\nprivate fun _${id}_$n(): Map<String, String> = mapOf(\n")
+                for ((key, text) in part) out.append("    ${kotlinLiteral(key)} to ${kotlinLiteral(text)},\n")
+                out.append(")\n")
             }
-            out.append(")\n")
+            out.append("\nprivate val _$id: Map<String, String> = buildMap {\n")
+            for (n in chunks.indices) out.append("    putAll(_${id}_$n())\n")
+            out.append("}\n")
         }
 
         out.append("\ninternal val LOCALES: Map<String, Map<String, String>> = mapOf(\n")

@@ -52,12 +52,13 @@ class MovieDetailFocusTest {
         genres = listOf("Drama", "Comedy"),
     )
 
-    private fun render(target: DetailReturnTarget, opened: MutableList<String> = mutableListOf()) {
+    private fun render(target: DetailReturnTarget, opened: MutableList<String> = mutableListOf(), shown: MovieDetail = detail) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         rule.setContent {
             MovieDetailLoaded(
-                detail = detail, overlay = emptyMap(), onBack = {}, onPlay = { opened += "play" }, onMarkPlayed = {}, onMarkFavorite = {},
+                detail = shown, overlay = emptyMap(), onBack = {}, onPlay = { opened += "play" }, onMarkPlayed = {}, onMarkFavorite = {},
                 onRelatedSelect = { opened += "related:${it.id}" },
+                onPlayExtra = { _, e -> opened += "extra:${e.id}" },
                 onCastSelect = { p, _ -> opened += "cast:${p.id}" }, onGenreSelect = null,
                 displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null, onAnother = null,
                 returnTarget = target,
@@ -78,6 +79,24 @@ class MovieDetailFocusTest {
         render(target)
         focusedInsideText("Person 9")
         tab(TitleTab.CAST).assertExists()
+    }
+
+    /** DEB-11525 (DEB-11501 FR-10) — an extra played from the Extras tab: Back opens that tab with the card focused; a card the page no longer holds falls back to Play. */
+    private val withExtras = detail.copy(extras = (1..6).map { dev.jellystructure.shared.tv.TvExtra(id = "x$it", title = "Extra $it", kind = "featurette") })
+
+    @Test fun `an extra played and Back lands on its card with the Extras tab open`() {
+        val target = DetailReturnTarget()
+        target.remember(DetailReturnFocus.Extra("x5"), ListScroll(0, 0))
+        render(target, shown = withExtras)
+        focusedInsideText("Extra 5")
+        tab(TitleTab.EXTRAS).assertExists()
+    }
+
+    @Test fun `an extra the page no longer holds falls back to Play`() {
+        val target = DetailReturnTarget()
+        target.remember(DetailReturnFocus.Extra("gone"), ListScroll(0, 0))
+        render(target, shown = withExtras)
+        playFocused()
     }
 
     @Test fun `a related title opened and Back lands on that title`() {

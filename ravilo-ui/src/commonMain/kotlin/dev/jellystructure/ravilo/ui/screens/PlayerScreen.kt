@@ -1051,7 +1051,7 @@ private fun PlayerCalmChromeHost(s: PlayerScreenState) = with(s) {
     val volume = rememberCalmVolume()
     PlayerCalmChrome(
         colors = RaviloTheme.colors, itemTitle = itemTitle,
-        episodeLine = calmEpisodeLine(episodes != null, entry?.kicker, itemKicker, itemTitle, inputs.film.year),
+        episodeLine = inputs.film.contextLine ?: calmEpisodeLine(episodes != null, entry?.kicker, itemKicker, itemTitle, inputs.film.year),   // DEB-11525 (FR-10) — an extra's line is its title
         logoUrl = inputs.logoUrl, logoInk = inputs.logoInk, seriesName = inputs.seriesName,
         positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
         scrubbing = scrubbing, scrubPos = scrubPos, scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms) } },

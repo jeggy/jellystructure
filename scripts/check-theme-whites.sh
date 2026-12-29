@@ -26,6 +26,7 @@ ALLOWED="
   components/RaviloBottomNav.kt                 1
   components/RaviloButton.kt                    1   # DEB-11327 — a destructive TV button's label, white on its own fixed red fill (FR-2)
   components/ServerMessageHost.kt               1
+  screens/TitleExtras.kt                        4   # DEB-11525 — an extra's card, over its own picture or its surfaceVariant plate: the watched tick over badgeWatched, the progress track (white at 30 %), the hover scrim and the hover play disc's glyph, as Tile.kt's
   screens/PhoneTitleLists.kt                    1   # DEB-10872 — the watched tick over its own badgeWatched fill on an episode row's still (the card's, EpisodeCard.kt)
   components/SoftwareUpdate.kt                  5   # R386 — all on the accent's own fill: the buttons' labels, the switch's knob, the ready mark
   components/Tile.kt                            7

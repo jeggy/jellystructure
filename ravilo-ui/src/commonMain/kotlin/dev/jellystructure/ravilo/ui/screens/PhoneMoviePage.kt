@@ -46,6 +46,7 @@ internal fun MoviePhoneLoaded(
     onMarkFavorite: (Boolean) -> Unit,
     onContinueHidden: (Boolean) -> Unit,
     onRelatedSelect: (MediaCard) -> Unit,
+    onPlayExtra: (MovieDetail, dev.jellystructure.shared.tv.TvExtra) -> Unit = { _, _ -> },
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
     onGenreSelect: ((genres: List<String>, sourceTitle: String) -> Unit)?,
     onNavSelect: (Int) -> Unit,
@@ -81,12 +82,15 @@ internal fun MoviePhoneLoaded(
     val flagsAny = detail.audioLanguages.isNotEmpty() || detail.subtitleLanguages.isNotEmpty()
     val aboutAny = detail.about?.let { dev.jellystructure.ravilo.ui.components.aboutRows(it, false).isNotEmpty() } == true
     var synopsisCut by remember(detail.card.id) { mutableStateOf(false) }
-    val tabs = titleTabs(series = false, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut)
+    val tabs = titleTabs(series = false, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut, hasExtras = detail.extras.isNotEmpty())
+    val extraSections = rememberExtraSections(detail.extras, seriesName = null, seasons = null)
+    val extraFRs = remember(detail.card.id, detail.extras.map { it.id }) { detail.extras.associate { it.id to androidx.compose.ui.focus.FocusRequester() } }
     var openTabState by remember(detail.card.id) {
         mutableStateOf(
             when (returnFocus?.first) {
                 is DetailReturnFocus.Cast -> TitleTab.CAST
                 is DetailReturnFocus.Related -> TitleTab.RELATED
+                is DetailReturnFocus.Extra -> TitleTab.EXTRAS
                 DetailReturnFocus.Genre -> TitleTab.DETAILS
                 else -> null
             },
@@ -165,6 +169,10 @@ internal fun MoviePhoneLoaded(
         content = { tab ->
             when (tab) {
                 TitleTab.RELATED -> PhoneRelatedGrid(detail.related) { card -> park(DetailReturnFocus.Related(card.id)); onRelatedSelect(card) }
+                TitleTab.EXTRAS -> PhoneExtrasList(
+                    extraSections, extraFRs, onFocused = {},
+                    onSelect = { extra -> park(DetailReturnFocus.Extra(extra.id)); onPlayExtra(detail, extra) },
+                )
                 TitleTab.CAST -> PhoneCastList(
                     detail.cast.distinctPeople(),
                     onCastSelect?.let { cb -> { person -> park(DetailReturnFocus.Cast(person.id)); cb(person, detail.card.title) } },
