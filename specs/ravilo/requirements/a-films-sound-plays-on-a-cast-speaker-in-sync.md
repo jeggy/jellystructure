@@ -1503,6 +1503,107 @@ Cast controls. Pause from the phone's notification while the film plays: within 
 ring, and its time is within 1 s of the speaker's. Play from the notification: both play, in sync. Pause on the TV, play
 from the notification: both play. Stop from the notification: FR-7's question. The TV's `SOUND:` lines for each.
 
+## Amendment 2026-12-29 (DEB-11488): a server restart never silences the speaker, and a sound that dies says so
+
+Task: DEB-11488. The owner, 2026-12-28 23:13 Danish time, on the Stue TV with the film's sound on the Stue speaker: *"after a
+long while it just stopped playing any audio, while the video was continuing. After I just switched the audio to 'This TV'
+and over to 'Stue' again, then it works all good."*
+
+**What happened, read in the prod logs and the code (not on a device).**
+- **The trigger was a deploy.** Prod's backend was recreated at 22:12:54–22:13:03 UTC. The proxy's log has the speaker
+  asking for the sound's next segment four times in two seconds (22:12:59.7 → 22:13:01.6), each answered 502 (backend
+  down), and nothing more from it: it gave up 1.5 s before the backend was back. The owner re-picked the speaker at
+  22:13:41 (a new `POST /api/tv/sound`, locked 5.2 s later). The episode had played 16 minutes; the evening's speaker had
+  played for about 90.
+- **The receiver gave up at once.** A sound LOAD (`interceptSoundForTv`) gets none of the playback config a film's LOAD
+  gets, so Shaka runs its defaults on it: about 10 s buffered ahead (the segment asked for was 10 s past the place heard)
+  and a retry budget of about two seconds. Any outage of the server longer than that is a fatal Shaka error, and CAF
+  unloads the media: the speaker is silent at once, with sound still in its buffer.
+- **The receiver then told the TV the film had ended.** `MEDIA_FINISHED` with `endedReason` `ERROR` is reported on the
+  sync channel as `FINISHED` (`SyncState.ofCafFinished`), and the receiver keeps answering pings.
+- **The TV believed it and ran the picture on alone, muted.** The engine takes any `FINISHED` as the end with no check of
+  where the film stands; `RemoteClockRenderer.isEnded()` turns true, so ExoPlayer runs the picture on its own clock. The
+  TV's own sound stays off (it comes back only in `playOnTvAt`). The pongs keep the link alive, a stall needs `BUFFERING`,
+  and FR-24 stands down once `finished` is set, so FR-7's drop never came. Re-picking the speaker minted a new sound and a
+  new engine, which is why it fixed it.
+
+This broke two promises already made: FR-6's *the picture never runs on with no sound for more than a frame* and FR-7's
+*the receiver stops → the film pauses and the TV asks*. The same holes are open to any fatal error on the speaker (a
+Wi-Fi drop to the server, a segment that never comes), and to every deploy while a film's sound plays on a speaker. A
+deploy never waits for a viewer gap, so the speaker must ride it out.
+
+This amends FR-4, FR-5, FR-7 and FR-13. **The wire does not change:** the receiver reports only states every TV already
+reads, and FR-21 gains three `cause` words (a string, never an enum). The receiver ships with the backend, so FR-25 and
+FR-26 reach every installed TV app, old ones included, at the next deploy; FR-27 needs a TV app release.
+
+### FR-25 — The speaker holds two minutes of sound and rides out a server restart
+
+On a sound-for-a-TV LOAD the receiver configures its player for the sound's own case, not Shaka's defaults:
+- **Buffer ahead: 120 s** (`bufferingGoal`), and 10 s behind. The stream is 192 kb/s stereo, so that is under 3 MB, inside
+  any speaker's quota. A restart of the server, which takes about ten seconds, is then never heard.
+- **Retries: for at least 60 s** on a segment or the playlist, with backoff (for example 500 ms doubling, 8 attempts,
+  20 s timeout each), before Shaka calls it fatal.
+- The TV's lock, sync and delay are untouched: the buffer is ahead of the place heard and changes nothing about
+  what is heard when.
+
+### FR-26 — A sound that fails on the speaker is a stall, and the receiver asks for it again
+
+In the sound-for-a-TV mode only, a fatal error on the receiver (Shaka's, CAF's `ERROR`, or `MEDIA_FINISHED` with
+`endedReason` `ERROR`):
+- is reported on the sync channel as **`BUFFERING`** at the last place heard, never as `FINISHED` and never as `PAUSED`.
+  The TV already holds the picture for that (FR-7's stall), and an older TV app does the same;
+- is followed by the receiver loading the same sound URL again at the last place heard, after 1 s, then 2 s, then every
+  5 s, for as long as the sync channel stays armed. Its first `PLAYING` after that is an ordinary stall's end: the TV
+  re-locks and sound and picture resume together (FR-6, FR-7);
+- never ends the mode by itself. FR-7's 10 s bounds it from the TV's side: past that the TV drops, pauses, asks, and sends
+  `stop`, and the receiver stops trying.
+- `FINISHED` is reported only for an end that is the stream's own (`endedReason` `END_OF_STREAM`) or a `stop`.
+- **Logging (FR-13), on the receiver's log channel:** `SOUND: the sound failed at <pos> ms (<error>); asking again in <s> s
+  (attempt <n>)` and `SOUND: the sound plays again at <pos> ms after <ms> ms`.
+
+### FR-27 — The TV never runs its picture on a speaker that is not playing
+
+The TV checks what the speaker says, not only that it answers. While the film plays with its sound on a speaker:
+- **A `FINISHED` before the end is a drop.** A `FINISHED` while the film stands more than 30 s before the sound's
+  `duration_ms` is FR-7's drop with the cause `ended_early`: the film pauses at the place the speaker reached and the TV
+  asks. It is never taken as the end, and the picture never runs on by itself. DEB-9924's end rule stands for a `FINISHED`
+  inside the last 30 s.
+- **No position while the speaker still answers is a stall.** Positions come every 200 ms while the speaker plays
+  (FR-4). If none has come for 2 s while pongs still answer, the TV treats it as `BUFFERING` (FR-7's stall: the picture
+  holds; 10 s more is a drop with the cause `no_position`). A `PLAYING` position ends it as a stall ends. FR-5's 30 s
+  keep-last-lock stays only for the case where the pongs stop too (the link, not the speaker).
+- **A position that stands still is a stall.** `PLAYING` reports whose position moves less than 0.5 s across 2 s of the
+  receiver's time are a stall, and 10 s of that is a drop with the cause `position_frozen`. Today that case drops the lock
+  on every report and holds the picture for ever with no question.
+- **The picture never runs muted.** If the speaker's clock ends (`RemoteClockRenderer` ended) while the film has not, the
+  film pauses there and FR-7's question comes; the TV's own sound is not left off under a picture that runs on its own
+  clock.
+- **Reports (FR-21).** The three drops are `kind` `dropped` with the causes above. Wire additive: three new strings in a
+  string field.
+- **Logging (FR-13):** `SOUND: Stue finished at <pos> ms, <ms> ms before the end; drop (ended_early)`,
+  `SOUND: no position from Stue for 2 s (pongs answer); stall`, `SOUND: Stue's position stands at <pos> ms; stall`.
+
+### CI (this amendment)
+
+- **Receiver** (`:ravilo-cast` or `shared`, `jsTest`/`commonTest` for the pure parts): the sound LOAD's player config
+  carries a 120 s buffering goal and a retry policy whose summed delays reach 60 s; the sync state for `MEDIA_FINISHED`
+  `ERROR` in the sound mode is `BUFFERING`, for `END_OF_STREAM` `FINISHED`, for `INTERRUPTED` nothing; the retry schedule
+  is 1 s, 2 s, then 5 s, and stops when disarmed.
+- **TV** (`:ravilo-ui:testDebugUnitTest --tests '*SpeakerSound*'`): a locked sound whose speaker reports `FINISHED` 10 min
+  before `duration_ms` gives a drop (`ended_early`) and a pause at its place, not the end; one inside the last 30 s gives
+  the end as before (DEB-9924's tests pass); pongs with no position for 2 s give a stall, and 12 s give a drop
+  (`no_position`); pongs and positions both stopping still keep the lock for 30 s (FR-5); `PLAYING` reports frozen at one
+  position give a stall then a drop (`position_frozen`); a stall followed by `PLAYING` re-locks. At least one fails on the
+  code before the change.
+
+### On-device proof (QA)
+
+An Android TV with a film's sound on a Cast speaker, a long play, and a restart of a **lab** backend (never prod's) the
+TV is signed in to, mid-film: no gap is heard, the picture never stops, and the TV's log has no drop. Then the lab
+backend held down for 3 minutes: the picture holds within 2 s of the sound stopping, FR-7's question comes, *Try again*
+after the backend is back plays both in sync. The TV's and the receiver's `SOUND:` lines for each, and the proxy's
+segment requests.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
@@ -1522,3 +1623,5 @@ from the notification: both play. Stop from the notification: FR-7's question. T
 8. **Viewers teach the default:** FR-17 (DEB-9814). *Blocked by 6 and 7.* *Built 2026-12-24, see Slice 8 as built.*
 9. **The speaker's queue:** FR-19, the end gap (DEB-9867). *Blocks 6.* *Amended 2026-12-22 (DEB-9924): the gap is
    read at the end's PAUSED report. Slice 6 waits for that build and its leg F′.*
+10. **Riding out a restart:** FR-25 and FR-26 on the receiver (reach every TV at the next deploy), FR-27 on the TV
+   (DEB-11488). One piece; the receiver half first if it is split.
