@@ -134,7 +134,7 @@ test("My List opens from the avatar and shows the Android TV empty line (DEB-465
   await expect(page.locator("#profile-menu.on")).toBeVisible();
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".browse-empty")).toHaveText("Add a title with + My List on its page.");
+  await expect(page.locator(".browse-empty")).toHaveText("Add a title with ⋯ More › + My List on its page.");
   expect(calls).toEqual(["mylist"]);
   await page.keyboard.press("Escape");
   await expect(page.locator("#nav-profile.focused")).toBeVisible();

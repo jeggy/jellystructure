@@ -117,6 +117,8 @@ internal fun SeriesTabsLoaded(
     onMarkEpisode: (String, Boolean) -> Unit,
     onMarkGroup: (String, Boolean, List<String>) -> Unit,
     onMarkFavorite: (Boolean) -> Unit,
+    /** DEB-11497 (FR-30) — My List from *More*: the same write, then the *Added to / Removed from My List* note once it is saved. */
+    onMarkFavoriteFromMore: (Boolean) -> Unit = onMarkFavorite,
     onContinueHidden: (Boolean) -> Unit,
     onRelatedSelect: (MediaCard) -> Unit,
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
@@ -201,17 +203,19 @@ internal fun SeriesTabsLoaded(
     }
     val entryCardId = railGroups.getOrNull(railOpeningIndex(railGroups, overlay, resumeEpId, returnCardId, nf))?.first()?.id
 
+    // DEB-11497 (FR-30) — a series with nothing to play opens on More (My List was the first stop before it moved there).
+    val playTarget = seriesPlayTarget(detail.seasons, selectedSeasonIdx, resumeEpId)
     // ── focus requesters ──
     val tabFRs = remember { TitleTab.entries.associateWith { FocusRequester() } }
     val playFR = remember { FocusRequester() }
     val anotherFR = remember { FocusRequester() }
-    val myListFR = remember { FocusRequester() }
     val trailerFR = remember { FocusRequester() }
     val moreFR = remember { FocusRequester() }
     val navBarFR = remember { FocusRequester() }
     val shuffleFR = remember { FocusRequester() }
     val genreFR = remember { FocusRequester() }
-    var lastButton by remember { mutableStateOf(playFR) }
+    val openFR = if (playTarget != null) playFR else moreFR
+    var lastButton by remember { mutableStateOf(openFR) }
     val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
     val rowsBack = remember(detail.card.id) {
@@ -270,15 +274,15 @@ internal fun SeriesTabsLoaded(
             return@LaunchedEffect
         }
         when (returnFocus) {
-            is SeriesReturnFocus.Shuffle -> requestFocusRetrying(scope, if (hasShuffle) shuffleFR else playFR)
+            is SeriesReturnFocus.Shuffle -> requestFocusRetrying(scope, if (hasShuffle) shuffleFR else openFR)
             is SeriesReturnFocus.Episode -> {
                 val held = detail.seasons.getOrNull(selectedSeasonIdx)?.episodes?.any { it.id == returnFocus.cardId } == true
-                requestFocusRetrying(scope, if (held) returnCardFR else playFR)
+                requestFocusRetrying(scope, if (held) returnCardFR else openFR)
             }
-            is SeriesReturnFocus.Cast -> requestFocusRetrying(scope, castFRs[returnFocus.personId] ?: playFR)
-            is SeriesReturnFocus.Related -> requestFocusRetrying(scope, relatedFRs[returnFocus.cardId] ?: playFR)
-            is SeriesReturnFocus.Genre -> requestFocusRetrying(scope, if (detail.genres.isNotEmpty()) genreFR else playFR)
-            else -> requestFocusRetrying(scope, playFR)
+            is SeriesReturnFocus.Cast -> requestFocusRetrying(scope, castFRs[returnFocus.personId] ?: openFR)
+            is SeriesReturnFocus.Related -> requestFocusRetrying(scope, relatedFRs[returnFocus.cardId] ?: openFR)
+            is SeriesReturnFocus.Genre -> requestFocusRetrying(scope, if (detail.genres.isNotEmpty()) genreFR else openFR)
+            else -> requestFocusRetrying(scope, openFR)
         }
     }
 
@@ -290,7 +294,6 @@ internal fun SeriesTabsLoaded(
     val targetInProgress = resumeEpId?.let { overlay[it] }?.let { !it.played && it.resumeMs > 0 } == true
     val hasResume = overlayLoaded && resumeEpId != null && !startOverMode && (targetInProgress || seriesStarted(counted, overlay))
     val startOverNow = startOverMode && canStartOver
-    val playTarget = seriesPlayTarget(detail.seasons, selectedSeasonIdx, resumeEpId)
     val castDevice = castConnectedDeviceName()
     // FR-4 — Resume · S02E03 · 32 min left: the label, the code and the minutes; the minutes are the runtime × (1 − progress), rounded up.
     val resumeProgress: Float? = if (hasResume && targetInProgress && resumeEpId != null) {
@@ -317,12 +320,13 @@ internal fun SeriesTabsLoaded(
     }
     val favorite = overlay[detail.card.id]?.favorite == true
     val moreItem = continueMoreItem(overlay[detail.card.id])
-    // FR-28 — the row's composition: *Trailer* is the first row of *More* only when the row would hold six.
+    // FR-28, FR-30 — the row's composition: *My List* is not a button; it is the first row of *More*.
     val heroRow = seriesHeroButtons(
         hasPrimary = playTarget != null, another = onAnother != null, shuffle = hasShuffle,
-        trailer = detail.trailer != null, hasContinueItem = moreItem != null,
+        trailer = detail.trailer != null,
     )
     val moreRows = buildList {
+        add(MoreRow(TitleTabsTags.MORE_MY_LIST, if (favorite) "✓ ${str("detail.in_my_list")}" else "+ ${str("nav.my_list")}") { moreOpen = false; onMarkFavoriteFromMore(!favorite) })
         if (heroRow.trailerInMore) add(MoreRow(TitleTabsTags.MORE_TRAILER, "▷ ${str("action.trailer")}") { moreOpen = false; showTrailer = true })
         moreItem?.let { item ->
             add(MoreRow(TitleTabsTags.MORE_CONTINUE, str(item.labelKey)) { moreOpen = false; onContinueHidden(item.hide) })
@@ -341,7 +345,7 @@ internal fun SeriesTabsLoaded(
         backdropUrl = detail.card.backdropUrl ?: detail.card.posterUrl,
         topBar = { m ->
             Box(m) {
-                AppBar(navItems = navItems, activeNav = LocalTitlePageSection.current, onNavSelect = onNavSelect, navFR = navBarFR, onDown = { requestFocusRetrying(scope, playFR) }, onProfile = onProfile, onSearch = onSearch)
+                AppBar(navItems = navItems, activeNav = LocalTitlePageSection.current, onNavSelect = onNavSelect, navFR = navBarFR, onDown = { requestFocusRetrying(scope, openFR) }, onProfile = onProfile, onSearch = onSearch)
             }
         },
         band = {
@@ -407,25 +411,18 @@ internal fun SeriesTabsLoaded(
                     modifier = Modifier.testTag(TitleTabsTags.SHUFFLE), standsOnPicture = true, growOriginX = if (playTarget == null && onAnother == null) 0f else 0.5f,
                     onFocused = { lastButton = shuffleFR }, onUp = toBar, onDown = toTabs, onSelect = startShuffle,
                 )
-                RaviloButton(
-                    label = if (favorite) str("detail.in_my_list") else "+ ${str("nav.my_list")}",
-                    focusRequester = if (playTarget == null) playFR else myListFR, style = ButtonStyle.GHOST,
-                    leading = if (favorite) { tint -> CheckGlyph(tint, 16.dp) } else null,
-                    modifier = Modifier.testTag(TitleTabsTags.MY_LIST), standsOnPicture = true,
-                    growOriginX = if (playTarget == null && onAnother == null && SeriesHeroButton.SHUFFLE !in heroRow.buttons) 0f else 0.5f,
-                    onFocused = { lastButton = if (playTarget == null) playFR else myListFR }, onUp = toBar, onDown = toTabs,
-                    onSelect = { onMarkFavorite(!favorite) },
-                )
                 if (SeriesHeroButton.TRAILER in heroRow.buttons) RaviloButton(
                     label = "▷ ${str("action.trailer")}", focusRequester = trailerFR, style = ButtonStyle.GHOST,
                     modifier = Modifier.widthIn(min = 130.dp).testTag(TitleTabsTags.TRAILER), standsOnPicture = true,
                     onFocused = { lastButton = trailerFR }, onUp = toBar, onDown = toTabs, onSelect = { showTrailer = true },
                 )
-                // FR-4 — a series with no Continue Watching item has no More at all (unless Trailer moved into it, FR-28).
+                // FR-30 — More is on every page (it always holds My List); the ⋯ is the button's leading glyph, 8 dp before the word, as Shuffle's is.
                 val moreWord = str("action.more")
                 if (SeriesHeroButton.MORE in heroRow.buttons) RaviloButton(
-                    label = "⋯ $moreWord", focusRequester = moreFR, style = ButtonStyle.GHOST,
+                    label = moreWord, focusRequester = moreFR, style = ButtonStyle.GHOST,
+                    leading = { tint -> dev.jellystructure.ravilo.ui.components.DotsGlyph(tint, 16.dp) },
                     modifier = Modifier.widthIn(min = 120.dp).anchoredTo(anchor).testTag(TitleTabsTags.MORE).semantics { contentDescription = moreWord }, standsOnPicture = true,
+                    growOriginX = if (playTarget == null && onAnother == null && SeriesHeroButton.SHUFFLE !in heroRow.buttons && SeriesHeroButton.TRAILER !in heroRow.buttons) 0f else 0.5f,
                     onFocused = { lastButton = moreFR }, onUp = toBar, onDown = toTabs, onSelect = { moreOpen = true },
                 )
             }

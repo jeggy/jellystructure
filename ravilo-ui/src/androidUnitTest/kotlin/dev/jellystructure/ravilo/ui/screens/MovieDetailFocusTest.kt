@@ -144,12 +144,12 @@ class MovieDetailFocusTest {
 
     // ── DEB-9839 (DEB-10103) — the film in tabs ───────────────────────────────────────────────────────
 
-    private fun renderFilm(d: MovieDetail, overlay: Map<String, CardPlayState> = emptyMap(), played: MutableList<Boolean> = mutableListOf(), hidden: MutableList<Boolean> = mutableListOf(), section: Int = -1) {
+    private fun renderFilm(d: MovieDetail, overlay: Map<String, CardPlayState> = emptyMap(), played: MutableList<Boolean> = mutableListOf(), hidden: MutableList<Boolean> = mutableListOf(), favorites: MutableList<Boolean> = mutableListOf(), section: Int = -1) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         rule.setContent {
             androidx.compose.runtime.CompositionLocalProvider(dev.jellystructure.ravilo.ui.LocalTitlePageSection provides section) {
             MovieDetailLoaded(
-                detail = d, overlay = overlay, onBack = {}, onPlay = {}, onMarkPlayed = { played += it }, onMarkFavorite = {},
+                detail = d, overlay = overlay, onBack = {}, onPlay = {}, onMarkPlayed = { played += it }, onMarkFavorite = {}, onMarkFavoriteFromMore = { favorites += it },
                 onContinueHidden = { hidden += it },
                 onRelatedSelect = {}, onCastSelect = { _, _ -> }, onGenreSelect = null,
                 displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null, onAnother = null,
@@ -247,23 +247,27 @@ class MovieDetailFocusTest {
         tab(TitleTab.CAST).assertIsFocused()
     }
 
-    @Test fun `FR-15 — Down from My List is the open tab, and Up returns to My List, the button focus last left`() {
+    @Test fun `FR-15 FR-30 — Down from More is the open tab, and Up returns to More, the button focus last left`() {
         renderFilm(detail)
         press(Key.DirectionRight)
-        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()   // FR-30: no My List button, so Play · More
+        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertDoesNotExist()
         press(Key.DirectionDown)
         tab(TitleTab.DETAILS).assertIsFocused()
         press(Key.DirectionUp)
-        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
     }
 
-    @Test fun `FR-15 — More opens Mark Watched, Back closes the panel and focus returns to More`() {
+    @Test fun `FR-15 FR-30 — More opens on + My List, Down is Mark Watched, Back closes the panel and focus returns to More`() {
         val played = mutableListOf<Boolean>()
         renderFilm(detail, played = played)
-        press(Key.DirectionRight); press(Key.DirectionRight)   // My List, More (no trailer on this fixture)
+        press(Key.DirectionRight)   // More (no trailer on this fixture)
         rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
         press(Key.Enter)
         rule.onNodeWithTag(TitleTabsTags.MORE_PANEL, useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag(TitleTabsTags.MORE_MY_LIST, useUnmergedTree = true).assertIsFocused()
+        rule.onNodeWithText("+ My List", useUnmergedTree = true).assertExists()
+        press(Key.DirectionDown)
         rule.onNodeWithTag(TitleTabsTags.MORE_MARK, useUnmergedTree = true).assertIsFocused()
         rule.onNodeWithText("Mark Watched", useUnmergedTree = true).assertExists()
         press(Key.Back)
@@ -275,9 +279,11 @@ class MovieDetailFocusTest {
     @Test fun `FR-4 — More holds Mark Watched, which writes at once, and Remove from Continue Watching when the playstate gives one`() {
         val played = mutableListOf<Boolean>(); val hidden = mutableListOf<Boolean>()
         renderFilm(detail, overlay = mapOf("film" to CardPlayState(resumeMs = 600_000L, inContinue = true)), played = played, hidden = hidden)
-        press(Key.DirectionRight); press(Key.DirectionRight)
+        press(Key.DirectionRight)
         rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
         press(Key.Enter)
+        rule.onNodeWithTag(TitleTabsTags.MORE_MY_LIST, useUnmergedTree = true).assertIsFocused()
+        press(Key.DirectionDown)
         rule.onNodeWithTag(TitleTabsTags.MORE_MARK, useUnmergedTree = true).assertIsFocused()
         rule.onNodeWithTag(TitleTabsTags.MORE_CONTINUE, useUnmergedTree = true).assertExists()
         press(Key.DirectionDown)
@@ -287,6 +293,33 @@ class MovieDetailFocusTest {
         assertEquals(listOf(true), played)
         rule.onNodeWithTag(TitleTabsTags.MORE_PANEL, useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+    }
+
+    @Test fun `FR-30 — OK on + My List sets the favourite, closes the panel and leaves focus on More, and the next open reads In My List`() {
+        val favorites = mutableListOf<Boolean>()
+        renderFilm(detail, favorites = favorites)
+        press(Key.DirectionRight); press(Key.Enter)
+        rule.onNodeWithTag(TitleTabsTags.MORE_MY_LIST, useUnmergedTree = true).assertIsFocused()
+        press(Key.Enter)
+        assertEquals(listOf(true), favorites)
+        rule.onNodeWithTag(TitleTabsTags.MORE_PANEL, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+    }
+
+    @Test fun `FR-30 — a film in My List reads In My List in More, and OK takes it out`() {
+        val favorites = mutableListOf<Boolean>()
+        renderFilm(detail, overlay = mapOf("film" to CardPlayState(favorite = true)), favorites = favorites)
+        press(Key.DirectionRight); press(Key.Enter)
+        rule.onNodeWithText("✓ In My List", useUnmergedTree = true).assertExists()
+        press(Key.Enter)
+        assertEquals(listOf(false), favorites)
+    }
+
+    @Test fun `FR-30 — the More button's dots are a leading glyph, its word is More`() {
+        renderFilm(detail)
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("⋯ More", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("More", useUnmergedTree = true).assertExists()
     }
 
     @Test fun `FR-4 — a watched film reads Play again, has no Watched chip, and More offers Mark Unwatched`() {

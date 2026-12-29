@@ -165,6 +165,9 @@ fun MovieDetailScreen(
                 onPlay = onPlay,
                 onMarkPlayed = { played -> store.setPlayed(played) },
                 onMarkFavorite = { favorite -> store.setFavorite(favorite) },
+                onMarkFavoriteFromMore = { favorite ->
+                    store.setFavorite(favorite) { MusicToasts.show(t(if (favorite) "toast.my_list_added" else "toast.my_list_removed", lang)) }
+                },
                 onContinueHidden = { hide ->
                     store.setContinueHidden(hide) { MusicToasts.show(t(if (hide) "toast.continue_removed" else "toast.continue_restored", lang)) }
                 },
@@ -192,6 +195,8 @@ internal fun MovieDetailLoaded(
     onPlay: (MovieDetail) -> Unit,
     onMarkPlayed: (Boolean) -> Unit,
     onMarkFavorite: (Boolean) -> Unit,
+    /** DEB-11497 (FR-30) — My List from *More* on the tabbed layouts (the phone's button keeps [onMarkFavorite]): the write, then the note once saved. */
+    onMarkFavoriteFromMore: (Boolean) -> Unit = onMarkFavorite,
     /** DEB-5840 (FR-6) — the `⋯` item: true takes the film out of Continue Watching, false puts it back. */
     onContinueHidden: (Boolean) -> Unit = {},
     onRelatedSelect: (MediaCard) -> Unit,
@@ -209,7 +214,7 @@ internal fun MovieDetailLoaded(
     // DEB-9839 — every layout draws the page in tabs under a lean hero: the TV and the computer (DEB-10103), the phone in its own shape (DEB-10127, FR-18 to FR-20).
     if (drawsTitleTabs()) {
         MovieTabsLoaded(
-            detail = detail, overlay = overlay, onPlay = onPlay, onMarkPlayed = onMarkPlayed, onMarkFavorite = onMarkFavorite,
+            detail = detail, overlay = overlay, onPlay = onPlay, onMarkPlayed = onMarkPlayed, onMarkFavorite = onMarkFavorite, onMarkFavoriteFromMore = onMarkFavoriteFromMore,
             onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onCastSelect = onCastSelect, onGenreSelect = onGenreSelect,
             onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, onAnother = onAnother,
             anotherEntryFocus = anotherEntryFocus, onAnotherFocused = onAnotherFocused, returnTarget = returnTarget,

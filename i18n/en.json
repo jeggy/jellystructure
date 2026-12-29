@@ -523,6 +523,8 @@
   "toast.not_saved_offline": "Couldn't reach the server. Nothing was changed.",
   "toast.continue_removed": "Removed from Continue Watching",
   "toast.continue_restored": "Back in Continue Watching",
+  "toast.my_list_added": "Added to My List",
+  "toast.my_list_removed": "Removed from My List",
   "request.reason.not_allowed": "This profile can't request titles.",
   "request.reason.not_set_up": "Requests aren't available right now.",
   "request.reason.language": "That language can't be requested yet.",

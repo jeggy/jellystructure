@@ -161,6 +161,7 @@ internal object TitleTabsTags {
     const val TRAILER = "title-trailer"
     const val MORE = "title-more"
     const val MORE_PANEL = "title-more-panel"
+    const val MORE_MY_LIST = "title-more-my-list"   // DEB-11497 (FR-30) — My List as the first row of More
     const val MORE_MARK = "title-more-mark"
     const val MORE_CONTINUE = "title-more-continue"
     const val MORE_TRAILER = "title-more-trailer"   // DEB-10861 (FR-28) — Trailer as the first row of More when the row would hold six

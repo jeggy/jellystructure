@@ -498,6 +498,7 @@
     .tile-sub { font-size: 28px; color: #AEB4CB; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .detail-btn { font-size: 30px; font-weight: 650; padding: 16px 36px; margin: 0 16px 12px 0; border-radius: 20px; background: rgba(255,255,255,.14); color: #F3F4FB; text-shadow: none; }
     .detail-btn.primary { background: #3c2c8a; color: #fff; }
+    .detail-btn-glyph { margin-right: 16px; }   /* DEB-11497 (FR-30): the ⋯ stands 8 dp (16 stage px) before its word, as Android TV's leading glyph does */
     .detail-btn.primary.focused { color: #0a0c13; }
         .detail-btn.cur { box-shadow: inset 0 0 0 2px #7b6ef0; }
     /* DEB-11331 (DEB-11324 FR-1, FR-2, FR-10, FR-11) — a button in focus is the white face (the ::before layer above) with a dark label, grown 1.05 away from the

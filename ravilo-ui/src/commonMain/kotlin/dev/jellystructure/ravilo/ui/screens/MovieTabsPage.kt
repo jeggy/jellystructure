@@ -54,6 +54,8 @@ internal fun MovieTabsLoaded(
     onPlay: (MovieDetail) -> Unit,
     onMarkPlayed: (Boolean) -> Unit,
     onMarkFavorite: (Boolean) -> Unit,
+    /** DEB-11497 (FR-30) — My List from *More*: the same write, then the *Added to / Removed from My List* note once it is saved. */
+    onMarkFavoriteFromMore: (Boolean) -> Unit = onMarkFavorite,
     onContinueHidden: (Boolean) -> Unit,
     onRelatedSelect: (MediaCard) -> Unit,
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
@@ -74,7 +76,6 @@ internal fun MovieTabsLoaded(
     val tabFRs = remember { TitleTab.entries.associateWith { FocusRequester() } }
     val playFR = remember { FocusRequester() }
     val anotherFR = remember { FocusRequester() }
-    val myListFR = remember { FocusRequester() }
     val trailerFR = remember { FocusRequester() }
     val moreFR = remember { FocusRequester() }
     val navBarFR = remember { FocusRequester() }
@@ -152,8 +153,9 @@ internal fun MovieTabsLoaded(
     val progress = if (isResume && ps != null && runtimeMs > 0 && castDevice == null) (ps.resumeMs.toFloat() / runtimeMs).coerceIn(0f, 1f) else null
     val favorite = ps?.favorite == true
     val moreItem = continueMoreItem(ps)
-    // FR-4 — a film's More always holds Mark Watched / Unwatched, and the Continue Watching item when the playstate gives one.
+    // FR-4, FR-30 — a film's More holds My List first, then Mark Watched / Unwatched, and the Continue Watching item when the playstate gives one.
     val moreRows = buildList {
+        add(MoreRow(TitleTabsTags.MORE_MY_LIST, if (favorite) "✓ ${str("detail.in_my_list")}" else "+ ${str("nav.my_list")}") { moreOpen = false; onMarkFavoriteFromMore(!favorite) })
         add(MoreRow(TitleTabsTags.MORE_MARK, if (played) str("action.mark_unwatched") else str("action.mark_watched")) { moreOpen = false; onMarkPlayed(!played) })
         moreItem?.let { item -> add(MoreRow(TitleTabsTags.MORE_CONTINUE, str(item.labelKey)) { moreOpen = false; onContinueHidden(item.hide) }) }
     }
@@ -201,19 +203,14 @@ internal fun MovieTabsLoaded(
                     label = str("detail.another"), focusRequester = anotherFR, style = ButtonStyle.GHOST, modifier = Modifier.widthIn(min = 150.dp), standsOnPicture = true,
                     onFocused = { lastButton = anotherFR }, onUp = toBar, onDown = toTabs, onSelect = onAnother,
                 )
-                RaviloButton(
-                    label = if (favorite) str("detail.in_my_list") else "+ ${str("nav.my_list")}", focusRequester = myListFR, style = ButtonStyle.GHOST,
-                    leading = if (favorite) { tint -> CheckGlyph(tint, 16.dp) } else null,
-                    modifier = Modifier.testTag(TitleTabsTags.MY_LIST), standsOnPicture = true,
-                    onFocused = { lastButton = myListFR }, onUp = toBar, onDown = toTabs, onSelect = { onMarkFavorite(!favorite) },
-                )
                 if (detail.trailer != null) RaviloButton(
                     label = "▷ ${str("action.trailer")}", focusRequester = trailerFR, style = ButtonStyle.GHOST,
                     modifier = Modifier.widthIn(min = 130.dp).testTag(TitleTabsTags.TRAILER), standsOnPicture = true,
                     onFocused = { lastButton = trailerFR }, onUp = toBar, onDown = toTabs, onSelect = { showTrailer = true },
                 )
                 RaviloButton(
-                    label = "⋯ $moreWord", focusRequester = moreFR, style = ButtonStyle.GHOST,
+                    label = moreWord, focusRequester = moreFR, style = ButtonStyle.GHOST,
+                    leading = { tint -> dev.jellystructure.ravilo.ui.components.DotsGlyph(tint, 16.dp) },
                     modifier = Modifier.widthIn(min = 120.dp).anchoredTo(anchor).testTag(TitleTabsTags.MORE).semantics { contentDescription = moreWord }, standsOnPicture = true,
                     onFocused = { lastButton = moreFR }, onUp = toBar, onDown = toTabs, onSelect = { moreOpen = true },
                 )

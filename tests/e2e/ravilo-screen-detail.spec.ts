@@ -167,8 +167,9 @@ test.describe("DEB-4660 — a title's page on the Samsung TV (FR-7)", () => {
     await expect(label(page, "detail-play")).toHaveText("Play");
     await expect(label(page, "detail-play")).toHaveClass(/focused/);          // focus lands on the primary action
     await expect(page.locator("#detail-start-over")).toHaveCount(0);          // Start over only with a resume point
-    await expect(label(page, "detail-list")).toHaveText("+ My List");
-    await expect(label(page, "detail-more")).toHaveText("⋯ More");           // DEB-9839 FR-4: Mark Watched moved into More
+    await expect(page.locator("#detail-list")).toHaveCount(0);                // DEB-11497 FR-30: My List is More's first row, not a button
+    await expect(label(page, "detail-more")).toHaveText("⋯More");             // the ⋯ is its own glyph span, 16 px before the word
+    expect(await page.locator("#detail-more .detail-btn-glyph").evaluate((e) => getComputedStyle(e).marginRight)).toBe("16px");   // FR-30: 8 dp on the 1920 stage
     await expect(page.locator("#detail-watched")).toHaveCount(0);
     await expect(page.locator("#shell-body .detail-cast")).toContainText("Someone");   // DEB-5631 (FR-7 amended): the page's one cast entry, in the only tab it has
     await expect(page.locator("#shell-body")).not.toContainText(/play on/i);            // and still no cast button (a TV never shows one)
@@ -203,31 +204,41 @@ test.describe("DEB-4660 — a title's page on the Samsung TV (FR-7)", () => {
     });
     await openPage(page);
     await page.keyboard.press("ArrowRight");
-    await expect(label(page, "detail-list")).toHaveClass(/focused/);
+    await expect(label(page, "detail-more")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");                                  // DEB-11497 (FR-30): More opens on + My List
+    await expect(label(page, "detail-more-row-0")).toHaveText("+ My List");
     await page.keyboard.press("Enter");
+    await expect(page.locator(".detail-more-panel")).toHaveCount(0);     // chosen: the panel closes at once, focus is back on More
+    await expect(label(page, "detail-more")).toHaveClass(/focused/);
     await expect.poll(() => seen.favorites.length).toBe(1);
     expect(seen.favorites[0]).toEqual({ item_id: "m1", favorite: true });
-    await expect(label(page, "detail-list")).toHaveText("+ My List");   // still the old state while the server thinks
+    await page.keyboard.press("Enter");
+    await expect(label(page, "detail-more-row-0")).toHaveText("+ My List");   // still the old state while the server thinks
+    await page.keyboard.press("Escape");
     release();
-    await expect(label(page, "detail-list")).toHaveText("✓ In My List");
+    await page.keyboard.press("Enter");
+    await expect(label(page, "detail-more-row-0")).toHaveText("✓ In My List");
 
     await page.keyboard.press("Enter");
     await expect.poll(() => seen.favorites.length).toBe(2);
     expect(seen.favorites[1]).toEqual({ item_id: "m1", favorite: false });
     await expect.poll(() => calls).toBe(2);
-    await expect(label(page, "detail-list")).toHaveText("✓ In My List");   // refused: unchanged
-    await expect(label(page, "detail-list")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+    await expect(label(page, "detail-more-row-0")).toHaveText("✓ In My List");   // refused: unchanged
+    await page.keyboard.press("Escape");
+    await expect(label(page, "detail-more")).toHaveClass(/focused/);
   });
 
   test("Mark watched is in More and is the server's answer: Play Again, and the panel then offers Mark Unwatched (DEB-9839 FR-4)", async ({ page }) => {
     const seen = await boot(page, { playstate: { m1: state({ resume_ms: 600_000 }) } });
     await openPage(page);
     await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
     await expect(label(page, "detail-more")).toHaveClass(/focused/);
     await page.keyboard.press("Enter");
-    await expect(label(page, "detail-more-row-0")).toHaveClass(/focused/);       // the panel opens on its first row
-    await expect(label(page, "detail-more-row-0")).toHaveText("Mark Watched");
+    await expect(label(page, "detail-more-row-0")).toHaveClass(/focused/);       // the panel opens on its first row, + My List (DEB-11497 FR-30)
+    await expect(label(page, "detail-more-row-0")).toHaveText("+ My List");
+    await page.keyboard.press("ArrowDown");
+    await expect(label(page, "detail-more-row-1")).toHaveText("Mark Watched");
     await page.keyboard.press("Enter");
     await expect.poll(() => seen.played.length).toBe(1);
     expect(seen.played[0]).toMatchObject({ item_id: "m1", played: true });
@@ -235,7 +246,7 @@ test.describe("DEB-4660 — a title's page on the Samsung TV (FR-7)", () => {
     await expect(page.locator(".detail-more-panel")).toHaveCount(0);            // chosen: the panel closes, focus is back on More
     await expect(label(page, "detail-more")).toHaveClass(/focused/);
     await page.keyboard.press("Enter");
-    await expect(label(page, "detail-more-row-0")).toHaveText("Mark Unwatched");
+    await expect(label(page, "detail-more-row-1")).toHaveText("Mark Unwatched");
     await page.keyboard.press("Escape");                                         // Back closes the panel first
     await expect(page.locator(".detail-more-panel")).toHaveCount(0);
     await expect(label(page, "detail-more")).toHaveClass(/focused/);
@@ -289,6 +300,21 @@ test.describe("DEB-4660 — a title's page on the Samsung TV (FR-7)", () => {
     await page.keyboard.press("Enter");
     await waitForAvplayCall(page, "open");
     expect(seen.starts.map((s) => s.item_id)).toEqual(["s1e1"]);
+  });
+
+  test("a series' row is Play and More, and More holds only + My List (DEB-11497 FR-30)", async ({ page }) => {
+    const seen = await boot(page, { series: seriesDetail() });
+    await openPage(page);
+    await expect(page.locator("#detail-list")).toHaveCount(0);
+    await page.keyboard.press("ArrowRight");
+    await expect(label(page, "detail-more")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+    await expect(label(page, "detail-more-row-0")).toHaveText("+ My List");
+    await expect(page.locator(".detail-more-panel .detail-pop-row")).toHaveCount(1);   // Mark Watched is a film's row
+    await page.keyboard.press("Enter");
+    await expect.poll(() => seen.favorites.length).toBe(1);
+    await expect(page.locator(".detail-more-panel")).toHaveCount(0);
+    await expect(label(page, "detail-more")).toHaveClass(/focused/);
   });
 
   test("a series with the first episode watched and no pointer offers the first unwatched one", async ({ page }) => {
@@ -957,7 +983,7 @@ test.describe("DEB-5852 FR-4 — a title's page wears Android TV's colours", () 
     expect(focused.color).toBe("rgb(10, 12, 19)");                                        // faceInk
     expect(face).toMatchObject({ opacity: "1", background: "rgb(255, 255, 255)" });       // the white face arrives as one layer's opacity
     await page.keyboard.press("ArrowRight");
-    await expect(page.locator("#detail-list")).toHaveClass(/focused/);
+    await expect(page.locator("#detail-more")).toHaveClass(/focused/);
     await page.waitForTimeout(350);
     const rest = await css(page, "#detail-play");
     expect(rest).toMatchObject({ background: "rgb(60, 44, 138)", image: "none", color: "rgb(255, 255, 255)" });
@@ -968,13 +994,13 @@ test.describe("DEB-5852 FR-4 — a title's page wears Android TV's colours", () 
     await boot(page);
     await openPage(page);
     await page.keyboard.press("ArrowRight");                                              // the second button, a secondary
-    await expect(page.locator("#detail-list")).toHaveClass(/focused/);
+    await expect(page.locator("#detail-more")).toHaveClass(/focused/);
     await page.waitForTimeout(350);
     const look = (selector: string) => page.locator(selector).evaluate(e => {
       const s = getComputedStyle(e), after = getComputedStyle(e, "::after"), before = getComputedStyle(e, "::before");
       return { shadow: s.boxShadow, border: s.borderTopWidth, outline: s.outlineStyle, afterContent: after.content, beforeBg: before.backgroundColor, beforeOpacity: before.opacity, color: s.color, transform: s.transform, rest: s.backgroundColor };
     });
-    const focused = await look("#detail-list");
+    const focused = await look("#detail-more");
     expect(focused).toMatchObject({ shadow: "none", border: "0px", afterContent: "none", beforeBg: "rgb(255, 255, 255)", beforeOpacity: "1", color: "rgb(10, 12, 19)" });
     expect(focused.transform).toBe("matrix(1.05, 0, 0, 1.05, 0, 0)");
     const resting = await look("#detail-play");

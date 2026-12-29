@@ -388,7 +388,7 @@ fun BrowseScreen(
                         }
                         EmptyState(
                             str("browse.mylist_empty_title"),
-                            body = str("browse.mylist_empty_hint", mapOf("button" to "+ ${str("nav.my_list")}")),
+                            body = str("browse.mylist_empty_hint", mapOf("button" to "⋯ ${str("action.more")} › + ${str("nav.my_list")}")),
                             modifier = Modifier.weight(1f).onFocusChanged { emptyHasFocus = it.hasFocus },
                             action = EmptyAction(str("browse.mylist_browse_films"), browseFilmsFR) { onNavSelect(MOVIES_NAV_INDEX) },
                         )

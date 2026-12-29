@@ -201,14 +201,14 @@ class MovieDetailStore(
 
     /** Bug fix — "My List": the button existed with no write-through behind it at all. Same
      *  read-after-write pattern as [setPlayed]. */
-    fun setFavorite(favorite: Boolean) {
+    fun setFavorite(favorite: Boolean, onSaved: () -> Unit = {}) {
         val id = currentId ?: return
         scope.optimisticToggle(
             pendingToggles, "favorite:$id", _playstateOverlay, listOf(id),
             optimistic = { (it ?: CardPlayState()).copy(favorite = favorite) },
             write = { apiClient.setFavorite(id, favorite)?.let { mapOf(id to it.keepingContinueFrom(_playstateOverlay.value[id])) } },
             onFailed = onWriteFailed,
-            onServer = {},
+            onServer = { onSaved() },
         )
     }
 
@@ -369,14 +369,14 @@ class SeriesDetailStore(
 
     /** Bug fix — "My List": My List/Favorite is series-level, not per-episode — always writes
      *  [currentId] (the series' own id), same read-after-write pattern as [setEpisodePlayed]. */
-    fun setFavorite(favorite: Boolean) {
+    fun setFavorite(favorite: Boolean, onSaved: () -> Unit = {}) {
         val id = currentId ?: return
         scope.optimisticToggle(
             pendingToggles, "favorite:$id", _playstateOverlay, listOf(id),
             optimistic = { (it ?: CardPlayState()).copy(favorite = favorite) },
             write = { apiClient.setFavorite(id, favorite)?.let { mapOf(id to it.keepingContinueFrom(_playstateOverlay.value[id])) } },
             onFailed = onWriteFailed,
-            onServer = {},
+            onServer = { onSaved() },
         )
     }
 

@@ -187,6 +187,9 @@ fun SeriesDetailScreen(
                 onMarkEpisode = { epId, played -> store.setEpisodePlayed(epId, played) },
                 onMarkGroup = { epId, played, ids -> store.setEpisodePlayed(epId, played, ids) },
                 onMarkFavorite = { favorite -> store.setFavorite(favorite) },
+                onMarkFavoriteFromMore = { favorite ->
+                    store.setFavorite(favorite) { MusicToasts.show(t(if (favorite) "toast.my_list_added" else "toast.my_list_removed", lang)) }
+                },
                 onContinueHidden = { hide ->
                     store.setContinueHidden(hide) { MusicToasts.show(t(if (hide) "toast.continue_removed" else "toast.continue_restored", lang)) }
                 },
@@ -440,6 +443,8 @@ internal fun SeriesDetailLoaded(
     /** R179 §C.1 — a multi-episode card's toggle: the entry episode and every id in the card's group. */
     onMarkGroup: (String, Boolean, List<String>) -> Unit = { id, played, _ -> onMarkEpisode(id, played) },
     onMarkFavorite: (Boolean) -> Unit,
+    /** DEB-11497 (FR-30) — My List from *More* on the tabbed layouts (the phone's button keeps [onMarkFavorite]): the write, then the note once saved. */
+    onMarkFavoriteFromMore: (Boolean) -> Unit = onMarkFavorite,
     /** DEB-5840 (FR-6) — the `⋯` item: true takes the series out of Continue Watching, false puts it back. */
     onContinueHidden: (Boolean) -> Unit = {},
     onRelatedSelect: (MediaCard) -> Unit,
@@ -461,7 +466,7 @@ internal fun SeriesDetailLoaded(
     if (drawsTitleTabs()) {
         SeriesTabsLoaded(
             wireDetail = wireDetail, overlay = overlay, onBack = onBack, onPlay = onPlay, onMarkEpisode = onMarkEpisode, onMarkGroup = onMarkGroup,
-            onMarkFavorite = onMarkFavorite, onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onCastSelect = onCastSelect,
+            onMarkFavorite = onMarkFavorite, onMarkFavoriteFromMore = onMarkFavoriteFromMore, onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onCastSelect = onCastSelect,
             onGenreSelect = onGenreSelect, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, onShuffle = onShuffle,
             onAnother = onAnother, anotherEntryFocus = anotherEntryFocus, onAnotherFocused = onAnotherFocused, returnTarget = returnTarget,
         )

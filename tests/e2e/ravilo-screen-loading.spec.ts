@@ -276,9 +276,11 @@ test.describe("DEB-4893 — a title's page (FR-20)", () => {
 
     // A redraw after a write-through is drawn from what the page holds: no fade.
     await page.keyboard.press("ArrowRight");
-    await expect(page.locator("#detail-list")).toHaveClass(/focused/);
-    await page.keyboard.press("Enter");
-    await expect(page.locator("#detail-list")).toHaveText("✓ In My List");
+    await expect(page.locator("#detail-more")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");                                  // DEB-11497 (FR-30): More opens on + My List
+    await page.keyboard.press("Enter");                                  // chosen: the panel closes and the server's answer redraws the page
+    await expect(page.locator("#detail-more")).toHaveClass(/focused/);
+    await expect(page.locator(".detail-more-panel")).toHaveCount(0);
     expect((await animationOf(page.locator("#shell-body .detail"))).name).toBe("none");
   });
 

@@ -538,6 +538,8 @@
   "toast.not_saved_offline": "Kundi ikki røkka til servaran. Einki er broytt.",
   "toast.continue_removed": {"text": "Tikið burtur úr Halt fram at síggja", "note": "DEB-5840 FR-7 — draft Faroese, review before release."},
   "toast.continue_restored": {"text": "Aftur í Halt fram at síggja", "note": "DEB-5840 FR-7 — draft Faroese, review before release."},
+  "toast.my_list_added": "Lagt afturat Mín listi",
+  "toast.my_list_removed": "Tikið úr Mín listi",
   "request.reason.not_allowed": {
     "text": "Hendan vangin kann ikki biðja um titlar.",
     "note": "DEB-5835 (FR-8) — a Request the profile may not make. Draft — the shipped table wins wherever a string already exists."

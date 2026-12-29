@@ -304,7 +304,7 @@ class SeriesDetailFocusTest {
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
         shuffle().assertDoesNotExist()
         press(Key.DirectionRight)
-        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()   // FR-28: no Shuffle in the row
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()   // FR-28, FR-30: no Shuffle in the row, and More where My List was
         press(Key.DirectionLeft)
         press(Key.DirectionDown)
         tab(TitleTab.EPISODES).assertIsFocused()
@@ -383,7 +383,7 @@ class SeriesDetailFocusTest {
         row.assertIsFocused()
     }
 
-    @Test fun `FR-28 — 14 seasons, Right from the primary reaches Shuffle fully inside the window (TV), and the row is Resume, Shuffle, My List`() {
+    @Test fun `FR-28 — 14 seasons, Right from the primary reaches Shuffle fully inside the window (TV), and the row is Resume, Shuffle, More`() {
         val d = series(14, 2, shuffle = true)
         render(d, watched(d, upToSeason = 0))
         press(Key.DirectionRight)
@@ -392,7 +392,8 @@ class SeriesDetailFocusTest {
         val node = shuffle().fetchSemanticsNode()
         kotlin.test.assertTrue(node.positionInRoot.x + node.size.width <= root, "Shuffle ends inside the window")
         press(Key.DirectionRight)
-        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertDoesNotExist()
     }
 
     // ── R138 / R232 / R201 — the overlay landing late, and the last season ─────────────────────────
@@ -626,6 +627,40 @@ class SeriesDetailFocusTest {
         render(d, overlay)
         rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertExists()
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
+    }
+
+    // DEB-11497 (FR-30) — My List is More's first row; More is on every page.
+    @Test fun `FR-30 — More opens on + My List with the Continue Watching item under it, and Back lands on More`() {
+        val d = series(2, 6, shuffle = false)
+        val overlay = watched(d, upToSeason = 0) + ("series" to CardPlayState(inContinue = true, continueEpisodeId = "s2e1"))
+        render(d, overlay)
+        press(Key.DirectionRight)
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+        press(Key.Enter)
+        rule.onNodeWithTag(TitleTabsTags.MORE_MY_LIST, useUnmergedTree = true).assertIsFocused()
+        rule.onNodeWithText("+ My List", useUnmergedTree = true).assertExists()
+        press(Key.DirectionDown)
+        rule.onNodeWithTag(TitleTabsTags.MORE_CONTINUE, useUnmergedTree = true).assertIsFocused()
+        press(Key.Back)
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+    }
+
+    @Test fun `FR-30 — a series with no Continue Watching item still has More, and it holds only My List`() {
+        val d = series(2, 6, shuffle = false)
+        render(d, watched(d, upToSeason = 0))
+        press(Key.DirectionRight)
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+        press(Key.Enter)
+        rule.onNodeWithTag(TitleTabsTags.MORE_MY_LIST, useUnmergedTree = true).assertIsFocused()
+        rule.onNodeWithTag(TitleTabsTags.MORE_CONTINUE, useUnmergedTree = true).assertDoesNotExist()
+        press(Key.DirectionDown)
+        rule.onNodeWithTag(TitleTabsTags.MORE_MY_LIST, useUnmergedTree = true).assertIsFocused()
+    }
+
+    @Test fun `FR-30 — a series with nothing to play opens with focus on More`() {
+        val d = series(0, 0, shuffle = false)
+        render(d, mapOf("series" to CardPlayState()))
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
     }
 
     @Test fun `DEB-10240 — a series in Continue Watching, an episode of Season 1, the player, Back lands on that card and not on More`() {

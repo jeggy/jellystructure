@@ -223,7 +223,7 @@ internal class ScreenBrowse(
             if (kind == "mylist" && total == 0) {
                 pageNode.appendChild(node("p", "browse-empty").also {
                     it.textContent = t("browse.mylist_empty_hint", ScreenLanguage.lang,
-                        mapOf("button" to "+ ${ScreenLanguage.t("nav.my_list")}"))
+                        mapOf("button" to "⋯ ${ScreenLanguage.t("action.more")} › + ${ScreenLanguage.t("nav.my_list")}"))
                 })
             }
             if (seed != null && total == 0) {

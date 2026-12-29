@@ -278,7 +278,8 @@ internal class ScreenDetail(
         when (element.getAttribute("data-action")) {
             "play" -> play(startOver = false)
             "start-over" -> play(startOver = true)
-            "list" -> write { api.setFavorite(id, overlay[id]?.favorite != true)?.let { mapOf(id to it) } }
+            // DEB-11497 (FR-30) — My List is More's first row: the list closes at once and the server's answer redraws the word. The app has no note surface.
+            "list" -> { closePopup(MORE_ID); write { api.setFavorite(id, overlay[id]?.favorite != true)?.let { mapOf(id to it) } } }
             // FR-4 — a film's Mark Watched lives in More: the list closes at once and the server's answer redraws the word.
             "watched" -> { closePopup(MORE_ID); write { api.setPlayed(id, overlay[id]?.played != true) } }
             "watched-ep" -> element.getAttribute("data-episode-id")?.let(::toggleEpisode)
@@ -1007,9 +1008,9 @@ internal class ScreenDetail(
     }
 
     /**
-     * FR-4 — the buttons, each with a word: the primary one (a series: *Resume · S02E03 · 32 min left*, with a thin progress line inside; a
-     * film: as it was), *My List* / *In My List*, and on a film *More*. A series has no *More* here: it holds only the Continue Watching
-     * item and the trailer, and this app has neither.
+     * FR-4, DEB-11497 (FR-30) — the buttons, each with a word: the primary one (a series: *Resume · S02E03 · 32 min left*, with a thin progress
+     * line inside; a film: as it was) and *More*, on a film and a series alike. *More* holds *+ My List* / *✓ In My List* first and on a film
+     * *Mark Watched* after it; the Continue Watching item and the trailer are not here, this app has neither.
      */
     private fun actions(m: MovieDetail?, s: SeriesDetail?): HTMLElement {
         val row = node("div", "detail-actions")
@@ -1048,19 +1049,21 @@ internal class ScreenDetail(
             }
             row.appendChild(button("detail-play", "play", label, primary = true, progress = progress))
         }
-        row.appendChild(button("detail-list", "list", if (state?.favorite == true) "✓ ${t("detail.in_my_list", ScreenLanguage.lang)}" else "+ ${t("nav.my_list", ScreenLanguage.lang)}"))
-        if (m != null) {
-            val wrap = node("div", "detail-more-wrap")
-            wrap.appendChild(button(MORE_ID, "more-open", "⋯ ${t("action.more", ScreenLanguage.lang)}"))
-            if (popup == POPUP_MORE) {
-                val list = node("div", "detail-popup detail-more-panel")
+        val wrap = node("div", "detail-more-wrap")
+        // FR-30 — the ⋯ is a glyph of its own, 16 px (8 dp) before the word, as the Android TV's button draws it.
+        wrap.appendChild(button(MORE_ID, "more-open", t("action.more", ScreenLanguage.lang), glyph = "⋯"))
+        if (popup == POPUP_MORE) {
+            val list = node("div", "detail-popup detail-more-panel")
+            val inList = state?.favorite == true
+            list.appendChild(popupRow("${MORE_ROW_PREFIX}0", "list", if (inList) "✓ ${t("detail.in_my_list", ScreenLanguage.lang)}" else "+ ${t("nav.my_list", ScreenLanguage.lang)}"))
+            if (m != null) {
                 val played = state?.played == true
                 val word = if (played) t("action.mark_unwatched", ScreenLanguage.lang) else t("action.mark_watched", ScreenLanguage.lang)
-                list.appendChild(popupRow("${MORE_ROW_PREFIX}0", "watched", word))
-                wrap.appendChild(list)
+                list.appendChild(popupRow("${MORE_ROW_PREFIX}1", "watched", word))
             }
-            row.appendChild(wrap)
+            wrap.appendChild(list)
         }
+        row.appendChild(wrap)
         return row
     }
 
@@ -1274,9 +1277,10 @@ internal class ScreenDetail(
     }
 
     /** A worded button of the hero. [progress] is the thin line inside a primary one (a title being resumed), a fraction of its width. */
-    private fun button(elementId: String, action: String, text: String, primary: Boolean = false, row: String = "actions", progress: Float? = null): HTMLElement {
+    private fun button(elementId: String, action: String, text: String, primary: Boolean = false, row: String = "actions", progress: Float? = null, glyph: String? = null): HTMLElement {
         val cls = (if (primary) "shell-target detail-btn primary" else "shell-target detail-btn") + (if (progress != null) " has-progress" else "")
-        val b = label("div", cls, text)
+        val b = label("div", cls, if (glyph == null) text else "")
+        if (glyph != null) { b.appendChild(label("span", "detail-btn-glyph", glyph)); b.appendChild(document.createTextNode(text)) }
         b.id = elementId
         b.setAttribute("data-row", row)
         b.setAttribute("data-action", action)
