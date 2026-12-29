@@ -24,7 +24,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#/settings?tab=connections");
     await page.reload();
     await setTheme(page, theme);
-    const field = page.locator(".set-section.tab-show input.input:visible").first();
+    const field = page.locator("#ravilo-web-url");
     await expect(field).toBeVisible({ timeout: 15_000 });
     const hi = await page.evaluate(() => {
       const p = document.createElement("i");
