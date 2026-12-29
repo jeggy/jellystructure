@@ -226,7 +226,7 @@ fun SeerrSearchScreen(
                 cursorBrush = SolidColor(fieldCaretColor(colors, fieldLook.tv)),
                 decorationBox = { innerTextField ->
                     if (query.isEmpty()) {
-                        Text(str("search.placeholder"), color = if (onFace) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
+                        Text(str("search.placeholder"), color = if (onFace) colors.faceInk else colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
                     }
                     innerTextField()
                 },

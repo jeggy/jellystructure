@@ -58,11 +58,11 @@ class ThemePillGutterTest {
     @Test fun `the first pill at the gutter grows away from it, so nothing is drawn left of its edge`() {
         val (outside, inside) = pillLeft(originX = 0f)
         assertTrue(outside.red < 0.3f, "left of the gutter is the page, was $outside")
-        assertTrue(inside.red > 0.8f, "just inside the gutter is the white face, was $inside")
+        assertTrue(inside.blue > 0.8f, "just inside the gutter is the face (focusRing, FR-13), was $inside")
     }
 
     @Test fun `a pill that grows from its centre reaches past the gutter, the defect this restores`() {
         val (outside, _) = pillLeft(originX = 0.5f)
-        assertTrue(outside.red > 0.8f, "a centred growth draws white left of the resting edge, was $outside")
+        assertTrue(outside.blue > 0.8f, "a centred growth draws the face left of the resting edge, was $outside")
     }
 }

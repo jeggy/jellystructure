@@ -206,7 +206,7 @@ private fun SeasonPill(
     // DEB-11328 (FR-3) — on the TV the pill is the white face in focus: `accentDim` when selected with a 3 dp bar under the word (a bar, not a ✓: a ✓ on a
     // season already means watched), `surfaceVariant` otherwise; ring, glow and the spring are the other layouts'.
     val tv = LocalLayoutFamily.current == LayoutFamily.TV
-    val face = rememberFocusFace(tv && focused, pillShape, if (isSelected) colors.accentDim else colors.surfaceVariant, colors.text, GROW_CONTROL)
+    val face = rememberFocusFace(tv && focused, pillShape, if (isSelected) colors.accentDim else colors.surfaceVariant, colors.focusRing, GROW_CONTROL)
     val restInk = if (isSelected) colors.onAccentDim else colors.textSecondary
 
     // Focusable outer keeps a constant layout size; the scale + glow run draw-only on the inner layer so
@@ -300,7 +300,7 @@ private fun SeasonPill(
             if (isPartial) {
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 5.dp).height(3.dp)) {
                     Box(Modifier.weight(watchedCount.toFloat()).height(3.dp)
-                        .then(if (tv) Modifier.faceFill(face, sliverColor, colors.faceInk, RoundedCornerShape(3.dp)) else Modifier.background(sliverColor, RoundedCornerShape(3.dp))))
+                        .then(if (tv) Modifier.faceInkFill(face, sliverColor, colors.faceInk, RoundedCornerShape(3.dp)) else Modifier.background(sliverColor, RoundedCornerShape(3.dp))))
                     Box(Modifier.weight((total - watchedCount).toFloat()))
                 }
             }
@@ -308,7 +308,7 @@ private fun SeasonPill(
           if (tv && isSelected) Box(Modifier.matchParentSize()) {
               Box(
                   Modifier.align(Alignment.BottomCenter).offset(y = 5.dp).fillMaxWidth().height(3.dp)
-                      .faceFill(face, colors.onAccentDim, colors.faceInk, RoundedCornerShape(2.dp))
+                      .faceInkFill(face, colors.onAccentDim, colors.faceInk, RoundedCornerShape(2.dp))
                       .testTag(SeasonPickerTags.bar(season.index)),
               )
           }
@@ -336,7 +336,7 @@ private fun ShufflePill(
     val borderWidth by animateDpAsState(if (focused) 2.dp else 0.dp, dpSpec, label = "shuffleBorder")
     val glowElevation by animateDpAsState(if (focused) 14.dp else 0.dp, dpSpec, label = "shuffleShadow")
     val tv = LocalLayoutFamily.current == LayoutFamily.TV
-    val face = rememberFocusFace(tv && focused, pillShape, colors.surfaceVariant, colors.text, GROW_CONTROL)
+    val face = rememberFocusFace(tv && focused, pillShape, colors.surfaceVariant, colors.focusRing, GROW_CONTROL)
     Box(
         modifier = Modifier
             .testTag(SeasonPickerTags.SHUFFLE)

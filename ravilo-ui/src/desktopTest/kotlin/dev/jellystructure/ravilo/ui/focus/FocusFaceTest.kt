@@ -142,4 +142,68 @@ class FocusFaceTest {
         mainClock.advanceTimeBy(RaviloMotion.CALM_FOCUS_MS.toLong() + 20)
         assertEquals(0f, face!!.fraction(), 0.001f)
     }
+
+    /** FR-13 — the label's ink is one step at the 75 ms midpoint of the 150 ms, in both directions: only 0 or 1, nothing between, flipping once, near 75 ms. */
+    @Test fun `the ink steps once at the 75 ms midpoint and never passes through a value between`() = runComposeUiTest {
+        var focused by mutableStateOf(false)
+        var face: FocusFace? = null
+        mainClock.autoAdvance = false
+        setContent {
+            val f = rememberFocusFace(focused, RectangleShape, Color.Black, Color.White)
+            face = f
+            Box(f.modifier.size(40.dp))
+        }
+        mainClock.advanceTimeByFrame()
+        assertEquals(0f, face!!.ink(), 0f)
+
+        /**
+         * Samples [ink] every 4 ms for 200 ms after [flipTo] is set; returns (time since the fill began to move, value) pairs. The animation starts a frame or
+         * two after the change (the effect launches first), so the clock is the fill's own first movement and not the moment `focused` changed.
+         */
+        fun run(flipTo: Boolean): List<Pair<Long, Float>> {
+            focused = flipTo
+            val start = mainClock.currentTime
+            val end = if (flipTo) 1f else 0f
+            var began = -1L
+            val seen = mutableListOf<Pair<Long, Float>>()
+            while (mainClock.currentTime - start < 300) {
+                val moving = kotlin.math.abs(face!!.fraction() - (1f - end)) > 0.002f
+                if (began < 0 && moving) began = mainClock.currentTime
+                if (began >= 0) seen += (mainClock.currentTime - began) to face!!.ink()
+                mainClock.advanceTimeBy(4)
+            }
+            return seen.filter { it.first <= 200 }
+        }
+        for (toFocus in listOf(true, false)) {
+            val seen = run(toFocus)
+            val from = if (toFocus) 0f else 1f
+            assertTrue(seen.all { it.second == 0f || it.second == 1f }, "the ink is only ever 0 or 1: ${seen.map { it.second }.toSet()}")
+            val flips = seen.zipWithNext().filter { (a, b) -> a.second != b.second }
+            assertEquals(1, flips.size, "one step, no flicker (focus=$toFocus)")
+            assertEquals(from, seen.first().second, 0f)
+            val at = flips.single().second.first
+            assertTrue(at in 60..92, "the step is at the midpoint, 75 ms give or take a frame, was $at ms (focus=$toFocus)")
+        }
+    }
+
+    @Test fun `under reduced motion the ink jumps with the face in the first frame`() = runComposeUiTest {
+        var focused by mutableStateOf(false)
+        var face: FocusFace? = null
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalReducedMotion provides true) {
+                val f = rememberFocusFace(focused, RectangleShape, Color.Black, Color.White)
+                face = f
+                Box(f.modifier.size(40.dp))
+            }
+        }
+        mainClock.advanceTimeByFrame()
+        assertEquals(0f, face!!.ink(), 0f)
+        focused = true
+        mainClock.advanceTimeByFrame()
+        assertEquals(1f, face!!.ink(), 0f)
+        focused = false
+        mainClock.advanceTimeByFrame()
+        assertEquals(0f, face!!.ink(), 0f)
+    }
 }

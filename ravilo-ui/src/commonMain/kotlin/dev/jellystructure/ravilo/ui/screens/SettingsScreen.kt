@@ -1050,7 +1050,7 @@ fun ConfirmOverlay(title: String, description: String, confirmLabel: String, onC
 
 /**
  * DEB-11327 (FR-2) — a dialog's *Cancel* ([danger] false) or its destructive confirm ([danger] true). The TV layout draws the one focus look through
- * [RaviloButton]: *Cancel* rests on `surfaceVariant`, the confirm on red with a white label, and the focused one is the white face. The phone and the
+ * [RaviloButton]: *Cancel* rests on `surfaceVariant`, the confirm on red at 24 % with a `#ffa29c` label, and the focused one is the face (FR-13). The phone and the
  * desktop keep the boxes they always drew.
  */
 @Composable
@@ -1599,7 +1599,7 @@ private fun SettingsContent(
         }
         Spacer(Modifier.height(16.dp))
     }
-    // DEB-11327 (FR-2) — on the TV Sign out rests on red and takes the white face in focus; the phone keeps its row.
+    // DEB-11327 (FR-2) — on the TV Sign out rests on red and takes the red face in focus (FR-13); the phone keeps its row.
     if (LocalLayoutFamily.current == LayoutFamily.TV) {
         RaviloButton(
             str("profile.sign_out"), signOutFR, ButtonStyle.DESTRUCTIVE,
@@ -1948,7 +1948,7 @@ private fun SectionHeader(title: String) {
 /**
  * DEB-11330 (FR-4) — the TV's switch: a pill with the word and a knob. On is `accentDim` with the word on the left of a knob on the right; Off is outlined with
  * the knob on the left and the word on the right, so On and Off differ by fill, position and word. In focus the switch is redrawn in `faceInk` — On a filled pill
- * whose word and knob are the face's own colour (`text`) so they read on it, Off an outlined pill with word and knob `faceInk`. The row's ink does not reach the
+ * whose word and knob are the face's own colour (`focusRing`, FR-13) so they read on it, Off an outlined pill with word and knob `faceInk`. The row's ink does not reach the
  * switch (DEB-11468): a `SrcIn` over a filled pill would turn the pill, the word and the knob one colour.
  */
 @Composable
@@ -1956,7 +1956,7 @@ internal fun TvSwitch(checked: Boolean, focused: Boolean) {
     val colors = RaviloTheme.colors
     val shape = RoundedCornerShape(50)
     val fill = if (focused) colors.faceInk else colors.accentDim
-    val onInk = if (focused) colors.text else colors.onAccentDim
+    val onInk = if (focused) colors.focusRing else colors.onAccentDim
     val offInk = if (focused) colors.faceInk else colors.textSecondary
     val knob: @Composable () -> Unit = {
         Box(Modifier.size(14.dp).background(if (checked) onInk else offInk, CircleShape).testTag(if (checked) TV_SWITCH_KNOB_ON else TV_SWITCH_KNOB_OFF))

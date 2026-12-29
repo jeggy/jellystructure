@@ -772,7 +772,7 @@ fun SearchScreen(
                 cursorBrush = SolidColor(fieldCaretColor(colors, fieldLook.tv)),
                 decorationBox = { innerTextField ->
                     if (query.isEmpty()) {
-                        Text(str(if (onOpenPerson != null) "search.placeholder_people" else "search.placeholder"), color = if (onFace) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
+                        Text(str(if (onOpenPerson != null) "search.placeholder_people" else "search.placeholder"), color = if (onFace) colors.faceInk else colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
                     }
                     innerTextField()
                 },
@@ -818,7 +818,7 @@ fun SearchScreen(
                 val backToField: () -> Unit = { focusInput(false) }
                 // DEB-11328 (FR-3) — on the TV layout Clear is the white face behind the word (8 × 4 dp, radius 8 dp), the word `faceInk`, no ring and no underline.
                 val clearTv = !handset && LocalLayoutFamily.current == LayoutFamily.TV
-                val clearFace = rememberFocusFace(clearTv && clearFocused, RoundedCornerShape(8.dp), androidx.compose.ui.graphics.Color.Transparent, colors.text, GROW_CONTROL)
+                val clearFace = rememberFocusFace(clearTv && clearFocused, RoundedCornerShape(8.dp), androidx.compose.ui.graphics.Color.Transparent, colors.focusRing, GROW_CONTROL)
                 Text(
                     str("search.clear"),
                     color = colors.accent,

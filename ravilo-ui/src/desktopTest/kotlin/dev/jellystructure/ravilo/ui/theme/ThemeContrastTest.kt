@@ -88,4 +88,19 @@ class ThemeContrastTest {
             assertTrue(r >= 4.5, "$name: faceInk on text is %.2f : 1".format(r))
         }
     }
+
+    /**
+     * FR-13 (DEB-11467) — the focus face fills with `focusRing`: `faceInk` on it reads at 4.5 : 1, and it stands off `accentDim` (a selected control, in focus) by 3 : 1.
+     * The four themes the owner picked B-flat in; Daylight's page-white ink on its indigo is printed with them.
+     */
+    @Test fun `faceInk reads on the focusRing face and the face stands off accentDim in the four dark themes`() {
+        for ((name, c) in themes) println("%-9s faceInk on focusRing %.2f : 1, focusRing vs accentDim %.2f : 1".format(name, ratio(c.faceInk, c.focusRing), ratio(c.focusRing, c.accentDim)))
+        for ((name, c) in themes.filter { it.first != "Daylight" }) {
+            val ink = ratio(c.faceInk, c.focusRing)
+            assertTrue(ink >= 4.5, "$name: faceInk on focusRing is %.2f : 1".format(ink))
+            val sel = ratio(c.focusRing, c.accentDim)
+            assertTrue(sel >= 3.0, "$name: focusRing against accentDim is %.2f : 1".format(sel))
+        }
+        assertTrue(ratio(DaylightColors.faceInk, DaylightColors.focusRing) >= 4.5, "Daylight: faceInk on focusRing")
+    }
 }

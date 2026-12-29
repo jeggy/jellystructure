@@ -316,20 +316,20 @@ fun ServerSetupScreen(
                 keyboardActions = KeyboardActions(
                     onGo = { connect() },
                 ),
-                // DEB-11469 (DEB-11330 FR-4) — on the TV the white face is the *frame's* focus, which is there before OK, while the
+                // DEB-11469 (DEB-11330 FR-4; FR-13: the face is `focusRing`) — on the TV the face is the *frame's* focus, which is there before OK, while the
                 // inner field is not yet focusable: the face colours go on the unfocused slots too, or nothing shows until OK.
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = if (addressFace) colors.text else colors.surfaceVariant,
-                    unfocusedContainerColor = if (addressFace) colors.text else colors.surfaceVariant,
+                    focusedContainerColor = if (addressFace) colors.focusRing else colors.surfaceVariant,
+                    unfocusedContainerColor = if (addressFace) colors.focusRing else colors.surfaceVariant,
                     focusedTextColor = if (addressFace) colors.faceInk else colors.text,
                     unfocusedTextColor = if (addressFace) colors.faceInk else colors.text,
                     focusedLabelColor = if (addressFace) colors.faceInk else colors.accent,
                     unfocusedLabelColor = if (addressFace) colors.faceInk else colors.textSecondary,
                     focusedIndicatorColor = if (addressFace) colors.faceInk else colors.accent,
                     unfocusedIndicatorColor = if (addressFace) colors.faceInk else colors.accentDim,
-                    cursorColor = if (addressTv) colors.accentDim else colors.accent,
-                    focusedPlaceholderColor = if (addressFace) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary,
-                    unfocusedPlaceholderColor = if (addressFace) colors.faceInk.copy(alpha = 0.6f) else colors.textSecondary,
+                    cursorColor = if (addressTv) colors.faceInk else colors.accent,
+                    focusedPlaceholderColor = if (addressFace) colors.faceInk else colors.textSecondary,
+                    unfocusedPlaceholderColor = if (addressFace) colors.faceInk else colors.textSecondary,
                 ),
             )
             }
