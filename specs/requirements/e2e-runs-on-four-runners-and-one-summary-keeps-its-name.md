@@ -45,6 +45,23 @@ test an annotation (DEB-11114 parity with `ci / unit`). Each shard writes a noti
 reporter. Cannot be covered before it runs: whether any spec file leaned on an earlier file's state. That is what the dispatch runs and the
 first `main` run show; a file that fails alone is fixed, not marked serial.
 
+**FR-6 — No spec file reads a library another file scanned, and none opens a screen before the screen has what it draws (amendment 2026-12-29,
+from the dispatch runs of `5306f94bd`).** The first two four-shard runs skipped 12–13 tests where the single sequence skipped 3, and two tests
+were flaky that no push run had flaked:
+- `title-refresh.spec.ts` (5 tests) and `title-chips-on-a-phone.spec.ts` (4) skipped on "no film in the library yet": only
+  `scan-fixture.spec.ts` scans, and it sits in shard 3 while those two sit in shard 4. Both now call `ensureScannedLibrary`
+  (`tests/e2e/helpers/library.ts`) in `beforeAll`: when no film is listed it starts a scan (`POST /api/processing/scan`, a 409 is as good),
+  waits for a film and for the scan to end, and **fails** when there is still none. The `test.skip` lines are gone: an empty library is a failure now.
+- `ravilo-screen-cast.spec.ts:35` read an empty Home feed after Stop (no focusable tile): its own scan makes Sintel searchable at discovery,
+  long before the run has built the feed. `scannedItemId` now waits for the scan it started to end, and the test's timeout is 300 s.
+- `ravilo-screen-settings.spec.ts:261` mocked a config of 7 and read the default 10: the app adopts the viewer's config a moment after boot
+  and Settings is drawn from what it holds when it opens (`Screen.adoptLanguageOfActiveUser`). `openSettings` now waits for the config
+  fetch `withConfig` recorded. The product is unchanged: a person opens Settings seconds after boot, and a redraw on late config is not in scope.
+
+The test is `scripts/test-e2e-shards.sh`: it fails if either title spec stops calling `ensureScannedLibrary` or brings back the
+"no film in the library yet" skip. The skip count of a sharded run against the push run is the check that no other file leans on a scan: the
+first `main` run with the default at 4 must report the same skipped count as a push run (3 on `a22c45e57`).
+
 ## Measured
 
 `npx playwright test --list --shard=n/4` on the 1058-test suite: 272, 282, 249, 255 tests (36, 14, 28, 13 files), summing to 1058; the split is by

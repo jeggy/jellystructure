@@ -1,4 +1,5 @@
 import { test, expect, Browser, BrowserContext, Page } from "@playwright/test";
+import { ensureScannedLibrary } from "./helpers/library";
 
 /**
  * DEB-9366 (specs/requirements/the-admin-is-sized-for-a-thumb-on-a-touch-screen.md, DEB-8244 FR-4, amendment 2026-12-19) — on a phone the ✕ inside a
@@ -70,6 +71,7 @@ test.describe.serial("a chip's control on a phone (DEB-9366)", () => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     await login(page);
+    await ensureScannedLibrary(page.request);   // DEB-11604 — scan-fixture.spec.ts is not always in this shard
     filmId = (await (await page.request.get("/api/media?kind=MOVIE&pageSize=5")).json()).items?.[0]?.id ?? null;
     seriesId = (await (await page.request.get("/api/media?kind=TV_SHOW&pageSize=5")).json()).items?.[0]?.id ?? null;
     storage = await ctx.storageState();
@@ -81,7 +83,6 @@ test.describe.serial("a chip's control on a phone (DEB-9366)", () => {
 
   for (const kind of ["MOVIE", "HOME_VIDEO"] as const) {
     test(`phone, ${kind}: every tag ✕ and genre ✕ is the tap target, and a tap on each removes its chip with one PATCH`, async ({ browser }) => {
-      test.skip(!filmId, "no film in the library yet");
       const ctx = await phone(browser);
       const page = await ctx.newPage();
       const patches = await standIn(page, filmId!, kind);
@@ -107,7 +108,6 @@ test.describe.serial("a chip's control on a phone (DEB-9366)", () => {
   }
 
   test("desktop, a mouse at 1280 px: the same ✕ are the target and a click removes the chip with one PATCH", async ({ browser }) => {
-    test.skip(!filmId, "no film in the library yet");
     const ctx = await desktop(browser);
     const page = await ctx.newPage();
     const patches = await standIn(page, filmId!, "MOVIE");
@@ -128,7 +128,6 @@ test.describe.serial("a chip's control on a phone (DEB-9366)", () => {
   });
 
   test("phone: every control inside a .chip, on every page this suite opens, is what a tap at its centre lands on", async ({ browser }) => {
-    test.skip(!filmId, "no film in the library yet");
     const ctx = await phone(browser);
     const page = await ctx.newPage();
     await standIn(page, filmId!, "MOVIE");

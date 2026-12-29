@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { waitForScanIdle } from "./library";
 
 // Shared by the receiver specs (phase 248's cast spec, R285's track spec): a fake `webapis.avplay` —
 // the one thing CI cannot have, Samsung's own video pipeline — in front of the REAL ravilo-screen.js
@@ -187,6 +188,9 @@ export async function scannedItemId(request: APIRequestContext, phoneToken: stri
     await request.post("/api/auth/login", { data: admin });
     await request.post("/api/processing/scan"); // a 409 (a scan already running) is as good as a start
     await expect.poll(async () => (id = await find()) ?? "", { timeout: 180_000, intervals: [2_000] }).not.toBe("");
+    // DEB-11604 — Sintel is searchable as soon as discovery finds it, long before the run has built the Home feed a stopped cast
+    // returns to; a spec that asserts that feed's focus read an empty one when it ran first in its shard. Wait for the run to end.
+    await waitForScanIdle(request);
   }
   expect(id, `${title} was not found via /api/tv/search`).toBeTruthy();
   return id!;

@@ -33,7 +33,7 @@ const JF_PASS = process.env.JELLYFIN_PASS ?? "password";
 
 test.describe("Phase 248 — casting to a screen, driven through the real bundle", () => {
   test("sign in, play, pause, seek and stop all reach the real ravilo-screen code", async ({ page, request }) => {
-    test.setTimeout(120_000); // generous — a shared, busy backend's own scan decides most of this
+    test.setTimeout(300_000); // generous — a shared, busy backend's own scan decides most of this (DEB-11604: and the spec now waits for it to end)
 
     await page.addInitScript(fakeAvPlayInitScript);
 

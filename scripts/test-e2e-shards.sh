@@ -29,6 +29,7 @@ checks = {
     'the summary merges with the github reporter': 'merge-reports --reporter=github,html,json' in summary,
     'the summary uploads one playwright-report': 'name: playwright-report' in summary,
     'fail-fast-e2e waits for the summary': '    needs: e2e\n' in ff,
+    'title-refresh and title-chips scan for themselves and do not skip': all('ensureScannedLibrary(' in open('tests/e2e/' + f).read() and 'no film in the library yet' not in open('tests/e2e/' + f).read() for f in ('title-refresh.spec.ts', 'title-chips-on-a-phone.spec.ts')),
     'the suite is not forced serial for the shards': 'workers: 1' in open('tests/playwright.config.ts').read(),
 }
 bad = 0

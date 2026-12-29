@@ -24,7 +24,12 @@ async function boot(page: Page, profiles = [viewer("viewer", "Test Viewer")]) {
   await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
 }
 
+// DEB-11604 — the app adopts the viewer's config a moment after boot, and Settings is drawn from whatever it holds when it opens: a runner busy
+// enough to open Settings first drew the default (10) under a test that had mocked 7. `withConfig` records the page's config fetch; `openSettings` waits for it.
+const configFetched = new WeakMap<Page, Promise<boolean>>();
+
 async function openSettings(page: Page) {
+  await configFetched.get(page);
   await page.keyboard.press("ArrowUp");
   for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
   await expect(page.locator("#nav-profile")).toHaveClass(/focused/);
@@ -169,6 +174,7 @@ test.describe("Playback switch (DEB-5621 FR-11, DEB-6479)", () => {
   /** The config as the server holds it; [puts] collects every `PUT /api/tv/settings`, [failWrites] makes them answer 500. */
   async function withConfig(page: Page, config: object, failWrites = false) {
     const puts: Put[] = [];
+    configFetched.set(page, page.waitForResponse(r => r.url().endsWith("/api/tv/config")).then(() => true, () => false));
     await page.route("**/api/tv/config", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(config) }));
     await page.route("**/api/tv/settings", route => {
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
@@ -236,6 +242,7 @@ test.describe("Still-watching switch and count (DEB-8928 FR-5a)", () => {
 
   async function withConfig(page: Page, config: object, failWrites = false) {
     const puts: Put[] = [];
+    configFetched.set(page, page.waitForResponse(r => r.url().endsWith("/api/tv/config")).then(() => true, () => false));
     await page.route("**/api/tv/config", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(config) }));
     await page.route("**/api/tv/settings", route => {
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });

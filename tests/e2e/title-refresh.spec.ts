@@ -1,4 +1,5 @@
 import { test, expect, Page, Browser } from "@playwright/test";
+import { ensureScannedLibrary } from "./helpers/library";
 
 /**
  * DEB-2198 (DEB-1664, FR-10) — a title's Refresh ▾ and its Checks card, against the real server.
@@ -9,8 +10,7 @@ import { test, expect, Page, Browser } from "@playwright/test";
  * horizontal overflow. What the step functions write (`item_step_run`, no Jellyfin refresh from Save → disk) is proved by `AdminSaveRefreshTest` (linuxX64Test);
  * the likeness to `title-film`, `title-series-menu` and `title-phone` in both themes, and a run on a real film and series, are on the QA task.
  *
- * Runs after scan-fixture.spec.ts (workers: 1, filename order), whose scan puts the fixture titles in the library; it takes the first film the server lists
- * and skips when there is none. Nothing here presses a ↻ whose work would leave the server busy for the specs after it: Find new & changed on one title only.
+ * Needs a film in the library, and scan-fixture.spec.ts is not always in this shard (DEB-11604): `ensureScannedLibrary` scans when there is none. It takes the first film the server lists. Nothing here presses a ↻ whose work would leave the server busy for the specs after it: Find new & changed on one title only.
  */
 const JF_USER = process.env.JELLYFIN_USER ?? "admin";
 const JF_PASS = process.env.JELLYFIN_PASS ?? "password";
@@ -34,6 +34,7 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
     browserRef = browser;
     page = await browser.newPage();
     await login(page);
+    await ensureScannedLibrary(page.request);
     const list = await (await page.request.get("/api/media?kind=MOVIE&pageSize=5")).json();
     id = list.items?.[0]?.id ?? null;
   });
@@ -43,7 +44,6 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
   });
 
   test("the server answers the menu, and a feature that cannot run for the title is a 409 with its reason", async () => {
-    test.skip(!id, "no film in the library yet");
     const res = await page.request.get(`/api/media/${id}/refresh`);
     expect(res.status()).toBe(200);
     const menu = await res.json();
@@ -61,7 +61,6 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
   });
 
   test("the Checks card is one row per feature, with File health's three parts under it", async () => {
-    test.skip(!id, "no film in the library yet");
     const checks = await (await page.request.get(`/api/media/${id}/checks`)).json();
     const features = checks.steps.filter((s: any) => !s.parent).map((s: any) => s.feature);
     expect(features.slice(0, 4)).toEqual(["find", "metadata", "segments", "health"]);
@@ -75,7 +74,6 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
   });
 
   test("a row says next due once: the server's value is the date alone, under the page's own label (DEB-6347, FR-10.4)", async () => {
-    test.skip(!id, "no film in the library yet");
     const checks = await (await page.request.get(`/api/media/${id}/checks`)).json();
     for (const s of checks.steps) {
       expect(typeof s.next_due_value).toBe("string");
@@ -93,7 +91,6 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
   });
 
   test("Refresh lists the features, a disabled one says why, and a ↻ runs its feature and asks the card again", async () => {
-    test.skip(!id, "no film in the library yet");
     await page.goto(`/#/media/${id}`);
     await page.reload();
     // DEB-8583 (FR-4) — Refresh is a section of the ⋯ menu at every width; the header has no Refresh ▾ of its own.
@@ -116,7 +113,6 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
   });
 
   test("at 412 px the menu stays inside the screen and the page does not scroll sideways", async () => {
-    test.skip(!id, "no film in the library yet");
     const phone = await browserRef.newPage({ viewport: { width: 412, height: 900 } });
     try {
       await login(phone);
