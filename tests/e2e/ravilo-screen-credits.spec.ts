@@ -300,6 +300,14 @@ test.describe("DEB-5843 FR-5 — Are you still watching?", () => {
   };
   const ep1 = chainEp("ep-1");
 
+  /** DEB-11604 — a jump to the credits can land just before the next episode's player has taken over from the last, and the new item then starts
+   *  from 0 again and no card shows (seen at `toTenthCard` on a loaded shard runner, never on the single sequence). The jump is idempotent, so the
+   *  jump and what it must cause are tried together until the card is on. */
+  const cardAfterJump = (page: Page) => expect(async () => {
+    await jump(page, 81_000);
+    await expect(card(page)).toHaveClass(/\bon\b/, { timeout: 3_000 });
+  }).toPass({ timeout: 30_000, intervals: [500] });
+
   /** Start ep-1, let the card's countdown start the episodes before the last by themselves, and stand at the last card: episode 10,
    *  or episode [viewerCount] when the config carries that `still_watching_episodes` (DEB-8666; 0 stands at 10, where the rule would
    *  have asked). Left out, the config carries none and the built-in 10 holds. */
@@ -309,14 +317,12 @@ test.describe("DEB-5843 FR-5 — Are you still watching?", () => {
     const seen = await boot(page, config, { chain: chainEp, fakeClock: true });
     await play(page, seen, ep1);
     for (let n = 2; n <= last; n++) {
-      await jump(page, 81_000);
-      await expect(card(page)).toHaveClass(/\bon\b/);
+      await cardAfterJump(page);
       await page.clock.runFor(11_000);   // NEXT_UP_SECS = 10, then the 250 ms tick
       await expect.poll(() => seen.remotePlays.length).toBe(n - 1);
       await waitForAvplayCall(page, "play");
     }
-    await jump(page, 81_000);
-    await expect(card(page)).toHaveClass(/\bon\b/);
+    await cardAfterJump(page);
     await page.clock.fastForward(minutesBeforeLast * MIN);
     return seen;
   }

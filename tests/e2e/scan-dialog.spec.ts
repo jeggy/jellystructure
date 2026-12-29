@@ -202,7 +202,9 @@ test.describe.serial("Scan dialog (DEB-1664, FR-5)", () => {
     await page.reload();
     const scans = page.locator(".lib-scan-btn");
     await expect(page.locator("#sect-scanning")).toBeVisible();
-    test.skip((await scans.count()) === 0, "no library is mapped in this install");
+    // DEB-11604 — the library cards are drawn from the config a moment after the section; `count()` does not wait, so a runner a little slower
+    // than the single sequence's read 0 and skipped. The test stack maps two libraries (config-test): none drawn is a failure, not a skip.
+    await expect(scans.first()).toBeVisible({ timeout: 15_000 });
     await scans.first().click();
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page).locator("h2")).toHaveText(/^Scan .+/);

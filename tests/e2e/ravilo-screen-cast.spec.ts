@@ -154,6 +154,16 @@ test.describe("Phase 248 — casting to a screen, driven through the real bundle
     // reaches it either. Genuinely dead code on both ends, not a regression risk worth a test.
 
     // ── 7. Stop returns the receiver to idle. ───────────────────────────────────────────────────
+    // DEB-11604 — how many tiles the server's Home holds (rows' titles, and channels) decides what focus after a stop can mean, and it is read
+    // BEFORE the stop so it cannot race the redraw. A stack with layout rows (an earlier file's) has tiles at once; a bare shard has none until
+    // the stop's own position reaches Continue Watching, which the screen draws as a silent redraw that keeps focus where it was (FR-59).
+    const homeTiles = async (): Promise<number> => {
+      const res = await request.get("/api/tv/home", { headers: { authorization: `Bearer ${phoneToken}`, ...R252 } });
+      expect(res.ok(), `GET /api/tv/home answered ${res.status()}`).toBeTruthy();
+      const feed = await res.json();
+      return (feed.rows ?? []).reduce((n: number, r: any) => n + (r.items?.length ?? 0), 0) + (feed.channels?.length ?? 0);
+    };
+    const tilesBeforeStop = await homeTiles();
     callsSoFar = (await avplayCalls(page)).length;
     const stopRes = await request.post("/api/remote/command", {
       headers: { authorization: `Bearer ${phoneToken}` },
@@ -165,17 +175,16 @@ test.describe("Phase 248 — casting to a screen, driven through the real bundle
     // DEB-4656 FR-4 / DEB-4658 FR-5 — stopping reveals the server's Home feed and its focus.
     await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
     await expect(page.locator("#shell-body .home-feed")).toBeVisible();
-    // DEB-11604 — the Home feed is drawn the moment the screen is idle, but the stop's own position reaches the server's Continue Watching row a
-    // moment later and arrives as home_changed. A first attempt that asserted focus at once read a feed with no tile at all (three dispatch runs,
-    // never a push run). Wait for the server's feed to hold a tile, say what it held if it never does, then let the redraw land.
-    const homeTiles = async (): Promise<string> => {
-      const res = await request.get("/api/tv/home", { headers: { authorization: `Bearer ${phoneToken}`, ...R252 } });
-      if (!res.ok()) return `status ${res.status()}`;
-      const feed = await res.json();
-      return `heroes ${feed.heroes?.length ?? 0}, channels ${feed.channels?.length ?? 0}, rows ${(feed.rows ?? []).map((r: any) => `${r.kind}:${r.items?.length ?? 0}`).join(" ") || "none"}`;
-    };
-    await expect.poll(async () => (await homeTiles()).replace(/heroes 0, channels 0, rows (none|(\w+:0 ?)+)$/, "empty"), { timeout: 30_000, intervals: [1_000], message: "the server's Home feed held no tile after the stop" }).not.toBe("empty");
-    await expect(page.locator("#shell-body .shell-target.focused")).toHaveCount(1, { timeout: 15_000 });
+    if (tilesBeforeStop > 0) {
+      // Home had tiles when the stop came: the first draw has them and focus is on one.
+      await expect(page.locator("#shell-body .shell-target.focused")).toHaveCount(1);
+    } else {
+      // Home was empty: the screen focused the bar, and when the Continue Watching tile arrives the redraw leaves focus where it is. The feed
+      // gets its tile, the screen draws it, and focus is on exactly one target — never lost.
+      await expect.poll(homeTiles, { timeout: 30_000, intervals: [1_000], message: "the server's Home held no tile 30 s after the stop" }).toBeGreaterThan(0);
+      await expect(page.locator("#shell-body .shell-target").first()).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator("#shell .shell-target.focused")).toHaveCount(1);
+    }
 
     expect(pageErrors).toEqual([]);
   });

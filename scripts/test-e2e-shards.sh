@@ -27,6 +27,7 @@ checks = {
     'the summary runs after a failed shard, not after a cancelled run': '!cancelled()' in summary,
     'the summary fails unless every shard succeeded': 'needs.e2e-shard.result' in summary and 'exit 1' in summary,
     'the summary merges with the github reporter': 'merge-reports --reporter=github,html,json' in summary,
+    'scan-dialog fails, not skips, when no library card is drawn': 'no library is mapped in this install' not in open('tests/e2e/scan-dialog.spec.ts').read(),
     'the summary names the skipped tests': 'e2e skipped tests' in summary,
     'the summary uploads one playwright-report': 'name: playwright-report' in summary,
     'fail-fast-e2e waits for the summary': '    needs: e2e\n' in ff,

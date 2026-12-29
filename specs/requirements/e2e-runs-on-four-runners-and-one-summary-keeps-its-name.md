@@ -64,6 +64,18 @@ failure is the same line, a Home feed with no tile to focus. Retry passes, which
 then asserts focus with 15 s. The summary job also writes a notice `e2e skipped tests` listing the file, line and title of each skipped test, so the
 fourth skip is named by the next run and a sharded run can be compared with a push run by name.
 
+The next dispatch (run 52560826145, `049f21b02`) named the fourth skip and read two flakes (4 skipped, 2 flaky):
+- `scan-dialog.spec.ts:200` skipped on "no library is mapped": it read `.lib-scan-btn` with `count()`, which does not wait, a moment after
+  `#sect-scanning` drew and before the library cards did. The test stack maps two libraries, so the test now waits for the first card and a
+  missing one is a failure.
+- `ravilo-screen-cast.spec.ts:35` failed at its focus line with the server's feed holding a tile, so the feed was not the cause: the screen's first
+  draw after the stop was an empty Home, `refocus` falls through to the first bar tab, and the later silent redraw keeps focus where it is
+  (`ScreenFeedKeep.retarget`, FR-59), so no tile is ever focused. In the single sequence the layout rows earlier files create give Home tiles from the first
+  draw. The product behaviour stays. The test reads the feed's tile count before the stop: with tiles, a tile is focused as before; without, the
+  feed gets its tile, the screen draws it and exactly one target in the shell is focused.
+- `ravilo-screen-credits.spec.ts:313` (the count-0 test, `toTenthCard`): a jump to the credits can land before the next episode's player has
+  taken over, and the card never shows. The jump is idempotent, so jump and card are retried together (`toPass`, 30 s).
+
 The test is `scripts/test-e2e-shards.sh`: it fails if either title spec stops calling `ensureScannedLibrary` or brings back the
 "no film in the library yet" skip. The skip count of a sharded run against the push run is the check that no other file leans on a scan: the
 first `main` run with the default at 4 must report the same skipped count as a push run (3 on `a22c45e57`).
