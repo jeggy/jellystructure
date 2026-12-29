@@ -1038,6 +1038,12 @@ fi
 check "$RAVCSS" "DEB-11324 the TV's one focus look block (a secondary button rests on --rest-soft, no edge)" \
   "#stage .btn, #stage .btn.ghost { background: var(--rest-soft)"
 
+# DEB-11446 (2026-12-29, FR-7..FR-11 of every-admin-badge-reads-at-4-5-to-1.md) — Admin inks at their floor: a placeholder is --ink-soft,
+# the bad badge on the unavailable row's wash is lighter in dark, and a bad edge in light is #ad3528 (--bad is 2.50 : 1 there).
+check "$WF" "Admin inks at their floor (DEB-11446): a placeholder is --ink-soft" "::placeholder { color: var(--ink-soft); opacity: 1; }"
+check "$WF" "Admin inks at their floor (DEB-11446): the bad badge on the unavailable row, dark" ".lineup tr.removed .badge.bad { color:#ffa29c; }"
+check "$WF" "Admin inks at their floor (DEB-11446): the invalid field's edge, light" "[data-theme=\"light\"] .field .input.rec-bad { border-color: #ad3528; }"
+
 if [ "$fail" -eq 0 ]; then
   echo "OK — every design-sync-fragile CSS rule tracked here is present."
 else

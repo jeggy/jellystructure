@@ -324,6 +324,8 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .field .rec-err { font-size: .76rem; color: #ff8a7e; white-space: nowrap; }
 [data-theme="light"] .field .rec-err { color: #ad3528; }
 .field .input.rec-bad { border-color: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
+/* DEB-11446 (FR-10) — in light --bad is 2.50 : 1 as an edge; the light bad ink is 5.80 : 1. */
+[data-theme="light"] .field .input.rec-bad { border-color: #ad3528; }
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════════════
    DEB-8240 — Settings saves from anywhere on a phone, and never loses an edit silently.
@@ -438,6 +440,8 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 .input:hover, .select:hover { border-color: var(--line-2); }
 .input:focus-visible, .select:focus-visible { outline: none; border-color: var(--hi); box-shadow: 0 0 0 1px var(--hi); }
 .input.ph { color: var(--ink-soft); cursor: text; }
+/* DEB-11446 (FR-7) — a placeholder is --ink-soft (the browser's #757575 was 3.36 : 1 in dark); opacity 1 undoes Firefox's fade. */
+::placeholder { color: var(--ink-soft); opacity: 1; }
 .select { justify-content: space-between; cursor: pointer; }
 .select::after { content: '⌄'; margin-left: auto; color: var(--ink-soft); font-size: 1.1em; line-height: 1; }
 
@@ -1309,8 +1313,11 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 .lineup th { text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-soft);
   font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line); }
 .lineup td { padding:10px;border-bottom:1px solid var(--line);vertical-align:middle; }
-.lineup tr:hover td { background:var(--hi-soft); }
+.lineup tr:hover td { background:rgba(123,110,240,.12); }   /* DEB-11446 (FR-8) — 12 %, so --ink-soft on a hovered row is 4.5 : 1 (--hi-soft, 16 %, was 4.42) */
 .lineup tr.removed td { background:color-mix(in srgb,var(--bad) 10%,transparent); }
+/* DEB-11446 (FR-9) — the bad badge on the unavailable row's wash: #ff8a7e was 4.26 : 1 in dark; light keeps FR-1's #ad3528. */
+.lineup tr.removed .badge.bad { color:#ffa29c; }
+[data-theme="light"] .lineup tr.removed .badge.bad { color:#ad3528; }
 /* 147 B11 (DEB-8330) — on a desktop a hidden or unavailable row is drawn at FULL ink and marked, not
    faded: no opacity value gets *Hidden* to 4.5:1. Hidden = a dashed rule down the row's left edge
    (a background, not a border: under border-collapse a border on one first cell shifts the column).
@@ -1607,6 +1614,8 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
     border-color: var(--bad);
     border-style: solid;
   }
+  /* DEB-11446 (FR-10) — in light the card's bad edge is #ad3528 (--bad is 2.40 : 1 there). */
+  [data-theme="light"] .lineup tr.removed { border-color: #ad3528; }
   /* THE CELL BACKGROUNDS GO, BECAUSE THE CARD CARRIES THEM NOW. Two of the page's own rules paint a
      `td`: `tr:hover td` (the desktop row highlight — a card has its own edge and a phone has no
      hover) and `tr.removed td` (the `--bad` wash). In a grid the cells are sized to their content,
@@ -1710,6 +1719,8 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 .sch-days span:hover { color: var(--ink); }
 .sch-days span.on { background: var(--hi-soft); color: var(--acc-ink); border-right-color: var(--line-2); }
 .sch .input.bad, .sch .select.bad { border-color: var(--bad); }
+/* DEB-11446 (FR-10) — light: the bad edge is #ad3528. */
+[data-theme="light"] .sch .input.bad, [data-theme="light"] .sch .select.bad { border-color: #ad3528; }
 .sch .input.bad:focus-visible, .sch .select.bad:focus-visible { box-shadow: none; }
 /* the foot */
 .sch-foot { flex: 1 1 100%; border-top: 1px solid var(--line); padding-top: 11px; display: flex; flex-wrap: wrap; gap: 10px 28px; }
