@@ -60,7 +60,7 @@ object MusicTriage {
         private val flags by lazy { MusicFlags.of(liveAlbums, roots) }
 
         fun album(key: String, a: MusicAlbum): Boolean = when (key) {
-            "music_needs_match" -> !a.matchLocked && a.matchState != MusicMatch.MATCHED
+            "music_needs_match" -> !a.notOnMusicBrainz && a.matchState != MusicMatch.MATCHED   // FR-276-B2: a cleared (locked) album still needs one
             "music_no_cover" -> a.matchState == MusicMatch.MATCHED && a.coverState == MusicArt.NONE
             "music_shared_album" -> flags[a.id].orEmpty().any { it.kind == MusicFlags.SHARED }
             "music_folder_disagrees" -> flags[a.id].orEmpty().any { it.kind == MusicFlags.FOLDER }

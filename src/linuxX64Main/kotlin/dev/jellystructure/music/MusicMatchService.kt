@@ -171,7 +171,7 @@ class MusicMatchService(
      */
     suspend fun matchAlbums(ids: Collection<String>?, scopeAll: Boolean, allowSound: Boolean = true): MusicMatchSummary = passLock.withLock {
         val now = nowEpochSec()
-        val albums = store.snapshot().albums.values.filter { it.missingSince == null && !it.matchLocked }.filter { a ->
+        val albums = store.snapshot().albums.values.filter { it.missingSince == null && !it.matchLocked && !it.notOnMusicBrainz }.filter { a ->
             when {
                 ids != null -> a.id in ids
                 scopeAll -> true
@@ -584,7 +584,7 @@ class MusicMatchService(
             official = if (sameGroup) base.official else null, extraOrigins = if (sameGroup) base.extraOrigins else emptyMap(),
             singleFrom = singleFromOf(rg), relsReadAt = if (sameGroup) base.relsReadAt else null,
             releaseGroupMbid = rg.id, releaseMbid = release.id, matchState = MusicMatch.MATCHED,
-            matchLocked = lock || album.matchLocked, matchSource = source, matchedAt = now, matchAttemptedAt = now,
+            matchLocked = lock || album.matchLocked, notOnMusicBrainz = false, notOnMusicBrainzAt = null, matchSource = source, matchedAt = now, matchAttemptedAt = now,
             matchNote = null, candidates = emptyList(), release = MusicScoring.option(release, agreement),
             primaryType = rg.primaryType, secondaryTypes = rg.secondaryTypes, firstReleaseDate = rg.firstReleaseDate,
             mbArtists = mbArtists, mbGenres = MusicScoring.votes(rg.genres), urls = MusicScoring.urls(rg.relations),
@@ -750,6 +750,15 @@ class MusicMatchService(
         return a.copy(matchLocked = locked).also { store.putAlbum(it) }
     }
 
+    /** FR-276-B2 — mark an unmatched or *needs you* album *Not on MusicBrainz*, or take the mark off. Nothing else on the album
+     *  changes, so Undo restores it exactly. A matched album is left as it is: there is nothing to mark. */
+    suspend fun setNotOnMusicBrainz(albumId: String, on: Boolean): MusicAlbum? {
+        val a = store.album(albumId) ?: return null
+        if (a.notOnMusicBrainz == on || (on && a.matchState == MusicMatch.MATCHED)) return a
+        note(albumId, "music_match", if (on) "Marked Not on MusicBrainz by hand — no run matches it" else "Not on MusicBrainz mark undone — runs may match it again")
+        return a.copy(notOnMusicBrainz = on, notOnMusicBrainzAt = if (on) nowEpochSec() else null).also { store.putAlbum(it) }
+    }
+
     /** Phase 278 — an artist's lock: a run never re-reads a locked artist from an album's credits. */
     suspend fun setArtistLocked(artistId: String, locked: Boolean): MusicArtist? {
         val r = store.artist(artistId) ?: return null
@@ -773,7 +782,7 @@ class MusicMatchService(
         val a = store.album(albumId) ?: return null
         val cleared = a.copy(
             official = null, userOfficial = null, extraOrigins = emptyMap(), singleFrom = null, relsReadAt = null,
-            releaseGroupMbid = null, releaseMbid = null, matchState = MusicMatch.UNMATCHED, matchLocked = true,
+            releaseGroupMbid = null, releaseMbid = null, matchState = MusicMatch.UNMATCHED, matchLocked = true, notOnMusicBrainz = false, notOnMusicBrainzAt = null,
             matchSource = null, matchedAt = null, candidates = emptyList(), release = null,
             primaryType = null, secondaryTypes = emptyList(), firstReleaseDate = null, mbArtists = emptyList(), mbGenres = emptyList(),
             urls = emptyMap(), discogsReleaseId = null, discogsForRelease = null,

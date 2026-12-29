@@ -46,6 +46,7 @@ internal fun muPlural(n: Int, one: String, many: String = one + "s") = "$n ${if 
 internal fun muMatchChip(match: String): String = when (match) {
     "unmatched" -> """<span class="mu-mchip w">unmatched</span>"""
     "needs_you" -> """<span class="mu-mchip w">needs you</span>"""
+    "not_on_mb" -> """<span class="mu-mchip">not on MusicBrainz</span>"""
     "locked" -> """<span class="mu-mchip" title="Locked · won’t be re-matched">$MU_LOCK</span>"""
     else -> ""
 }

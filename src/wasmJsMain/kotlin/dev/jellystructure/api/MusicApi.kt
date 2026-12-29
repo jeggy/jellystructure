@@ -91,6 +91,11 @@ object MusicApi {
         httpClient.post("/api/music/album/${albumId.encodeURLParameter()}/lock") { contentType(ContentType.Application.Json); setBody(MusicLockRequest(locked)) }.body<MusicAlbum>()
     }.getOrNull()
 
+    /** FR-276-B2 — mark an album *Not on MusicBrainz* (`on`), or Undo it. */
+    suspend fun notOnMusicBrainz(albumId: String, on: Boolean): MusicAlbum? = runCatching {
+        httpClient.post("/api/music/album/${albumId.encodeURLParameter()}/not-on-musicbrainz") { contentType(ContentType.Application.Json); setBody(MusicLockRequest(on)) }.body<MusicAlbum>()
+    }.getOrNull()
+
     suspend fun clear(albumId: String): MusicAlbum? = runCatching {
         httpClient.post("/api/music/album/${albumId.encodeURLParameter()}/clear").body<MusicAlbum>()
     }.getOrNull()

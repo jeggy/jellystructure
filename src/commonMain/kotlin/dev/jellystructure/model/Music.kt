@@ -162,6 +162,10 @@ data class MusicAlbum(
     val releaseMbid: String? = null,
     val matchState: String = MusicMatch.UNMATCHED,
     val matchLocked: Boolean = false,
+    /** FR-276-B2 — marked *Not on MusicBrainz* by hand: unmatched, skipped by every run, and not counted as needing a match.
+     *  [notOnMusicBrainzAt] is when (epoch seconds). Nothing else on the album changes, so Undo only clears the two. */
+    val notOnMusicBrainz: Boolean = false,
+    val notOnMusicBrainzAt: Long? = null,
     /** Phase 284 — when jellystructure last wrote tags into this album's files (epoch seconds), and Q3's per-album *Also embed the cover*. */
     val tagsWrittenAt: Long? = null,
     val embedCover: Boolean = false,

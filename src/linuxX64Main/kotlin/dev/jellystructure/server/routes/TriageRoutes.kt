@@ -752,8 +752,8 @@ private fun musicTriageItems(music: dev.jellystructure.media.MusicPipeline?, con
             // Phase 283 — a flag first: it says why the rest (a match, a cover) went the way it did.
             dev.jellystructure.music.MusicFlags.SHARED in kinds -> dev.jellystructure.music.MusicFlags.SHARED
             dev.jellystructure.music.MusicFlags.FOLDER in kinds -> dev.jellystructure.music.MusicFlags.FOLDER
-            !a.matchLocked && a.matchState == dev.jellystructure.model.MusicMatch.NEEDS_YOU -> "needs_you"
-            !a.matchLocked && a.matchState == dev.jellystructure.model.MusicMatch.UNMATCHED -> "no_match"
+            !a.notOnMusicBrainz && a.matchState == dev.jellystructure.model.MusicMatch.NEEDS_YOU -> "needs_you"
+            !a.notOnMusicBrainz && a.matchState == dev.jellystructure.model.MusicMatch.UNMATCHED -> "no_match"
             a.matchState == dev.jellystructure.model.MusicMatch.MATCHED && a.coverState == dev.jellystructure.model.MusicArt.NONE -> "no_cover"
             else -> null
         } ?: continue

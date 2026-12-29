@@ -61,12 +61,22 @@ class MusicTriageTest {
     fun the_predicates_are_the_triage_rules_not_the_facets() {
         val p = MusicTriage.Music(snap, emptySet())
         val needs = MusicBrowse.browse(snap, MusicBrowse.ALBUMS, emptyMap(), null, emptyMap(), triage = "music_needs_match")
-        assertEquals(setOf("a2", "a4"), needs.albums.map { it.id }.toSet(), "a locked unmatched album is not among them")
+        assertEquals(setOf("a2", "a3", "a4"), needs.albums.map { it.id }.toSet(), "a cleared (locked) unmatched album still needs a match (FR-276-B2.7)")
         assertEquals(listOf("a1"), MusicBrowse.browse(snap, MusicBrowse.ALBUMS, emptyMap(), null, emptyMap(), triage = "music_no_cover").albums.map { it.id })
         assertEquals(listOf("y"), MusicBrowse.browse(snap, MusicBrowse.ARTISTS, emptyMap(), null, emptyMap(), triage = "music_no_picture").artists.map { it.id })
         assertEquals(setOf("t1", "t3"), MusicBrowse.browse(snap, MusicBrowse.SONGS, emptyMap(), null, emptyMap(), triage = "music_reencodes").songs.map { it.id }.toSet())
         assertEquals(setOf("t1", "t4"), MusicBrowse.browse(snap, MusicBrowse.SONGS, emptyMap(), null, emptyMap(), triage = "music_files_no_ids").songs.map { it.id }.toSet())
         assertEquals(2, p.songAlbums("music_files_no_ids"))
+    }
+
+    @Test
+    fun a_marked_album_leaves_the_need_a_match_list_and_the_count_but_a_cleared_one_stays() {
+        val marked = snap.copy(albums = snap.albums + ("a4" to snap.albums.getValue("a4").copy(notOnMusicBrainz = true)))
+        val list = MusicBrowse.browse(marked, MusicBrowse.ALBUMS, emptyMap(), null, emptyMap(), triage = "music_needs_match")
+        assertEquals(setOf("a2", "a3"), list.albums.map { it.id }.toSet())
+        assertEquals(2, MusicTriage.Music(marked, emptySet()).count("music_needs_match"))
+        assertEquals("not_on_mb", MusicBrowse.albumMatch(marked.albums.getValue("a4")), "its chip reads not on MusicBrainz")
+        assertEquals(MusicMatch.UNMATCHED, MusicBrowse.albumMatch(marked.albums.getValue("a3")), "a cleared album is unmatched, not marked")
     }
 
     @Test

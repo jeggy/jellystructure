@@ -120,7 +120,7 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
         get("/status") {
             val cfg = configStore.current
             val mapped = MusicScanner.musicLibraries(cfg).isNotEmpty()
-            call.respond(MusicStatusDto(mapped, if (mapped) music.store.health() else null, matcher.status, cfg.musicbrainz.enabled, matcher.acoustId.available))
+            call.respond(MusicStatusDto(mapped, if (mapped) music.store.health(countMarked = false) else null, matcher.status, cfg.musicbrainz.enabled, matcher.acoustId.available))
         }
 
         // *Match now* — a whole pass or a selection; answered at once, progress on /music/status.
@@ -177,6 +177,13 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
             post("/lock") {
                 val req = call.receive<MusicLockRequest>()
                 call.respond(matcher.setLocked(call.parameters["id"]!!, req.locked) ?: return@post call.respond(HttpStatusCode.NotFound))
+            }
+            post("/not-on-musicbrainz") {
+                val req = call.receive<MusicLockRequest>()   // FR-276-B2 — `locked` = the mark on/off (Undo sends false)
+                val id = call.parameters["id"]!!
+                if (req.locked && music.store.album(id)?.matchState == dev.jellystructure.model.MusicMatch.MATCHED)
+                    return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "A matched album can't be marked Not on MusicBrainz"))
+                call.respond(matcher.setNotOnMusicBrainz(id, req.locked) ?: return@post call.respond(HttpStatusCode.NotFound))
             }
             post("/clear") {
                 val id = call.parameters["id"]!!
@@ -382,7 +389,7 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
                 page = page, pageSize = pageSize, definedTags = jsTagStore?.all()?.associate { it.name to it.scopes }.orEmpty())
             call.respond(MusicBrowseDto(
                 mapped = libs.isNotEmpty(), scanned = music.scanner.lastScanAt != null || snap.albums.isNotEmpty() || snap.tracks.isNotEmpty(),
-                health = if (libs.isNotEmpty()) music.store.health() else null, match = matcher.status,
+                health = if (libs.isNotEmpty()) music.store.health(countMarked = false) else null, match = matcher.status,
                 libraries = libs.map { MusicLibraryInfo(it.jellyfinId, it.name, it.jellyfinPath, it.localPath) },
                 view = view, total = r.rowsTotal, facets = r.facets, albums = r.albums, artists = r.artists, songs = r.songs,
                 musicbrainzEnabled = cfg.musicbrainz.enabled,

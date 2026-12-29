@@ -27,6 +27,8 @@ import dev.jellystructure.model.reencodesOnPhone
  * carries the union of its albums' (match and picture are its own). Missing rows are not in the library.
  */
 object MusicBrowse {
+    /** FR-276-B2 — an album cell's `match` when the album is marked *Not on MusicBrainz*. */
+    const val NOT_ON_MB = "not_on_mb"
     const val ALBUMS = "albums"
     const val ARTISTS = "artists"
     const val SONGS = "songs"
@@ -45,7 +47,7 @@ object MusicBrowse {
     const val VERSION = "version"
     const val TAG = "tag"
     private val FIXED: Map<String, List<Pair<String, String>>> = mapOf(
-        "match" to listOf("matched" to "matched", MusicMatch.NEEDS_YOU to "needs you", MusicMatch.UNMATCHED to "unmatched", "locked" to "locked"),
+        "match" to listOf("matched" to "matched", MusicMatch.NEEDS_YOU to "needs you", MusicMatch.UNMATCHED to "unmatched", NOT_ON_MB to "not on MusicBrainz", "locked" to "locked"),
         "cover" to listOf("has" to "has a cover", "missing" to "missing"),
         "artimg" to listOf("has" to "has a picture", "missing" to "missing"),
         "format" to listOf("MP3" to "MP3", "WMA" to "WMA", "FLAC" to "FLAC", "AAC" to "AAC", "other" to "other"),
@@ -60,7 +62,7 @@ object MusicBrowse {
     private val BROWSER_CONTAINERS = setOf("mp3", "flac", "m4a", "mp4", "aac", "ogg", "oga", "opus", "wav", "webm")
 
     /** An album's match as a cell reads it: a locked match is its own state; a cleared-and-locked one is unmatched. */
-    fun albumMatch(a: MusicAlbum): String = if (a.matchState == MusicMatch.MATCHED && a.matchLocked) "locked" else a.matchState
+    fun albumMatch(a: MusicAlbum): String = if (a.matchState == MusicMatch.MATCHED && a.matchLocked) "locked" else if (a.notOnMusicBrainz) NOT_ON_MB else a.matchState
     fun artistMatch(r: MusicArtist): String = if (r.matchState == MusicMatch.MATCHED && r.matchLocked) "locked" else r.matchState
 
     /** The Artist page's groups and the *Album type* facet: a secondary type (live, compilation) wins over *Album*. */

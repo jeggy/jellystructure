@@ -177,6 +177,7 @@ private fun alMatchChip(p: MusicAlbumPageDto): String {
     val a = p.album
     return when {
         a.matchState == "needs_you" -> """<span class="mu-match w"><span class="l1"><span class="dot"></span>${muPlural(a.candidates.size, "candidate")} · needs you</span><span class="l2">${(a.matchNote ?: "No clear winner").esc()}</span></span>"""
+        a.notOnMusicBrainz -> """<span class="mu-match"><span class="l1">Not on MusicBrainz</span><span class="l2">Marked by hand — no run matches it</span></span>"""
         a.matchState != "matched" && a.matchLocked -> """<span class="mu-match lk"><span class="l1">$MU_LOCK Unmatched · locked</span><span class="l2">No run will match it — Find match… or unlock</span></span>"""
         a.matchState != "matched" -> """<span class="mu-match w"><span class="l1"><span class="dot"></span>No MusicBrainz match</span><span class="l2">${(a.matchNote ?: "Not tried yet — the next run tries").esc()}</span></span>"""
         else -> {
@@ -244,10 +245,12 @@ private fun alBanners(p: MusicAlbumPageDto): String = buildString {
         append(p.dismissedFlags.joinToString(" · ") { k -> "You marked “${alFlagName(k)}” as right · <a href=\"#\" data-a=\"flagshow\" data-kind=\"${k.esc()}\">Show it again</a>" })
         append("</div>")
     }
-    if (a.matchState == "unmatched" && !a.matchLocked)
-        append("""<div class="mu-note w"><span class="badge warn">Unmatched</span><div class="t"><b>No MusicBrainz match yet.</b> ${alSentence(a.matchNote).esc()} Nothing below fills in until this is matched: the cover, genres, the release’s track count and every recording id.</div><span class="btn sm primary" data-a="find">Find match…</span></div>""")
-    if (a.matchState == "needs_you")
-        append("""<div class="mu-note w"><span class="badge warn">Needs you</span><div class="t"><b>${muPlural(a.candidates.size, "candidate")}, no clear winner.</b> ${alSentence(a.matchNote).esc()}</div><span class="btn sm primary" data-a="find">Choose…</span></div>""")
+    if (a.notOnMusicBrainz)
+        append("""<div class="mu-note"><span class="badge">Not on MusicBrainz</span><div class="t"><b>Not on MusicBrainz · marked by hand${a.notOnMusicBrainzAt?.let { " " + dev.jellystructure.formatStoredTs(it.toString()) } ?: ""}.</b> It isn’t matched and doesn’t count as needing a match.</div><span class="btn sm" data-a="notonmb-undo">Undo</span><span class="btn sm primary" data-a="find">Find match…</span></div>""")
+    else if (a.matchState == "unmatched")
+        append("""<div class="mu-note w"><span class="badge warn">Unmatched</span><div class="t"><b>No MusicBrainz match yet.</b> ${if (a.matchLocked) "Cleared by hand — won’t be matched automatically." else alSentence(a.matchNote).esc()} Nothing below fills in until this is matched: the cover, genres, the release’s track count and every recording id.</div><span class="btn sm" data-a="notonmb">Not on MusicBrainz</span><span class="btn sm primary" data-a="find">Find match…</span></div>""")
+    else if (a.matchState == "needs_you")
+        append("""<div class="mu-note w"><span class="badge warn">Needs you</span><div class="t"><b>${muPlural(a.candidates.size, "candidate")}, no clear winner.</b> ${alSentence(a.matchNote).esc()}</div><span class="btn sm" data-a="notonmb">Not on MusicBrainz</span><span class="btn sm primary" data-a="find">Choose…</span></div>""")
     p.drift?.let { n ->
         append("""<div class="pnote w"><span class="badge warn">⇄ Drift detected</span><div class="t"><b>album.nfo was rewritten since we wrote it${a.nfoDriftAt?.let { " — found " + dev.jellystructure.formatStoredTs(it.toString()) } ?: ""}.</b><div class="tiny" style="margin-top:5px;line-height:1.6;"><b>${muPlural(n, "field")}</b> differ from our last write. When Jellyfin’s own NFO saver is on for this library it will keep happening — see <a href="#/settings?tab=libraries">the advisor finding on the library card</a>.</div><div class="pill-row"><span class="btn sm" data-a="reassert">Re-assert NFO → Jellyfin</span></div></div></div>""")
     }
@@ -640,6 +643,8 @@ private fun alClick(t: Element, ev: org.w3c.dom.events.Event, scope: CoroutineSc
             else muToast("That didn’t save")
         }
         "lock" -> scope.launch { MusicApi.lock(id, !p.album.matchLocked)?.let { muToast(if (it.matchLocked) "Locked · runs leave this match alone" else "Unlocked · the next run may re-match it"); alReload(scope) } }
+        "notonmb" -> scope.launch { MusicApi.notOnMusicBrainz(id, true)?.let { muToast("Marked Not on MusicBrainz · it no longer counts as needing a match"); alReload(scope) } }
+        "notonmb-undo" -> scope.launch { MusicApi.notOnMusicBrainz(id, false)?.let { muToast("Mark undone · the album is as it was"); alReload(scope) } }
         "clear" -> scope.launch { MusicApi.clear(id)?.let { muToast("Match cleared · the album shows what its files say"); alReload(scope) } }
         "convert" -> muOpenConvert(scope, MusicConvertRequest(albumId = id)) { alReload(scope) }
         "reassert" -> scope.launch { alSaved(MusicApi.saveAlbum(id, sync = true), sync = true); alReload(scope) }

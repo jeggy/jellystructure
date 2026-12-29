@@ -266,6 +266,54 @@ class MusicMatchTest {
         assertNull(store.track("t1")!!.recordingMbid)
     }
 
+    // ── FR-276-B2 (DEB-11678): Not on MusicBrainz ──
+
+    @Test
+    fun a_marked_album_is_skipped_by_every_scope_and_match_now_and_undo_restores_it() = runBlocking {
+        val mb = FakeMb(listOf(MbReleaseGroup("rg1", "Salt", 100)), mapOf("rg1" to listOf(release("r1", 200, 210))))
+        val svc = service(mb)
+        val before = store.album("alb")!!
+        val marked = svc.setNotOnMusicBrainz("alb", true)!!
+        assertTrue(marked.notOnMusicBrainz); assertTrue(marked.notOnMusicBrainzAt != null)
+        assertEquals(MusicMatch.UNMATCHED, marked.matchState)
+        assertEquals(0, svc.matchAlbums(null, scopeAll = false).tried, "the missing scope")
+        assertEquals(0, svc.matchAlbums(null, scopeAll = true).tried, "the all scope")
+        assertEquals(0, svc.matchAlbums(listOf("alb"), scopeAll = false).tried, "Match now on a selection")
+        assertEquals(MusicMatch.UNMATCHED, store.album("alb")!!.matchState)
+        assertEquals(1, store.health().unmatched, "the /api/health figure still counts it")
+        assertEquals(0, store.health(countMarked = false).unmatched, "the admin's count leaves it out")
+        val undone = svc.setNotOnMusicBrainz("alb", false)!!
+        assertEquals(before, undone, "Undo puts the album back exactly")
+        assertEquals(1, svc.matchAlbums(null, scopeAll = false).tried)
+    }
+
+    @Test
+    fun a_match_taken_later_removes_the_mark_and_a_matched_album_cannot_be_marked() = runBlocking {
+        val mb = FakeMb(listOf(MbReleaseGroup("rg1", "Salt", 100)), mapOf("rg1" to listOf(release("r1", 200, 210))))
+        val svc = service(mb)
+        svc.setNotOnMusicBrainz("alb", true)
+        assertTrue(svc.storeMatch("alb", "rg1", null, "manual", false))
+        val a = store.album("alb")!!
+        assertEquals(MusicMatch.MATCHED, a.matchState); assertEquals(false, a.notOnMusicBrainz); assertNull(a.notOnMusicBrainzAt)
+        assertEquals(false, svc.setNotOnMusicBrainz("alb", true)!!.notOnMusicBrainz)
+    }
+
+    @Test
+    fun marking_and_undo_each_write_one_history_line_and_clear_drops_the_mark() = runBlocking {
+        val hdb = "$base-h.db"
+        runCatching { platform.posix.remove(hdb) }
+        val history = dev.jellystructure.media.MediaHistory(createDatabase(hdb))
+        val svc = MusicMatchService(store, FakeMb(emptyList(), emptyMap()), AcoustIdClient({ "" }), config, fingerprint = { null }, history = history)
+        svc.setNotOnMusicBrainz("alb", true); svc.setNotOnMusicBrainz("alb", true)   // the second is a no-op
+        assertEquals(1, history.forItem("alb").size)
+        svc.setNotOnMusicBrainz("alb", false)
+        assertEquals(2, history.forItem("alb").size)
+        svc.setNotOnMusicBrainz("alb", true)
+        val c = svc.clear("alb")!!
+        runCatching { platform.posix.remove(hdb) }
+        assertEquals(false, c.notOnMusicBrainz); assertTrue(c.matchLocked)
+    }
+
     @Test
     fun clear_puts_the_files_version_back_and_keeps_the_override_and_the_lock() = runBlocking {
         store.putTracks(listOf(track("t1", 1, 200).copy(year = 2003), track("t2", 2, 210).copy(year = 2001)))

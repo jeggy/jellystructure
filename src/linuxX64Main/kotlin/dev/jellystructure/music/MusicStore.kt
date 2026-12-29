@@ -496,8 +496,8 @@ class MusicStore(private val db: JellystructureDb) {
         t.artists.forEachIndexed { i, c -> db.musicQueries.putCredit(t.id, c.artistId, "artist", i.toLong()) }
     }
 
-    /** FR-275-6 — the `/api/health` block. Missing rows are not counted: they are not in the library. */
-    fun health(): MusicHealth {
+    /** FR-275-6 — the `/api/health` block. [countMarked] false (the admin's tile and status line, FR-276-B2) leaves out the albums marked *Not on MusicBrainz*. Missing rows are not counted: they are not in the library. */
+    fun health(countMarked: Boolean = true): MusicHealth {
         val s = snapshot()
         val albums = s.albums.values.filter { it.missingSince == null }
         // DEB-11030 (FR-8) — the stored `mb-` rows are not Jellyfin's artists: the count, and the scan's sentence, stay what Jellyfin reports.
@@ -506,8 +506,8 @@ class MusicStore(private val db: JellystructureDb) {
         return MusicHealth(
             artists = artists.size, albums = albums.size, tracks = tracks.size,
             matched = albums.count { it.matchState == MusicMatch.MATCHED },
-            needsYou = albums.count { it.matchState == MusicMatch.NEEDS_YOU },
-            unmatched = albums.count { it.matchState == MusicMatch.UNMATCHED },
+            needsYou = albums.count { it.matchState == MusicMatch.NEEDS_YOU && (countMarked || !it.notOnMusicBrainz) },
+            unmatched = albums.count { it.matchState == MusicMatch.UNMATCHED && (countMarked || !it.notOnMusicBrainz) },
             coversMissing = albums.count { it.coverState == MusicArt.NONE },
             // An artist known only as a credit has no folder to put a picture in — not a work item.
             artistImagesMissing = artists.count { it.path != null && it.imageState == MusicArt.NONE },
