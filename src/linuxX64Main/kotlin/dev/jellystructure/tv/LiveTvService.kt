@@ -15,6 +15,8 @@ import dev.jellystructure.cron.parseSchedule
 import dev.jellystructure.cron.validateSchedule
 import dev.jellystructure.io.FileIo
 import dev.jellystructure.log.Logger
+import dev.jellystructure.media.JsTagStore
+import dev.jellystructure.model.TagScope
 import dev.jellystructure.ops.boundedOrNull
 import dev.jellystructure.ops.LockedMap
 import dev.jellystructure.shared.tv.ClientCapabilities
@@ -50,6 +52,8 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlin.concurrent.AtomicInt
 import kotlinx.coroutines.sync.Mutex
@@ -119,6 +123,10 @@ class LiveTvService(
     private val jellyfinClient: JellyfinClient,
     private val configStore: ConfigStore,
     private val eventBus: TvEventBus? = null,
+    /** DEB-11491 — the tag definitions (`js-tags.json`): what a channel's tags are checked against and sent as. Null where a test keeps none. */
+    private val tagDefs: JsTagStore? = null,
+    /** DEB-11491 (FR-6) — where the repair pass after a channel sync runs from. Null runs none: a test calls [tagSync]'s `pass` itself. */
+    private val scope: CoroutineScope? = null,
 ) {
     private val http = OutboundHttp.client
     private val logoDir = "$dataDir/artwork/livetv-logos"
@@ -140,6 +148,12 @@ class LiveTvService(
     // shape: the entry also carries the hash of the device's library and tag lists, so a policy change misses it.
     private data class ViewerChannels(val ids: Set<String>, val policyHash: Int, val fetchedAt: Long)
     private val viewerChannels = LockedMap<String, ViewerChannels>()
+
+    /** DEB-11491 (FR-7) — a channel's tag changed in Jellyfin, so every account's answer is stale (the cache key holds the account's lists, not the channel's). */
+    internal fun dropViewerChannels() = viewerChannels.clear()
+
+    /** DEB-11491 (FR-5, FR-6) — a channel's jellystructure tags, sent to Jellyfin and checked against it. */
+    val tagSync = LiveTvTagSync(store, jellyfinClient, configStore, definedTags = { tagDefs?.nameSet().orEmpty() }, onUpdated = ::dropViewerChannels)
 
     // DEB-2627 FR-1 — what a source's master was last read as, per (channel id, Path). `until` is the epoch ms it stops being believed.
     private data class SourceClass(val look: SourceLook, val until: Long)
@@ -235,6 +249,10 @@ class LiveTvService(
         store.replaceAll(merged)
         store.updateSettings { it.copy(lastSyncedAt = nowMs()) }
         eventBus?.notifyGlobalConfigChanged()
+        // DEB-11491 (FR-6) — the record is put back in Jellyfin after every channel sync, off the request: a pass reads every channel.
+        if (reachable) scope?.launch {
+            try { tagSync.passAfterSync() } catch (e: Throwable) { if (e is CancellationException) throw e; Logger.warn("live tv tags: the pass failed — ${e.message}", "livetv") }
+        }
         buildOverview(reachable)
     }
 
@@ -302,6 +320,7 @@ class LiveTvService(
                 currentProgram = current,
                 nextProgram = upcoming[ov.channelId]?.firstOrNull { it.startMs >= (current?.endMs ?: now) },
                 kind = ov.kind,
+                jsTags = ov.jsTags,
             )
         }
     }
@@ -387,9 +406,10 @@ class LiveTvService(
     suspend fun homeChannels(device: DeviceData, radio: Boolean = false, kind: String? = null): List<LiveTvChannel> {
         val visible = visibleChannelIds(device)
         // DEB-2655 (FR-2) — a station is sent only to a client that asked (`radio=1`); `kind=` narrows what was asked for.
+        // DEB-11491 (FR-10) — `js_tags` is the admin's: `/api/tv` sends a channel exactly as it did before.
         return freshLineup().filter {
             it.shown && !it.unavailable && it.channelId in visible && (radio || it.kind != "radio") && (kind == null || it.kind == kind)
-        }
+        }.map { if (it.jsTags.isEmpty()) it else it.copy(jsTags = emptyList()) }
     }
 
     /**
@@ -441,6 +461,51 @@ class LiveTvService(
         }
         eventBus?.notifyGlobalConfigChanged()
         return true
+    }
+
+    // ── DEB-11491 — jellystructure tags on a channel ───────────────────────────────────────────────────────────────
+
+    /** FR-3 — the admin's add: one tag onto one channel. Refused with [LiveTvTagRefused]: 404 an unknown channel, 400 an undefined tag, 409 a tag whose scope leaves Live TV out. Returns the channel as the lineup shows it. */
+    suspend fun addTag(channelId: String, tag: String): LiveTvChannel {
+        if (store.override(channelId) == null) throw LiveTvTagRefused(404, "Unknown channel")
+        val def = tagDefs?.get(tag) ?: throw LiveTvTagRefused(400, "'$tag' is not a jellystructure tag")
+        TagScope.refusal(def.name, def.scopes, TagScope.LIVETV)?.let { throw LiveTvTagRefused(409, it) }
+        store.upsertOverride(channelId) { ov -> if (def.name in ov.jsTags) ov else ov.copy(jsTags = ov.jsTags + def.name) }
+        tagSync.send(listOf(channelId))
+        eventBus?.notifyGlobalConfigChanged()
+        return lineup().first { it.channelId == channelId }
+    }
+
+    /** FR-3 — the admin's removal, never refused for scope. An unknown channel is 404; a tag the channel does not carry is already removed. */
+    suspend fun removeTag(channelId: String, tag: String): LiveTvChannel {
+        if (store.override(channelId) == null) throw LiveTvTagRefused(404, "Unknown channel")
+        store.upsertOverride(channelId) { ov -> if (tag in ov.jsTags) ov.copy(jsTags = ov.jsTags - tag) else ov }
+        tagSync.send(listOf(channelId), removed = setOf(tag))
+        eventBus?.notifyGlobalConfigChanged()
+        return lineup().first { it.channelId == channelId }
+    }
+
+    /** FR-4 — how many channels carry [tag] in the record. */
+    fun tagCount(tag: String): Int = store.overridesByChannelId().values.count { tag in it.jsTags }
+
+    /** FR-4 — how many channels carry [tag] while [scopes] leave Live TV out. Zero for the empty scope (*All*). */
+    fun outsideScope(tag: String, scopes: Collection<String>): Int =
+        if (TagScope.applies(scopes, TagScope.LIVETV)) 0 else tagCount(tag)
+
+    /** FR-5 — a tag definition was deleted: it leaves every channel's record, and Jellyfin's copy. Returns how many channels carried it. */
+    suspend fun stripTag(tag: String): Int = removeFromChannels(tag)
+
+    /** FR-5 — *Remove from the n outside its scope*: the tag leaves every channel when [scopes] leave Live TV out. Returns how many. */
+    suspend fun removeOutside(tag: String, scopes: Collection<String>): Int =
+        if (TagScope.applies(scopes, TagScope.LIVETV)) 0 else removeFromChannels(tag)
+
+    private suspend fun removeFromChannels(tag: String): Int {
+        val ids = store.overridesByChannelId().values.filter { tag in it.jsTags }.map { it.channelId }
+        if (ids.isEmpty()) return 0
+        for (id in ids) store.upsertOverride(id) { it.copy(jsTags = it.jsTags - tag) }
+        tagSync.send(ids, removed = setOf(tag))
+        eventBus?.notifyGlobalConfigChanged()
+        return ids.size
     }
 
     fun reorder(orderedChannelIds: List<String>) {
@@ -989,3 +1054,6 @@ private fun utcIsoMinusHours(hours: Int): String = memScoped {
     strftime(buf, 32.convert(), "%Y-%m-%dT%H:%M:%S.000Z", tmv.ptr)
     buf.toKString()
 }
+
+/** DEB-11491 (FR-3) — a channel-tag change refused, with the status the route answers: 404 an unknown channel, 400 an undefined tag, 409 a tag out of scope. */
+class LiveTvTagRefused(val status: Int, override val message: String) : RuntimeException(message)

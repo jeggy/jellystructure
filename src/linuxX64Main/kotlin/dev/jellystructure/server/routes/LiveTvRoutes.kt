@@ -11,6 +11,7 @@ import dev.jellystructure.shared.tv.LiveTvStopRequest
 import dev.jellystructure.shared.tv.LiveTvTuneRequest
 import dev.jellystructure.tv.CHANNEL_KINDS
 import dev.jellystructure.tv.LiveTvService
+import dev.jellystructure.tv.LiveTvTagRefused
 import dev.jellystructure.tv.RelayOpen
 import dev.jellystructure.tv.pumpRadioRelay
 import io.ktor.http.ContentType
@@ -20,13 +21,19 @@ import io.ktor.server.request.receive
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /** DEB-2627 FR-5 — a heartbeat body from a newer client may carry fields this build does not know. */
 private val heartbeatJson = Json { ignoreUnknownKeys = true }
+
+/** DEB-11491 (FR-3) — `POST /tv/admin/livetv/channels/{id}/tags`. */
+@Serializable
+private data class ChannelTagRequest(val tag: String = "")
 
 /**
  * Phase 147 — Live TV configuration: admin routes under `/tv/admin/livetv/`, cookie-gated by AuthPlugin
@@ -66,6 +73,33 @@ fun Route.liveTvRoutes(liveTvService: LiveTvService) {
         val ok = liveTvService.updateChannel(id, req.shown, req.number, req.category, req.logoOverrideUrl, req.displayName, req.kind)
         if (!ok) return@put call.respond(HttpStatusCode.NotFound, mapOf("error" to "Unknown channel"))
         call.respond(liveTvService.lineup())
+    }
+
+    // DEB-11491 (FR-3) — a channel's jellystructure tags. Both answer the channel as `GET /channels` returns it; the scope is enforced here.
+    post("/tv/admin/livetv/channels/{id}/tags") {
+        runCatching { call.attributes[SessionKey] }.getOrNull()
+            ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Not logged in"))
+        val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+        val req = runCatching { call.receive<ChannelTagRequest>() }.getOrElse {
+            call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid request")); return@post
+        }
+        try {
+            call.respond(liveTvService.addTag(id, req.tag.trim()))
+        } catch (e: LiveTvTagRefused) {
+            call.respond(HttpStatusCode.fromValue(e.status), mapOf("error" to e.message))
+        }
+    }
+
+    delete("/tv/admin/livetv/channels/{id}/tags/{tag}") {
+        runCatching { call.attributes[SessionKey] }.getOrNull()
+            ?: return@delete call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Not logged in"))
+        val id = call.parameters["id"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
+        val tag = call.parameters["tag"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
+        try {
+            call.respond(liveTvService.removeTag(id, tag))
+        } catch (e: LiveTvTagRefused) {
+            call.respond(HttpStatusCode.fromValue(e.status), mapOf("error" to e.message))
+        }
     }
 
     post("/tv/admin/livetv/channels/reorder") {

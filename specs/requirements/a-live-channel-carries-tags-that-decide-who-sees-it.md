@@ -83,6 +83,12 @@ Backend and admin. The label is `jellystructure-admin`.
 - **No new CSS.** The chip, the dot, the menu and the dropdown are classes `wf.css`/`app.css` already have. If the
   column cannot fit at 412 px, the row's tags wrap under the channel name. The admin's mobile rule
   (`check-mobile-css.sh`) holds.
+- **Amendment, 2026-12-29 (DEB-11675): the tags sit under the channel name, at every width.** The lineup is a
+  fixed-layout table whose seven measured widths and whose phone card's cell positions are written as `td:nth-child(n)`
+  rules in `wf.css`. A *Tags* cell between *Category* and *Guide* renumbers *Guide* and *Status* and so breaks both, and
+  drawing it properly is a design round, not "no new CSS". The wrap fallback above is therefore the layout: the chips are
+  a second line in the *Channel* cell (`mtChannelRow`, the book row's markup), the table keeps its eight columns, and no
+  CSS changes. A *Tags* column of its own is a design question for the owner.
 - The admin renders the server's answer only. An add or a remove repaints the row from the response, never
   optimistically.
 

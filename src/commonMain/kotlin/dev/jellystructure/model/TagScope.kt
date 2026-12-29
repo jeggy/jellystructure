@@ -2,19 +2,22 @@ package dev.jellystructure.model
 
 /**
  * DEB-3701 (FR-1) — the scope of a jellystructure tag: *All* (an empty set), or any of the Library's five kind
- * keys. The keys are the ones `libraryKindSeg()` already uses; there is no new enumeration. The admin frontend and
+ * keys, or (DEB-11491, FR-4) Live TV. The keys are the ones `libraryKindSeg()` already uses; there is no new enumeration. The admin frontend and
  * the backend share this one object, so *does this tag apply to this group?* has one answer.
  */
 object TagScope {
-    /** The Library's kind keys, in the picker's order: Movies · TV · Music videos · Music · Audiobooks. */
-    val KEYS: List<String> = listOf("MOVIE", "TV_SHOW", "MUSIC_VIDEO", "music", "audiobooks")
+    /** The kind keys, in the picker's order: Movies · TV · Music videos · Music · Audiobooks · Live TV (DEB-11491, FR-4). */
+    val KEYS: List<String> = listOf("MOVIE", "TV_SHOW", "MUSIC_VIDEO", "music", "audiobooks", "livetv")
 
     /** The groups albums and songs (`music`) and books (`audiobooks`) belong to. */
     const val MUSIC = "music"
     const val AUDIOBOOKS = "audiobooks"
 
+    /** DEB-11491 (FR-4) — the group live channels and radio stations belong to. */
+    const val LIVETV = "livetv"
+
     private val LABELS = mapOf(
-        "MOVIE" to "Movies", "TV_SHOW" to "TV", "MUSIC_VIDEO" to "Music videos", "music" to "Music", "audiobooks" to "Audiobooks",
+        "MOVIE" to "Movies", "TV_SHOW" to "TV", "MUSIC_VIDEO" to "Music videos", "music" to "Music", "audiobooks" to "Audiobooks", "livetv" to "Live TV",
     )
 
     fun label(key: String): String = LABELS[key] ?: key
@@ -76,6 +79,7 @@ object TagScope {
             "TV_SHOW" -> "series"
             "MUSIC_VIDEO" -> if (n == 1) "music video" else "music videos"
             "music" -> if (n == 1) "song or album" else "songs and albums"
+            "livetv" -> if (n == 1) "live channel" else "live channels"
             else -> if (n == 1) "book" else "books"
         }
         "$n $noun"

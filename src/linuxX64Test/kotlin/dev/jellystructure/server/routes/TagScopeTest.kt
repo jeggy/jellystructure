@@ -20,6 +20,7 @@ import dev.jellystructure.ui.tagChipWithScopeHtml
 import dev.jellystructure.ui.tagGoneBadgeHtml
 import dev.jellystructure.ui.tagGoneText
 import dev.jellystructure.ui.tagLibraryHref
+import dev.jellystructure.ui.tagLiveChannelsLineHtml
 import dev.jellystructure.ui.tagOutsideNoticeText
 import dev.jellystructure.ui.tagScopeLineHtml
 import dev.jellystructure.ui.tagScopeRowHtml
@@ -138,7 +139,20 @@ class TagScopeTest {
 
     // ---- the predicate, the 409 decision and the chip rules (Acceptance 2, 10) -----------------------------------
 
-    @Test fun `one predicate decides - empty is All and otherwise the group must be named`() {
+    // DEB-11491 (FR-4) — Live TV is the sixth group.
+    @Test fun `livetv is a scope key labelled Live TV and an All tag applies to it`() {
+        assertEquals(listOf("MOVIE", "TV_SHOW", "MUSIC_VIDEO", "music", "audiobooks", "livetv"), TagScope.KEYS)
+        assertEquals("Live TV", TagScope.label(TagScope.LIVETV))
+        assertTrue(TagScope.applies(emptyList(), TagScope.LIVETV), "an All tag covers Live TV")
+        assertFalse(TagScope.applies(listOf("music"), TagScope.LIVETV))
+        assertEquals("Music · Live TV", TagScope.summary(listOf("livetv", "music")))
+        assertEquals(listOf("music", "livetv"), TagScope.normalize(listOf("livetv", "music")))
+        assertEquals("films is not used for Live TV", TagScope.refusal("films", listOf("MOVIE"), TagScope.LIVETV))
+        assertEquals("1 live channel", TagScope.outsideSummary(mapOf("livetv" to 1)))
+        assertEquals("3 live channels", TagScope.outsideSummary(mapOf("livetv" to 3)))
+    }
+
+@Test fun `one predicate decides - empty is All and otherwise the group must be named`() {
         assertTrue(TagScope.applies(emptyList(), "MOVIE"))
         assertTrue(TagScope.applies(listOf("music"), "music"))
         assertFalse(TagScope.applies(listOf("music"), "MOVIE"))
@@ -171,10 +185,10 @@ class TagScopeTest {
 
         val all = tagScopeRowHtml(emptyList())
         assertTrue("""data-scope="" role="checkbox" aria-checked="true"""" in all)
-        assertEquals(6, Regex("""<span class="mu-gc""").findAll(all).count(), "All + the five groups")
+        assertEquals(7, Regex("""<span class="mu-gc""").findAll(all).count(), "All + the five groups + Live TV (DEB-11491, FR-4)")
         assertEquals(1, Regex("""mu-gc on""").findAll(all).count(), "only All is ticked")
         // The order the spec gives.
-        assertEquals(listOf("All", "Movies", "TV", "Music videos", "Music", "Audiobooks"),
+        assertEquals(listOf("All", "Movies", "TV", "Music videos", "Music", "Audiobooks", "Live TV"),
             Regex("""</span>([A-Za-z ]+)</span>""").findAll(all).map { it.groupValues[1] }.toList())
         val two = tagScopeRowHtml(listOf("music", "MOVIE"))
         assertEquals(2, Regex("""mu-gc on""").findAll(two).count())
@@ -262,6 +276,10 @@ class TagScopeTest {
         assertEquals("#/library?tags=Live%20night", tagLibraryHref("Live%20night", emptyList()))
         assertEquals("#/library?tags=Live%20night", tagLibraryHref("Live%20night", listOf("music", "MOVIE")))
         assertEquals("#/library?kind=audiobooks&f.tag=Live%20night", tagLibraryHref("Live%20night", listOf("audiobooks")))
+        assertEquals("", tagLibraryHref("Live%20night", listOf("livetv")), "DEB-11491 FR-4: no library view for channels")
+        assertEquals("#/library?tags=Live%20night", tagLibraryHref("Live%20night", listOf("livetv", "music")))
+        assertEquals("1 live channel", tagLiveChannelsLineHtml(1).substringAfter(">").substringBefore("<"))
+        assertEquals("", tagLiveChannelsLineHtml(0))
         assertEquals("#/library?tags=Live%20night", tagLibraryHref("Live%20night", listOf("music", "audiobooks")))
         assertEquals("1 tagged song, album or book is no longer in the library", tagGoneText(1))
         assertEquals("3 tagged songs, albums or books are no longer in the library", tagGoneText(3))

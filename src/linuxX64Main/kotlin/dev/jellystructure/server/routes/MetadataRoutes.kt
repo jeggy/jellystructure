@@ -76,6 +76,8 @@ data class JsTagWithCount(
     val outsideByKind: Map<String, Int> = emptyMap(),
     /** DEB-3704 FR-8 — tagged songs and albums that are no longer in the library and that no carry took over. */
     val goneMusic: Int = 0,
+    /** DEB-11491 (FR-4) — live channels and stations that carry the tag; the card's count line says so, and *View in library* is not offered for them. */
+    val liveChannels: Int = 0,
 )
 
 @Serializable
@@ -168,7 +170,7 @@ private suspend fun computeAgeRatings(store: MediaStore, cfg: AppConfig?): AgeRa
     return AgeRatingsResponse(mapped, unmapped, cascadeConfigured = true, noRating = noRatingRows(store.allItems(), cfg!!), setHere = setHere, titleCount = ageRatableCount(store.allItems()))
 }
 
-fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader: LogoDownloader, seedingSnapshot: SeedingSnapshot, configStore: ConfigStore? = null, musicTags: dev.jellystructure.music.MusicJsTagService? = null, images: dev.jellystructure.tv.RaviloArtworkService? = null, lidarrTags: dev.jellystructure.music.MusicLidarrTags? = null) {
+fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader: LogoDownloader, seedingSnapshot: SeedingSnapshot, configStore: ConfigStore? = null, musicTags: dev.jellystructure.music.MusicJsTagService? = null, images: dev.jellystructure.tv.RaviloArtworkService? = null, lidarrTags: dev.jellystructure.music.MusicLidarrTags? = null, liveTv: dev.jellystructure.tv.LiveTvService? = null) {
     route("/metadata") {
         // Phase 216 (FR-216-9) — grouped through TaxonomyKey, the same normaliser the viewer-side
         // BrowseService.facets() counts with, so this page and Ravilo's Discover wall state the same
@@ -355,11 +357,15 @@ fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader
                 // FR-4: a narrowed scope removes nothing; the card says how many items still carry the tag outside it.
                 val outside = if (jsTag.scopes.isEmpty()) emptyList() else allItems.filter { jsTag.name in it.tags && !TagScope.applies(jsTag.scopes, TagScope.groupOf(it.kind)) }
                 val musicOutside = musicTags?.outsideByGroup(jsTag.name, jsTag.scopes).orEmpty()   // DEB-3710: albums and songs under Music, books under Audiobooks
+                // DEB-11491 (FR-4): live channels and stations count too, and fall outside a scope that leaves Live TV out.
+                val channels = liveTv?.tagCount(jsTag.name) ?: 0
+                val channelsOutside = liveTv?.outsideScope(jsTag.name, jsTag.scopes) ?: 0
                 JsTagWithCount(
                     // DEB-3704 FR-9: the count includes albums and songs.
-                    name = jsTag.name, color = jsTag.color, description = jsTag.description, count = (tagCounts[jsTag.name] ?: 0) + (musicTags?.count(jsTag.name) ?: 0),
-                    scopes = jsTag.scopes, outsideScope = outside.size + musicOutside.values.sum(),
-                    outsideByKind = outsideByKind(outside) + musicOutside,
+                    name = jsTag.name, color = jsTag.color, description = jsTag.description, count = (tagCounts[jsTag.name] ?: 0) + (musicTags?.count(jsTag.name) ?: 0) + channels,
+                    scopes = jsTag.scopes, outsideScope = outside.size + musicOutside.values.sum() + channelsOutside,
+                    outsideByKind = outsideByKind(outside) + musicOutside + (if (channelsOutside > 0) mapOf(TagScope.LIVETV to channelsOutside) else emptyMap()),
+                    liveChannels = channels,
                     goneMusic = goneByTag[jsTag.name] ?: 0,
                 )
             }.let { list -> if (sort == "name") list.sortedBy { it.name.lowercase() } else list.sortedByDescending { it.count } }
@@ -494,7 +500,8 @@ fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader
                 } ?: tag.scopes
                 val outside = itemsOutsideScope(store, name, scopes)
                 val musicOutside = musicTags?.outsideByGroup(name, scopes).orEmpty()
-                call.respond(OutsideScopeResponse(outside.size + musicOutside.values.sum(), outsideByKind(outside) + musicOutside))
+                val channelsOutside = liveTv?.outsideScope(name, scopes) ?: 0   // DEB-11491 (FR-5): channels are counted in the modal's number
+                call.respond(OutsideScopeResponse(outside.size + musicOutside.values.sum() + channelsOutside, outsideByKind(outside) + musicOutside + (if (channelsOutside > 0) mapOf(TagScope.LIVETV to channelsOutside) else emptyMap())))
             }
             // DEB-3701 FR-4 — *Remove from the n outside its scope*: the owner removing the tag by hand, from exactly
             // the items outside the stored scope. The one explicit removal besides the delete route above and the
@@ -506,7 +513,9 @@ fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader
                 for (item in outside) store.updateOne(item.copy(tags = item.tags - name), respectJsTags = false)
                 // DEB-3704 FR-4/FR-5 writer 3: the same removal, for albums and songs (and books, DEB-3710 FR-12).
                 val musicRemoved = musicTags?.removeOutside(name, tag.scopes) ?: 0
-                call.respond(RemoveOutsideScopeResponse(outside.size + musicRemoved))
+                // DEB-11491 (FR-5): and from channels, in the record and in Jellyfin.
+                val channelsRemoved = liveTv?.removeOutside(name, tag.scopes) ?: 0
+                call.respond(RemoveOutsideScopeResponse(outside.size + musicRemoved + channelsRemoved))
             }
             // DEB-11055 (DEB-7162 FR-7) — how many albums and songs carrying `lidarr` Lidarr did not import. The one tag only.
             get("/not-imported") {
@@ -539,6 +548,8 @@ fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader
                 }
                 // DEB-3704 FR-5 writer 2: the tag goes from albums and songs too, and from books (DEB-3710, FR-12).
                 musicTags?.strip(name)
+                // DEB-11491 (FR-5): and from channels, in the record and, at once, in Jellyfin (the name is no longer defined, so the send is told it).
+                liveTv?.stripTag(name)
                 call.respond(HttpStatusCode.NoContent)
             }
         }

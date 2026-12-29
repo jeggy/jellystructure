@@ -105,10 +105,10 @@ internal fun muWireMenus(root: Element) {
     }
 }
 
-/** DEB-3907 FR-9 — a menu inside a `.mu-scroll` is cropped by it (`overflow-x:auto` makes `overflow-y` auto), so it
+/** DEB-3907 FR-9 — a menu inside a `.mu-scroll` (or, DEB-11491, the Live TV lineup's `.ltv-tablebox`, which scrolls sideways the same way) is cropped by it (`overflow-x:auto` makes `overflow-y` auto), so it
  *  opens `position:fixed` at [fixedMenuPlacement]'s spot. [muCloseMenus] puts the four properties back. */
 private fun muPlaceInScroller(w: HTMLElement) {
-    if (w.closest(".mu-scroll") == null) return
+    if (w.closest(".mu-scroll, .ltv-tablebox") == null) return
     val menu = w.querySelector(".menu") as? HTMLElement ?: return
     val btn = w.querySelector(".menu-btn") as? HTMLElement ?: return
     val r = btn.getBoundingClientRect()

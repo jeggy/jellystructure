@@ -277,9 +277,12 @@ private fun renderTagsTab(data: TagsResponse): String = buildString {
             append(tagScopeLineHtml(tag.scopes))
             append(tagOutsideBadgeHtml(tag.name, tag.outsideScope, dev.jellystructure.encodeURIComponent(tag.name)))
             append(tagGoneBadgeHtml(dev.jellystructure.encodeURIComponent(tag.name), tag.goneMusic))   // DEB-3704 FR-8
+            append(tagLiveChannelsLineHtml(tag.liveChannels))   // DEB-11491 FR-4
             append("</span>")
             val enc102 = dev.jellystructure.encodeURIComponent(tag.name)
-            append("""<a href="${tagLibraryHref(enc102, tag.scopes)}" data-stop-click class="badge info" style="flex-shrink:0;cursor:pointer;text-decoration:none">${tag.count}</a>""")
+            val libHref = tagLibraryHref(enc102, tag.scopes)
+            if (libHref.isEmpty()) append("""<span class="badge info" style="flex-shrink:0">${tag.count}</span>""")
+            else append("""<a href="$libHref" data-stop-click class="badge info" style="flex-shrink:0;cursor:pointer;text-decoration:none">${tag.count}</a>""")
             append("</div>")
         }
         append("</div>")
@@ -347,7 +350,7 @@ private fun showTagModal(content: HTMLElement, scope: CoroutineScope, editName: 
     val swatches = PRESET_COLORS.joinToString("") { color ->
         """<span class="swatch color-swatch" data-color="$color" style="background:$color" title="$color"></span>"""
     }
-    val libLink = if (!isNew) {
+    val libLink = if (!isNew && tagLibraryHref("x", editScopes).isNotEmpty()) {   // DEB-11491 FR-4 — not offered for a tag used for Live TV only
         val enc = dev.jellystructure.encodeURIComponent(editName!!)
         """<a href="${tagLibraryHref(enc, editScopes)}" class="btn sm ghost" id="modal-lib-btn">View in library →</a>"""
     } else ""

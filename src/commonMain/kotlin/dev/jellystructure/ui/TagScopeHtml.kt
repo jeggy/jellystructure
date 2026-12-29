@@ -54,11 +54,17 @@ internal fun tagChipWithScopeHtml(tag: String, color: String?, outOfScope: Boole
  * Music on the Albums view filtered by the tag (the Tag facet); any other scope opens the Library as it did.
  */
 internal fun tagLibraryHref(encodedName: String, scopes: List<String>): String = when (scopes) {
+    // DEB-11491 (FR-4) — a tag used for Live TV only has nothing in the Library: *View in library* is not offered, and the count is not a link.
+    listOf(TagScope.LIVETV) -> ""
     listOf(TagScope.MUSIC) -> "#/library?kind=music&mview=albums&f.tag=$encodedName"
     // DEB-3710 (FR-12) — a tag used for Audiobooks only opens Library → Audiobooks on its Tag facet.
     listOf(TagScope.AUDIOBOOKS) -> "#/library?kind=audiobooks&f.tag=$encodedName"
     else -> "#/library?tags=$encodedName"
 }
+
+/** DEB-11491 (FR-4) — the card's count line for the live channels and stations that carry the tag; they are not in the Library, so they are said here. */
+internal fun tagLiveChannelsLineHtml(n: Int): String =
+    if (n <= 0) "" else """<span class="tiny muted tag-live-channels">$n ${if (n == 1) "live channel" else "live channels"}</span>"""
 
 /** DEB-3704 (FR-8) — the card's line for tagged songs, albums and (DEB-3710, FR-12) books that are gone and that no carry took over. */
 internal fun tagGoneBadgeHtml(encodedName: String, gone: Int): String =

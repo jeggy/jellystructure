@@ -52,6 +52,8 @@ data class JsTagWithCount(
     val outsideByKind: Map<String, Int> = emptyMap(),
     /** DEB-3704 FR-8 — tagged songs and albums no longer in the library. */
     val goneMusic: Int = 0,
+    /** DEB-11491 (FR-4) — live channels and stations that carry the tag (counted in [count]). */
+    val liveChannels: Int = 0,
 )
 
 @Serializable

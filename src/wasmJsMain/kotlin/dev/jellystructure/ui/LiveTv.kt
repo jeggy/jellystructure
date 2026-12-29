@@ -57,6 +57,7 @@ fun renderLiveTv(container: Element, scope: CoroutineScope) {
     scope.launch {
         ltvOverview = LiveTvApi.sync()  // cheap (one Jellyfin GET) — always re-diff on page open, see LiveTvService.sync
         ltvChannels = LiveTvApi.channels()
+        mtLoadDefs()   // DEB-11491 — the jellystructure tags' colours and scopes, for the Tags on each row
         ltvFilter = "all"; ltvSearch = ""
         ltvGuideDraft = null; SchedPickers.forget(LTV_GUIDE)
         renderLiveTvFull(container, scope)
@@ -103,7 +104,7 @@ private fun renderLiveTvFull(container: Element, scope: CoroutineScope) {
         <span class="chip fchip${if (ltvFilter == "removed") " on" else ""}" data-f="removed">Unavailable</span>
         <span class="chip fchip${if (ltvFilter == "radio") " on" else ""}" data-f="radio">${radioMarkHtml()}Radio</span>
       </div>
-      <div class="tiny muted" style="margin:4px 0 12px">Reorder with ▲▼ · toggle to show a channel in Ravilo · category is a free-text label (Jellyfin doesn't provide one). Hidden channels stay in Jellyfin — they just don't appear on the TV.</div>
+      <div class="tiny muted" style="margin:4px 0 12px">Reorder with ▲▼ · toggle to show a channel in Ravilo · category is a free-text label (Jellyfin doesn't provide one). Hidden channels stay in Jellyfin — they just don't appear on the TV. Tags are sent to Jellyfin: an account with an allowed-tag list sees a channel only when it carries one of those tags, and an account with a blocked-tag list never sees one that carries a blocked tag.</div>
       <div class="ltv-tablebox">
         <table class="lineup">
           <thead><tr><th>Order</th><th>In Ravilo</th><th>#</th><th>Channel</th><th>Type</th><th>Category</th><th>Guide</th><th>Status</th></tr></thead>
@@ -149,7 +150,7 @@ private fun filteredChannels(): List<LiveTvChannel> {
     }
     if (ltvSearch.isNotBlank()) {
         val q = ltvSearch.lowercase()
-        list = list.filter { it.name.lowercase().contains(q) || it.number.toString().contains(q) }
+        list = list.filter { it.name.lowercase().contains(q) || it.number.toString().contains(q) || it.jsTags.any { t -> t.lowercase().contains(q) } }
     }
     return list
 }
@@ -180,17 +181,20 @@ private fun renderLineupBody() {
         val typeSelect = """<select class="catinput" data-kind="${c.channelId}"><option value="tv"${if (c.kind != "radio") " selected" else ""}>TV</option><option value="radio"${if (c.kind == "radio") " selected" else ""}>Radio</option></select>"""
         val actions = if (c.unavailable) """<span class="badge bad ltv-gone-say">No longer in Jellyfin</span><button class="btn sm" style="background:var(--bad);color:#fff;border-color:var(--bad)" data-rm="${c.channelId}">Remove from layout</button>"""
             else statusCellHtml(c)
+        // DEB-11491 (FR-2) — the channel's tags sit under its name, in the cell the measured table already gives the name: a column of their own would
+        // move the seven widths and the phone card's cell positions, which count the cells.
         """<tr class="$rowCls" data-id="${c.channelId}">
              <td><span class="ord"><button data-up="${c.channelId}">▲</button><button data-dn="${c.channelId}">▼</button></span></td>
              <td>$toggle</td>
              <td class="cnum">${c.number}</td>
-             <td><div class="row center" style="gap:11px">$logo$nameField</div></td>
+             <td><div class="row center wrap" style="gap:11px">$logo$nameField${mtChannelRow(c.channelId, c.jsTags)}</div></td>
              <td>$typeSelect</td>
              <td><input class="catinput" data-cat="${c.channelId}" value="${c.category.esc()}" placeholder="Uncategorized"></td>
              <td>$guideBadge</td>
              <td>$actions</td>
            </tr>"""
     }
+    muWireMenus(body)
     val allShownCount = ltvChannels.count { !it.unavailable }
     (document.getElementById("ltv-more") as? HTMLElement)?.textContent =
         if (ltvFilter == "all" && ltvSearch.isBlank()) "Showing all $allShownCount channels Jellyfin currently provides · plus any flagged unavailable."
@@ -253,6 +257,21 @@ private fun wireLiveTv(container: Element, scope: CoroutineScope) {
     val body = document.getElementById("ltv-body") ?: return
     body.addEventListener("click") { ev ->
         val target = ev.target as? HTMLElement ?: return@addEventListener
+        // DEB-11491 (FR-2/FR-3) — add or remove one tag; the row repaints from the server's answer, or a toast says why not.
+        target.closest("[data-jt]")?.let { el ->
+            ev.preventDefault()
+            val id = el.getAttribute("data-id") ?: return@let
+            val tag = el.getAttribute("data-tag") ?: return@let
+            val add = el.getAttribute("data-jt") == "add"
+            scope.launch {
+                val r = if (add) LiveTvApi.addTag(id, tag) else LiveTvApi.removeTag(id, tag)
+                val ch = r.channel
+                if (ch == null) { muToast(r.error ?: "The server said no"); return@launch }
+                ltvChannels = ltvChannels.map { if (it.channelId == ch.channelId) ch else it }
+                renderLineupBody()
+            }
+            return@addEventListener
+        }
         target.closest("[data-tg]")?.let { el ->
             val id = el.getAttribute("data-tg") ?: return@let
             val cur = ltvChannels.firstOrNull { it.channelId == id } ?: return@let

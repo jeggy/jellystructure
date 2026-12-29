@@ -30,6 +30,9 @@ data class LiveTvChannelOverride(
     val kind: String = "tv",
     // DEB-3039 (FR-1) — true once the operator has chosen the kind; a sync then never rewrites it (Jellyfin 12.1.0 lists every channel as TV).
     @SerialName("kind_set") val kindSet: Boolean = false,
+    // DEB-11491 (FR-1) — the jellystructure tags (names from js-tags.json) the operator gave the channel; the record, Jellyfin holds a copy.
+    // Absent reads empty, so an older livetv.json needs no migration. Independent of `shown`, and kept on an `unavailable` channel.
+    @SerialName("js_tags") val jsTags: List<String> = emptyList(),
 )
 
 /** DEB-3039 — the two kinds a channel can be; the admin's Type control sends one of them. */

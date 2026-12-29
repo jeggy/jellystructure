@@ -34,6 +34,8 @@ data class LiveTvChannel(
     @SerialName("next_program") val nextProgram: LiveTvProgramInfo? = null,
     /** DEB-2655 (FR-1) — `tv` or `radio`. A plain string: `RaviloWireJson` decodes enums strictly, so a future kind must not break a client. */
     val kind: String = "tv",
+    /** DEB-11491 (FR-3) — the jellystructure tags on the channel. The admin's lineup only: `/api/tv` sends none, so a client never sees the key. */
+    @SerialName("js_tags") val jsTags: List<String> = emptyList(),
 )
 
 @Serializable

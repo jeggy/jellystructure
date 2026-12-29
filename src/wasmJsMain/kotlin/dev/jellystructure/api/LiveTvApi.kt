@@ -6,6 +6,7 @@ import dev.jellystructure.shared.tv.LiveTvOverview
 import dev.jellystructure.shared.tv.LiveTvReorderRequest
 import dev.jellystructure.shared.tv.LiveTvSettingsUpdate
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.put
 import io.ktor.client.request.post
 import io.ktor.client.request.get
@@ -13,6 +14,8 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLParameter
+import io.ktor.http.isSuccess
 import kotlinx.serialization.Serializable
 
 /** Phase 147 — admin API client for the Live TV connection/lineup/settings page. */
@@ -34,6 +37,22 @@ object LiveTvApi {
             contentType(ContentType.Application.Json)
             setBody(LiveTvReorderRequest(channelIds))
         }.body()
+
+    /** DEB-11491 (FR-3) — a channel's jellystructure tags. The channel as the server answers it, or the refusal's sentence (409 out of scope, 400 undefined, 404 unknown). */
+    suspend fun addTag(channelId: String, tag: String): ChannelTagResult = runCatching {
+        channelTagResult(httpClient.post("/api/tv/admin/livetv/channels/${channelId.encodeURLParameter()}/tags") {
+            contentType(ContentType.Application.Json)
+            setBody(mapOf("tag" to tag))
+        })
+    }.getOrElse { ChannelTagResult(null, "The server didn’t answer") }
+
+    suspend fun removeTag(channelId: String, tag: String): ChannelTagResult = runCatching {
+        channelTagResult(httpClient.delete("/api/tv/admin/livetv/channels/${channelId.encodeURLParameter()}/tags/${tag.encodeURLParameter()}"))
+    }.getOrElse { ChannelTagResult(null, "The server didn’t answer") }
+
+    private suspend fun channelTagResult(r: io.ktor.client.statement.HttpResponse): ChannelTagResult =
+        if (r.status.isSuccess()) ChannelTagResult(r.body<LiveTvChannel>(), null)
+        else ChannelTagResult(null, runCatching { r.body<GuideScheduleError>().error }.getOrNull() ?: "The server said no")
 
     suspend fun showNew(): List<LiveTvChannel> = httpClient.post("/api/tv/admin/livetv/bulk/show-new").body()
 
@@ -58,6 +77,8 @@ object LiveTvApi {
         }
     }.getOrDefault(GuideScheduleSave(null, "Couldn't save"))
 }
+
+class ChannelTagResult(val channel: LiveTvChannel?, val error: String?)
 
 class GuideScheduleSave(val overview: LiveTvOverview?, val error: String?)
 

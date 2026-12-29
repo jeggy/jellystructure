@@ -831,7 +831,7 @@ fun main(): Unit = runBlocking {
     // for the per-channel lineup overrides + guide-cadence settings.
     val liveTvStore = dev.jellystructure.tv.LiveTvStore("$dataDir/livetv.json")
     liveTvStore.load()
-    val liveTvService = dev.jellystructure.tv.LiveTvService(dataDir, liveTvStore, jellyfinClient, configStore, tvEventBus)
+    val liveTvService = dev.jellystructure.tv.LiveTvService(dataDir, liveTvStore, jellyfinClient, configStore, tvEventBus, tagDefs = jsTagStore, scope = rootScope)
     liveTvService.carryOver()  // DEB-4387 (FR-5.1.2) — epg_cadence_minutes becomes epg_schedule, once
     // Bug fix: channel names/logos/current-program only ever lived in an in-memory cache populated by
     // sync(), which was only called from admin routes — after every restart, Live TV showed placeholder
@@ -839,6 +839,14 @@ fun main(): Unit = runBlocking {
     // Cheap (one Jellyfin GET, see sync()'s own doc comment) and safe to call unconditionally — it no-ops
     // if Jellyfin isn't configured/reachable yet.
     rootScope.launch { runCatching { liveTvService.sync() } }
+    // DEB-11491 (FR-6) — a channel's tags are compared with Jellyfin's hourly (and after every channel sync, which is in the service).
+    rootScope.launch {
+        delay(150_000L)
+        while (true) {
+            runCatching { liveTvService.tagSync.pass() }.onFailure { if (it is kotlinx.coroutines.CancellationException && !isActive) throw it; Logger.warn("live tv tags: the hourly comparison failed — ${it.message}", "livetv") }
+            delay(600_000L)   // looks every ten minutes, runs at most hourly
+        }
+    }
     // Phase 258 (FR-258-2) — the five policy fields on ravilo_device follow Jellyfin: one pass at start
     // (the drifted rows are corrected within a minute of a deploy — dev review item 6: not "before any
     // request", a start hook cannot promise that), then every five minutes; the events-socket connect

@@ -109,6 +109,23 @@ internal fun mtBookRow(id: String, tags: List<String>): String = buildString {
     append("""<span class="tiny muted" style="margin-left:6px">Kept in jellystructure only — never written into the files or sent to Jellyfin.</span></div>""")
 }
 
+/**
+ * DEB-11491 (FR-2) — a live channel's tag row in the Live TV lineup: the book row's shape (a `chip` with a `tag-dot` and a menu holding *Remove*,
+ * then the dashed *＋*), offering only tags used for Live TV. The tags come from the server's answer for the channel; nothing here derives one.
+ */
+internal fun mtChannelRow(id: String, tags: List<String>): String = buildString {
+    append("""<div class="mu-gchips" style="flex:0 0 100%;gap:6px" data-ch-tags="${id.esc()}">""")
+    for (t in tags) {
+        // FR-2: a tag the channel carries outside its tag's scope keeps its chip and its menu, drawn dashed.
+        val oos = mtOutOfScope(t, TagScope.LIVETV)
+        append("""<span class="menu-wrap" style="display:inline-block"><span class="chip menu-btn" style="cursor:pointer${if (oos) ";border-style:dashed" else ""}"${if (oos) """ title="outside this tag's scope"""" else ""}>${mtDot(t)} ${t.esc()} <span class="caret">▾</span></span><div class="menu">""")
+        append(mtItem("rm", "channel", id, t, "Remove", dot = false))
+        append("</div></span>")
+    }
+    append(mtAddMenu("channel", id, tags, "＋", "chip", "border-style:dashed;cursor:pointer", TagScope.LIVETV))
+    append("</div>")
+}
+
 /** The Book page's tag clicks: *add* and *remove*. True when [t] was one; [reload] repaints the page from the server's answer. */
 internal fun mtBookClick(t: Element, ev: org.w3c.dom.events.Event, scope: CoroutineScope, reload: () -> Unit): Boolean {
     val el = t.closest("[data-jt]") ?: return false
