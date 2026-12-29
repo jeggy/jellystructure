@@ -42,7 +42,7 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
                 target.setAttribute("data-channel-id", channel.id)
                 target.setAttribute("aria-label", channel.name)
                 channel.brandColor?.takeIf { it.startsWith("#") || it.startsWith("linear-gradient(") }
-                    ?.let { target.style.background = it }
+                    ?.let { target.style.background = it }   // DEB-11565: screen.css `.home-channel.focused` outranks this inline style with !important
                 channel.logoUrl?.let(::image)?.let { target.appendChild(it) }
                 target.appendChild(label("span", "channel-name", channel.name))
                 track.appendChild(target)

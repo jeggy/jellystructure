@@ -611,6 +611,26 @@ test.describe("Tizen the focus ring is Android TV's and moves by opacity only (D
     const look = await channel.evaluate(e => { const s = getComputedStyle(e); return { background: s.backgroundColor, color: s.color, transform: s.transform, after: getComputedStyle(e, "::after").content }; });
     expect(look).toEqual({ background: "rgb(255, 255, 255)", color: "rgb(10, 12, 19)", transform: "matrix(1.05, 0, 0, 1.05, 0, 0)", after: "none" });
   });
+
+  test("a channel card with a brand colour still turns white when focused, and shows it unfocused (DEB-11565, DEB-11331 FR-5)", async ({ page }) => {
+    const gradient = "linear-gradient(135deg, #c2185b, #4a148c)";
+    await boot(page, { ...homeFeed, channels: [
+      { id: "forest", name: "Forest Stories", logo_url: "/api/tv/image/forest-logo", style: "TEXT", brand_color: gradient },
+      { id: "meadow", name: "Meadow", logo_url: null, style: "TEXT", brand_color: "#123456" },
+    ] });
+    const first = page.locator("#home-channel-0"), second = page.locator("#home-channel-1");
+    for (let i = 0; i < 5 && !(await first.getAttribute("class"))!.includes("focused"); i++) await page.keyboard.press("ArrowDown");
+    await expect(first).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    const paint = (l: typeof first) => l.evaluate(e => { const s = getComputedStyle(e); return { color: s.backgroundColor, image: s.backgroundImage }; });
+    expect(await paint(first)).toEqual({ color: "rgb(255, 255, 255)", image: "none" });
+    expect(await paint(second)).toEqual({ color: "rgb(18, 52, 86)", image: "none" });
+    await page.keyboard.press("ArrowRight");
+    await expect(second).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    expect(await paint(second)).toEqual({ color: "rgb(255, 255, 255)", image: "none" });
+    expect((await paint(first)).image).toContain("linear-gradient");
+  });
 });
 
 // DEB-5852 (FR-4) — Android TV's text inks on the shell.
