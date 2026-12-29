@@ -13,16 +13,19 @@ import re, sys
 text = open('.github/workflows/ci.yml').read()
 bad = 0
 for j in ['checks', 'home-assistant', 'autofetch-sandbox', 'unit', 'android-release', 'image', 'image-arm64', 'e2e']:
-    m = re.search(r'^  %s:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)' % re.escape(j), text, re.S | re.M)
+    # a sibling job that waits for ONE job, so the failed job is finished (`failure`) before the run is cancelled
+    m = re.search(r'^  fail-fast-%s:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)' % re.escape(j), text, re.S | re.M)
     body = m.group(1) if m else ''
-    last = body[body.rfind('      - name:'):]
-    good = ("if: failure() && github.event_name != 'pull_request'" in last
-            and 'GH_TOKEN: ${{ github.token }}' in last
-            and 'fail-fast: ${{ github.job }} failed — run cancelled so the queued run starts' in last
-            and 'gh run cancel ${{ github.run_id }}' in last
-            and last.count('- name:') == 1)
-    print(('ok   ' if good else 'FAIL ') + f'{j} ends with the fail-fast step')
+    good = (('    needs: %s\n' % j) in body
+            and "if: failure() && github.event_name != 'pull_request'" in body
+            and 'GH_TOKEN: ${{ github.token }}' in body
+            and ('fail-fast: %s failed — run cancelled so the queued run starts' % j) in body
+            and 'gh run cancel ${{ github.run_id }}' in body)
+    print(('ok   ' if good else 'FAIL ') + f'{j} has its fail-fast job')
     bad |= not good
+if 'Fail fast, give the slot back' in text:
+    print('FAIL a fail-fast step is back inside a job (it turns that job into `cancelled`)')
+    bad = 1
 sys.exit(1 if bad else 0)
 PY
 

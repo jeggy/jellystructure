@@ -43,8 +43,8 @@ permissions:
 # always finishes: a newer push no longer cancels it. GitHub keeps at most one pending run per group and a newer push replaces
 # the pending one, so the queue is one running run plus the newest SHA waiting. (Cancelling every run on each push meant no
 # run reached `publish` while several seats pushed docs every ~15 min.) A release or a manual re-publish has its own group.
-# DEB-11607 — the one exception, and it is the run's own doing: a `ci / *` job that has FAILED cancels its own run (the last step of
-# each job in ci.yml), because that run can no longer publish and would hold the slot until e2e ends (~280 min on 2026-12-29). A newer
+# DEB-11607 — the one exception, and it is the run's own doing: a `ci / *` job that has FAILED cancels its own run (a `fail-fast-<job>` job
+# in ci.yml that needs it, so the failed job still reads `failure`), because that run can no longer publish and would hold the slot until e2e ends (~280 min on 2026-12-29). A newer
 # push still never cancels a started run, and a run whose ci is green always finishes. A cancelled run with a failed `ci / *` job is RED.
 concurrency:
   group: publish-${{ github.event_name }}-${{ github.event.release.tag_name || inputs.version || github.ref }}
