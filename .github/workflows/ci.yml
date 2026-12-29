@@ -400,7 +400,7 @@ jobs:
   e2e:
     needs: image   # DEB-11600: the three amd64 images, built at t=0 beside unit and android-release
     runs-on: ubuntu-24.04   # pinned (DEB-3837): ubuntu-latest became 26.04, whose ffmpeg 8 / mkvtoolnix 97 fail two tests; prod runs ffmpeg 5.1
-    # DEB-11600: this job no longer builds anything, so its time is the apt install, the stack's start and the Playwright run.
+    # DEB-11600: this job no longer builds anything, so its time is the stack's start and the Playwright run (DEB-11645: no apt install either).
     timeout-minutes: 120
 
     steps:
@@ -426,31 +426,6 @@ jobs:
       - name: Check CSS scoping
         run: ./scripts/check-css-scoping.sh
 
-      - name: Install system dependencies
-        # DEB-11602 — in the background, so the update and the install no longer sit on e2e's critical path (DEB-11600: the update
-        # stays, see below).
-        # "Wait for the housekeeping" reports the result; build-fixtures.sh is the first thing that needs ffmpeg.
-        run: |
-          rm -f /tmp/apt-install.status
-          # DEB-11600 — runs 52492471959 and 52517500731: the install WITHOUT an update 404ed libsndfile1, libcaca0 and
-          # libboost-filesystem1.83.0 (the runner's lists name versions the mirror no longer serves) and left dpkg half-configured, so
-          # every retry after an `update` ended in "Unmet dependencies" and e2e failed before it loaded an image. The update comes
-          # first again (it runs in the background beside the artifact download, so it is off the critical path), and a failed
-          # attempt repairs dpkg before the next one.
-          cat > /tmp/apt-install.sh <<'EOF'
-          ok=1
-          for attempt in 1 2 3; do
-            sudo apt-get -o Acquire::Retries=5 update \
-              && sudo apt-get -o Acquire::Retries=5 install -y --fix-missing --no-install-recommends ffmpeg mkvtoolnix \
-              && { ok=0; break; }
-            sudo dpkg --configure -a || true
-            sudo apt-get -o Acquire::Retries=5 install -y -f || true
-            sleep 5
-          done
-          echo "$ok" > /tmp/apt-install.status
-          EOF
-          setsid nohup bash /tmp/apt-install.sh >/tmp/apt-install.log 2>&1 &
-
       # DEB-11600 — the images the `image` job built, byte for byte the ones `publish` pushes after this job is green.
       - name: Download the images
         uses: actions/download-artifact@v4
@@ -460,16 +435,13 @@ jobs:
           merge-multiple: true
 
       - name: Wait for the housekeeping
-        # DEB-11602 — the two background steps above. The disk deletion must be finished before the images are loaded (they are downloaded beside it); a failed
-        # install fails the job here, with the apt log, not as a missing ffmpeg inside build-fixtures.sh.
+        # DEB-11602 — the disk deletion above must be finished before the images are loaded (they are downloaded beside it).
         run: |
           for _ in $(seq 1 300); do
-            [ -e /tmp/free-disk.done ] && [ -e /tmp/apt-install.status ] && break
+            [ -e /tmp/free-disk.done ] && break
             sleep 2
           done
           [ -e /tmp/free-disk.done ] || { echo "::error::the disk cleanup did not finish in 10 min"; exit 1; }
-          [ -e /tmp/apt-install.status ] || { echo "::error::the ffmpeg/mkvtoolnix install did not finish in 10 min"; cat /tmp/apt-install.log; exit 1; }
-          if [ "$(cat /tmp/apt-install.status)" != "0" ]; then echo "::error::installing ffmpeg and mkvtoolnix failed"; cat /tmp/apt-install.log; exit 1; fi
           echo "Disk space after cleanup:"
           df -h /
 
@@ -484,9 +456,16 @@ jobs:
           docker image ls --no-trunc 'jellystructure-ci/*'
 
       - name: Build test fixtures
-        run: ./scripts/build-fixtures.sh
+        # DEB-11645 — inside the app image just loaded: it carries ffmpeg 5.1 and mkvtoolnix (what prod runs), so e2e no longer
+        # installs them from the runner's apt mirror (it 404ed libsndfile1 and others on four main runs, 2026-12-29).
+        run: |
+          mkdir -p "$FIXTURE_DIR"
+          docker run --rm --user "$(id -u):$(id -g)" --entrypoint bash \
+            -e FIXTURE_DIR -v "$PWD/scripts/build-fixtures.sh:/build-fixtures.sh:ro" -v "$FIXTURE_DIR:$FIXTURE_DIR" \
+            "$APP_IMAGE" /build-fixtures.sh
         env:
           FIXTURE_DIR: /tmp/jellystructure-fixtures
+          APP_IMAGE: jellystructure-ci/app:amd64
 
       - name: Run test stack
         run: |
