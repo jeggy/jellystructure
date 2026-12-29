@@ -38,6 +38,11 @@ rule for every kind of TV focus stop. This spec adopts that rule, with one chang
 - **The picture answer is the owner's** (2026-12-28, on this task, from the round's pictures shown inline): *"Theme
   coloured edge is prefered here instead of white."* A picture takes option a's edge in the theme's ring colour (FR-7).
   The card that asked (decision `e9ec2279`) was withdrawn as answered.
+- **The face is no longer white (amended 2026-12-29, DEB-11467, FR-13).** The owner, after seeing the white face in
+  QA: *"I feel that this white color is not so beautiful"*. From the colour-fill round he picked **B-flat** (decision
+  `4107261e`): the face fills with the theme's `focusRing` colour, and the ink stays dark. FR-13 says which lines of
+  FR-1 to FR-11 change. Where an FR below says *white face* or *white*, read *the face* as FR-13 defines it. The rest of
+  the rule (no outline at rest, nothing outside the face, the growth, the motion, the pictures' line) is unchanged.
 
 ## Requirements
 
@@ -264,6 +269,78 @@ Rannvá's, in one narrow addition to her round, and no new direction:
   line in the theme's ring colour flush inside its edge*.
 - Promote the round into the TV mockup and prune `design/incoming/2026-12-22-tv-focus-one-look/` at adoption, per
   `design/PROCESS.md`.
+
+### FR-13 — Amended 2026-12-29 (DEB-11467): the face fills with the theme's focus colour, not white
+
+*The owner, on DEB-11467 (2026-12-28), while the white face was in QA (DEB-11423): "I feel that this white color is not
+so beautiful. Can't we still have nice borders and highlighting without too much just white stuff."* Shown every
+focus design we had, he answered: *"I just very much hated the two bordered design in the todays design. I think I like
+the 'B · Colour' designs the most, let's explore going this direction."* Rannvá drew B on every TV control (round
+DEB-11474, `design/incoming/2026-12-29-tv-focus-colour-fill/`, `REPORT.md`, commit `c8b4aadeb`). From its pictures,
+shown inline, the owner picked **B-flat** (decision `4107261e`, 2026-12-28). B-glow and keeping the white face were the
+other two options.
+
+**What changes:**
+
+- **The face (FR-1).** In focus a face fills with the theme's **`focusRing`**: aurora `#8E82FF`, midnight `#28E6D6`,
+  noir `#FFCF6B`, graphite `#4F8EF0` (graphite's is its accent). It is the same colour as a picture's line (FR-7), so a
+  control and a picture in focus are one colour in each theme. The label, glyph, ✓, bar and radio stay **`faceInk`,
+  `#0a0c13`**: 6.31 / 12.45 / 13.39 / 6.01 : 1 on the fill. A white label would fail on every theme's accent
+  (1.81–3.94 : 1). **No glow, no lift**: the fill and FR-1's growth are the whole look.
+- **A second line on the face** (a meta line, a count) is **`faceInk` at full strength**, set apart by size and weight
+  only. At 72 % it measures 4.17 : 1 on aurora's fill and 4.03 on graphite's, under 4.5.
+- **The label changes colour in one step, halfway through the 150 ms**, while the fill eases. A fade makes the fill
+  and the label pass through the same lightness, and the label disappears for about a frame (round finding 1). Under
+  `LocalReducedMotion` both still jump.
+- **The one shadow (FR-1)** stays: a face that stands on a picture (the title page's and Home's hero buttons) adds the
+  12 dp shadow in focus.
+- **Selected keeps its resting look (FR-3, FR-4):** `accentDim`, with its ✓, bar or radio. The `focusRing` fill is
+  3.54 / 7.70 / 4.30 / 3.49 : 1 from `accentDim`, so *selected, in focus* differs from *selected* in every theme. The
+  theme's plain accent would be 2.78 : 1 in aurora. That is why the fill is `focusRing` and not the accent.
+- **Fields (FR-4).** In focus, the placeholder is `faceInk` at full strength, not 60 % (60 % is 3.18–3.26 : 1 on
+  aurora's and graphite's fill). The caret is `faceInk` too, and it says whether anything has been typed.
+- **The switch row (FR-4).** In focus the switch is redrawn in `faceInk` as before. On's word, drawn on the `faceInk`
+  pill, takes the fill colour.
+- **The destructive button (FR-2)**, Settings' *Sign out* and its dialog's confirm, **never takes the theme colour**.
+  At rest it is red at 24 % (`#e0393a` at 24 % alpha) with its label in `#ffa29c` (5.95–7.52 : 1). In focus it fills
+  **`#ff6b6b`** with a `faceInk` label (7.04 : 1), 5.00–5.22 : 1 from rest (graphite 4.13). A red that turns purple
+  reads as a different button, and a solid red beside a focused *Cancel* gives the dialog two strong colours to tell
+  apart.
+- **The Studio and Network logo plate (FR-5)** rests at **`#E8EAF0`** on the TV again: white no longer means focus.
+  In focus the plate fills with `focusRing` and the logo keeps its dark ink. R308's 2026-12-28 amendment is withdrawn
+  in its own file. *Under a floor, accepted:* the focused plate against the resting plate is 2.57 / 1.30 / 1.21 /
+  2.70 : 1. The grey plate does no better (1.19–2.66). In midnight and noir the change from no colour to a strong one,
+  and the 1.05 growth, carry it.
+- **FR-8 becomes *No control rests in its theme's `focusRing` on the TV*.** Small marks keep the accent family (the
+  progress bars, the selected tab's bar, *now*, the Coming Soon count). None of them is a face. The remote's play
+  circle (FR-8's amendment) rests on `primaryRest` as written, and its focus is this face.
+- **Samsung (FR-11).** Family W becomes the colour face, written as aurora's literals: `background: #8e82ff;
+  color: #0a0c13`. The buttons' existing `::before` fade layer carries it. The destructive button and the plate are as
+  above. Nothing here is beyond the Chromium 49 floor.
+
+**What does not change:** FR-2's soft resting fill with no edge, nothing drawn outside a face, the growth (1.05, 1.10
+and none), whatever rests on the gutter grows away from it, 150 ms on `EASE`, `rememberFocusVisual()`, FR-6 (noir's
+`onAccentDim` stays white, because that is a contrast fix and not part of the white rule), FR-7's pictures, and the
+desktop app.
+
+**The player is unchanged.** The Calm player keeps its own white face (`a-calmer-video-player-behind-an-experimental-setting.md`,
+FR-4). Over plain white video, `focusRing` is 2.69 : 1 against the player's row in aurora and 2.56 in graphite, under
+that FR's 3 : 1. Whether the player follows anyway is open with the owner (decision `66c88285`). Until he answers, it
+stays white.
+
+**Verification (adds to § Verification):**
+- The shared face's focused fill is the active theme's `focusRing` (one test per theme). The label, a second line, a
+  field's placeholder and the caret are `faceInk`.
+- A contrast test over every theme's tokens: `faceInk` on `focusRing` is 4.5 : 1 or better, and `focusRing` against
+  `accentDim` is 3 : 1 or better.
+- The destructive button at rest and in focus draws no theme colour.
+- Under a test clock, the label's colour is the resting one before the 75 ms midpoint and `faceInk` from it, with no
+  value in between.
+- On QA's device, the photographs DEB-11423 lists, retaken: the same stops, each with the colour face in place of white.
+
+**Design side:** Rannvá promotes B-flat into the TV reference (the *ONE FOCUS LOOK ON THE TV* block of
+`design/ravilo/ravilo.css`) and into `design/SKILL-house.md`'s focus paragraph, and prunes the round per
+`design/PROCESS.md`.
 
 ## Build order
 

@@ -258,3 +258,12 @@ and **turns white in focus**. That spec's FR-5 has the details.
 - **Goes:** the focus ring the tile drew against the plate.
 - **The phone and the desktop keep `#E8EAF0`:** neither draws a remote's focus.
 - **The Samsung walls** follow in that spec's FR-11.
+
+## Amendment 2026-12-29 (DEB-11467) — the 2026-12-28 amendment is withdrawn: the TV plate rests at `#E8EAF0` again
+
+The TV's focus is no longer white. The owner picked a face that fills with the theme's focus colour
+([`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md), FR-13). So the
+reason for the grey plate is gone. On `LayoutFamily.TV`, FR-R308-1's plate **rests at `#E8EAF0`** as on every other
+layout, and in focus it **fills with the theme's `focusRing`**. The dark ink, the one ground on both walls, the size,
+the corner, the padding and the 1.05 growth hold as before, and the plate still draws no ring. The focused plate is only
+1.21–2.70 : 1 from the resting one. The change of colour and the growth carry it, as that spec's FR-13 records.
