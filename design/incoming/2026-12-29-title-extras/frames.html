@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A title's extras — the Extras tab, frames</title>
+<!--
+  frames.html — the title-page frames.  ?w=tv | phone | desk  picks which exist.
+
+      scripts/render-design.sh --html design/incoming/2026-12-29-title-extras/frames.html \
+        --query '?w=tv'    --viewport 1920x1080 --all '.xtr-frame' --prefix title-extras-
+      ... --query '?w=phone' --viewport 412x915   --scale 2 --all '.xtr-frame' --prefix title-extras-
+      ... --query '?w=desk'  --viewport 1440x900  --scale 2 --all '.xtr-frame' --prefix title-extras-
+
+  The element id IS the PNG name: <surface>-<layout>-<state>.
+  LINKED, NOT COPIED: ../../ravilo/ravilo.css, ../../ravilo/mobile/ravilo-phone.css. Music mode is
+  frames-music.html, kept apart because ravilo-music.css re-skins noir and midnight on the root.
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="xt-round.css">
+</head>
+<body>
+<div class="xtr-strip" id="frames"></div>
+<script src="xt-data.js"></script>
+<script src="xt-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var X = window.XT, K = window.XTKit, F = X.FILM, S = X.SERIES;
+  var w = new URLSearchParams(location.search).get('w') || 'tv', h = '';
+  if (w === 'tv') {
+    /* the lean: four across, a grid that runs downwards */
+    h += K.tv({ id: 'tv-tabs-01-opened', title: F, state: 'open', open: 'details', focus: 'play' });
+    h += K.tv({ id: 'tv-tabs-02-extras-tab', title: F, state: 'folded', open: 'extras', focus: 'tab:extras' });
+    h += K.tv({ id: 'tv-grid-01-first-card-started', title: F, open: 'extras', focus: 'gh-making' });
+    h += K.tv({ id: 'tv-grid-02-played-card', title: F, open: 'extras', focus: 'gh-trailer' });
+    h += K.tv({ id: 'tv-grid-03-no-picture-long-name', title: F, open: 'extras', focus: 'gh-talk' });
+    h += K.tv({ id: 'tv-grid-04-noir', title: F, open: 'extras', focus: 'gh-making', skin: 'noir' });
+    h += K.tv({ id: 'tv-grid-05-series-first-card', title: S, open: 'extras', focus: 'sw-inside' });
+    h += K.tv({ id: 'tv-grid-06-series-season-2', title: S, open: 'extras', focus: 'sw-bonus', scroll: 940 });
+    /* the comparison: one row, three across and the fourth peeking, like the Episodes row */
+    h += K.tv({ id: 'tv-row-01-first-card-started', title: F, open: 'extras', focus: 'gh-making', layout: 'row' });
+    h += K.tv({ id: 'tv-row-02-no-picture-long-name', title: F, open: 'extras', focus: 'gh-talk', layout: 'row', note: 'Row layout: the fourth card has scrolled in from the right; the first has gone off the left.' });
+    h += K.kindSheet('tv-kinds-sheet');
+  } else if (w === 'phone') {
+    h += K.phone({ id: 'phone-01-film-top', title: F, at: 'top' });
+    h += K.phone({ id: 'phone-02-film-scrolled', title: F, at: 'tail' });
+    h += K.phone({ id: 'phone-03-series-scrolled', title: S, at: 'tail' });
+    h += K.phone({ id: 'phone-04-film-top-danish', title: F, at: 'top', lang: 'da' });
+  } else {
+    h += K.desk({ id: 'desk-01-film-pointer-on-card', title: F, hover: 'gh-deleted' });
+  }
+  document.getElementById('frames').innerHTML = h;
+  /* row layout: the second row frame shows the row scrolled to its end */
+  var r2 = document.getElementById('tv-row-02-no-picture-long-name');
+  if (r2) r2.querySelector('.xt-twin-in').style.transform = 'translateX(-597px)';
+}());
+</script>
+</body>
+</html>

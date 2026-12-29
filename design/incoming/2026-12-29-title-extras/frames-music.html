@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A title's extras — music mode, frames</title>
+<!--
+  frames-music.html — music mode, the three FR-8 candidates.  ?w=phone | desk
+
+      scripts/render-design.sh --html design/incoming/2026-12-29-title-extras/frames-music.html \
+        --query '?w=phone' --viewport 412x915  --scale 2 --all '.xtr-frame' --prefix title-extras-
+      ... --query '?w=desk'  --viewport 1440x900 --scale 2 --all '.xtr-frame' --prefix title-extras-
+
+  The element id IS the PNG name: music-<candidate>-<surface>-<state>.
+  LINKED, NOT COPIED: ../../ravilo/ravilo.css, ../../ravilo/mobile/ravilo-phone.css,
+  ../../ravilo/mobile/ravilo-music.css. Aurora only: ravilo-music.css re-skins noir and midnight on
+  the root, so a second theme would be a second file, and the candidates do not differ by theme.
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-music.css">
+<link rel="stylesheet" href="xt-round.css">
+</head>
+<body>
+<div class="xtr-strip" id="frames"></div>
+<script src="xt-data.js"></script>
+<script src="xt-kit.js"></script>
+<script src="xt-music.js"></script>
+<script>
+(function () {
+  'use strict';
+  var M = window.XTMusic, w = new URLSearchParams(location.search).get('w') || 'phone', h = '';
+  if (w === 'phone') {
+    h += M.phone('music-a-phone-01-row', 'a');
+    h += M.phone('music-a-phone-02-small-page', 'a', { page: true });
+    h += M.phone('music-b-phone-01-row', 'b');
+    h += M.phone('music-b-phone-02-row-scrolled', 'b', { scroll: 330 });
+    h += M.phone('music-c-phone-01-row', 'c');
+    h += M.phone('music-c-phone-02-more-sheet', 'c', { sheet: true });
+  } else {
+    h += M.desk('music-a-desk-01-row', 'a');
+    h += M.desk('music-a-desk-02-small-page', 'a', { page: true });
+    h += M.desk('music-b-desk-01-row', 'b');
+    h += M.desk('music-c-desk-01-row', 'c');
+    h += M.desk('music-c-desk-02-more-menu', 'c', { menu: true });
+  }
+  document.getElementById('frames').innerHTML = h;
+}());
+</script>
+</body>
+</html>

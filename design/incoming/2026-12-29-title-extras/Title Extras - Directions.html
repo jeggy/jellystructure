@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A title's extras — directions</title>
+<!-- The directions doc: what is fixed → the directions → how they compare → the states the
+     recommended one holds → new strings. Pictures are the round's own PNGs (png/); REPORT.md has every
+     number. Canvas rule: dark ink on the light backdrop. -->
+<style>
+  body { margin: 0; background: #eceef2; color: #12141b; font-family: 'Sora', system-ui, sans-serif; line-height: 1.55; }
+  main { max-width: 1240px; margin: 0 auto; padding: 40px 28px 80px; }
+  h1 { font-family: 'Space Grotesk', sans-serif; font-size: 34px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-family: 'Space Grotesk', sans-serif; font-size: 22px; margin: 40px 0 10px; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p, li { color: #262a35; font-size: 15px; }
+  .rec { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: #12141b; color: #fff; padding: 2px 8px; border-radius: 6px; margin-left: 8px; vertical-align: middle; }
+  .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 18px; }
+  .g.ph { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  figure { margin: 0; }
+  figure img { width: 100%; display: block; border-radius: 8px; box-shadow: 0 1px 0 rgba(0,0,0,.08), 0 6px 18px rgba(0,0,0,.12); }
+  figcaption { font-size: 13px; color: #262a35; margin-top: 6px; }
+  table { border-collapse: collapse; font-size: 14px; width: 100%; }
+  td, th { border-bottom: 1px solid #c9ccd6; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #262a35; }
+</style>
+</head>
+<body>
+<main>
+<h1>A title's extras</h1>
+<p>The Extras tab on every title page, and where a concert's extras go in music mode. Stand-ins: <i>The Glass Harbour</i>, <i>Saltwind</i>, <i>Kestrel Lane</i> — all invented.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li>The tab rule: a tab with nothing in it is not drawn; words on an underline; one focus stop each.</li>
+  <li>TV focus as shipping: a face fills with <code>focusRing</code>, label <code>#0a0c13</code>; a picture grows 1.10 and takes one 3 dp line in the same colour.</li>
+  <li>An extra is never a title: not in Browse, Search, rows, Continue or More like this.</li>
+  <li>A concert with no extras plays straight from the Videos row.</li>
+</ul>
+
+<h2>The Extras tab — grid, four across <span class="rec">recommended</span></h2>
+<div class="g">
+  <figure><img src="png/title-extras-tv-tabs-01-opened.png" alt=""><figcaption>Opened: Extras after Details</figcaption></figure>
+  <figure><img src="png/title-extras-tv-tabs-02-extras-tab.png" alt=""><figcaption>Focus on the Extras tab</figcaption></figure>
+  <figure><img src="png/title-extras-tv-grid-01-first-card-started.png" alt=""><figcaption>The started card in focus</figcaption></figure>
+  <figure><img src="png/title-extras-tv-grid-02-played-card.png" alt=""><figcaption>The played card</figcaption></figure>
+  <figure><img src="png/title-extras-tv-grid-03-no-picture-long-name.png" alt=""><figcaption>No picture, long name</figcaption></figure>
+  <figure><img src="png/title-extras-tv-grid-04-noir.png" alt=""><figcaption>Noir</figcaption></figure>
+  <figure><img src="png/title-extras-tv-grid-05-series-first-card.png" alt=""><figcaption>Series: headings</figcaption></figure>
+  <figure><img src="png/title-extras-tv-grid-06-series-season-2.png" alt=""><figcaption>Series: Season 2, Bonus</figcaption></figure>
+</div>
+<h3>Compared: one row, like the Episodes row</h3>
+<div class="g">
+  <figure><img src="png/title-extras-tv-row-01-first-card-started.png" alt=""><figcaption>Row: first card</figcaption></figure>
+  <figure><img src="png/title-extras-tv-row-02-no-picture-long-name.png" alt=""><figcaption>Row: scrolled to the end</figcaption></figure>
+</div>
+<p>The grid shows every extra of a typical film at once and moves like Cast &amp; Crew and More Like This beside it. The row shows bigger pictures and hides the fourth.</p>
+<h3>Phone and computer</h3>
+<div class="g ph">
+  <figure><img src="png/title-extras-phone-01-film-top.png" alt=""><figcaption>Phone, top</figcaption></figure>
+  <figure><img src="png/title-extras-phone-02-film-scrolled.png" alt=""><figcaption>Phone, scrolled</figcaption></figure>
+  <figure><img src="png/title-extras-phone-03-series-scrolled.png" alt=""><figcaption>Phone, series</figcaption></figure>
+  <figure><img src="png/title-extras-phone-04-film-top-danish.png" alt=""><figcaption>Phone, Danish</figcaption></figure>
+</div>
+<div class="g" style="margin-top:18px">
+  <figure><img src="png/title-extras-desk-01-film-pointer-on-card.png" alt=""><figcaption>1440, pointer on a card</figcaption></figure>
+  <figure><img src="png/title-extras-tv-kinds-sheet.png" alt=""><figcaption>The nine kinds</figcaption></figure>
+</div>
+
+<h2>Music mode — A · a small page <span class="rec">recommended</span></h2>
+<p>The row stays one card per concert; <b>+ 2 extras ›</b> says a tap opens a page. Costs one more tap before Play, for a concert with extras only.</p>
+<div class="g ph">
+  <figure><img src="png/title-extras-music-a-phone-01-row.png" alt=""><figcaption>A, phone row</figcaption></figure>
+  <figure><img src="png/title-extras-music-a-phone-02-small-page.png" alt=""><figcaption>A, the small page</figcaption></figure>
+</div>
+<div class="g" style="margin-top:18px">
+  <figure><img src="png/title-extras-music-a-desk-01-row.png" alt=""><figcaption>A, computer row</figcaption></figure>
+  <figure><img src="png/title-extras-music-a-desk-02-small-page.png" alt=""><figcaption>A, computer page</figcaption></figure>
+</div>
+
+<h2>Music mode — C · a More sheet</h2>
+<p>A tap still plays; the ⋯ opens Play and the extras. Costs discoverability: the ⋯ is a 32 dp mark on a picture.</p>
+<div class="g ph">
+  <figure><img src="png/title-extras-music-c-phone-01-row.png" alt=""><figcaption>C, phone row</figcaption></figure>
+  <figure><img src="png/title-extras-music-c-phone-02-more-sheet.png" alt=""><figcaption>C, the sheet</figcaption></figure>
+</div>
+<div class="g" style="margin-top:18px">
+  <figure><img src="png/title-extras-music-c-desk-01-row.png" alt=""><figcaption>C, computer row</figcaption></figure>
+  <figure><img src="png/title-extras-music-c-desk-02-more-menu.png" alt=""><figcaption>C, the menu</figcaption></figure>
+</div>
+
+<h2>Music mode — B · beside the concert</h2>
+<p>Play stays one tap and the extras are in sight. Costs the row: on the phone the tray pushes the next concert off the screen, and a row of several concerts becomes mostly extras.</p>
+<div class="g ph">
+  <figure><img src="png/title-extras-music-b-phone-01-row.png" alt=""><figcaption>B, phone row</figcaption></figure>
+  <figure><img src="png/title-extras-music-b-phone-02-row-scrolled.png" alt=""><figcaption>B, scrolled</figcaption></figure>
+</div>
+<div class="g" style="margin-top:18px">
+  <figure><img src="png/title-extras-music-b-desk-01-row.png" alt=""><figcaption>B, computer row</figcaption></figure>
+</div>
+
+<h2>New strings</h2>
+<table>
+  <tr><th>Key</th><th>en</th><th>da (draft)</th><th>fo (draft)</th></tr>
+  <tr><td>xt.tab</td><td>Extras</td><td>Ekstramateriale</td><td>Eykatilfar</td></tr>
+  <tr><td>xt.kind.*</td><td colspan="3">nine kinds — see the kinds sheet and REPORT.md</td></tr>
+  <tr><td>xt.card_a11y</td><td>{name}, {kind}, {min} minutes</td><td>{name}, {kind}, {min} minutter</td><td>{name}, {kind}, {min} minuttir</td></tr>
+  <tr><td>xt.more_for</td><td>More for {title}</td><td>Mere til {title}</td><td>Meira til {title}</td></tr>
+</table>
+</main>
+</body>
+</html>
