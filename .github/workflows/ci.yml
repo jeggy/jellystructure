@@ -28,89 +28,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
-      - name: Spec numbering consistency
-        run: ./scripts/check-phases.sh
-      - name: No scrubbed real value is back in the tree (DEB-7082)
-        run: ./scripts/check-deanonymization.sh
-      - name: yt-dlp is pinned, checksummed and backend-only (DEB-2480)
-        run: ./scripts/check-ytdlp-pin.sh
-      - name: The site readers pass their own tests against a stand-in of the site (DEB-9662, FR-17.15)
-        run: ./scripts/check-site-seeds.sh
-      - name: In-place media writers ask the seeding guard (315)
-        run: ./scripts/check-inplace-guard.sh
-      - name: The in-place guard script still fails what it should (315 FR-315-6)
-        run: ./scripts/test-inplace-guard.sh
-      - name: Work files never beside a library file (phase 311)
-        run: ./scripts/check-workfiles.sh
-      - name: A film's artwork never lands in a library root (phase 316)
-        run: ./scripts/check-artwork-paths.sh
-      - name: CSS scoping
-        run: ./scripts/check-css-scoping.sh
-      - name: Tizen Chromium 63 CSS and planted feature regression (DEB-4656)
-        run: ./scripts/check-tizen-engine.sh && ./scripts/check-tizen-engine.sh --selftest
-      - name: Tizen 5.0 AbortController polyfill and its guard (DEB-4727)
-        run: ./scripts/check-tizen-abort.sh && ./scripts/check-tizen-abort.sh --selftest
-      - name: Samsung loader decisions and packaging (DEB-9215)
-        run: ./scripts/check-tizen-loader.sh && ./scripts/check-tizen-loader.sh --selftest
-      - name: Tizen widget icon and packed mark, and their guard (DEB-4818)
-        run: ./scripts/check-tizen-assets.sh && ./scripts/check-tizen-assets.sh --selftest
-      # DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-9) — a change to what the .wgt packs (beyond the five build files the server serves itself)
-      # raises config.xml's package version. The base is the pull request's base, or what a push replaced; a new branch or an unreachable base skips.
-      - name: A change to the Samsung package raises its version (DEB-9214)
+      # DEB-11599 — every guard in scripts/checks.list runs and every failure is an annotation, so one failing guard no longer hides
+      # the next. The pre-push hook runs the same script. BASE_SHA is the pull request's base, or what a push replaced (DEB-9214,
+      # a-samsung-tv-takes-its-app-from-the-server FR-9); a new branch or an unreachable base skips that one check.
+      - name: Every guard, every failure
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: ./scripts/check-tizen-assets.sh --version-bump "$BASE_SHA"
-      - name: Design-sync-fragile CSS
-        run: ./scripts/check-mobile-css.sh
-      - name: Only the caller's own cancellation is rethrown (phase 310)
-        run: ./scripts/check-cancellation-rethrow.sh
-      - name: Test names compile on Kotlin/Native (DEB-4942)
-        run: ./scripts/check-native-names.sh && ./scripts/check-native-names.sh --selftest
-      - name: No raw withTimeoutOrNull creeps back (phase 310)
-        run: ./scripts/check-timeouts.sh
-      - name: No inline event handler in the admin (CSP blocks it, DEB-1670)
-        run: ./scripts/check-inline-handlers.sh
-      - name: Cast receiver ABR wrapper (309 / R291)
-        run: ./scripts/check-receiver-abr.sh
-      - name: Cast receiver sync broadcast never sends a null target (DEB-9165)
-        run: ./scripts/check-receiver-sync-broadcast.sh
-      - name: Shared Docker toolchain cache ids
-        run: ./scripts/check-docker-cache-ids.sh
-      - name: The image build retries a transient registry error and nothing else (DEB-4106)
-        run: ./scripts/test-retry-transient.sh
-      - name: mac-diff-base.sh picks the last Mac decision that held (DEB-7140)
-        run: ./scripts/test-mac-diff-base.sh
-      - name: The Flatpak launcher starts the app with core dumps off (DEB-8301, FR-R333-9)
-        run: ./scripts/test-flatpak-launcher.sh
-      - name: The image build fetches no test-only dependency and starts from the carried set (DEB-5992)
-        run: ./scripts/test-gradle-dep-seed.sh
-      - name: The Android unit tests take their Robolectric jars from the carried set (DEB-6209)
-        run: ./scripts/test-robolectric-android-all-set.sh
-      - name: The images cross-build linuxArm64 (DEB-1490)
-        run: ./scripts/check-arm64-images.sh
-      - name: The A/V sync sidecar builds from pinned weights and stops only itself (DEB-3118)
-        run: ./scripts/check-avsync-publish.sh
-      - name: No Jellyfin version branching
-        run: ./scripts/check-jellyfin-version-use.sh
-      - name: No Jellyfin token in a query string
-        run: ./scripts/check-jellyfin-query-token.sh
-      # R293 FR-R293-7 — the device token rides a Bearer header on every native WebSocket handshake.
-      - name: No device token in a socket URL
-        run: ./scripts/check-events-query-token.sh
-      # R279 FR-R279-14 — thirteen viewer-facing strings had never reached the string table, and no
-      # test could see any of them. This is the thing that would have.
-      - name: No hardcoded viewer-facing text in Ravilo
-        run: ./scripts/check-ravilo-strings.sh
-      # R338 FR-R338-2 — a hard-coded white on a theme surface is white on white in Daylight.
-      - name: No new hard-coded white in Ravilo's shared UI
-        run: ./scripts/check-theme-whites.sh
-      # R315 FR-R315-4 — the web app has no system fonts; a character no bundled font carries is a box.
-      - name: Every character Ravilo draws is in a bundled font
-        run: ./scripts/check-web-glyphs.sh
-      # DEB-1469 FR-4/FR-7 — the Mac .dmg is built only on macos-15, so the window's numbers and the order of
-      # layout -> signature -> appcast are held here, on every push.
-      - name: The Mac .dmg window is the drawn window, laid out before it is signed
-        run: ./scripts/check-dmg-layout.sh
+        run: ./scripts/run-checks.sh
 
   # ── The Home Assistant integration (DEB-8533, FR-18): pytest against a fake jellystructure, in the image the README builds. ──
   home-assistant:
