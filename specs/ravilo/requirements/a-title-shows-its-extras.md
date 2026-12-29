@@ -179,6 +179,11 @@ last, as on the Episodes tab.
   - `progress` (0.0–1.0) and `played`: the requesting viewer's own Jellyfin user data for that extra, read in one batched
     call when the detail is built.
 - Home videos stay `MOVIE` on the wire (DEB-9243 FR-3), extras included.
+- *Amended 2026-12-29 (FR-8's pick A needs the count before the concert is opened):* `MusicVideoCard`, the card of
+  the artist's *Videos* row, gains `extra_count: Int = 0`: the number of extras FR-2 holds for that title, counted
+  under FR-3's gate as `extras` would list them for the same device. It is additive: an app that predates it ignores
+  it, and an older backend's card decodes as `0`, which is today's behaviour (the concert plays on tap). The wire
+  baseline gains the field. The list itself stays on `MovieDetail.extras`, which the small page reads.
 
 ### FR-7 — Film mode: the Extras tab
 
@@ -251,7 +256,7 @@ list. A concert with no extras still plays on tap.
 *Amended 2026-12-29 (owner, decision `c28a3b7d`): **A, a small page**, as drawn in `music-a-phone-*` and
 `music-a-desk-*`.*
 - **The row.** The artist's *Videos* row keeps one card per concert. A concert with at least one extra adds one line
-  under its card: **+ n extras ›** (*+ 1 extra ›* for one).
+  under its card: **+ n extras ›** (*+ 1 extra ›* for one). The count is the card's `extra_count` (FR-6).
 - **A tap on that concert's card, or on its line, opens the small page.** The › says so, and the card does not play.
   A concert with no extras plays on tap, as today.
 - **The small page** is the phone's pushed page (`music-a-phone-02-small-page`), and on the computer a page in music
