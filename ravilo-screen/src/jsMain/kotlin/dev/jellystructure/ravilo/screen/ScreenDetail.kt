@@ -21,6 +21,7 @@ import dev.jellystructure.shared.tv.airDateText
 import dev.jellystructure.shared.tv.canonicalLanguage
 import dev.jellystructure.shared.tv.flagCountryFor
 import dev.jellystructure.shared.tv.languageName
+import dev.jellystructure.shared.tv.languageNameIn
 import dev.jellystructure.shared.tv.episodeCode
 import kotlinx.browser.document
 import kotlinx.browser.window
@@ -38,6 +39,13 @@ internal data class SeriesPrimary(val episode: Episode, val season: Int, val las
 
 /** Mirrors ravilo-ui's `Episode.isCatalogOnly`: a path id or a `#` suffix is a catalog row, never a file that plays. */
 private fun Episode.playable() = !id.startsWith("/") && !id.contains('#')
+
+/**
+ * DEB-11438 (DEB-9839, FR-9; R325) — a *Details* language's name in the viewer's language [lang]: `langname.<code>` from the shipped i18n files,
+ * then the English table, then the code itself.
+ */
+internal fun detailsLanguageName(code: String, lang: String): String =
+    languageNameIn(code) { key, vars -> t(key, lang, vars) } ?: code.uppercase()
 
 /**
  * DEB-4660 (FR-7) — the episode a series' primary button plays, from what the server said about the viewer. It never offers a
@@ -982,7 +990,7 @@ internal class ScreenDetail(
                 flag.setAttribute("alt", "")
                 item.appendChild(flag)
             }
-            item.appendChild(label("span", "details-lang-name", languageName(code) ?: code.uppercase()))
+            item.appendChild(label("span", "details-lang-name", detailsLanguageName(code, ScreenLanguage.lang)))
             if (entry.sdh) item.appendChild(label("span", "details-lang-sdh", t("player.badge_sdh", ScreenLanguage.lang)))   // FR-21
             list.appendChild(item)
         }
