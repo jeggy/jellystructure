@@ -176,8 +176,8 @@ private fun alBar(p: MusicAlbumPageDto): String {
 private fun alMatchChip(p: MusicAlbumPageDto): String {
     val a = p.album
     return when {
-        a.matchState == "needs_you" -> """<span class="mu-match w"><span class="l1"><span class="dot"></span>${muPlural(a.candidates.size, "candidate")} · needs you</span><span class="l2">${(a.matchNote ?: "No clear winner").esc()}</span></span>"""
         a.notOnMusicBrainz -> """<span class="mu-match"><span class="l1">Not on MusicBrainz</span><span class="l2">Marked by hand — no run matches it</span></span>"""
+        a.matchState == "needs_you" -> """<span class="mu-match w"><span class="l1"><span class="dot"></span>${muPlural(a.candidates.size, "candidate")} · needs you</span><span class="l2">${(a.matchNote ?: "No clear winner").esc()}</span></span>"""
         a.matchState != "matched" && a.matchLocked -> """<span class="mu-match lk"><span class="l1">$MU_LOCK Unmatched · locked</span><span class="l2">No run will match it — Find match… or unlock</span></span>"""
         a.matchState != "matched" -> """<span class="mu-match w"><span class="l1"><span class="dot"></span>No MusicBrainz match</span><span class="l2">${(a.matchNote ?: "Not tried yet — the next run tries").esc()}</span></span>"""
         else -> {
