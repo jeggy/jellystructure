@@ -371,4 +371,12 @@ class MovieDetailFocusTest {
         press(Key.DirectionUp)
         tab(TitleTab.DETAILS).assertIsFocused()
     }
+
+    @Test fun `DEB-11583 FR-R315-10 — the hero row's Trailer carries a drawn glyph, not a typed one, and is as tall as More`() {
+        renderFilm(detail.copy(trailer = dev.jellystructure.shared.tv.TvTrailer("youtube", "abc")))
+        rule.onAllNodesWithText("▷", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        val h = { tag: String -> rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().size.height }
+        assertEquals(h(TitleTabsTags.MORE), h(TitleTabsTags.TRAILER), "Trailer and More are one height")
+        assertEquals(h("movie-play"), h(TitleTabsTags.TRAILER), "Trailer and Play are one height")
+    }
 }

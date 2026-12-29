@@ -412,7 +412,9 @@ internal fun SeriesTabsLoaded(
                     onFocused = { lastButton = shuffleFR }, onUp = toBar, onDown = toTabs, onSelect = startShuffle,
                 )
                 if (SeriesHeroButton.TRAILER in heroRow.buttons) RaviloButton(
-                    label = "▷ ${str("action.trailer")}", focusRequester = trailerFR, style = ButtonStyle.GHOST,
+                    label = str("action.trailer"), focusRequester = trailerFR, style = ButtonStyle.GHOST,
+                    // DEB-11583 (FR-R315-10) — drawn, not typed: the web's fallback ▷ has a taller line box and made this button 58 px beside 44 px ones.
+                    leading = { tint -> dev.jellystructure.ravilo.ui.components.PlayOutlineGlyph(tint, 16.dp) },
                     modifier = Modifier.widthIn(min = 130.dp).testTag(TitleTabsTags.TRAILER), standsOnPicture = true,
                     onFocused = { lastButton = trailerFR }, onUp = toBar, onDown = toTabs, onSelect = { showTrailer = true },
                 )

@@ -284,3 +284,18 @@ scripts the app never uses stays a non-goal. No admin-side check on which emoji 
    for both.
 4. `check-web-glyphs.sh` passes. `web_fallback.ttf` and FR-R315-1's drawn glyphs are unchanged.
 5. A phone in a mobile browser shows the same flag in the season picker.
+
+## Amendment 2026-12-29 (DEB-11583) — the hero row's *Trailer* draws its ▷
+
+**Finding.** On Ravilo Web the title page's hero row measured Play and More at 44 px and Trailer at about 58 px (1600×900,
+headless Chromium, film and series page alike), so Trailer's bottom edge hung 14 px below its neighbours. The two *▷ Trailer*
+labels are the "icon-plus-label strings built in Kotlin" that item 2 above kept as text; on the web the ▷ is drawn from the
+bundled fallback font, whose line box is taller than Sora's, and the label's line height set the button's height.
+
+**FR-R315-10.** The hero row's *Trailer* button (film page, series page) draws its ▷ with `PlayOutlineGlyph` as the button's
+`leading` glyph, 16 dp, 8 dp before the word, exactly as *Shuffle* and *More* carry theirs. The label is the translated word
+alone. A hero-row button is the same height as its neighbours on every platform: 44 dp on the web. This replaces "*▷ Trailer*
+twice" in item 2's list of strings kept as text; the six others there are unchanged, as is the *▷ Trailer* row in the series
+*More* menu (a list row, not a button).
+
+**Acceptance (amendment).** Ravilo Web film page and series page, Play/Afspil, Trailer and More measure the same height.
