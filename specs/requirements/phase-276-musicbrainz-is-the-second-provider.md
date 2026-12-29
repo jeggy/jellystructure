@@ -438,3 +438,113 @@ unchanged (502 *MusicBrainz didn't answer — try again in a moment*) once the t
 answer after five requests; one that always answers 503 is asked six times and answers null.
 
 **Wire.** None.
+
+## Amendment (2026-12-29) — *Clear match* puts the files' version back, and an album can be marked *Not on MusicBrainz* (DEB-11492)
+
+Owner's decisions on DEB-11492 (Decisions tab, 2026-12-29: `files-back` and `button`, the recommended options), from a
+report by an install outside the household.
+
+**What goes wrong.** A private CD was wrongly matched to another choir's CD. After *Clear match* it still showed the
+wrong match's year and *Compilation*. The admin corrected the files and `album.nfo` and ran a scan, and nothing changed.
+The causes, against `main` `8a883bf5c`:
+
+- `MusicMatchService.clear` forgets the ids but keeps every field the match filled: `primaryType`, `secondaryTypes`,
+  `firstReleaseDate`, `mbArtists`, `mbGenres`, `urls` and `discogsReleaseId`. It also **locks** the album (build note 7).
+- A locked album keeps its stored year, title, album artists and genres on every scan (`MusicIngest.carry`,
+  FR-284-4's *"a lock is the only thing that holds our version"*). So the corrected files can never win.
+- The stored year came from the wrong match in the first place: our `album.nfo` wrote MusicBrainz's year, and Jellyfin
+  read it back.
+- The next `album.nfo` write sends the kept fields back out (`releasetype`, `compilation`, `year`).
+
+FR-276-6's *"the fields the match filled stay until the next run"* and build note 7's lock contradict each other. This
+amendment replaces both for an album; *Clear match* on an artist is unchanged.
+
+The second problem: private CDs that will never be on MusicBrainz keep counting as *need a match*.
+
+**FR-276-B1 — *Clear match* puts the files' version back.**
+
+1. **What goes.** Besides the ids, the recordings and the candidates it clears today, *Clear match* clears everything
+   the match filled into the album:
+   - the type and secondary types (so *Compilation* goes);
+   - the first-release date;
+   - MusicBrainz's artist credit and genre votes;
+   - the URL relationships and the Discogs release id.
+2. **The year.** The album's year becomes the earliest year its songs' own tags give, or none.
+3. **What stays.** The genres ticked by hand (`genresOverride`) and the cover file. The cover has its own *Clear* on
+   the Artwork tab (FR-277-2).
+4. **`album.nfo`.** If the file is still the one jellystructure last wrote, *Clear match* rewrites it at once from the
+   cleared album. It then carries no MusicBrainz ids, no release type, no compilation flag and the year of point 2. A
+   file someone has changed since our last write (the drift detector's case) is left exactly as it is.
+5. **The lock stays,** so no run re-matches the album. But **a lock holds an album's fields only while it holds a
+   match.** A locked album with no match takes its year, title, album artists and genres from what Jellyfin reports on
+   every scan, as an unlocked album does. A locked, matched album holds them as before (FR-284-4).
+6. **Audio files are not rewritten.** If phase 284 wrote the wrong match into the files' tags, the admin corrects them
+   in the files, and the next scan reads the corrected tags.
+7. **The admin's text.** The album menu's line under *Clear match* reads *"Forget this match and everything it filled
+   in. The album goes back to what its files and album.nfo say, and isn't matched again automatically."* The toast
+   after it reads *"Match cleared · the album shows what its files say"*. The bulk bar's *Clear match* does the same as
+   the album page's.
+
+**FR-276-B2 — *Not on MusicBrainz*.**
+
+1. **The button.** An album that is *unmatched* or *needs you* has a *Not on MusicBrainz* button on its page's banner,
+   beside *Find match…* or *Choose…*.
+2. **What it does.** The album stays unmatched, and is marked *Not on MusicBrainz*:
+   - **No run matches it.** It is skipped by every automatic run, every scope and *Match now*, as a locked album is.
+   - **No count includes it.** It leaves every *need a match* count the admin shows: the Music page's tile, the
+     dashboard and attention list entry, and the triage list. `/api/health`'s music figures are unchanged.
+   - **Its banner says so.** The page shows *"Not on MusicBrainz · marked by hand {date}. It isn't matched and
+     doesn't count as needing a match."* with *Undo* and *Find match…*.
+   - **Its chip says so.** The album's tile and row chip read *not on MusicBrainz* instead of *unmatched*.
+3. **Undo** puts the album back exactly as it was before the mark.
+4. **A match taken later wins.** Taking a match through *Find match…* removes the mark.
+5. **History.** Marking and *Undo* each write one history line.
+6. **What is unaffected.** The album's files, `album.nfo`, cover and tags.
+7. **A cleared album still needs a match.** An album cleared under FR-276-B1 is unmatched and locked, **not** marked.
+   It counts as needing a match in every count of point 2, the triage list included. Today the triage list leaves out
+   every locked album; from now on it leaves out only a marked one. Its page shows the *Unmatched* banner with its note
+   (*"Cleared by hand — won't be matched automatically"*), *Find match…* and *Not on MusicBrainz*. Today that banner is
+   hidden for a locked album.
+8. **Not in this amendment:** marking from the bulk bar.
+9. **Wire.** The admin's album DTO gains an optional `notOnMusicBrainz` (default false). This is additive. The mark is
+   stored in the album's JSON, so there is no migration. `/api/tv` is unchanged.
+
+**Tests** (`linuxX64Test`, `dev.jellystructure.music`):
+
+1. `MusicMatchTest`, *Clear match*:
+   - it empties the type, secondary types, first-release date, credit, genre votes, URLs and Discogs id;
+   - it keeps `genresOverride`;
+   - the year becomes the earliest song year, or null;
+   - the lock stays.
+2. `MusicIngestTest`:
+   - a scan after *Clear match* takes Jellyfin's year, title, artists and genres;
+   - a locked, **matched** album still holds them (the existing test keeps passing).
+3. `album.nfo`:
+   - *Clear match* rewrites our own NFO without `musicbrainzalbumid`, `releasetype` or `compilation`;
+   - it leaves a drifted NFO byte for byte.
+4. `MusicBrowse`: a cleared album shows no type.
+5. *Not on MusicBrainz*, behaviour:
+   - the mark takes the album out of the tile count, the dashboard entry and the triage list;
+   - the `missing` scope, the `all` scope and *Match now* on a selection all skip it;
+   - *Undo* restores the album's previous state;
+   - a match through `/use` removes the mark.
+6. *Not on MusicBrainz*, a cleared album:
+   - it counts in the triage list and in the tile;
+   - it shows the *Unmatched* banner.
+
+**Acceptance** (QA after a deploy; `prod-backend` and a browser; no device). QA may induce these reversible states, and
+must undo them. Never name an album in the report.
+
+1. **Clear match.** On one unmatched album the QA seat picks, take a wrong match with *Find match…*, then *Clear match*.
+   - The type and *Compilation* are gone.
+   - The year is the songs' year.
+   - `album.nfo` carries no MusicBrainz id.
+   - After a scan, the page still shows the files' version.
+   - Then take the album's right match back, or leave it unmatched if it had none, and undo the lock if it had none
+     before.
+2. **Not on MusicBrainz.** On one unmatched album, press *Not on MusicBrainz*.
+   - The Music page's *need a match* count drops by one.
+   - The album leaves the triage list.
+   - Then press *Undo*, and the count is back.
+
+**Build.** One piece, backend and admin. No migration, and only the one additive admin field.

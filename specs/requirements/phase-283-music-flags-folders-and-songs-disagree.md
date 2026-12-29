@@ -6,10 +6,11 @@
 > warnings/suggestions approach. So in jellystructure it should find these issues and flag them, so I can manually
 > fix it."*
 
-## Status
+## Scope
 
-`✓ Built` 2026-09-28, **deployed** (dev compose; build notes at the end) — written 2026-09-28. Builds on **275** (the music library), **276** (the match ladder), **277** (covers
-and `album.nfo`) and **278** (the admin's Album and Artist pages, the Library's Music kind, the attention list).
+Written 2026-09-28. Builds on **275** (the music library), **276** (the match ladder), **277** (covers and
+`album.nfo`) and **278** (the admin's Album and Artist pages, the Library's Music kind, the attention list). Amended
+2026-12-29 (a compilation in a *Various Artists* folder, and one name for the check, DEB-11492), at the end.
 
 ## What the household's library showed (2026-09-28)
 
@@ -138,3 +139,65 @@ on every flagged tile and each folder's name under the repeated titles (2). The 
 the single (3, through the search route; the page's button was checked with writes blocked). **Not tried on the live
 data:** *This is right* (4) — it changes the owner's albums, so it is theirs to press — and a live run of FR-283-2 (5),
 covered by the test instead: no unmatched album in the library currently searches its way onto a held album.
+
+## Amendment (2026-12-29) — a compilation in a *Various Artists* folder is not flagged for its artist, and the check has one name (DEB-11492)
+
+Owner's decision on DEB-11492 (Decisions tab, 2026-12-29: `va-exempt`, the recommended option), from a report by an
+install outside the household.
+
+**What goes wrong.**
+
+- **A real compilation is flagged.** An album in a *Various Artists* folder, credited on MusicBrainz to four choirs,
+  carries the *check* chip. The artist half of `folder_disagrees` (FR-283-1) compares the folder's name with the
+  album's artists, and *Various Artists* names none of the four. This rule was written for shape 3 (a stray song in a
+  compilation's folder), and it has no exception for a real compilation.
+- **The explanation can't be found.** The artist page promises *"Each album's page says what it sees and what you can
+  do"*. That card exists (FR-283-3.3), but its badge reads *Folder and songs disagree* while the chip reads *check*.
+  The reporter looked for "check" on the album page and never connected the two.
+- **A matched album's card mislabels its artists.** Its *Songs:* line shows the album's artists, which for a matched
+  album come from MusicBrainz, not from the songs.
+
+**FR-283-7 — A compilation in a *Various Artists* folder is not flagged for its artist.**
+
+1. **When the artist half is skipped.** `folder_disagrees` skips the artist comparison when both of these hold:
+   - the artist folder's name, folded as FR-283-1 folds it, is *Various Artists*, *Various*, *VA*, or the name of
+     MusicBrainz's *Various Artists* artist;
+   - the album is credited to **two or more** artists, or its type is a compilation (MusicBrainz's secondary type, or
+     the files' compilation flag).
+2. **The title half still applies.** Shape 3 (one song whose *Album* tag names another album) is still flagged, by its
+   title. So is any album in such a folder that is credited to one artist and is not a compilation.
+3. **A flag dismissed before stays dismissed** (FR-283-4).
+
+**FR-283-8 — The check has one name, and says plainly what it saw.**
+
+1. **The badge.** On the album page, each flag card's badge reads *Check*, matching the tile chip *check*.
+2. **The first line names what disagrees,** with the names filled in:
+   - title half: *"The folder's name, ‹folder›, and the album's title, ‹title›, name different things."*
+   - artist half: *"The artist folder, ‹folder›, names none of this album's artists: ‹artists›."*
+   - `shared_album` keeps its sentence.
+3. **The labels.** The side-by-side lines read *Folder:* and *This album:*, instead of *Songs:*.
+4. **The artist page.** Its *Check* note ends *"Each album's page has a Check card that says what it saw, with This is
+   right if the album is fine. The tiles carry a check chip."*
+5. **Nothing else changes.** The actions (FR-283-4), the dock, the dashboard entries and the Library's *Check* facet are
+   unchanged. All of this is admin text, English only.
+
+**Tests** (`linuxX64Test`, `MusicFlagsTest`):
+
+1. In a *Various Artists* folder:
+   - an album credited to four artists raises no `folder_disagrees`;
+   - a compilation credited to one artist raises none;
+   - an album credited to one artist that is not a compilation is still flagged;
+   - shape 3 (title differs) is still flagged.
+2. A *VA* folder counts as *Various Artists* in each of those cases.
+3. The existing stray-song test keeps passing.
+
+The card text is checked by an admin e2e or by reading the page in QA.
+
+**Acceptance** (QA after a deploy; `prod-backend` and a browser, read-only). Never name an album or a folder in the
+report.
+
+1. Report the *check* count on the Music page before and after the deploy. It falls by at most the number of
+   multi-artist or compilation albums in *Various Artists* folders. Report that number from a read-only query.
+2. One flagged album's page shows a *Check* card whose first line names what disagrees.
+
+**Build.** One piece, backend (`MusicFlags`) and admin text (`MusicAlbum.kt`, `MusicArtist.kt`). No wire change.
