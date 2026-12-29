@@ -7,6 +7,7 @@ import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
 import dev.jellystructure.nowEpochSec
 import dev.jellystructure.tv.secureHexId
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -50,17 +51,30 @@ interface SnapshotTools {
     suspend fun enlarge(src: String, out: String, factor: Double): Boolean
 }
 
-/** ffmpeg and ffprobe at the lowest CPU and IO priority (FR-2.7). The black check is [StillPick]'s, the one auto-fetch uses. */
+/**
+ * ffmpeg and ffprobe at the lowest CPU priority and the lowest best-effort IO priority, never the idle class, and each run killed after
+ * [RUN_CEILING_SEC] (FR-2.7, DEB-11494). The black check is [StillPick]'s, the one auto-fetch uses.
+ */
 class FfmpegSnapshotTools(private val shell: FileFixShell = PosixFileFixShell) : SnapshotTools {
     private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
-    private val low = "nice -n 19 ionice -c3"
+    private val low = "timeout -k 2 $RUN_CEILING_SEC nice -n 19 ionice -c2 -n7"
 
-    override suspend fun duration(path: String): Double? = FfprobeRunner.duration(path)?.takeIf { it > 0 }
+    override suspend fun duration(path: String): Double? {
+        val r = shell.run("$low ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 ${q(path)} 2>&1")
+        return if (r.ok) r.output.trim().toDoubleOrNull()?.takeIf { it > 0 } else null
+    }
 
     override suspend fun cut(path: String, atSec: Int, out: String, rejectBlack: Boolean): Boolean =
-        StillPick.cut(shell, FetchCommands.frame(path, atSec, out, maxWidth = null, lowIo = true, quality = 2), out, rejectBlack)
+        StillPick.cut(shell, FetchCommands.frame(path, atSec, out, maxWidth = null, lowIo = true, quality = 2, timeoutSec = RUN_CEILING_SEC), out, rejectBlack)
 
-    override suspend fun imageSize(path: String): Pair<Int, Int>? = FfmpegRunner.probeImageSize(path)
+    override suspend fun imageSize(path: String): Pair<Int, Int>? {
+        val r = shell.run("$low ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x ${q(path)} 2>&1")
+        if (!r.ok) return null
+        val parts = r.output.trim().lineSequence().firstOrNull()?.split('x') ?: return null
+        val w = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: return null
+        val h = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: return null
+        return if (w > 0 && h > 0) w to h else null
+    }
 
     override suspend fun toJpeg(src: String, out: String): Boolean {
         val ok = shell.run("$low ffmpeg -nostdin -y -v error -i ${q(src)} -frames:v 1 -q:v 2 ${q(out)} 2>&1").ok && shell.exists(out)
@@ -75,6 +89,11 @@ class FfmpegSnapshotTools(private val shell: FileFixShell = PosixFileFixShell) :
         val ok = shell.run("$low ffmpeg -nostdin -y -v error -i ${q(src)} -vf \"$vf\" -frames:v 1 -q:v 2 ${q(out)} 2>&1").ok && shell.exists(out)
         if (!ok) shell.remove(out)
         return ok
+    }
+
+    companion object {
+        /** One ffmpeg or ffprobe run of the studio is stopped after this many seconds; a stopped cut counts as a failed one (FR-2.7). */
+        const val RUN_CEILING_SEC = 20
     }
 }
 
@@ -93,6 +112,7 @@ class ArtworkSnapshots(
     private val now: () -> Long = ::nowEpochSec,
     private val random: Random = Random.Default,
     private val newToken: () -> String = ::secureHexId,
+    private val requestCeilingMs: Long = REQUEST_CEILING_MS,
 ) {
     private class Meta(val itemId: String, val dto: SnapshotDto, val createdAt: Long)
 
@@ -108,34 +128,44 @@ class ArtworkSnapshots(
 
     fun fileOf(token: String): String = "${dir.trimEnd('/')}/$token.jpg"
 
-    /** Cuts [count] frames (FR-2.1–2.3), or the one at [at] (FR-2.4). */
+    /**
+     * Cuts [count] frames (FR-2.1–2.3), or the one at [at] (FR-2.4). It answers within [requestCeilingMs] with the frames cut so far; with none it
+     * is a `502` with [SLOW_READ] (FR-2.7, DEB-11494). A cut still running at the ceiling is cancelled, and is killed by its own run ceiling.
+     */
     suspend fun cutSnapshots(item: MediaItem, count: Int, exclude: List<Int>, at: Int?, episode: String?, season: Int?): List<SnapshotDto> {
         sweep()
         val sources = sourcesOf(item, season)
         if (sources.isEmpty()) throw SnapshotRefused(404, "This title has no video file.")
-        if (at != null) return listOf(cutAt(item, sources, at, episode))
+        val out = ArrayList<SnapshotDto>()
+        val finished = withTimeoutOrNull(requestCeilingMs) {
+            if (at != null) out += cutAt(item, sources, at, episode) else cutSpread(item, sources, count, exclude, out)
+            true
+        }
+        if (out.isEmpty()) throw SnapshotRefused(502, if (finished == null) SLOW_READ else "No frame could be cut from this video.")
+        return out
+    }
+
+    /** Fills [out] frame by frame, so a request that runs out of time still has what was cut. */
+    private suspend fun cutSpread(item: MediaItem, sources: List<Src>, count: Int, exclude: List<Int>, out: MutableList<SnapshotDto>) {
         val n = count.coerceIn(1, MAX_COUNT)
         val rnd = if (exclude.isEmpty()) null else random
         val plan = spreadEpisodes(sources.size, n, if (rnd == null) null else random)
-        val out = ArrayList<SnapshotDto>()
         var deficit = 0
         val used = HashSet<Int>()
         for ((idx, quota) in plan) {
             used += idx
-            val got = cutFrom(item, sources[idx], quota, exclude, rnd)
-            out += got
-            deficit += quota - got.size
+            val before = out.size
+            cutFrom(item, sources[idx], quota, exclude, rnd, out)
+            deficit += quota - (out.size - before)
         }
         // An unreadable or all-black episode leaves its share to the others; a film has no others.
         for (idx in sources.indices) {
             if (deficit <= 0) break
             if (idx in used) continue
-            val got = cutFrom(item, sources[idx], minOf(deficit, maxOf(1, n / plan.size)), exclude, rnd)
-            out += got
-            deficit -= got.size
+            val before = out.size
+            cutFrom(item, sources[idx], minOf(deficit, maxOf(1, n / plan.size)), exclude, rnd, out)
+            deficit -= out.size - before
         }
-        if (out.isEmpty()) throw SnapshotRefused(502, "No frame could be cut from this video.")
-        return out
     }
 
     private suspend fun cutAt(item: MediaItem, sources: List<Src>, at: Int, episode: String?): SnapshotDto {
@@ -153,15 +183,22 @@ class ArtworkSnapshots(
         return register(item.id, token, at, src.episode, "snapshot") ?: throw SnapshotRefused(502, "No frame could be cut at that moment.")
     }
 
-    private suspend fun cutFrom(item: MediaItem, src: Src, quota: Int, exclude: List<Int>, rnd: Random?): List<SnapshotDto> {
-        val duration = tools.duration(src.path) ?: return emptyList()
+    private suspend fun cutFrom(item: MediaItem, src: Src, quota: Int, exclude: List<Int>, rnd: Random?, out: MutableList<SnapshotDto>) {
+        val duration = tools.duration(src.path) ?: return
         val tokens = List(quota) { newToken() }
-        val picked = StillPick.pick(quota, duration, exclude, rnd) { at, slot ->
-            gate.withPermit { tools.cut(src.path, at, fileOf(tokens[slot]), rejectBlack = true) }
+        try {
+            // Each kept frame goes into [out] the moment it is cut, so the request's ceiling answers with it.
+            StillPick.pick(quota, duration, exclude, rnd) { at, slot ->
+                val cut = gate.withPermit { tools.cut(src.path, at, fileOf(tokens[slot]), rejectBlack = true) }
+                val dto = if (cut) register(item.id, tokens[slot], at, src.episode, "snapshot") else null
+                if (dto != null) out += dto
+                dto != null
+            }
+        } finally {
+            // A rejected nudge, or a cut the ceiling cancelled, leaves a file no token names.
+            val kept = out.mapTo(HashSet()) { it.token }
+            for (t in tokens) if (t !in kept) removeFile(fileOf(t))
         }
-        val kept = picked.mapNotNull { register(item.id, tokens[it.slot], it.at, src.episode, "snapshot") }
-        for ((slot, t) in tokens.withIndex()) if (picked.none { it.slot == slot }) removeFile(fileOf(t))
-        return kept
     }
 
     /** The item's current poster or backdrop, or an upload, as [bytes] into a token (FR-2.5); [at] and [episode] are kept for a recipe's source picture coming back (DEB-10842, FR-14.2). Only a JPEG, PNG or WebP by its signature (FR-192-1) is taken; [source] is `poster`, `backdrop` or `upload`. */
@@ -280,6 +317,8 @@ class ArtworkSnapshots(
         const val MAX_TOKENS = 150
         const val MAX_UPLOAD = 30_000_000
         const val MAX_SIDE = 8192
+        const val REQUEST_CEILING_MS = 60_000L
+        const val SLOW_READ = "The video is slow to read right now. Try again in a minute."
         private val TOKEN = Regex("[A-Za-z0-9_-]{1,64}")
 
         /**

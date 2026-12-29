@@ -107,10 +107,12 @@ object FetchCommands {
 
     /**
      * One frame at [atSec] with `signalstats` printing its luma. Auto-fetch's stills are 1920 px wide or narrower; the artwork studio passes
-     * `maxWidth = null` (the source's own resolution, never upscaled), a better [quality] and [lowIo] (DEB-10841, studio FR-2.2, FR-2.6, FR-2.7).
+     * `maxWidth = null` (the source's own resolution, never upscaled), a better [quality], [lowIo] (the lowest best-effort IO class, never idle) and a
+     * [timeoutSec] after which the run is killed (DEB-10841, DEB-11494; studio FR-2.2, FR-2.6, FR-2.7).
      */
-    fun frame(input: String, atSec: Int, out: String, maxWidth: Int? = 1920, lowIo: Boolean = false, quality: Int = 3): String {
+    fun frame(input: String, atSec: Int, out: String, maxWidth: Int? = 1920, lowIo: Boolean = false, quality: Int = 3, timeoutSec: Int? = null): String {
         val scale = if (maxWidth == null) "" else "scale='min($maxWidth,iw)':-2,"
-        return "nice -n 19 ${if (lowIo) "ionice -c3 " else ""}ffmpeg -nostdin -y -ss $atSec -i ${q(input)} -frames:v 1 -vf \"${scale}signalstats,metadata=mode=print:key=lavfi.signalstats.YAVG\" -q:v $quality ${q(out)} 2>&1"
+        val stop = if (timeoutSec != null) "timeout -k 2 $timeoutSec " else ""
+        return "${stop}nice -n 19 ${if (lowIo) "ionice -c2 -n7 " else ""}ffmpeg -nostdin -y -ss $atSec -i ${q(input)} -frames:v 1 -vf \"${scale}signalstats,metadata=mode=print:key=lavfi.signalstats.YAVG\" -q:v $quality ${q(out)} 2>&1"
     }
 }

@@ -5,7 +5,10 @@ import dev.jellystructure.auth.SessionKey
 import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.db.createDatabase
+import dev.jellystructure.filefix.FileFixShell
+import dev.jellystructure.filefix.ShellResult
 import dev.jellystructure.media.ArtworkSnapshots
+import dev.jellystructure.media.FfmpegSnapshotTools
 import dev.jellystructure.media.JsTagStore
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.SnapshotDto
@@ -35,6 +38,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -45,6 +49,8 @@ import kotlinx.serialization.json.Json
 import platform.posix.getpid
 import kotlin.math.abs
 import kotlin.random.Random
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -75,8 +81,11 @@ class ArtworkSnapshotRouteTest {
         val black = HashSet<Int>()
         var frame = "1920x1080"
         val cuts = ArrayList<Triple<String, Int, Boolean>>()
+        /** Runs at the start of every cut, with the number of the cut (0-based); a test makes one never finish with `awaitCancellation()`. */
+        var beforeCut: (suspend (Int) -> Unit)? = null
         override suspend fun duration(path: String) = durations[path]
         override suspend fun cut(path: String, atSec: Int, out: String, rejectBlack: Boolean): Boolean {
+            beforeCut?.invoke(cuts.size)
             cuts += Triple(path, atSec, rejectBlack)
             if (rejectBlack && atSec in black) return false
             SystemFileSystem.sink(Path(out)).buffered().use { it.write(frame.encodeToByteArray()) }
@@ -153,6 +162,64 @@ class ArtworkSnapshotRouteTest {
         val r = snap(id, body)
         assertEquals(HttpStatusCode.OK, r.status)
         return r.list(r.bodyAsText())
+    }
+
+    // DEB-11494 (FR-2.7) — a cut is interactive work with a ceiling: the request answers in time, never spins.
+    private fun shortCeiling() { snapshots = ArtworkSnapshots("$dir/artwork-snapshots", tools, now = { clock }, random = Random(7), requestCeilingMs = 400) }
+
+    @Test fun `cuts that never finish answer 502 with the slow-read line inside the ceiling`() {
+        tools.beforeCut = { awaitCancellation() }
+        shortCeiling()
+        run {
+            val t0 = TimeSource.Monotonic.markNow()
+            val r = snap("film-1")
+            assertEquals(HttpStatusCode.BadGateway, r.status)
+            assertTrue(ArtworkSnapshots.SLOW_READ in r.bodyAsText(), r.bodyAsText())
+            assertTrue(t0.elapsedNow() < 10.seconds, "answered in ${t0.elapsedNow()}")
+            val one = snap("film-1", """{"at":90}""")
+            assertEquals(HttpStatusCode.BadGateway, one.status)
+            assertTrue(ArtworkSnapshots.SLOW_READ in one.bodyAsText(), one.bodyAsText())
+        }
+        assertTrue(SystemFileSystem.list(Path("$dir/artwork-snapshots")).isEmpty(), "a cancelled cut leaves no file behind")
+    }
+
+    @Test fun `a request out of time answers with the frames it has cut so far`() {
+        tools.beforeCut = { n -> if (n >= 2) awaitCancellation() }
+        shortCeiling()
+        run {
+            val frames = six("film-1")
+            assertEquals(2, frames.size)
+            for (f in frames) assertEquals(HttpStatusCode.OK, get("/api/media/film-1/artwork/snapshots/${f.token}").status)
+        }
+        assertEquals(2, SystemFileSystem.list(Path("$dir/artwork-snapshots")).size, "only the kept frames are on disk")
+    }
+
+    /** Records the command lines the studio hands the shell. */
+    private class RecordingShell : FileFixShell {
+        val commands = ArrayList<String>()
+        override suspend fun run(cmd: String): ShellResult { commands += cmd; return ShellResult(0, "1920x1080") }
+        override suspend fun runStoppable(cmd: String, marker: String, shouldStop: () -> Boolean): ShellResult? = run(cmd)
+        override fun writeText(path: String, text: String) = true
+        override fun exists(path: String) = true
+        override fun remove(path: String) {}
+        override fun stat(path: String): Pair<Long, Long>? = null
+        override fun listDir(dir: String): List<String> = emptyList()
+    }
+
+    @Test fun `the studio's ffmpeg and ffprobe lines are best-effort IO with a 20 s ceiling and never idle`() = runBlocking {
+        val shell = RecordingShell()
+        val real = FfmpegSnapshotTools(shell)
+        real.duration("/m/a'b.mkv")
+        real.cut("/m/a'b.mkv", 90, "/tmp/x.jpg", rejectBlack = true)
+        real.imageSize("/tmp/x.jpg")
+        real.toJpeg("/tmp/x.png", "/tmp/x.jpg")
+        real.enlarge("/tmp/x.jpg", "/tmp/y.jpg", 2.0)
+        assertEquals(5, shell.commands.size)
+        for (c in shell.commands) {
+            assertTrue("ionice -c2 -n7" in c, c)
+            assertFalse("ionice -c3" in c, c)
+            assertTrue(c.startsWith("timeout -k 2 20 nice -n 19 "), c)
+        }
     }
 
     @Test fun `six moments all inside the window and pairwise an eighth of it apart`() = run {
