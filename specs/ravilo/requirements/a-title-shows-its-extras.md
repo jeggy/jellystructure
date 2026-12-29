@@ -213,8 +213,9 @@ last, as on the Episodes tab.
     turning SemiBold (FR-13 of the focus spec, over FR-7). Tabs and buttons fill.
   - **On the phone:** a list row 102 dp tall with a 152 × 86 thumbnail.
   - **On desktop and web:** a grid with cards at least 240 px wide, and the round's hover look.
-- **TV layout:** grid or row is owner decision `13b03d69`. The
-  round recommends the grid: four across, running downwards like Cast & Crew and More Like This.
+- **TV layout: the grid** (owner, decision `13b03d69`, 2026-12-29): four across, 396 × 223 cards 48 px apart, running
+  downwards like Cast & Crew and More Like This (`tv-grid-*`). Down from the tab enters the first card. A fifth extra
+  starts a second row. The row layout (`tv-row-*`) is not built.
 - **On the TV, a section heading travels with its row.** When focus enters a section, the window scrolls so that the
   section's heading is at its top, even past the end of the content. This refines DEB-10671's "scroll only as far as
   the focused row needs" for this tab, which would otherwise bring a card in without its heading.
