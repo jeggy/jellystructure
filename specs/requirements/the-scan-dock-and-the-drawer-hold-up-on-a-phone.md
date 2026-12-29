@@ -47,9 +47,12 @@ the corner.
 **FR-3 — On a phone, the dock starts collapsed.**
 - In `injectDock()`, when `window.matchMedia("(max-width: 640px)").matches` at injection, the dock is created as
   `dock collapsed` and the toggle reads `⌃`. This is the glyph the existing toggle handler gives a collapsed dock.
-- Collapsed, the strip is one head row, 51 px tall at 375 with the touch sizes. That is inside the 120 px of bottom
-  padding a phone page already keeps for the dock, so nothing on the page sits under it.
-- Expanded, it is 150 px.
+- Collapsed, the strip is one head row. That is inside the 120 px of bottom padding a phone page already keeps for
+  the dock, so nothing on the page sits under it.
+- *Amendment 2026-12-29 (DEB-8256):* the 51 px and 150 px first written here are the heights with a mouse pointer
+  (50.8 and 140.3, measured). Under the touch tier FR-4's 44 px toggle sets the head row, so the strip is **72 px**
+  collapsed and **171 px** expanded at 375 and 412, measured in Chromium with `hasTouch`. 12 + 72 = 84 px is still
+  inside the 120 px of bottom padding. FR-4 is unchanged; only the numbers are corrected.
 - The toggle works as it does today, and the state is not remembered.
 
 **FR-4 — The toggle is thumb-sized.** Under the admin's touch tier (`@media (pointer: coarse)`, FR-1 of
@@ -76,7 +79,7 @@ is `display: none`, so the clip did no work. This holds in both themes and at ev
 
 ## Acceptance
 
-1. At 375 and 412 px, touch, both themes, with a scan running: on the Dashboard, the dock is a 51 px strip 12 px
+1. At 375 and 412 px, touch, both themes, with a scan running: on the Dashboard, the dock is a 72 px strip (touch; 51 px with a mouse) 12 px
    from each side and the bottom. Tapping ⌃ expands it to every control, and tapping ⌄ collapses it. The toggle's
    hit area is at least 44 × 44. `scrollWidth` equals the viewport.
 2. On Settings at 375, with an unsaved edit, the dock's bottom is `12 + bar height + 12` px, above the bar, and it

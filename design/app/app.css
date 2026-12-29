@@ -384,6 +384,9 @@
 .dock .dock-head .dock-close { background: transparent; cursor: pointer; opacity: .65; transition: opacity .15s, color .15s; }
 .dock .dock-head .dock-close:hover { opacity: 1; color: var(--bad); }
 .dock a { color: var(--acc-ink); }
+/* DEB-8256 FR-2 — on a phone the dock is a strip across the bottom, not a 340 px sheet that leaves 11 px of page at 375. Every control stays;
+   Shell.kt's injectDock() starts it collapsed (FR-3). wf.css's `body.set-has-bar .dock` (0,2,1) lifts it above the Settings save bar. */
+@media (max-width: 640px) { .dock { left: 12px; right: 12px; bottom: 12px; width: auto; } }
 
 .dock-log { position: fixed; right: 24px; bottom: 160px; width: 360px; z-index: 79; display: none; }
 .dock-log.open { display: block; }

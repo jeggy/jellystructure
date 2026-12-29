@@ -970,6 +970,9 @@ check "$WF" "Settings save bar: position: sticky at the end of the content, z-in
   "position: sticky; bottom: 0; z-index: 85;"
 check "$WF" "Settings save bar: the dock rises by the bar's measured height (--set-bar-h)" \
   "body.set-has-bar .dock { bottom: calc(12px + var(--set-bar-h, 0px) + 12px); }"
+# DEB-8256 FR-2 — the dock is a strip on a phone, not a 340 px sheet that leaves 11 px of page at 375.
+check "$APP" "Scan dock: a strip across the bottom on a phone (.dock, FR-2)" \
+  "@media (max-width: 640px) { .dock { left: 12px; right: 12px; bottom: 12px; width: auto; } }"
 check "$WF" "Settings: the refusal hint has a light ink that reads on a card (.set-hint-bad)" \
   '[data-theme="light"] .set-hint-bad { color: #ad3528; }'
 check "$WF" "Own people: a person's round face (.ownp-face)" ".ownp-face {"

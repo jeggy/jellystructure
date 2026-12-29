@@ -205,13 +205,36 @@ for (const [w, h] of [[412, 915], [375, 667]] as const) {
       await openSettings(page, "connections");
       const dockBottom = () => page.evaluate(() => getComputedStyle(document.getElementById("ambient-dock")!).bottom);
       await page.evaluate(() => { document.getElementById("ambient-dock")!.style.display = ""; });
-      expect(await dockBottom()).toBe("24px");
+      expect(await dockBottom()).toBe("12px"); // DEB-8256 FR-2: the phone dock's own 12 px edge
       await page.locator("#jellyfin-url").fill("http://changed.example.net:8096");
       await expect(bar(page)).toBeVisible();
       const h = await bar(page).evaluate((el) => Math.round(el.getBoundingClientRect().height));
       await expect.poll(dockBottom).toBe(`${12 + h + 12}px`);
       // the bar is above the dock (85 > 80) and under the drawer's backdrop (90) and drawer (95)
       expect(await page.evaluate(() => getComputedStyle(document.getElementById("ambient-dock")!).zIndex)).toBe("80");
+    });
+
+    test("DEB-8256 FR-2/FR-3 — the scan dock is a 12 px-edged strip that starts collapsed, and the toggle opens it", async ({ browser }) => {
+      // a touch context: the head row grows to hold the 44 px toggle (FR-4 of DEB-11445), which only a coarse pointer gets: 72 px collapsed, 171 open
+      const touch = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
+      const tp = await touch.newPage();
+      try {
+        await login(tp);
+        await tp.evaluate(() => { document.getElementById("ambient-dock")!.style.display = ""; });
+        const dock = tp.locator("#ambient-dock");
+        const box = () => dock.evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: window.innerWidth - r.right, b: window.innerHeight - r.bottom, h: Math.round(r.height) }; });
+        await expect(dock).toHaveClass(/collapsed/);
+        await expect(tp.locator("#dock-toggle")).toHaveText("⌃");
+        expect(await box()).toEqual({ l: 12, r: 12, b: 12, h: 72 });
+        expect(await tp.locator("#dock-toggle").evaluate((el) => { const r = el.getBoundingClientRect(); return Math.min(r.width, r.height) >= 44; })).toBe(true);
+        await tp.locator("#dock-toggle").click();
+        await expect(dock).not.toHaveClass(/collapsed/);
+        await expect(tp.locator("#dock-toggle")).toHaveText("⌄");
+        expect((await box()).h).toBe(171);
+        await tp.locator("#dock-toggle").click();
+        await expect(dock).toHaveClass(/collapsed/);
+        expect(await tp.evaluate(() => document.documentElement.scrollWidth === window.innerWidth)).toBe(true);
+      } finally { await touch.close(); }
     });
 
     test("FR-5 — a drawer link with an unsaved edit asks first; Keep editing keeps the page, Leave goes", async () => {
@@ -291,6 +314,13 @@ test.describe.serial("Settings at 1280×900 (DEB-8240, FR-2, FR-5, FR-8)", () =>
     await login(page);
   });
   test.afterAll(async () => { await ctx.close(); });
+
+  test("DEB-8256 acceptance 3 — the dock is 340 px wide, 24 px from the corner, and starts expanded", async () => {
+    await page.evaluate(() => { document.getElementById("ambient-dock")!.style.display = ""; });
+    const g = await page.locator("#ambient-dock").evaluate((el) => { const r = el.getBoundingClientRect(); return { w: r.width, r: window.innerWidth - r.right, b: window.innerHeight - r.bottom, collapsed: el.classList.contains("collapsed") }; });
+    expect(g).toEqual({ w: 340, r: 24, b: 24, collapsed: false });
+    await expect(page.locator("#dock-toggle")).toHaveText("⌄");
+  });
 
   test("FR-8 — the page bar, the rail and the first card are where they were; the phone's pieces have no box", async () => {
     await openSettings(page, "connections");

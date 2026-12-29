@@ -394,10 +394,14 @@ private fun wireGlobalKeyBindings() {
         if (inInput) return@addEventListener
     }
 }
+private fun isPhoneViewport(): Boolean = js("window.matchMedia('(max-width: 640px)').matches")
+
 private fun injectDock(body: HTMLElement) {
     val el = document.createElement("div") as HTMLElement
     el.id = "ambient-dock"
-    el.className = "dock"
+    // DEB-8256 (FR-3) — on a phone the dock starts as the one-row strip; the toggle below opens it, and the state is not remembered.
+    val phone = isPhoneViewport()
+    el.className = if (phone) "dock collapsed" else "dock"
     el.style.display = "none"
     el.innerHTML = """
         <div class="dock-head" id="dock-head">
@@ -405,7 +409,7 @@ private fun injectDock(body: HTMLElement) {
           <b id="dock-title">Scanning</b>
           <span class="spacer"></span>
           <span class="tiny mono" id="dock-count"></span>
-          <span class="kbd toggle-dock" id="dock-toggle" style="cursor:pointer;padding:0 4px">⌄</span>
+          <span class="kbd toggle-dock" id="dock-toggle" style="cursor:pointer;padding:0 4px">${if (phone) "⌃" else "⌄"}</span>
         </div>
         <div class="dock-body">
           <div class="bar"><i id="dock-bar" style="width:0%"></i></div>
