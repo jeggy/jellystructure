@@ -69,6 +69,8 @@ class RaviloArtworkService(
         // surface at 2x. This is the only bound anywhere in the chain (Jellyfin stores + re-serves the
         // upload verbatim, per that same probe), so it is a real ceiling, not a suggestion.
         private const val AVATAR_SIZE_PX = 320
+        /** DEB-11501 — an extra card's picture is 16:9 and small; this is what a request without `?w=` gets. */
+        private const val EXTRA_IMAGE_WIDTH = 480
     }
 
     // R129/R130: bound the on-disk media cache (configurable; 0 = unlimited), read live so a config edit
@@ -115,9 +117,31 @@ class RaviloArtworkService(
 
     /** Media artwork (poster | backdrop | logo) for [itemId] (a MediaItem.id). [width] override for phone/web. */
     suspend fun serve(itemId: String, type: String, width: Int? = null): Pair<ByteArray, String>? {
-        val item = store.resolve(itemId) ?: return null
+        val item = store.resolve(itemId) ?: return serveExtraImage(itemId, type, width)
         val source = sourceFile(item, type) ?: return null
         return resizeServe(cacheKey(itemId, type, width), source, type, width, item)
+    }
+
+    /**
+     * DEB-11501 (a-title-shows-its-extras FR-3, FR-6) — an extra's own `Primary` image as Jellyfin serves it, for an id that is a stored
+     * extra of some title and nothing else: an id we do not hold stays a 404, so this route can never be asked for another item's picture.
+     * jellystructure makes no image for an extra. Null when the id is not a known extra, it has no image, or Jellyfin does not answer one.
+     */
+    private suspend fun serveExtraImage(extraId: String, type: String, width: Int?): Pair<ByteArray, String>? {
+        if (type != "primary") return null
+        val extra = store.resolveExtra(extraId)?.second?.takeIf { it.hasImage } ?: return null
+        val base = configStore.current.apiKeys.jellyfinUrl.trimEnd('/')
+        val token = configStore.current.apiKeys.jellyfinToken
+        if (base.isBlank() || token.isBlank()) return null
+        val w = (width ?: EXTRA_IMAGE_WIDTH).coerceIn(80, 1280)
+        return OutboundHttp.withPermit {
+            val resp = runCatching { http.get("$base/Items/${extra.jellyfinId}/Images/Primary?maxWidth=$w") { jellyfinAuth(token) } }
+                .getOrElse { Logger.warn("RaviloArtwork: extra image fetch failed — ${it.message}", "tv-image"); return@withPermit null }
+            val bytes = runCatching { resp.readRawBytes() }.getOrNull() ?: return@withPermit null
+            val ct = resp.contentType()?.toString() ?: "image/jpeg"
+            if (resp.status.value !in 200..299 || bytes.isEmpty() || !ct.startsWith("image/")) return@withPermit null
+            Pair(bytes, ct)
+        }
     }
 
     /**

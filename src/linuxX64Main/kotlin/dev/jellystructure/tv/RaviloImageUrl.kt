@@ -22,6 +22,8 @@ object RaviloImageUrl {
     fun backdrop(id: String, v: Long? = null)     = withVersion("/api/tv/image/$id/backdrop", v)
     fun heroBackdrop(id: String, v: Long? = null) = withVersion("/api/tv/image/$id/backdrop", v)
     fun logo(id: String, v: Long? = null)         = withVersion("/api/tv/image/$id/logo", v)
+    /** DEB-11501 (FR-6) — an extra's own Jellyfin `Primary` image, keyed by the extra's Jellyfin id; only emitted when Jellyfin has one. */
+    fun extra(extraId: String)                    = "/api/tv/image/$extraId/primary"
     // Phase 149: epNum disambiguates when several episodes share epFilename (a multi-episode file) —
     // omitted for the ordinary non-ambiguous single-episode case.
     fun still(seriesId: String, epFilename: String, epNum: Int? = null): String {

@@ -107,7 +107,8 @@ suspend fun wirePlaybackSessions(
             SessionKind.AUDIOBOOK -> bookId?.let { musicPipeline?.audiobooks?.store?.book(it) }?.let { musicVisible(it.libraryId, viewer.allowedLibraries, viewer.allowedTags, emptySet(), emptyList()) } == true
             SessionKind.MUSIC -> musicPipeline?.store?.let { st -> st.track(itemId)?.let { t -> musicVisible(t.libraryId, viewer.allowedLibraries, viewer.allowedTags, viewer.blockedTags, st.snapshot().identity.snapshot.tagsOfTrack(t)) } } == true
             else -> (mediaStore.resolveByJellyfinId(itemId)
-                ?: mediaStore.allItems().firstOrNull { s -> s.episodes.any { it.jellyfinId == itemId } })?.visibleTo(viewer) == true
+                ?: mediaStore.allItems().firstOrNull { s -> s.episodes.any { it.jellyfinId == itemId } }
+                ?: mediaStore.resolveExtra(itemId)?.first)?.visibleTo(viewer) == true   // DEB-11501 (FR-3) — an extra: its title's rule
         }
     }
     val publisher = SessionPublisher(sessions, devices, bus, canSee, scope)

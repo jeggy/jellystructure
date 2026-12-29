@@ -5,6 +5,7 @@ import dev.jellystructure.auth.DeviceData
 import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.log.Logger
+import dev.jellystructure.model.MediaExtra
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
 import dev.jellystructure.model.MediaPage
@@ -114,6 +115,9 @@ class MediaStore(
     // jellyfinId → MediaItem index so TV detail routes avoid a full table scan + JSON deserialise
     // on every page open. Built on first use, invalidated on any write.
     private val jellyfinIdIndex = AtomicReference<Map<String, MediaItem>?>(null)
+    // DEB-11501 (FR-3) — an extra's Jellyfin id → the title that owns it. Dropped wherever [jellyfinIdIndex] is. Never merged into it: an extra is not
+    // a title, so [resolveByJellyfinId] (the lookup everything else uses) never answers one.
+    private val extraIdIndex = AtomicReference<Map<String, MediaItem>?>(null)
 
     // R100: genre → items index so a detail page's "related" list is gathered from just the source's
     // genre buckets instead of scanning the whole library per open. Built on first use, invalidated on
@@ -353,7 +357,7 @@ class MediaStore(
             // not make hundreds of titles look freshly updated.
             db.transaction { for (item in changed) upsertItemDbOnly(item, examined = false) }
             allItemsMutex.withLock { allItemsCache = null }
-            jellyfinIdIndex.value = null
+            jellyfinIdIndex.value = null; extraIdIndex.value = null
             genreIndexCache.value = null
             searchPeopleCache.value = null
         }
@@ -419,7 +423,7 @@ class MediaStore(
             }
         }
         allItemsMutex.withLock { allItemsCache = null }
-        jellyfinIdIndex.value = null
+        jellyfinIdIndex.value = null; extraIdIndex.value = null
         genreIndexCache.value = null
         searchPeopleCache.value = null
         if (changed > 0) feedVersionAtomic.incrementAndGet()
@@ -741,6 +745,19 @@ class MediaStore(
         return index[jellyfinId]
     }
 
+    /**
+     * DEB-11501 (a-title-shows-its-extras FR-3) — the title that owns the extra [extraJellyfinId], and the extra. Null for an id that is not a
+     * stored extra. Playback resolves an extra through this and applies its title's `visibleTo`, so an extra is seen exactly when its title is.
+     */
+    suspend fun resolveExtra(extraJellyfinId: String): Pair<MediaItem, MediaExtra>? {
+        val index = extraIdIndex.value ?: allItems()
+            .flatMap { t -> t.extras.orEmpty().map { e -> e.jellyfinId to t } }
+            .toMap()
+            .also { extraIdIndex.value = it }
+        val owner = index[extraJellyfinId] ?: return null
+        return owner.extras?.firstOrNull { it.jellyfinId == extraJellyfinId }?.let { owner to it }
+    }
+
     private val autofetchStore by lazy { dev.jellystructure.autofetch.AutofetchStore(db) }
 
     /** DEB-2916 (FR-1) — a date-numbered Auto-fetch feeds [item]. A failed read answers no: the mark is then *off*, never a
@@ -950,7 +967,7 @@ class MediaStore(
             // A real deletion (not the common upsertItem patch path below) — full invalidate.
             allItemsMutex.withLock { allItemsCache = null }
             peopleIndexCache.value = null
-            jellyfinIdIndex.value  = null
+            jellyfinIdIndex.value  = null; extraIdIndex.value = null
             genreIndexCache.value  = null
             searchPeopleCache.value = null
             for (t in twins) {
@@ -994,6 +1011,8 @@ class MediaStore(
         merged = preserveJellyfinLockState(merged, old)
         merged = preserveHandEdits(merged, old, scan = true)  // DEB-8901 (FR-6.1)
         merged = preserveHomeVideoCredits(merged, old)  // DEB-11111 (DEB-11072 FR-10)
+        // DEB-11501 (FR-2) — a scan that could not read Jellyfin's extras says `null`, and never empties what was stored.
+        if (merged.extras == null && old?.extras != null) merged = merged.copy(extras = old.extras)
         if (existing != null && !becomesHomeVideo && existing.titlesByLang.isNotEmpty()) {
             merged = merged.copy(titlesByLang = existing.titlesByLang + item.titlesByLang)
         }
@@ -1184,7 +1203,7 @@ class MediaStore(
         // A real deletion (not the common upsertItem patch path) — full invalidate.
         allItemsMutex.withLock { allItemsCache = null }
         peopleIndexCache.value = null
-        jellyfinIdIndex.value  = null
+        jellyfinIdIndex.value  = null; extraIdIndex.value = null
         genreIndexCache.value  = null
         searchPeopleCache.value = null
         libraryVersionAtomic.incrementAndGet()
@@ -1449,7 +1468,7 @@ class MediaStore(
             }
         }
         peopleIndexCache.value = null
-        jellyfinIdIndex.value  = null
+        jellyfinIdIndex.value  = null; extraIdIndex.value = null
         genreIndexCache.value  = null
         searchPeopleCache.value = null
         upsertItemDbOnly(item, examined)

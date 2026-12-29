@@ -231,7 +231,36 @@ data class JellyfinItem(
     /** DEB-9243 (FR-4): the official text Jellyfin read from the item's NFO. Only a home video's metadata comes from here. */
     @SerialName("Overview") val overview: String? = null,
     @SerialName("Genres") val genres: List<String> = emptyList(),
+    /** DEB-11501 (FR-4) — set on an extra (a featurette, a trailer file …) and absent on a title. An extra is never a title: [dev.jellystructure.media.Scanner.scanItem] indexes none. */
+    @SerialName("ExtraType") val extraType: String? = null,
 )
+
+/**
+ * DEB-11501 (a-title-shows-its-extras FR-1) — one item of `/Items/{id}/SpecialFeatures` or `/Items/{id}/LocalTrailers`: an extra Jellyfin
+ * resolved for a title. [extraType] is Jellyfin's `ExtraType` (`Featurette`, `BehindTheScenes`, `Trailer`, …); [imageTags] carries `Primary`
+ * when Jellyfin has a picture for it.
+ */
+@Serializable
+data class JellyfinExtraItem(
+    @SerialName("Id") val id: String,
+    @SerialName("Name") val name: String = "",
+    @SerialName("Type") val type: String = "",
+    @SerialName("MediaType") val mediaType: String? = null,
+    @SerialName("ExtraType") val extraType: String? = null,
+    @SerialName("RunTimeTicks") val runTimeTicks: Long? = null,
+    @SerialName("Path") val path: String? = null,
+    @SerialName("ImageTags") val imageTags: Map<String, String?> = emptyMap(),
+)
+
+/** DEB-11501 — one season of `/Shows/{id}/Seasons`: its Jellyfin id and number (null for none). */
+@Serializable
+data class JellyfinSeasonItem(
+    @SerialName("Id") val id: String,
+    @SerialName("IndexNumber") val indexNumber: Int? = null,
+)
+
+@Serializable
+data class JellyfinSeasonsResponse(@SerialName("Items") val items: List<JellyfinSeasonItem> = emptyList())
 
 @Serializable
 data class JellyfinItemsResponse(

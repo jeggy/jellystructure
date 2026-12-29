@@ -270,6 +270,47 @@ private fun buildImdbCard(item: MediaItem): String {
     </div>"""
 }
 
+/** DEB-11501 (a-title-shows-its-extras FR-9) — the kind's label in the card; a value this build does not know reads as the wire says an app should: *Extra*. */
+private fun extraKindLabel(kind: String): String = when (kind) {
+    "trailer" -> "Trailer"
+    "featurette" -> "Featurette"
+    "behind_the_scenes" -> "Behind the scenes"
+    "deleted_scene" -> "Deleted scene"
+    "interview" -> "Interview"
+    "scene" -> "Scene"
+    "short" -> "Short"
+    "clip" -> "Clip"
+    else -> "Extra"
+}
+
+private fun extraRuntime(ms: Long?): String {
+    val total = (ms ?: return "—") / 1000
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val sec = total % 60
+    return if (h > 0) "${h}h ${m}m" else if (m > 0) "${m}m ${sec.toString().padStart(2, '0')}s" else "${sec}s"
+}
+
+/** DEB-11501 (FR-9) — "Extras" card on the Overview tab, next to the Trailer card: what Jellyfin resolved for this title, read-only. No card when it has none.
+ *  The path is relative to the title's own folder, so a featurette reads `Featurettes/<file>`. */
+private fun buildExtrasCard(item: MediaItem): String {
+    val extras = item.extras.orEmpty()
+    if (extras.isEmpty()) return ""
+    val folder = (if (item.kind == MediaKind.TV_SHOW) item.path else item.path.substringBeforeLast('/', "")).trimEnd('/')
+    val series = item.kind == MediaKind.TV_SHOW
+    val rows = extras.joinToString("") { e ->
+        val rel = if (folder.isNotEmpty() && e.path.startsWith("$folder/")) e.path.removePrefix("$folder/") else e.path
+        val season = if (!series) "" else "<td>${e.season?.let { if (it == 0) "Specials" else "Season $it" } ?: "Series"}</td>"
+        "<tr><td>${e.name.esc()}</td><td>${extraKindLabel(e.kind)}</td><td class=\"num\">${extraRuntime(e.runtimeMs)}</td>$season<td class=\"mono tiny\">${rel.esc()}</td></tr>"
+    }
+    return """
+        <div class="card" id="extras-card" style="margin-top:16px;">
+          <div class="row center"><h4 style="margin:0;">Extras</h4><span class="badge info" style="margin-left:8px;">${extras.size} from Jellyfin</span><span class="spacer"></span><span class="tiny muted">Read from the folders beside the file · shown on the Extras tab in Ravilo</span></div>
+          <hr class="dash" style="margin:10px 0 14px;">
+          <div style="overflow-x:auto;"><table><thead><tr><th style="text-align:left;">Name</th><th style="text-align:left;">Kind</th><th style="text-align:left;">Runtime</th>${if (series) "<th style=\"text-align:left;\">Season</th>" else ""}<th style="text-align:left;">File</th></tr></thead><tbody>$rows</tbody></table></div>
+        </div>"""
+}
+
 /** Phase 130: "Trailer" card on the Overview tab — the one official trailer ingested from TMDB's
  *  `videos` section (YouTube/Vimeo). Mirrors design's `#trailer-card`. Empty state when the item has
  *  no trailer (nothing usable on TMDB, or never re-fetched since scan). */
@@ -702,6 +743,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
             $overviewMainHtml
           </div>
           ${if (item.kind == MediaKind.HOME_VIDEO) "" else buildTrailerCard(item)}   <!-- DEB-9350 (DEB-9243 FR-7): a home video has no TMDB trailer -->
+          ${buildExtrasCard(item)}   <!-- DEB-11501 (FR-9): read-only; no card when Jellyfin resolved none -->
           ${buildImdbCard(item)}
           <div class="card" id="checks-card" style="margin-top:16px;"><div class="row center"><h4 style="margin:0;">Checks</h4></div><div class="tiny muted" style="margin-top:8px;">Loading…</div></div>
           ${buildTimestampsCard(item)}"""

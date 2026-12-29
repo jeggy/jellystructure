@@ -857,6 +857,34 @@ class JellyfinClient(
         return body.items.firstOrNull()?.let { ItemLookup.Found(it) } ?: ItemLookup.Gone
     }
 
+    /**
+     * DEB-11501 (a-title-shows-its-extras FR-1) — the extras Jellyfin resolved for [jellyfinId]: `/Items/{id}/SpecialFeatures` (extras,
+     * featurettes, behind the scenes, deleted scenes, interviews, scenes, shorts, clips, other) and `/Items/{id}/LocalTrailers`. Both need a
+     * user (a 400 without one) and answer 404 for an item the user cannot see. Null when either read fails: the caller keeps what it stored.
+     * An empty list is Jellyfin saying there are none. Each item comes back with `trailer` set for the second route.
+     */
+    suspend fun getExtras(baseUrl: String, token: String, jellyfinId: String, userId: String): List<JellyfinExtraRead>? = runCatching {
+        val base = baseUrl.trimEnd('/') + "/Items/$jellyfinId"
+        val q = "?userId=${userId.encodeURLParameter()}&Fields=Path"
+        val features = httpGet("$base/SpecialFeatures$q") { jellyfinAuth(token) }
+            .bodyOrNull<List<JellyfinExtraItem>>("getExtras") ?: return@runCatching null
+        val trailers = httpGet("$base/LocalTrailers$q") { jellyfinAuth(token) }
+            .bodyOrNull<List<JellyfinExtraItem>>("getExtras") ?: return@runCatching null
+        features.map { JellyfinExtraRead(it, trailer = false) } + trailers.map { JellyfinExtraRead(it, trailer = true) }
+    }.let { r ->
+        r.exceptionOrNull()?.let { if (it is CancellationException) throw it; Logger.warn("Jellyfin getExtras failed: ${it.message}") }
+        r.getOrNull()
+    }
+
+    /** DEB-11501 (FR-1) — a series' seasons (`/Shows/{id}/Seasons`), for each season's own extras. Null when the read fails. */
+    suspend fun getSeasons(baseUrl: String, token: String, seriesId: String, userId: String): List<JellyfinSeasonItem>? = runCatching {
+        val url = baseUrl.trimEnd('/') + "/Shows/$seriesId/Seasons?userId=${userId.encodeURLParameter()}"
+        httpGet(url) { jellyfinAuth(token) }.bodyOrNull<JellyfinSeasonsResponse>("getSeasons")?.items
+    }.let { r ->
+        r.exceptionOrNull()?.let { if (it is CancellationException) throw it; Logger.warn("Jellyfin getSeasons failed: ${it.message}") }
+        r.getOrNull()
+    }
+
     // `getItemByPath` (Phase 114) is gone: it took `Items[0]` of `GET /Items?Path=…`, and Jellyfin 12.1 ignores that
     // filter and answers with the whole library, so it handed back an arbitrary item — which phase 316's Move then
     // bound three films to (DEB-1252). The one path lookup is [findRecentItemByPath], which matches the path itself.
@@ -2439,3 +2467,6 @@ sealed interface ItemLookup {
     data object Gone : ItemLookup
     data object Unavailable : ItemLookup
 }
+
+/** DEB-11501 — an extra read from Jellyfin, and whether it came from the `LocalTrailers` route (it is a `trailer` whatever its `ExtraType`). */
+data class JellyfinExtraRead(val item: JellyfinExtraItem, val trailer: Boolean)

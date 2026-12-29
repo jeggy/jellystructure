@@ -50,6 +50,24 @@ data class MediaTrailer(
     val thumb: String? = null,
 )
 
+/**
+ * DEB-11501 (a-title-shows-its-extras FR-2) — one extra Jellyfin resolved for a title: a featurette, a deleted scene, a local trailer file.
+ * [jellyfinId] is the extra's own item id; every playback route takes it and resolves it to its title. [kind] is the wire string
+ * (`trailer`, `featurette`, `behind_the_scenes`, `deleted_scene`, `interview`, `scene`, `short`, `clip`, `extra`). [path] is the file on this
+ * server's disk, mapped through the library mapping. [season] is a series' season number, null for an extra of the whole series.
+ */
+@Serializable
+data class MediaExtra(
+    val jellyfinId: String,
+    val name: String,
+    val kind: String,
+    val runtimeMs: Long? = null,
+    val path: String = "",
+    val season: Int? = null,
+    /** Whether Jellyfin has a Primary image for it, so the wire says `image_url` only when the image route has something to serve. */
+    val hasImage: Boolean = false,
+)
+
 /** Phase 131: one stored IMDb rating (0-10 aggregate + raw vote count), refreshed by the scheduled
  *  sync pipeline step / manual Re-sync — never fetched at detail/feed-read time. */
 @Serializable
@@ -418,6 +436,10 @@ data class MediaItem(
     /** Phase 269 (FR-269-3) — TMDB's keywords (themes: *heist*, *time travel*), id and name. `null` =
      *  never fetched (the backfill trigger, dev review item 3); empty = TMDB has none. */
     val keywords: List<Keyword>? = null,
+    /** DEB-11501 (FR-2) — the extras Jellyfin resolved for this title (a film, music video, home video or series, a series with each season's).
+     *  `null` = never read, or the last read failed and nothing was ever stored; empty = Jellyfin has none. Every scan of the title replaces
+     *  the list; a failed read leaves the stored one (`MediaStore.preserveExtras`). An older binary ignores the field and keeps the row. */
+    val extras: List<MediaExtra>? = null,
     /** Phase 269 (FR-269-3) — TMDB's own recommendations for this title, pages 1–3 in TMDB's order, as
      *  TMDB ids of the same kind. `null` = never fetched. */
     val tmdbRecommendations: List<Int>? = null,

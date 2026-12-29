@@ -259,8 +259,27 @@ class Scanner(
         tmdbVoteCount = s.voteCount,
         tmdbVoteAverage = s.voteAverage,
     )
+    // DEB-11501 (FR-1, FR-2) — the extras Jellyfin resolved for a title, read on every scan path (full scan, sweep, single rescan, realtime
+    // ingest), because every one of them comes through [scanItem].
+    private val extrasReader = ExtrasReader(jellyfinClient, configStore)
+
     /** Processes a single Jellyfin item end-to-end. Used by the worker pool and the sequential scan. */
     suspend fun scanItem(jItem: JellyfinItem): MediaItem? {
+        val row = scanItemRow(jItem) ?: return null
+        return row.copy(extras = extrasReader.read(jItem.id, row.kind, libraryFor(jItem.path)))
+    }
+
+    /** The library whose Jellyfin (else local) path prefix holds [jellyfinPath] — the match [scanItemRow] makes. */
+    private fun libraryFor(jellyfinPath: String?): LibraryMapping? {
+        if (jellyfinPath == null) return null
+        return configStore.current.libraries.filter { !it.skip && it.localPath.isNotBlank() }.firstOrNull { lib ->
+            val prefix = lib.jellyfinPath.ifBlank { lib.localPath }
+            prefix.isNotBlank() && jellyfinPath.startsWith(prefix)
+        }
+    }
+
+    private suspend fun scanItemRow(jItem: JellyfinItem): MediaItem? {
+        if (jItem.extraType != null) return null   // DEB-11501 (FR-4) — an extra is never a title, whichever list Jellyfin put it in
         val config = configStore.current
         val libraries = config.libraries.filter { !it.skip && it.localPath.isNotBlank() }
         val globalFallback = config.languageRules.fallbackLanguage

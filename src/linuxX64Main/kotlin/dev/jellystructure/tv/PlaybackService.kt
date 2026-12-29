@@ -1156,7 +1156,9 @@ class PlaybackService(
 
     internal suspend fun localFileOf(jellyfinId: String): LocalFile? {
         mediaStore.resolveByJellyfinId(jellyfinId)?.takeIf { it.episodes.isEmpty() }?.let { return LocalFile(it.path, it.tracks.fileDurationMs(), it.tracks, contentEndOf(it.path), it.id) }
-        val (series, ep) = mediaStore.allItems().firstNotNullOfOrNull { s -> s.episodes.firstOrNull { it.jellyfinId == jellyfinId }?.let { s to it } } ?: return null
+        val (series, ep) = mediaStore.allItems().firstNotNullOfOrNull { s -> s.episodes.firstOrNull { it.jellyfinId == jellyfinId }?.let { s to it } }
+            // DEB-11501 (FR-3) — an extra is a file of its own: our encoder plays it as it plays a film. We never probed it, so it has no tracks.
+            ?: return mediaStore.resolveExtra(jellyfinId)?.second?.takeIf { it.path.isNotBlank() }?.let { LocalFile(it.path, it.runtimeMs, emptyList(), contentEndOf(it.path)) }
         return LocalFile(ep.path, ep.tracks.fileDurationMs(), ep.tracks, contentEndOf(ep.path), series.id, ep.filename)
     }
 
@@ -1465,8 +1467,10 @@ class PlaybackService(
         // resolveByJellyfinId only indexes top-level (movie/series) ids — playing an EPISODE is the
         // common case and needs the same series-episode scan MediaStore.resolvePlayTarget already
         // uses, or every episode play would be wrongly rejected as "not found".
+        // DEB-11501 (FR-3) — an extra is seen exactly when its title is: it resolves to its title, and the title's `visibleTo` decides.
         val item = mediaStore.resolveByJellyfinId(jellyfinId)
             ?: mediaStore.allItems().firstOrNull { series -> series.episodes.any { it.jellyfinId == jellyfinId } }
+            ?: mediaStore.resolveExtra(jellyfinId)?.first
         if (item == null || !item.visibleTo(device)) {
             throw PlaybackForbiddenException("Item not visible to this device")
         }
@@ -2136,7 +2140,8 @@ class PlaybackService(
             val credits = runCatching { segmentsFor?.invoke(series.id, last.filename, last.episodeNumber ?: 0, last.segments.stinger)?.creditsStartMs }.getOrNull()
             return ItemFacts(ep.tracks.fileDurationMs() ?: 0L, credits, series.jellyfinId, contentEndOf(ep.path))
         }
-        return null
+        // DEB-11501 (FR-10) — an extra has its own length and no credits segment, and no series to hand on to.
+        return mediaStore.resolveExtra(jellyfinId)?.second?.let { ItemFacts(it.runtimeMs ?: 0L, null, null, it.path.takeIf { p -> p.isNotBlank() }?.let(::contentEndOf)) }
     }
 
     /**

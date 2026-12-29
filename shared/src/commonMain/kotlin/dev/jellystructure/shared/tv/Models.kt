@@ -1091,6 +1091,28 @@ data class MovieDetail(
     @SerialName("playback_note") val playbackNote: PlaybackNote? = null,
     /** R325 (FR-R325-1/2) — the About section's facts; absent on an older server. */
     val about: AboutFacts? = null,
+    /** DEB-11501 (a-title-shows-its-extras FR-6) — this title's extras (featurettes, deleted scenes, a local trailer file), in the order the Extras tab
+     *  draws them. Additive: an app that predates it ignores it, and a payload without it decodes to empty. */
+    val extras: List<TvExtra> = emptyList(),
+)
+
+/**
+ * DEB-11501 (a-title-shows-its-extras FR-6) — one extra of a film, music video, home video or series. [id] is the extra's Jellyfin id: every playback
+ * route takes it, and refuses it under its title's access. [kind] is a **string**, never an enum, so a kind added later cannot fail an app's decode:
+ * `trailer`, `featurette`, `behind_the_scenes`, `deleted_scene`, `interview`, `scene`, `short`, `clip` or `extra`. An app shows any value it does
+ * not know as *Extra*. [imageUrl] is Jellyfin's own picture of it through the Ravilo image route, or null. [season] is a series' season number, null
+ * for an extra of the whole series. [progress] (0.0–1.0) and [played] are the requesting viewer's own state for this extra.
+ */
+@Serializable
+data class TvExtra(
+    val id: String,
+    val title: String,
+    val kind: String = "extra",
+    @SerialName("runtime_ms") val runtimeMs: Long? = null,
+    @SerialName("image_url") val imageUrl: String? = null,
+    val season: Int? = null,
+    val progress: Float = 0f,
+    val played: Boolean = false,
 )
 
 /**
@@ -1161,6 +1183,8 @@ data class SeriesDetail(
      *  order of seasons and episodes stays ascending, Specials last; an app that knows this field reverses it. Absent
      *  (an older server) ⇒ false, today's list. */
     @SerialName("newest_first") val newestFirst: Boolean = false,
+    /** DEB-11501 (FR-6) — the series' own extras, then each season's by season number; see [MovieDetail.extras]. */
+    val extras: List<TvExtra> = emptyList(),
 )
 
 // ─── Search ───────────────────────────────────────────────────────────────────

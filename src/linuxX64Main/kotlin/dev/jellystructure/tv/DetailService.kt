@@ -33,6 +33,7 @@ import dev.jellystructure.shared.tv.VariantKind
 import dev.jellystructure.shared.tv.variantKind
 import dev.jellystructure.shared.tv.TvSegmentMarkers
 import dev.jellystructure.shared.tv.TvStinger
+import dev.jellystructure.shared.tv.TvExtra
 import dev.jellystructure.shared.tv.TvTrailer
 import dev.jellystructure.resolver.CertificationResolver
 import dev.jellystructure.shared.tv.Episode as TvEpisode
@@ -151,7 +152,36 @@ class DetailService(
             genreIds           = GenreCatalog.displayIds(item),
             playbackNote       = playbackNote,  // R222 (Phase 185)
             about              = aboutOf(item),  // R325
+            extras             = tvExtras(device, item),  // DEB-11501 (FR-6)
         )
+    }
+
+    /**
+     * DEB-11501 (a-title-shows-its-extras FR-6) — [item]'s extras as the wire carries them, in the stored order (FR-5). The viewer's own progress and
+     * played mark for all of them come from one batched read of Jellyfin's user data under the extras' own ids; a read that fails leaves them unplayed,
+     * the same harmless fallback the title's own card takes. The picture is Jellyfin's own, through the image route, and only when Jellyfin has one.
+     */
+    private suspend fun tvExtras(device: DeviceData, item: MediaItem): List<TvExtra> {
+        val extras = item.extras.orEmpty()
+        if (extras.isEmpty()) return emptyList()
+        val keys = configStore.current.apiKeys
+        val states: Map<String, CardPlayState> = if (keys.jellyfinUrl.isBlank() || keys.jellyfinToken.isBlank() || device.jellyfinUserId.isBlank()) emptyMap() else try {
+            val base = keys.jellyfinUrl.trimEnd('/')
+            fetchPlaystate(jellyfinClient, base, jellyfinClient.tvToken(base, device, keys.jellyfinToken), device.jellyfinUserId, extras.map { it.jellyfinId })
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
+        return extras.map { e ->
+            val state = states[e.jellyfinId]
+            TvExtra(
+                id = e.jellyfinId,
+                title = e.name,
+                kind = e.kind,
+                runtimeMs = e.runtimeMs,
+                imageUrl = if (e.hasImage) RaviloImageUrl.extra(e.jellyfinId) else null,
+                season = e.season,
+                progress = if (state == null || state.played || state.resumeMs <= 0) 0f else state.playedPct.coerceIn(0f, 1f),
+                played = state?.played == true,
+            )
+        }
     }
 
     suspend fun getSeriesDetail(device: DeviceData, jellyfinId: String): SeriesDetail? {
@@ -282,6 +312,7 @@ class DetailService(
             // DEB-2916 (FR-3) — a newest-first series offers no Shuffle; its wire order stays ascending.
             shuffle           = !newestFirst && countedEpisodes(uniqueEpisodes) >= SHUFFLE_MIN_EPISODES,
             newestFirst       = newestFirst,
+            extras            = tvExtras(device, item),  // DEB-11501 (FR-6)
         )
     }
 
