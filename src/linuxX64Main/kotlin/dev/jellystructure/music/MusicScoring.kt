@@ -167,7 +167,7 @@ object MusicScoring {
     }
 
     fun credits(list: List<MbArtistCredit>): List<MusicMbCredit> =
-        list.mapNotNull { c -> c.artist?.id?.takeIf { it.isNotBlank() }?.let { MusicMbCredit(it, c.name.ifBlank { c.artist.name }, c.joinphrase) } }
+        list.mapNotNull { c -> c.artist?.id?.takeIf { it.isNotBlank() }?.let { MusicMbCredit(it, c.name.ifBlank { c.artist.name }, c.joinphrase, c.artist.name) } }
 
     fun creditText(list: List<MbArtistCredit>): String = list.joinToString("") { it.name + it.joinphrase }.trim()
 
@@ -194,5 +194,5 @@ object MusicScoring {
 
     /** Pair a Jellyfin credit with MusicBrainz's by name (letters and digits only); a lone credit on both sides pairs. */
     fun pairCredit(name: String, mb: List<MusicMbCredit>): MusicMbCredit? =
-        mb.firstOrNull { norm(it.name) == norm(name) } ?: mb.singleOrNull()?.takeIf { mbOnly -> mb.size == 1 && norm(name).isNotEmpty() && (norm(mbOnly.name).contains(norm(name)) || norm(name).contains(norm(mbOnly.name))) }
+        mb.firstOrNull { norm(it.name) == norm(name) || it.artistName.isNotBlank() && norm(it.artistName) == norm(name) } ?: mb.singleOrNull()?.takeIf { mbOnly -> mb.size == 1 && norm(name).isNotEmpty() && (norm(mbOnly.name).contains(norm(name)) || norm(name).contains(norm(mbOnly.name))) }
 }

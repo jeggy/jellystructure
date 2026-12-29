@@ -211,7 +211,9 @@ class MusicStore(private val db: JellystructureDb) {
         for (id in made.synthetic) {
             val row = stored[id]
             if (row == null) write += made.snapshot.artists.getValue(id).copy(createdAt = now, updatedAt = now)
-            else if (row.missingSince != null) write += row.copy(missingSince = null, updatedAt = now)
+            else if (row.missingSince != null) write += row.copy(missingSince = null, updatedAt = now, name = made.snapshot.artists.getValue(id).name)
+            // FR-11.3 — MusicBrainz's name replaces a printed one; everything else, `updatedAt` too, stays.
+            else made.snapshot.artists.getValue(id).name.takeIf { it != row.name }?.let { write += row.copy(name = it) }
         }
         for (row in stored.values) if (row.id !in made.synthetic && row.missingSince == null) write += row.copy(missingSince = now)
         if (write.isEmpty()) return@withLock 0

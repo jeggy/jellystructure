@@ -30,8 +30,9 @@ class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
     /** [raw] with credits read through MusicBrainz, the synthetic artists added, the retired rows dropped and the retired rows' tags carried. */
     val snapshot: MusicStore.Snapshot
 
-    /** FR-4 — the artist [id] opens: itself, or the person a retired id now names; null for an id that was never an artist. */
+    /** FR-4 — the artist [id] opens: itself, or the person a retired id now names (FR-11.4: or the one now holding the id an `mb-` row stood for); null for an id that was never an artist. */
     fun target(id: String): String? = if (id in snapshot.artists) id else retired[id]
+        ?: if (id.startsWith(SYNTHETIC)) chosenId[id.removePrefix(SYNTHETIC)] else null   // FR-11.4 — an `mb-` id the person no longer has
 
     init {
         val liveAlbums = raw.albums.values.filter { it.missingSince == null }.sortedBy { it.id }
@@ -40,23 +41,47 @@ class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
         val rows = raw.artists.values.filter { it.missingSince == null && !it.id.startsWith(SYNTHETIC) }
 
         // ── FR-1: the MusicBrainz artists the library names, and the artist each one is ──
-        val mbNames = LinkedHashMap<String, String>()
+        // FR-11.1 — each id keeps the artist's own MusicBrainz name and every name a credit prints for it, in library order.
+        val printed = LinkedHashMap<String, MutableList<String>>()
+        val own = HashMap<String, String>()
         val mbLibrary = HashMap<String, String?>()
         fun note(credits: List<MusicMbCredit>, libraryId: String?) = credits.forEach { c ->
-            if (c.mbid !in mbNames) { mbNames[c.mbid] = c.name; mbLibrary[c.mbid] = libraryId }
+            if (c.mbid !in printed) mbLibrary[c.mbid] = libraryId
+            printed.getOrPut(c.mbid) { ArrayList() } += c.name
+            if (c.artistName.isNotBlank() && c.mbid !in own) own[c.mbid] = c.artistName
         }
         liveAlbums.forEach { note(it.mbArtists, it.libraryId) }
         liveTracks.forEach { note(it.mbArtists, it.libraryId) }
+        // FR-11.3 — MusicBrainz's name; with none stored yet, the printed name most of the credits share (a tie goes to the first seen).
+        val mbNames = LinkedHashMap<String, String>()
+        for ((mbid, names) in printed) mbNames[mbid] = own[mbid] ?: names.groupingBy { it }.eachCount().let { n -> names.maxByOrNull { n.getValue(it) }!! }
 
         val byName = rows.groupBy { key(it.name) }
         val order = compareByDescending<MusicArtist> { it.path != null }.thenBy { it.id }
         val taken = HashSet<String>()
         val chosen = LinkedHashMap<String, String>()
-        fun candidates(mbid: String, name: String) = byName[key(name)].orEmpty().filter { (it.mbid == null || it.mbid == mbid) && it.id !in taken }.sortedWith(order)
-        // The row that already carries the id wins it first, so a second person of the same name cannot take it.
-        for ((mbid, name) in mbNames) candidates(mbid, name).firstOrNull { it.mbid == mbid }?.let { chosen[mbid] = it.id; taken += it.id }
-        for ((mbid, name) in mbNames.entries.sortedBy { it.key }) if (mbid !in chosen) {
-            chosen[mbid] = candidates(mbid, name).firstOrNull()?.also { taken += it.id }?.id ?: (SYNTHETIC + mbid)
+        // FR-11.2 — the names a row without the id may carry: the artist's own, its aliases (any stored row holding the id knows them), and every
+        // printed name. A printed name finds a folder-backed row only: a credit-only row named by a members' text is the defect, not the person.
+        // A credit stored before FR-11 has none of the first two kept, and reads as FR-1 did: its first printed name, any row.
+        val aliases = HashMap<String, List<String>>()
+        for (r in raw.artists.values) r.mbid?.let { aliases[it] = aliases[it].orEmpty() + r.aliases }
+        fun candidates(mbid: String): List<MusicArtist> {
+            val free = { r: MusicArtist -> (r.mbid == null || r.mbid == mbid) && r.id !in taken }
+            val found = if (mbid in own) {
+                val named = (listOf(own.getValue(mbid)) + aliases[mbid].orEmpty()).map { key(it) }.distinct().flatMap { byName[it].orEmpty() }
+                val printedNames = printed.getValue(mbid).map { key(it) }.distinct().flatMap { byName[it].orEmpty() }.filter { it.path != null }
+                named + printedNames
+            } else byName[key(printed.getValue(mbid).first())].orEmpty()
+            return found.distinct().filter(free).sortedWith(order)
+        }
+        // The row that already carries the id wins it first, so a second person of the same name cannot take it; for an id whose own name is
+        // known (FR-11.2) it wins whatever its name is.
+        for (mbid in printed.keys) {
+            val carrying = if (mbid in own) rows.filter { it.mbid == mbid && it.id !in taken }.sortedWith(order) else candidates(mbid).filter { it.mbid == mbid }
+            carrying.firstOrNull()?.let { chosen[mbid] = it.id; taken += it.id }
+        }
+        for (mbid in printed.keys.sorted()) if (mbid !in chosen) {
+            chosen[mbid] = candidates(mbid).firstOrNull()?.also { taken += it.id }?.id ?: (SYNTHETIC + mbid)
         }
         chosenId = chosen
         synthetic = chosen.values.filterTo(LinkedHashSet()) { it.startsWith(SYNTHETIC) }
@@ -65,9 +90,10 @@ class MusicArtistIdentity(private val raw: MusicStore.Snapshot) {
         for ((mbid, id) in chosen) {
             val row = raw.artists[id]
             // FR-8.2 — a stored `mb-` row keeps its picture states, biography and `updatedAt`; one the last sync marked missing is made again.
+            // FR-11.3 — and it is named by MusicBrainz, whatever name it was stored under.
             artists[id] = if (row == null) MusicArtist(
                 id = id, libraryId = mbLibrary[mbid], name = mbNames.getValue(mbid), mbid = mbid, matchState = MusicMatch.MATCHED, imageState = MusicArt.NONE,
-            ) else if (id.startsWith(SYNTHETIC)) row.copy(missingSince = null)
+            ) else if (id.startsWith(SYNTHETIC)) row.copy(missingSince = null, name = mbNames.getValue(mbid))
             else if (row.mbid == null) row.copy(mbid = mbid, matchState = MusicMatch.MATCHED) else row
         }
         fun credit(list: List<MusicMbCredit>): List<MusicCredit> =

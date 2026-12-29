@@ -299,4 +299,101 @@ class MusicArtistIdentityTest {
         runCatching { platform.posix.remove("$base-tags.json") }
         Unit
     }
+
+    // ── DEB-11509, FR-11: an artist is called by MusicBrainz's name for it ──
+
+    /** A band whose release prints its members' names: [members] is that printed text, the band's own name is [bandName]. */
+    private val members = "Ava North & Bo Vale"
+    private val bandName = "Harbour Lights"
+    private fun printed(id: String, own: String = bandName, printed: String = members) = MusicAlbum(
+        id = id, libraryId = "l", title = "Album $id", albumArtists = listOf(jf("memb", members)),
+        mbArtists = listOf(MusicMbCredit("m-band", printed, artistName = own)), addedAt = 1,
+    )
+    private fun view(artists: List<MusicArtist>, vararg albums: MusicAlbum) =
+        MusicStore.Snapshot(artists.associateBy { it.id }, albums.associateBy { it.id }, emptyMap()).identity
+    private val membersRow get() = row("memb", members, path = null)
+
+    @Test
+    fun a_band_printed_as_its_members_is_the_folder_row_of_its_own_name_and_no_mb_row_is_made() {
+        val ident = view(listOf(row("band", bandName), membersRow), printed("a1"), printed("a2", printed = bandName))
+        assertEquals("band", ident.chosenId["m-band"])
+        assertTrue(ident.synthetic.isEmpty())
+        assertEquals(listOf("band"), ident.snapshot.albums.getValue("a1").albumArtists.map { it.artistId })
+        assertEquals(bandName, ident.snapshot.albums.getValue("a1").albumArtists.single().name)
+        assertTrue("band" in ident.snapshot.artists && "band" !in ident.retired)
+        assertEquals("band", ident.target("band"))
+    }
+
+    @Test
+    fun a_row_carrying_the_id_wins_whatever_its_name_is() {
+        val ident = view(listOf(row("band", "Гавань", mbid = "m-band"), row("twin", bandName), membersRow), printed("a1"))
+        assertEquals("band", ident.chosenId["m-band"])
+        assertEquals("Гавань", ident.snapshot.artists.getValue("band").name)
+        assertTrue(ident.synthetic.isEmpty())
+        assertEquals(listOf("band"), ident.snapshot.albums.getValue("a1").albumArtists.map { it.artistId })
+    }
+
+    @Test
+    fun an_alias_or_a_printed_name_finds_the_folder_row_when_the_musicbrainz_name_is_in_another_script() {
+        val byPrinted = view(listOf(row("band", "Harbour Lights"), membersRow), printed("a1", own = "Гавань", printed = "Harbour Lights"))
+        assertEquals("band", byPrinted.chosenId["m-band"])
+        val stored = row("mb-m-band", "Гавань", path = null, mbid = "m-band").copy(aliases = listOf("Hbr Lights"))
+        val byAlias = view(listOf(row("band", "Hbr Lights"), membersRow, stored), printed("a1", own = "Гавань"))
+        assertEquals("band", byAlias.chosenId["m-band"])
+    }
+
+    @Test
+    fun an_id_credited_under_two_printed_names_is_one_artist_named_by_musicbrainz_whichever_album_comes_first() {
+        for ((first, second) in listOf("a1" to "b1", "b1" to "a1")) {
+            val ident = view(listOf(membersRow), printed(first), printed(second, printed = "H. Lights"))
+            assertEquals(setOf("mb-m-band"), ident.synthetic)
+            assertEquals(bandName, ident.snapshot.artists.getValue("mb-m-band").name)
+            assertEquals(listOf("mb-m-band"), ident.snapshot.albums.getValue("a1").albumArtists.map { it.artistId })
+            assertEquals(listOf("mb-m-band"), ident.snapshot.albums.getValue("b1").albumArtists.map { it.artistId })
+        }
+    }
+
+    @Test
+    fun a_stored_mb_row_with_a_printed_name_is_renamed_at_the_next_sync_and_keeps_what_it_holds() = runBlocking {
+        store.replaceLibrary(MusicLibraryRows("l", listOf(membersRow), listOf(printed("a1")), emptyList()))
+        store.putArtist(row("mb-m-band", members, path = null, mbid = "m-band").copy(
+            imageState = dev.jellystructure.model.MusicArt.FILE, biographies = mapOf("en" to "A made-up lead."), createdAt = 90, updatedAt = 150,
+        ))
+        val defined = dev.jellystructure.media.JsTagStore("$base-tags.json").also { it.create(dev.jellystructure.media.JsTag("private")) }
+        assertEquals(1, MusicJsTagService(store, defined).add(MusicJsTagRow.ARTIST, listOf("mb-m-band"), "private"))
+        runCatching { platform.posix.remove("$base-tags.json") }
+        assertEquals(bandName, identity.snapshot.artists.getValue("mb-m-band").name)
+        assertTrue(store.syncMusicBrainzArtists(400) >= 1)   // the setUp library's own mb- artists are written too
+        val row = stored.getValue("mb-m-band")
+        assertEquals(bandName, row.name)
+        assertEquals(dev.jellystructure.model.MusicArt.FILE, row.imageState)
+        assertEquals("A made-up lead.", row.biographies["en"])
+        assertEquals(150L, row.updatedAt)
+        assertNull(row.missingSince)
+        assertEquals(listOf("private"), store.snapshot().jsTags["mb-m-band"]!!.map { it.tag })
+        assertEquals(0, store.syncMusicBrainzArtists(500))
+    }
+
+    @Test
+    fun a_credit_stored_without_the_artists_own_name_behaves_as_before() {
+        val old = MusicAlbum(id = "a1", libraryId = "l", title = "Old", albumArtists = listOf(jf("memb", members)), mbArtists = listOf(MusicMbCredit("m-band", members)), addedAt = 1)
+        val ident = view(listOf(row("band", bandName)), old)
+        assertEquals("mb-m-band", ident.chosenId["m-band"])
+        assertEquals(members, ident.snapshot.artists.getValue("mb-m-band").name)
+        // and a printed name that is the folder row's name still finds it
+        assertEquals("band", view(listOf(row("band", bandName)), old.copy(mbArtists = listOf(MusicMbCredit("m-band", bandName)))).chosenId["m-band"])
+    }
+
+    @Test
+    fun a_replaced_mb_id_opens_the_artist_that_now_holds_the_id() = runBlocking {
+        store.replaceLibrary(MusicLibraryRows("l", listOf(membersRow), listOf(printed("a1")), emptyList()))
+        store.syncMusicBrainzArtists(100)
+        assertTrue("mb-m-band" in stored)
+        // the folder row is scanned in: the stored mb- row is no longer the artist, but its id still opens it
+        store.putArtist(row("band", bandName))
+        assertEquals("band", svc.artist(open, "mb-m-band", null)!!.artist.id)
+        assertEquals(1, store.syncMusicBrainzArtists(200))
+        assertEquals("band", svc.artist(open, "mb-m-band", null)!!.artist.id)
+        assertNull(svc.artist(open, "mb-m-never", null))
+    }
 }

@@ -93,4 +93,17 @@ class MusicFlagsTest {
         val fourth = album("s4", "The Owls/Tide (Single)", "Odds & Ends: B-Sides (1998-2007)", "The Owls", rg = "rg-odds")
         assertTrue(MusicFlags.of(all - s1 + quietS1 + fourth, roots).getValue("s1").any { it.kind == MusicFlags.SHARED }, "a new folder brings it back")
     }
+
+    // DEB-11509 (`one-person-is-one-artist` FR-11): a band's credit printed as its members' names is the band, so its own folder agrees.
+    @Test fun the_albums_of_a_band_in_its_own_folder_raise_no_folder_disagrees() {
+        val members = MusicCredit("memb", "Ava North & Bo Vale")
+        val raw = MusicAlbum(
+            id = "b1", libraryId = "l", title = "First Light", path = "$root/Harbour Lights/First Light (2004)", albumArtists = listOf(members),
+            mbArtists = listOf(dev.jellystructure.model.MusicMbCredit("m-band", members.name, artistName = "Harbour Lights")),
+        )
+        val band = dev.jellystructure.model.MusicArtist(id = "band", libraryId = "l", name = "Harbour Lights", path = "$root/Harbour Lights")
+        assertEquals(MusicFlags.FOLDER, MusicFlags.of(listOf(raw), roots).getValue("b1").single().kind, "read as stored, the folder and the credit disagree")
+        val read = MusicStore.Snapshot(mapOf("band" to band), mapOf("b1" to raw), emptyMap()).identity.snapshot
+        assertNull(MusicFlags.of(read.albums.values, roots)["b1"])
+    }
 }

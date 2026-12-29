@@ -22,8 +22,11 @@ data class MusicCredit(
 @Serializable
 data class MusicMbCredit(
     val mbid: String,
+    /** The name this release prints for the artist (`artist-credit[].name`); a band can be printed as its members. */
     val name: String,
     val joinPhrase: String = "",
+    /** DEB-11509 (`one-person-is-one-artist` FR-11.1) — the artist's own MusicBrainz name; blank on a credit stored before it was kept. */
+    val artistName: String = "",
 )
 
 /** Phase 276 (FR-276-7) — one community genre vote count from MusicBrainz. */

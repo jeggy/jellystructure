@@ -147,4 +147,21 @@ class MusicBrowseTest {
         assertEquals(1, p0.page)
         assertEquals(MusicBrowse.browse(many, MusicBrowse.SONGS, emptyMap(), null, emptyMap(), page = 1, pageSize = 10).songs.map { it.id }, p0.songs.map { it.id })
     }
+
+    // DEB-11509 (`one-person-is-one-artist` FR-11): the band is found by its own MusicBrainz name, and so are its albums.
+    @Test
+    fun a_search_for_the_musicbrainz_name_finds_the_artist_and_its_albums() {
+        val members = MusicCredit("memb", "Ava North & Bo Vale")
+        val raw = MusicStore.Snapshot(
+            artists = mapOf("memb" to MusicArtist(id = "memb", name = members.name)),
+            albums = mapOf("b1" to MusicAlbum(id = "b1", title = "First Light", albumArtists = listOf(members),
+                mbArtists = listOf(dev.jellystructure.model.MusicMbCredit("m-band", members.name, artistName = "Harbour Lights")))),
+            tracks = emptyMap(),
+        )
+        val snap = raw.identity.snapshot
+        val artists = MusicBrowse.browse(snap, MusicBrowse.ARTISTS, emptyMap(), "harbour lights", emptyMap()).artists
+        assertEquals(listOf("mb-m-band"), artists.map { it.id })
+        assertEquals(listOf("b1"), MusicBrowse.browse(snap, MusicBrowse.ALBUMS, emptyMap(), "harbour lights", emptyMap()).albums.map { it.id })
+        assertTrue(MusicBrowse.browse(raw, MusicBrowse.ARTISTS, emptyMap(), "harbour lights", emptyMap()).artists.isEmpty(), "read as stored, nothing is called that")
+    }
 }
