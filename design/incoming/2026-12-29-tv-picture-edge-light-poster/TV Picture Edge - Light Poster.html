@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TV picture edge on a light poster — directions</title>
+<!-- The directions doc: what is fixed → the three directions → how they compare → the recommendation.
+     Every number is REPORT.md's; every picture is this round's png/. Dark ink on the light canvas. -->
+<style>
+  body { margin: 0; background: #d9dbe2; color: #12141b; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 48px 32px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 24px; margin: 48px 0 8px; }
+  p, li { color: #262a35; max-width: 900px; }
+  .rec { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: #12141b; color: #f3f4fb; padding: 2px 10px; border-radius: 10px; margin-left: 8px; vertical-align: middle; }
+  .row { display: flex; margin: 12px 0; }
+  .row > * + * { margin-left: 12px; }
+  .row figure { margin: 0; flex: 1; min-width: 0; }
+  .row img { display: block; width: 100%; border-radius: 6px; }
+  figcaption { font-size: 13px; color: #262a35; margin-top: 4px; }
+  table { border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+  th, td { border-top: 1px solid #a9adb9; padding: 6px 10px; text-align: left; }
+  th { font-weight: 600; }
+  code { font-family: ui-monospace, monospace; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The TV picture edge on a light poster</h1>
+  <p><b>Fixed:</b> one 3 dp line in the theme's <code>focusRing</code>, flush inside the picture's own edge, with no gap, no glow and nothing outside; a 1.10 growth over 150 ms; the label as it rests. Controls fill with the same ring (FR-13). Only the line's colour, or what sits under it, changes below.</p>
+
+  <h2>1 · Deeper shade on light artwork <span class="rec">Recommended</span></h2>
+  <p>A one-time probe of the poster's outer band on load; where the ring is under 3 : 1 against it, the line is drawn in <code>ringDeep</code>. 3.21–4.19 : 1 on near-white in every theme, and the near-black poster is unchanged. Cost: a probe, a second token per theme, and a light poster's line one shade darker than the controls beside it.</p>
+  <div class="row">
+    <figure><img src="png/tv-edge-light-probe-midnight-01-home-poster-near-white.png" alt=""><figcaption>midnight · frame 1</figcaption></figure>
+    <figure><img src="png/tv-edge-light-probe-midnight-06-film-last-column-near-black.png" alt=""><figcaption>midnight · frame 6</figcaption></figure>
+    <figure><img src="png/tv-edge-light-probe-midnight-system.png" alt=""><figcaption>midnight · with controls</figcaption></figure>
+  </div>
+  <div class="row"><figure><img src="png/tv-edge-light-probe-zoom.png" alt=""><figcaption>corners at 3×, four themes</figcaption></figure><figure></figure></div>
+
+  <h2>2 · A shade under the line</h2>
+  <p>The ring is unchanged, over a dark inset shade on every picture. Midnight and noir reach 3.8–5.6 : 1, but aurora and graphite fall to 1.84–2.66, below what ships, and on a light poster the shade reads as a grey frame: a second edge.</p>
+  <div class="row">
+    <figure><img src="png/tv-edge-light-shade-aurora-01-home-poster-near-white.png" alt=""><figcaption>aurora · frame 1</figcaption></figure>
+    <figure><img src="png/tv-edge-light-shade-noir-system.png" alt=""><figcaption>noir · with controls</figcaption></figure>
+    <figure><img src="png/tv-edge-light-shade-zoom.png" alt=""><figcaption>corners at 3×</figcaption></figure>
+  </div>
+
+  <h2>3 · One deeper line in midnight and noir</h2>
+  <p><code>ringDeep</code> on every picture in midnight and noir, with no probe. Near-white reaches 3.2–4.2 : 1 there, but the near-black poster drops from 12–14 to 4.2–4.4, aurora and graphite stay under 3 : 1, and pictures and controls become two colours.</p>
+  <div class="row">
+    <figure><img src="png/tv-edge-light-fixed-noir-06-film-last-column-near-black.png" alt=""><figcaption>noir · frame 6</figcaption></figure>
+    <figure><img src="png/tv-edge-light-fixed-midnight-system.png" alt=""><figcaption>midnight · with controls</figcaption></figure>
+    <figure><img src="png/tv-edge-light-fixed-zoom.png" alt=""><figcaption>corners at 3×</figcaption></figure>
+  </div>
+
+  <h2>How they compare</h2>
+  <table>
+    <tr><th></th><th>near-white ≥ 3 : 1</th><th>near-black kept</th><th>one colour with controls</th><th>reads as one edge</th><th>needs a probe</th></tr>
+    <tr><td>probe</td><td>all four themes</td><td>yes</td><td>a shade darker, on light posters only</td><td>yes</td><td>yes</td></tr>
+    <tr><td>shade</td><td>midnight, noir</td><td>yes</td><td>yes</td><td>no — a grey frame</td><td>no</td></tr>
+    <tr><td>fixed</td><td>midnight, noir</td><td>no (≈ 4.3)</td><td>no, in midnight and noir</td><td>yes</td><td>no</td></tr>
+  </table>
+  <p>No new strings. The full contrast table, the <code>ringDeep</code> values and the open questions are in <code>REPORT.md</code>.</p>
+</main>
+</body>
+</html>
