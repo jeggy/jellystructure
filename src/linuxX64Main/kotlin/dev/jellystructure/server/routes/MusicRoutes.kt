@@ -408,8 +408,10 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
             val lib = cfg.libraries.firstOrNull { it.jellyfinId == a.libraryId }
             // Phase 283 (FR-283-3) — the album's flags, and the kinds the admin said *This is right* to.
             val roots = dev.jellystructure.music.MusicFlags.roots(cfg)
-            val all = dev.jellystructure.music.MusicFlags.raw(snap.albums.values, roots, withDismissed = true)[a.id].orEmpty()
-            val shown = dev.jellystructure.music.MusicFlags.of(snap.albums.values, roots)[a.id].orEmpty()
+            // DEB-11714 — read with credits read through MusicBrainz, as the Library's tiles and the artist page read them: a chip always has its card.
+            val read = snap.identity.snapshot.albums.values
+            val all = dev.jellystructure.music.MusicFlags.raw(read, roots, withDismissed = true)[a.id].orEmpty()
+            val shown = dev.jellystructure.music.MusicFlags.of(read, roots)[a.id].orEmpty()
             // Phase 305 (FR-305-12) — the official rows, gaps, extras, singles and B-sides come from one pure builder.
             val page = dev.jellystructure.music.MusicAlbumPage.build(snap, a.id) { media.lyricsStateOf(it) } ?: return@get call.respond(HttpStatusCode.NotFound)
             call.respond(page.copy(
@@ -427,10 +429,13 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
             val roots = dev.jellystructure.music.MusicFlags.roots(configStore.current)
             val snap = music.store.snapshot()
             val a = snap.albums[call.parameters["id"]!!] ?: return@post call.respond(HttpStatusCode.NotFound)
-            val flag = dev.jellystructure.music.MusicFlags.raw(snap.albums.values, roots, withDismissed = true)[a.id].orEmpty().firstOrNull { it.kind == kind }
+            // DEB-11714 — the flag, and the fingerprint it is dismissed for, are read the way the page shows them (credits through MusicBrainz).
+            val read = snap.identity.snapshot
+            val seen = read.albums[a.id] ?: a
+            val flag = dev.jellystructure.music.MusicFlags.raw(read.albums.values, roots, withDismissed = true)[a.id].orEmpty().firstOrNull { it.kind == kind }
                 ?: return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "This album has no such flag"))
-            val others = flag.others.mapNotNull { snap.albums[it.id] }
-            music.store.putAlbum(a.copy(flagsDismissed = a.flagsDismissed + (kind to dev.jellystructure.music.MusicFlags.fingerprint(kind, a, others, roots))))
+            val others = flag.others.mapNotNull { read.albums[it.id] }
+            music.store.putAlbum(a.copy(flagsDismissed = a.flagsDismissed + (kind to dev.jellystructure.music.MusicFlags.fingerprint(kind, seen, others, roots))))
             call.respond(mapOf("status" to "ok"))
         }
         /** *Show it again*. */

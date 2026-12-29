@@ -698,7 +698,8 @@ private fun mediaTriageTypes(rows: List<ItemTriage>, sets: TriageSets): List<Tri
 internal fun musicTriageCounts(music: dev.jellystructure.media.MusicPipeline?, configStore: ConfigStore): List<TriageTypeCount> {
     if (music == null || dev.jellystructure.music.MusicScanner.musicLibraries(configStore.current).isEmpty()) return emptyList()
     // Phase 293 (FR-293-1) — one predicate per key, shared with the Library's `filter=<key>` list.
-    val p = dev.jellystructure.music.MusicTriage.Music(music.store.snapshot(), dev.jellystructure.music.MusicFlags.roots(configStore.current))
+    val raw = music.store.snapshot()
+    val p = dev.jellystructure.music.MusicTriage.Music(raw, dev.jellystructure.music.MusicFlags.roots(configStore.current), flagSnap = raw.identity.snapshot)
     val needs = p.count("music_needs_match")
     val noCover = p.count("music_no_cover")
     val noPicture = p.count("music_no_picture")
@@ -745,7 +746,8 @@ private fun musicTriageItems(music: dev.jellystructure.media.MusicPipeline?, con
     val s = music.store.snapshot()
     val out = mutableListOf<TriageItem>()
     val live = s.albums.values.filter { it.missingSince == null }
-    val flags = dev.jellystructure.music.MusicFlags.of(live, dev.jellystructure.music.MusicFlags.roots(configStore.current))
+    // DEB-11714 — flags are read with credits read through MusicBrainz, as the Library tiles and the Album page read them.
+    val flags = dev.jellystructure.music.MusicFlags.of(s.identity.snapshot.albums.values.filter { it.missingSince == null }, dev.jellystructure.music.MusicFlags.roots(configStore.current))
     for (a in live.sortedBy { (it.sortName ?: it.title).lowercase() }) {
         val kinds = flags[a.id].orEmpty().map { it.kind }
         val issue = when {

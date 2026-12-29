@@ -107,6 +107,23 @@ class MusicFlagsTest {
         assertNull(MusicFlags.of(read.albums.values, roots)["b1"])
     }
 
+    // DEB-11714 (FR-283-3, FR-283-8): a compilation MusicBrainz credits to Various Artists, with its files under one artist's own
+    // folder. The tiles and the artist page read credits through MusicBrainz and flag it, so every other reader must too: the
+    // Album page, the dashboard count and the triage list read the same snapshot, or a *check* chip has no card.
+    @Test fun a_compilation_credited_to_various_artists_in_one_artists_folder_is_flagged_the_same_through_every_reader() {
+        val one = MusicCredit("ar-one", "A One")
+        val comp = MusicAlbum(
+            id = "c", libraryId = "l", title = "Road Songs", path = "$root/A One/Road Songs (2002)", albumArtists = listOf(one), secondaryTypes = listOf("Compilation"),
+            mbArtists = listOf(dev.jellystructure.model.MusicMbCredit("m-va", "Various Artists", artistName = "Various Artists")),
+        )
+        val raw = MusicStore.Snapshot(mapOf("ar-one" to dev.jellystructure.model.MusicArtist(id = "ar-one", libraryId = "l", name = "A One", path = "$root/A One")), mapOf("c" to comp), emptyMap())
+        val read = raw.identity.snapshot
+        assertNull(MusicFlags.of(raw.albums.values, roots)["c"], "read as stored, the folder and the credit agree")
+        assertEquals(MusicFlags.FOLDER, MusicFlags.of(read.albums.values, roots).getValue("c").single().kind, "read through MusicBrainz, the folder names none of the credited artists")
+        assertTrue(MusicTriage.Music(raw, roots, flagSnap = read).album("music_folder_disagrees", comp), "the dashboard counts what the tile shows")
+        assertEquals(1, MusicBrowse.browse(read, MusicBrowse.ALBUMS, emptyMap(), null, emptyMap(), roots = roots, triage = "music_folder_disagrees").rowsTotal, "and the Library's list agrees")
+    }
+
     private fun many(folder: String, title: String, artists: List<String>, types: List<String> = emptyList()) = MusicAlbum(
         id = "m", title = title, path = "$root/$folder", secondaryTypes = types,
         albumArtists = artists.map { MusicCredit("ar-" + MusicFlags.key(it), it) },

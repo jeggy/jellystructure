@@ -53,11 +53,13 @@ object MusicTriage {
     }
 
     /**
-     * The predicates over one snapshot. [roots] are the music libraries' folders (283's flags need them).
+     * The predicates over one snapshot. [roots] are the music libraries' folders (283's flags need them). [flagSnap] is
+     * the snapshot the flags are read from: the one with credits read through MusicBrainz (DEB-10996), the reading the
+     * Library's tiles and the Album page use, so a count and the page behind it never disagree (DEB-11714).
      */
-    class Music(private val snap: MusicStore.Snapshot, private val roots: Set<String>) {
+    class Music(private val snap: MusicStore.Snapshot, private val roots: Set<String>, private val flagSnap: MusicStore.Snapshot = snap) {
         private val liveAlbums by lazy { snap.albums.values.filter { it.missingSince == null } }
-        private val flags by lazy { MusicFlags.of(liveAlbums, roots) }
+        private val flags by lazy { MusicFlags.of(flagSnap.albums.values.filter { it.missingSince == null }, roots) }
 
         fun album(key: String, a: MusicAlbum): Boolean = when (key) {
             "music_needs_match" -> !a.notOnMusicBrainz && a.matchState != MusicMatch.MATCHED   // FR-276-B2: a cleared (locked) album still needs one
