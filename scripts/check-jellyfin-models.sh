@@ -73,6 +73,8 @@ JellyfinItem.Genres|requested like Overview (DEB-9243); Jellyfin omits an empty 
 JellyfinItem.LockData|list shape only: phase 251 measured that 12.1 sends it on GET /Items/{id} and NOT on /Items?Ids=. The JellyfinItem@locks row below checks the shape that carries it, so this is covered, not excused away.
 JellyfinItem.LockedFields|as LockData — checked on the detail shape by the JellyfinItem@locks row
 JellyfinItem.DateLastSaved|phase 251 FR-251-3: 12.1 sends it on NO shape at all (measured with and without an explicit Fields=DateLastSaved). Nothing in the product treats a null here as a fact any more; if a future server starts sending it again the value flows through unchanged.
+JellyfinItem.ExtraType|DEB-11524: set on an extra (a featurette, a trailer file) only. The scan reads titles, which carry none, and the field exists so an extra Jellyfin lists as an item is never indexed as a title
+JellyfinItem@locks.ExtraType|as above
 JellyfinItem@locks.Path|the detail shape is probed for the LOCK fields only; everything else is covered by the list row above
 JellyfinItem@locks.ProviderIds|as above
 JellyfinItem@locks.SeriesId|as above
