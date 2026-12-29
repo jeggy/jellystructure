@@ -5,6 +5,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 src="$PWD"
+# The copies below run the real run-checks.sh; a manifest or a CI flag inherited from the caller (test-run-checks.sh plants
+# failures through RUN_CHECKS_MANIFEST) would point them at the outer list (DEB-11642).
+unset RUN_CHECKS_MANIFEST GITHUB_ACTIONS
 
 tmp="$(mktemp -d /var/tmp/deb11603-test-XXXXXX)"
 trap 'rm -rf "$tmp"' EXIT
