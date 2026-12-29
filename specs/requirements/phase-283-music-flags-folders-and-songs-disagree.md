@@ -162,8 +162,9 @@ install outside the household.
 1. **When the artist half is skipped.** `folder_disagrees` skips the artist comparison when both of these hold:
    - the artist folder's name, folded as FR-283-1 folds it, is *Various Artists*, *Various*, *VA*, or the name of
      MusicBrainz's *Various Artists* artist;
-   - the album is credited to **two or more** artists, or its type is a compilation (MusicBrainz's secondary type, or
-     the files' compilation flag).
+   - the album is credited to **two or more** artists (`albumArtists`), or its type is a compilation: its
+     `secondaryTypes` hold *Compilation*, in any case. The album stores no compilation flag read from the files, so an
+     unmatched album is judged by its credit alone; reading the files' flag is not part of this amendment.
 2. **The title half still applies.** Shape 3 (one song whose *Album* tag names another album) is still flagged, by its
    title. So is any album in such a folder that is credited to one artist and is not a compilation.
 3. **A flag dismissed before stays dismissed** (FR-283-4).
@@ -174,7 +175,11 @@ install outside the household.
 2. **The first line names what disagrees,** with the names filled in:
    - title half: *"The folder's name, ‹folder›, and the album's title, ‹title›, name different things."*
    - artist half: *"The artist folder, ‹folder›, names none of this album's artists: ‹artists›."*
+   - both halves: the title line, then a space, then the artist line;
    - `shared_album` keeps its sentence.
+
+   The line is the flag's `sentence`, built in `MusicFlags`, and the card shows it as it is. ‹artists› are the album's
+   artists joined with *&*, as `filesArtist` is.
 3. **The labels.** The side-by-side lines read *Folder:* and *This album:*, instead of *Songs:*.
 4. **The artist page.** Its *Check* note ends *"Each album's page has a Check card that says what it saw, with This is
    right if the album is fine. The tiles carry a check chip."*
