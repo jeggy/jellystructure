@@ -559,6 +559,9 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright merge-reports --reporter=github,html,json ./all-blob-reports
           echo "::notice title=e2e tests::$(jq -r '.stats | "\(.expected + .unexpected + .flaky + .skipped) tests: \(.expected) passed, \(.unexpected) failed, \(.flaky) flaky, \(.skipped) skipped"' merged.json)"
+          # DEB-11604 FR-6 — which tests were skipped: a sharded run is held to the skipped count of a push run, so the names are the data.
+          skipped=$(jq -r '[.. | objects | select(has("specs")) | .specs[] | select(.tests[0].status == "skipped") | "\(.file):\(.line) \(.title)"] | sort | .[]' merged.json | head -n 30 | awk 'BEGIN{ORS="%0A"} {print}')
+          echo "::notice title=e2e skipped tests::${skipped:-none}"
       - name: Upload the merged Playwright report
         if: always()
         uses: actions/upload-artifact@v4

@@ -58,6 +58,12 @@ were flaky that no push run had flaked:
   and Settings is drawn from what it holds when it opens (`Screen.adoptLanguageOfActiveUser`). `openSettings` now waits for the config
   fetch `withConfig` recorded. The product is unchanged: a person opens Settings seconds after boot, and a redraw on late config is not in scope.
 
+The first dispatch after those fixes (`7e54839fd`, run 52550448819) read 4 skipped and the cast test flaky a third time, with the scan finished: the
+failure is the same line, a Home feed with no tile to focus. Retry passes, which fits the stop's position reaching Continue Watching (a
+`home_changed`) after the screen drew Home. The cast test now waits for the server's feed to hold a tile (its message names the rows when it does not),
+then asserts focus with 15 s. The summary job also writes a notice `e2e skipped tests` listing the file, line and title of each skipped test, so the
+fourth skip is named by the next run and a sharded run can be compared with a push run by name.
+
 The test is `scripts/test-e2e-shards.sh`: it fails if either title spec stops calling `ensureScannedLibrary` or brings back the
 "no film in the library yet" skip. The skip count of a sharded run against the push run is the check that no other file leans on a scan: the
 first `main` run with the default at 4 must report the same skipped count as a push run (3 on `a22c45e57`).
