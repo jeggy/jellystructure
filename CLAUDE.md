@@ -77,8 +77,9 @@ work, run `scripts/check-deanonymization.sh` and `scripts/check-phases.sh`; if b
 `git push origin main`. A push to `main` runs the full CI and publishes images tagged with the commit
 SHA only — it never moves `latest`, cuts a release or deploys anything, so it is not a release call,
 and it is how the constitution's "CI green" becomes something you can actually read. Never
-`--force`, never `--tags`, never another branch. A run that has started always finishes (DEB-2460): a newer push
-waits behind it as the one pending run, so there is no point pushing more often than once a finished task. Tags and GitHub Releases are
+`--force`, never `--tags`, never another branch. A run whose ci is green always finishes, and a newer push never cancels a started run (DEB-2460): a newer push
+waits behind it as the one pending run. The one exception is the run's own doing (DEB-11607): a run with a failed `ci / *` job cancels itself, and
+a cancelled run with a failed `ci / *` job is red, so there is no point pushing more often than once a finished task. Tags and GitHub Releases are
 Tróndur's.
 
 **`main` reaches GitHub from the shared checkout only, and a rejected push is merged, not left**
