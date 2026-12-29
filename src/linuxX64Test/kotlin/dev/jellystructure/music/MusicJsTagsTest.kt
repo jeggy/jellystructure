@@ -39,12 +39,12 @@ class MusicJsTagsTest {
 
     private val hl = MusicCredit("hl", "Harbour Lights")
 
-    private fun album(id: String, title: String = "Kite Weather", path: String? = "/m/hl/$id", rel: String? = null, rg: String? = null, missing: Long? = null, artist: MusicCredit = hl) =
-        MusicAlbum(id = id, libraryId = "l", title = title, path = path, releaseMbid = rel, releaseGroupMbid = rg, albumArtists = listOf(artist),
+    private fun album(id: String, title: String = "Kite Weather", path: String? = "/m/hl/$id", rel: String? = null, rg: String? = null, missing: Long? = null, artist: MusicCredit = hl, prov: Map<String, String> = emptyMap()) =
+        MusicAlbum(id = id, libraryId = "l", title = title, path = path, releaseMbid = rel, releaseGroupMbid = rg, albumArtists = listOf(artist), jellyfinProviderIds = prov,
             matchState = MusicMatch.MATCHED, missingSince = missing)
 
-    private fun track(id: String, albumId: String?, title: String = "Song $id", path: String? = null, pos: Int? = null, disc: Int? = null, rec: String? = null, missing: Long? = null) =
-        MusicTrack(id = id, albumId = albumId, libraryId = "l", title = title, path = path, position = pos, disc = disc, recordingMbid = rec, artists = listOf(hl), missingSince = missing)
+    private fun track(id: String, albumId: String?, title: String = "Song $id", path: String? = null, pos: Int? = null, disc: Int? = null, rec: String? = null, missing: Long? = null, prov: Map<String, String> = emptyMap()) =
+        MusicTrack(id = id, albumId = albumId, libraryId = "l", title = title, path = path, position = pos, disc = disc, recordingMbid = rec, artists = listOf(hl), missingSince = missing, jellyfinProviderIds = prov)
 
     private fun file(name: String): String = "$base-${nth++}-$name".also { created += it; created += "$it-wal"; created += "$it-shm"; runCatching { platform.posix.remove(it) } }
 
@@ -223,6 +223,60 @@ class MusicJsTagsTest {
         assertTrue(carried(old, album("n", "Renamed", path = "/m/x", rg = "g1")), "same release group")
         assertTrue(carried(old, album("n", "KITE weather", path = "/m/x")), "same album artist and case-folded title")
         assertTrue(!carried(old, album("n", "Kite Weather", path = "/m/x", artist = MusicCredit("other", "Someone Else"))), "another artist is another album")
+    }
+
+    // ── DEB-11510 (DEB-11492, restores FR-7): a moved folder's new row has no match yet, but Jellyfin reports its ids ──
+
+    private val relTag = "MusicBrainzAlbum"
+    private val rgTag = "MusicBrainzReleaseGroup"
+
+    @Test
+    fun a_moved_matched_album_takes_its_tag_by_the_release_id_jellyfin_reports_for_the_new_row_and_says_so_in_history() = runBlocking<Unit> {
+        val db = createDatabase(file("db"))
+        val s = MusicStore(db).also { it.replaceLibrary(MusicLibraryRows("l", emptyList(), listOf(album("a-old", rel = "rel-1", rg = "rg-1", path = "/m/hl/Kite")), emptyList())) }
+        s.addJsTags(MusicJsTagWriter.ADMIN, listOf(row("a-old", "Live night", MusicJsTagRow.ALBUM)))
+        val history = dev.jellystructure.media.MediaHistory(db)
+        // The new folder: another path, another title, no match of its own, only what Jellyfin read from the files.
+        scan(s, scanner(s, history), listOf(album("a-old", rel = "rel-1", rg = "rg-1", path = "/m/hl/Kite", missing = 9), album("a-new", "Kite Weather (2001)", path = "/m/moved/Kite", prov = mapOf(relTag to "rel-1"))), emptyList())
+        assertEquals(listOf("Live night"), s.snapshot().jsTagsOf("a-new"))
+        assertEquals(emptyList(), MusicTagCarry.gone(s.snapshot()))
+        assertEquals("tags carried from the replaced file: Live night", history.forItem("a-new").single().detail)
+    }
+
+    @Test
+    fun a_release_group_id_alone_carries_and_two_new_rows_with_one_id_carry_nothing() = runBlocking<Unit> {
+        val s = store(listOf(album("a-old", rel = "rel-1", rg = "rg-1", path = "/m/hl/Kite")), emptyList())
+        s.addJsTags(MusicJsTagWriter.ADMIN, listOf(row("a-old", "Live night", MusicJsTagRow.ALBUM)))
+        val old = album("a-old", rel = "rel-1", rg = "rg-1", path = "/m/hl/Kite", missing = 9)
+        scan(s, scanner(s), listOf(old, album("rg-only", "Elsewhere", path = "/m/x", prov = mapOf(rgTag to "rg-1"))), emptyList())
+        assertEquals(listOf("Live night"), s.snapshot().jsTagsOf("rg-only"))
+
+        val twice = store(listOf(album("a-old", rel = "rel-1", path = "/m/hl/Kite")), emptyList())
+        twice.addJsTags(MusicJsTagWriter.ADMIN, listOf(row("a-old", "Live night", MusicJsTagRow.ALBUM)))
+        scan(twice, scanner(twice), listOf(old.copy(releaseGroupMbid = null), album("n1", "One", path = "/m/x", prov = mapOf(relTag to "rel-1")), album("n2", "Two", path = "/m/y", prov = mapOf(relTag to "rel-1"))), emptyList())
+        assertEquals(emptyList(), twice.snapshot().jsTagsOf("n1")); assertEquals(emptyList(), twice.snapshot().jsTagsOf("n2"))
+        assertEquals(listOf("a-old"), MusicTagCarry.gone(twice.snapshot()).map { it.subjectId }.distinct(), "FR-8 lists the album")
+    }
+
+    @Test
+    fun a_moved_album_whose_missing_row_holds_the_musicbrainz_name_is_found_by_the_names_and_aliases_of_its_artist_row() = runBlocking<Unit> {
+        // The identity renamed the credit to MusicBrainz's spelling; the new row has the spelling Jellyfin read.
+        val mb = MusicArtist(id = "mb-1", libraryId = "l", name = "The Harbour Lights", mbid = "1", aliases = listOf("Harbour Lights"))
+        val old = album("a-old", path = "/m/hl/Kite", artist = MusicCredit("mb-1", "The Harbour Lights"))
+        lastDb = file("db")
+        val s = MusicStore(createDatabase(lastDb)).also { it.replaceLibrary(MusicLibraryRows("l", listOf(mb), listOf(old), emptyList())) }
+        s.addJsTags(MusicJsTagWriter.ADMIN, listOf(row("a-old", "Live night", MusicJsTagRow.ALBUM)))
+        scan(s, scanner(s), listOf(old.copy(missingSince = 9), album("a-new", "kite weather", path = "/m/moved")), emptyList())
+        assertEquals(listOf("Live night"), s.snapshot().jsTagsOf("a-new"))
+    }
+
+    @Test
+    fun a_moved_song_takes_its_tag_by_the_recording_id_jellyfin_reports_for_the_new_file() = runBlocking<Unit> {
+        val s = store(listOf(album("a1")), listOf(track("old", "a1", "Waltz", "/m/hl/a1/01 Waltz.mp3", 1, rec = "rec-w")))
+        s.addJsTags(MusicJsTagWriter.ADMIN, listOf(row("old", "Favourite")))
+        scan(s, scanner(s), listOf(album("a1")), listOf(track("old", "a1", "Waltz", "/m/hl/a1/01 Waltz.mp3", 1, rec = "rec-w", missing = 9),
+            track("new", "a1", "Waltz (remaster)", "/m/hl/a1/Waltz.flac", 7, prov = mapOf("MusicBrainzRecording" to "rec-w"))))
+        assertEquals(listOf("Favourite"), s.snapshot().jsTagsOf("new"))
     }
 
     @Test

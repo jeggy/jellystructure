@@ -32,23 +32,59 @@ object MusicTagCarry {
 
     private fun folder(a: MusicAlbum): String? = a.path?.trimEnd('/')?.takeIf { it.isNotBlank() }
 
-    private fun artistTitle(a: MusicAlbum): String? =
-        a.title.trim().lowercase().takeIf { it.isNotEmpty() }?.let { t -> a.albumArtists.joinToString("&") { it.name.trim().lowercase() } + "|" + t }
+    private fun artistTitle(a: MusicAlbum, names: List<String>): String? =
+        a.title.trim().lowercase().takeIf { it.isNotEmpty() }?.let { t -> names.joinToString("&") + "|" + t }
 
-    /** Album rungs: the same folder · the same release MBID · else the same release-group MBID · the same album artist and title. */
-    private val ALBUM_RUNGS: List<(MusicAlbum) -> String?> = listOf(
-        { a -> folder(a) },
-        { a -> a.releaseMbid?.takeIf { it.isNotBlank() } },
-        { a -> a.releaseGroupMbid?.takeIf { it.isNotBlank() } },
-        { a -> artistTitle(a) },
-    )
+    private fun clean(s: String?): String? = s?.trim()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * DEB-11510 — an album's release id for rung 2: its own match, else the id Jellyfin reports for it from the files'
+     * tags and `album.nfo` (`MusicBrainzAlbum`). A row met in the scan that moved its folder has no match yet, but Jellyfin
+     * already reports the ids, so the two sides are read the same way.
+     */
+    private fun releaseIds(a: MusicAlbum): List<String> = listOfNotNull(clean(a.releaseMbid), clean(a.jellyfinProviderIds["MusicBrainzAlbum"])).distinct()
+    private fun groupIds(a: MusicAlbum): List<String> = listOfNotNull(clean(a.releaseGroupMbid), clean(a.jellyfinProviderIds["MusicBrainzReleaseGroup"])).distinct()
+
+    /**
+     * Album rungs: the same folder · the same release MBID · else the same release-group MBID · the same album artist and
+     * title. A missing row may hold the MusicBrainz identity's names for its album artist while the new row holds the
+     * names Jellyfin read, so a missing row is also keyed by the names and aliases of the artist rows it credits.
+     */
+    private class AlbumRungs(val source: List<(MusicAlbum) -> List<String>>, val target: List<(MusicAlbum) -> String?>)
+
+    private fun albumRungs(snap: MusicStore.Snapshot): AlbumRungs {
+        fun printed(a: MusicAlbum) = a.albumArtists.map { it.name.trim().lowercase() }
+        fun known(a: MusicAlbum): List<List<String>> = a.albumArtists.map { c ->
+            val row = snap.artists[c.artistId]
+            listOfNotNull(c.name, row?.name).plus(row?.aliases.orEmpty()).map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        }
+        val source = listOf<(MusicAlbum) -> List<String>>(
+            { a -> listOfNotNull(folder(a)) },
+            { a -> releaseIds(a) },
+            { a -> groupIds(a) },
+            { a ->
+                val credits = known(a)
+                val joined = if (credits.isEmpty()) listOf(emptyList()) else credits.fold(listOf(emptyList<String>())) { acc, names -> acc.flatMap { p -> names.map { p + it } } }
+                joined.mapNotNull { artistTitle(a, it) }.distinct()
+            },
+        )
+        val target = listOf<(MusicAlbum) -> String?>(
+            { a -> folder(a) },
+            { a -> releaseIds(a).firstOrNull() },
+            { a -> groupIds(a).firstOrNull() },
+            { a -> artistTitle(a, printed(a)) },
+        )
+        return AlbumRungs(source, target)
+    }
+
+    private fun albumPairs(snap: MusicStore.Snapshot, from: List<MusicAlbum>): Map<String, String> {
+        if (from.isEmpty()) return emptyMap()
+        val rungs = albumRungs(snap)
+        return resolve(from, snap.albums.values.filter { it.missingSince == null }, rungs.source, rungs.target) { it.id }
+    }
 
     /** A missing album's FR-7 successor, for every missing album that has exactly one (tags or not). */
-    fun albumSuccessors(snap: MusicStore.Snapshot): Map<String, String> {
-        val missing = snap.albums.values.filter { it.missingSince != null }
-        val present = snap.albums.values.filter { it.missingSince == null }
-        return resolve(missing, present, ALBUM_RUNGS.map { k -> { a: MusicAlbum -> listOfNotNull(k(a)) } }, ALBUM_RUNGS) { it.id }
-    }
+    fun albumSuccessors(snap: MusicStore.Snapshot): Map<String, String> = albumPairs(snap, snap.albums.values.filter { it.missingSince != null })
 
     // ── artists (DEB-7166 FR-5) ──
 
@@ -93,15 +129,17 @@ object MusicTagCarry {
     /** Song rungs. The album-bound ones key on the song's album **or** its successor, so a Convert that also gave the album a new id still matches. */
     private fun songRungs(succ: Map<String, String>): Pair<List<(MusicTrack) -> List<String>>, List<(MusicTrack) -> String?>> {
         fun albums(t: MusicTrack): List<String> = t.albumId?.let { listOfNotNull(it, succ[it]) }.orEmpty()
+        // DEB-11510 — the recording id is the track's own match, else the one Jellyfin reports from the file's tags.
+        fun recordings(t: MusicTrack): List<String> = listOfNotNull(clean(t.recordingMbid), clean(t.jellyfinProviderIds["MusicBrainzRecording"])).distinct()
         fun disc(t: MusicTrack) = t.position?.let { "${t.disc ?: 1}|$it|${t.title.trim().lowercase()}" }
         val source = listOf<(MusicTrack) -> List<String>>(
             { t -> listOfNotNull(t.path?.substringBeforeLast('.', "")?.takeIf { it.isNotBlank() }) },
-            { t -> t.recordingMbid?.takeIf { it.isNotBlank() }?.let { m -> albums(t).map { "$it|$m" } }.orEmpty() },
+            { t -> recordings(t).flatMap { m -> albums(t).map { "$it|$m" } } },
             { t -> disc(t)?.let { d -> albums(t).map { "$it|$d" } }.orEmpty() },
         )
         val target = listOf<(MusicTrack) -> String?>(
             { t -> t.path?.substringBeforeLast('.', "")?.takeIf { it.isNotBlank() } },
-            { t -> t.recordingMbid?.takeIf { it.isNotBlank() }?.let { m -> t.albumId?.let { "$it|$m" } } },
+            { t -> recordings(t).firstOrNull()?.let { m -> t.albumId?.let { "$it|$m" } } },
             { t -> disc(t)?.let { d -> t.albumId?.let { "$it|$d" } } },
         )
         return source to target
@@ -118,9 +156,7 @@ object MusicTagCarry {
         val out = ArrayList<Carry>()
 
         val albumsTagged = snap.albums.values.filter { it.missingSince != null && snap.jsTags[it.id].orEmpty().isNotEmpty() }
-        val albumsPresent = snap.albums.values.filter { it.missingSince == null }
-        val albumPairs = resolve(albumsTagged, albumsPresent, ALBUM_RUNGS.map { k -> { a: MusicAlbum -> listOfNotNull(k(a)) } }, ALBUM_RUNGS) { it.id }
-        for ((from, to) in albumPairs) carryOf(snap, from, to, MusicJsTagRow.ALBUM, changed)?.let { out += it }
+        for ((from, to) in albumPairs(snap, albumsTagged)) carryOf(snap, from, to, MusicJsTagRow.ALBUM, changed)?.let { out += it }
 
         for ((from, to) in artistPairs(snap)) carryOf(snap, from, to, MusicJsTagRow.ARTIST, changed)?.let { out += it }
 
@@ -147,8 +183,7 @@ object MusicTagCarry {
         if (snap.jsTags.isEmpty()) return emptyList()
         val taken = HashMap<String, String>()   // missing subject id → the present row it resolves to
         val succ = albumSuccessors(snap)
-        fun pairs(from: List<MusicAlbum>) = resolve(from, snap.albums.values.filter { it.missingSince == null }, ALBUM_RUNGS.map { k -> { a: MusicAlbum -> listOfNotNull(k(a)) } }, ALBUM_RUNGS) { it.id }
-        taken += pairs(snap.albums.values.filter { it.missingSince != null && snap.jsTags[it.id].orEmpty().isNotEmpty() })
+        taken += albumPairs(snap, snap.albums.values.filter { it.missingSince != null && snap.jsTags[it.id].orEmpty().isNotEmpty() })
         taken += artistPairs(snap)
         val (sk, tk) = songRungs(succ)
         taken += resolve(snap.tracks.values.filter { it.missingSince != null && snap.jsTags[it.id].orEmpty().isNotEmpty() },

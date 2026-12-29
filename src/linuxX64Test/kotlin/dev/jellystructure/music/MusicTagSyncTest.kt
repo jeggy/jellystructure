@@ -345,6 +345,28 @@ class MusicTagSyncTest {
         }
     }
 
+    // ── DEB-11510: a moved album keeps the tag its album.nfo holds ──
+
+    @Test
+    fun a_moved_album_whose_nfo_tag_jellyfin_reads_keeps_it_when_the_carry_found_it_by_the_ids_jellyfin_reports() {
+        val fake = Jellyfin(hashMapOf("a-old" to mutableListOf("paid"), "a-new" to mutableListOf("paid")))
+        withJellyfin(fake) { cfg ->
+            val old = album("a-old").copy(path = "/m/hl/Kite", releaseMbid = "rel-1")
+            val r = rig(cfg, listOf(old), emptyList())
+            r.service.add(MusicJsTagRow.ALBUM, listOf("a-old"), "paid"); r.sync.drain(); fake.calls.clear()
+            val sc = MusicScanner(cfg, JellyfinClient(), r.store)
+            val prev = r.store.snapshot()
+            val moved = album("a-new").copy(title = "Kite Weather (2001)", path = "/m/moved/Kite", jellyfinProviderIds = mapOf("MusicBrainzAlbum" to "rel-1"))
+            val rows = MusicLibraryRows("l", emptyList(), listOf(old.copy(missingSince = 9), moved), emptyList())
+            r.store.replaceLibrary(rows)
+            sc.carryJsTags(prev, rows)
+            assertEquals(listOf("paid"), r.store.snapshot().jsTagsOf("a-new"))
+            r.sync.afterScan(setOf("a-new"))
+            assertEquals(listOf("paid"), fake.tags["a-new"].orEmpty().toList(), "the tag the moved album.nfo holds is not stripped: ${fake.posts}")
+            assertTrue(fake.posts.none { it.startsWith("POST /Items/a-new ") && "paid" !in it }, "no write sends the album without the tag: ${fake.posts}")
+        }
+    }
+
     // ── DEB-7316: a 404 is counted and said once, never retried before the next pass ──
 
     private fun <T> withRing(block: suspend (ActivityLog) -> T): T = runBlocking {
