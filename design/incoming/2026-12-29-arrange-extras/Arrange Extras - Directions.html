@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arrange extras — Directions</title>
+<style>
+  body { margin: 0; background: #eceef2; color: #12141b; font: 15px/1.6 system-ui, sans-serif; padding: 32px 40px 80px; max-width: 1040px; }
+  h1 { font-size: 26px; margin: 0 0 6px; } h2 { font-size: 19px; margin: 34px 0 8px; } h3 { font-size: 15px; margin: 18px 0 4px; }
+  p, li { color: #262a35; } code { font: 13px ui-monospace, monospace; background: #fff; border: 1px solid #d5d8e0; border-radius: 4px; padding: 0 4px; }
+  table { border-collapse: collapse; width: 100%; background: #fff; border: 1px solid #d5d8e0; margin: 8px 0; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #e4e6ec; vertical-align: top; font-size: 14px; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #262a35; }
+  .lean { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #0f7852; margin-left: 6px; }
+</style>
+</head>
+<body>
+<h1>Arrange extras — the overview that names and moves likely extras</h1>
+<p>Admin, product design. Frames render from <code>frames.html</code> (<code>?w=1440</code> and <code>?w=412</code>), every number from <code>xa-data.js</code>. All titles and files are the brief's invented stand-ins.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li>The shipped modal shell of <i>Films with no folder of their own</i> (<code>.mu-modal</code>, <code>.card</code>), opened from a Dashboard row in phase 285's grammar.</li>
+  <li>Shipped vocabulary: <code>.seg</code>, <code>&lt;select class="input"&gt;</code>, <code>.field .input.rec-bad</code> + <code>.rec-err</code>, <code>.badge</code>, <code>.btn primary</code> with wf.css's <code>.btn:disabled</code>, <code>.ov-row</code>, <code>.wf-table</code>, <code>.tabs2</code>, the Trailer card's markup.</li>
+  <li>Server-pushed state only: signals, defaults, refusals, counts and results come from the server; the only live recompute is the resulting path from the row's own three inputs.</li>
+</ul>
+
+<h2>The directions</h2>
+<h3>A · A card per title <span class="lean">recommended</span></h3>
+<p>Each title is a quiet panel (<code>--fill-2</code>, not a glass card in a glass card) with its head (name, library, folder, the <i>belongs to</i> picker when the folder holds several titles), the title's own video and any other title's as context lines, the one-line "folder of its own" reason, one row per candidate, and a foot with what Apply will do, why it can't yet, and Apply. It holds at 412 by stacking each row.</p>
+<h3>B · One table <span style="color:#262a35;font-size:12px">drawn for comparison</span></h3>
+<p>One <code>.wf-table</code>, each title a header row carrying its Apply. Denser at 1440, but <i>becomes</i> has to become a select, the refusal and the folder-of-its-own line have no row to live on, and seven columns cannot hold at 412.</p>
+
+<h2>How they compare</h2>
+<table>
+  <tr><th></th><th>A · cards</th><th>B · table</th></tr>
+  <tr><td>Apply per title</td><td>in the card's own foot, beside its reason</td><td>on a header row, far from the rows it applies</td></tr>
+  <tr><td>Folder-of-its-own line, title context</td><td>has a place</td><td>no place</td></tr>
+  <tr><td>Results (moved / partial / stopped)</td><td>replace the card's rows</td><td>would need a row per title again</td></tr>
+  <tr><td>412 px</td><td>stacks</td><td>does not hold</td></tr>
+  <tr><td>Height at 1440</td><td>≈ 1 700 px for 3 titles, 7 files</td><td>≈ 700 px</td></tr>
+</table>
+
+<h2>States the recommended direction holds</h2>
+<table>
+  <tr><th>PNG</th><th>State</th></tr>
+  <tr><td><code>arrange-extras-dashboard-row</code>, <code>-row-light</code>, <code>-phone</code></td><td>The yellow Dashboard row, <i>Arrange…</i></td></tr>
+  <tr><td><code>arrange-extras-cards-proposal</code></td><td>As it opens: names empty and required, two Applies disabled with the reason</td></tr>
+  <tr><td><code>arrange-extras-cards-leave-it</code>, <code>-leave-it-light</code>, <code>-phone</code>, <code>-phone-light</code></td><td><i>Leave it</i> chosen on one row, as a normal choice</td></tr>
+  <tr><td><code>arrange-extras-cards-editing</code>, <code>-phone-editing</code></td><td>Kind list open; a refused name with its message</td></tr>
+  <tr><td><code>arrange-extras-cards-applied</code>, <code>-applied-light</code>, <code>-phone-applied</code></td><td>Moved · Partly done · Stopped</td></tr>
+  <tr><td><code>arrange-extras-cards-at-title</code></td><td>Opened from the title page, at that title</td></tr>
+  <tr><td><code>arrange-extras-titlepage-finding</code>, <code>-listed</code>, <code>-listed-light</code></td><td>The Extras card with the <i>Arrange…</i> line, without and with extras listed</td></tr>
+  <tr><td><code>arrange-extras-table-proposal</code></td><td>Direction B</td></tr>
+</table>
+
+<h2>New strings (en · da · fo drafts)</h2>
+<table>
+  <tr><th>en</th><th>da</th><th>fo</th></tr>
+  <tr><td>Videos that look like extras Jellyfin can’t see</td><td>Videoer, der ligner ekstramateriale, som Jellyfin ikke kan se</td><td>Sjónbond, ið líkjast eykatilfari, sum Jellyfin ikki sær</td></tr>
+  <tr><td>Videos that look like extras</td><td>Videoer, der ligner ekstramateriale</td><td>Sjónbond, ið líkjast eykatilfari</td></tr>
+  <tr><td>Arrange…</td><td>Ordn…</td><td>Skipa…</td></tr>
+  <tr><td>An extra · The main title · Leave it</td><td>Ekstramateriale · Hovedtitlen · Lad den være</td><td>Eykatilfar · Høvuðsheitið · Lat tað vera</td></tr>
+  <tr><td>Name it as viewers should see it</td><td>Navngiv den, som seerne skal se den</td><td>Gev tí navn, sum áskoðarar skulu síggja tað</td></tr>
+  <tr><td>Required</td><td>Påkrævet</td><td>Kravt</td></tr>
+  <tr><td>A name can’t hold / or \ or start with a dot</td><td>Et navn kan ikke indeholde / eller \ eller starte med et punktum</td><td>Eitt navn kann ikki hava / ella \ ella byrja við punktum</td></tr>
+  <tr><td>Name both videos to apply · Name the video to apply · Fix the name to apply</td><td>Navngiv begge videoer for at anvende · Navngiv videoen for at anvende · Ret navnet for at anvende</td><td>Gev báðum sjónbondunum navn fyri at nýta · Gev sjónbondinum navn fyri at nýta · Rætta navnið fyri at nýta</td></tr>
+  <tr><td>Stays where it is. It isn’t proposed again unless the file changes.</td><td>Bliver, hvor den er. Den foreslås ikke igen, medmindre filen ændres.</td><td>Verður verandi har tað er. Tað verður ikki skotið upp aftur, uttan fílan broytist.</td></tr>
+  <tr><td>Won’t move · Radarr has this as the film’s file</td><td>Flyttes ikke · Radarr har den som filmens fil</td><td>Verður ikki flutt · Radarr hevur hesa sum fílu filmsins</td></tr>
+  <tr><td>Moved · Partly done · Stopped</td><td>Flyttet · Delvist færdig · Stoppet</td><td>Flutt · Lutvíst liðugt · Steðgað</td></tr>
+  <tr><td>Jellyfin hasn’t found it in its new place yet</td><td>Jellyfin har ikke fundet den på dens nye plads endnu</td><td>Jellyfin hevur ikki funnið tað á nýggja staðnum enn</td></tr>
+  <tr><td>2 videos beside this film look like extras</td><td>2 videoer ved siden af denne film ligner ekstramateriale</td><td>2 sjónbond við síðuna av hesum filmi líkjast eykatilfari</td></tr>
+</table>
+<p>Kind labels in da/fo are in <code>xa-data.js</code>. Faroese is a draft throughout and wants a native reader.</p>
+</body>
+</html>

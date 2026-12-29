@@ -1,0 +1,162 @@
+/* ==============================================================================================
+   xa-round.css — the *Arrange extras* round.
+
+   Loaded AFTER ../../app/wf.css, app.css, music.css and dashboard.css, the production files every
+   frame is drawn through. No new token, colour, radius or family: every value below is a wf.css
+   variable, or a light-theme ink wf.css already uses (#ad3528, #8a5e05).
+
+   TWO PREFIXES
+     xar-*   canvas furniture. Promotes to NOTHING.
+     .xa .xa-*  the overview: the title card, its rows and its foot. Every selector sits under `.xa`
+             (the modal's card), so it can be promoted as a scoped block. The `.xb` rules are
+             direction B's (one table), drawn for comparison only.
+
+   COLLISIONS — grepped, not remembered: `xa-`, `xar-` and `xb` occur nowhere in design/app/*.css
+   or src/wasmJsMain before this round.
+
+   WHAT IS SHIPPED AND REUSED, NOT REDRAWN
+     the modal shell (music.css `.mu-modal.on`, as LooseFilmsUi.kt opens it); `.card`; `.seg`;
+     `<select class="input">` (as the admin's other native pickers); `.field .input.rec-bad` +
+     `.rec-err` (the shipped invalid-field look); `.badge flat|info|warn|ok|bad`; `.btn primary`
+     with wf.css's own `.btn:disabled` rule; dashboard.css's `.ov-row` for the Dashboard row;
+     `.wf-table`, `.tabs2`, `#trailer-card` markup for the title page.
+
+   CANVAS CONCESSIONS (REPORT.md repeats them)
+     * `--blur: none` on every frame: `backdrop-filter` breaks the render.
+     * the modal is `position: absolute` against the frame, not `fixed` against a viewport, and the
+       card has no max-height: the frame grows to the whole card instead of scrolling.
+     * an open native `<select>` list is drawn by the OS and never reaches a screenshot; frame 3
+       draws a stand-in for Chromium's popup (`.xar-list`).
+     * `(pointer: coarse)` never fires in the render; phone frames carry `.xar-coarse`, which
+       repeats app.css's coarse sizes for the controls these frames show.
+   ============================================================================================== */
+
+/* 1 · THE CANVAS (xar-*) */
+body.xar-body { margin: 0; background: #eceef2; color: #12141b; font-family: 'Sora', system-ui, sans-serif; padding: 18px 0 50px; }
+.xar-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.xar-hold { display: flex; flex-direction: column; gap: 9px; }
+.xar-cap { font-size: 13px; line-height: 20px; font-weight: 600; color: #12141b; max-width: 1400px; padding: 0 16px; }
+.xar-cap i { color: #262a35; font-style: italic; font-weight: 500; }
+.xar-frame { position: relative; overflow: hidden; background: var(--bg); color: var(--ink); --blur: none; line-height: 1.5; }
+.xar-frame .shell { min-height: 0; }
+.xar-frame .app-side { position: static; height: auto; min-height: 100%; }
+.xar-frame .app-topbar { position: relative; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.xar-frame .app-main2 { padding-bottom: 40px; }
+.xar-frame .mu-modal { position: absolute; align-items: flex-start; padding: 36px 20px; }
+.xar-frame .mu-modal .card { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg-2); }
+.xar-mine { outline: 2px dashed #7b6ef0; outline-offset: 4px; border-radius: 6px; }
+.xar-thumb { display: flex; align-items: center; justify-content: center; width: 168px; height: 94px; border-radius: 10px; background: linear-gradient(135deg, #2b3550, #5a4a7a); position: relative; flex: none; }
+.xar-tp { max-width: 980px; }
+.xar-coarse .btn, .xar-coarse .btn.sm { min-height: 44px; }
+.xar-coarse .input, .xar-coarse select.input { min-height: 44px; font-size: 16px; }
+.xar-coarse .xa .seg span { min-height: 44px; }
+.xar-coarse .xa .xa-tick { width: 24px; height: 24px; margin-top: 0; }
+
+/* the drawn stand-in for an open native <select> (frame 3 only) */
+.xar-pickwrap { position: relative; display: inline-flex; flex-direction: column; }
+.xar-focus { border-color: var(--hi) !important; box-shadow: 0 0 0 3px var(--hi-soft); }
+.xar-list { position: absolute; top: calc(100% + 2px); left: 0; z-index: 5; min-width: 100%; padding: 4px 0;
+  background: var(--fill); border: 1px solid var(--line-2); border-radius: 6px; box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.xar-list span { padding: 5px 12px; font-size: .86rem; white-space: nowrap; color: var(--ink); }
+.xar-list span.on { background: var(--hi); color: #fff; }
+
+/* 2 · THE OVERVIEW (.xa .xa-*) — PROPOSED */
+.mu-modal.xa-modal .card { max-width: 1120px; }
+.xa .xa-mh { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.xa .xa-mh h3 { margin: 0; }
+.xa > p { max-width: 82ch; }
+
+/* a title: one quiet panel per title inside the modal card (not a glass card in a glass card) */
+.xa .xa-t { background: var(--fill-2); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 14px 16px 12px; margin-top: 14px; }
+.xa .xa-t.xa-at { border-color: var(--hi); box-shadow: 0 0 0 3px var(--hi-soft); }
+.xa .xa-th { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.xa .xa-th h4 { margin: 0; font-size: 1rem; }
+.xa .xa-sep { color: var(--ink-soft); font-weight: 400; }
+.xa .xa-folder { font-size: .76rem; color: var(--ink-soft); }
+.xa .xa-owner { white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; margin-left: 6px; }
+.xa .xa-owner select { min-height: 32px; padding: 4px 10px; font-size: .84rem; }
+
+/* the title's own video, and another title's, as context lines */
+.xa .xa-ctx { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: .84rem; }
+.xa .xa-ctx code, .xa .xa-to code, .xa .xa-why code, .xa .xa-steps code { font-size: .8rem; overflow-wrap: anywhere; }
+.xa .xa-other { color: var(--ink-soft); }
+.xa .xa-why { display: block; padding-left: 16px; text-indent: -16px; margin-top: 8px; font-size: .8rem; color: var(--ink-soft); }
+.xa .xa-why .dot { position: relative; top: -1px; margin-right: 8px; text-indent: 0; }
+
+/* a candidate row */
+.xa .xa-rows { margin-top: 8px; }
+.xa .xa-row { display: grid; grid-template-areas: "tick file ctl" "tick to to";
+  gap: 6px 18px; padding: 12px 0; grid-template-columns: 22px minmax(0, 1fr) 744px; border-top: 1px solid var(--line); align-items: start; }
+.xa .xa-tick { grid-area: tick; margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--hi); }
+.xa .xa-file { grid-area: file; min-width: 0; }
+.xa .xa-path { font-size: .84rem; color: var(--ink); overflow-wrap: anywhere; }
+.xa .xa-meta { font-size: .76rem; color: var(--ink-soft); }
+.xa .xa-sig { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
+.xa .xa-sig .badge { font-weight: 500; }
+.xa .xa-ctl { grid-area: ctl; display: grid; grid-template-columns: auto 174px minmax(0, 1fr); justify-content: start; gap: 8px; align-items: start; }
+.xa .xa-ctl-off { opacity: .45; }
+.xa .xa-seg span { white-space: nowrap; }
+.xa .xa-kind { width: 100%; }
+.xa .xa-name { margin: 0; gap: 4px; }
+.xa .xa-name .input { width: 100%; }
+.xa .xa-name .input::placeholder { color: var(--ink-soft); opacity: 1; font-size: .86rem; }
+.xa .xa-name .rec-err, .xa .xa-name .xa-req { white-space: normal; line-height: 1.35; }
+.xa .xa-req { color: #f5b542; }
+[data-theme="light"] .xa .xa-req { color: #8a5e05; }
+/* an empty required name is not an error yet: the warn edge, not the bad one */
+.xa .xa-name:not(.xa-bad) .input.rec-bad { border-color: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.xa .xa-to { grid-area: to; display: flex; align-items: baseline; gap: 8px; font-size: .82rem; color: var(--ink-soft); min-width: 0; }
+.xa .xa-to code { color: var(--ink); }
+.xa .xa-arrow { color: var(--ink-soft); flex: none; }
+.xa .xa-gap { display: inline-block; padding: 0 6px; border: 1px dashed var(--warn); border-radius: 4px; color: var(--warn); font-style: italic; }
+[data-theme="light"] .xa .xa-gap { color: #8a5e05; }
+.xa .xa-gap.xa-gapbad { border-color: var(--bad); color: #ff8a7e; font-style: normal; }
+[data-theme="light"] .xa .xa-gap.xa-gapbad { color: #ad3528; }
+.xa .xa-refused { align-items: center; color: var(--ink); }
+/* "leave it" is a choice, not a failure: no strike, no fade on the file, only its line says so */
+.xa .xa-left { color: var(--ink-soft); }
+
+/* the foot: what Apply will do, why it can't yet, and Apply */
+.xa .xa-tf { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 2px; }
+.xa .xa-whynot { color: var(--ink); }
+.xa .xa-tf .btn:disabled { border-style: dashed; }
+
+/* FR-13 results */
+.xa .xa-res { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; margin-top: 12px; font-size: .86rem; }
+.xa .xa-steps { margin: 8px 0 8px 2px; font-size: .8rem; color: var(--ink-soft); display: flex; flex-direction: column; gap: 3px; }
+.xa .xa-steps code { color: var(--ink); }
+.xa .xa-y { color: var(--ok); display: inline-block; width: 16px; }
+[data-theme="light"] .xa .xa-y { color: #0f7852; }
+.xa .xa-q { color: var(--warn); display: inline-block; width: 16px; font-weight: 700; }
+[data-theme="light"] .xa .xa-q { color: #8a5e05; }
+.xa .xa-missw { color: #f5b542; }
+[data-theme="light"] .xa .xa-missw { color: #8a5e05; }
+
+/* direction B — one table (comparison only) */
+.xa .xb { font-size: .84rem; margin-top: 10px; }
+.xa .xb td { padding: 8px 8px; vertical-align: top; }
+.xa .xb tr.xb-g td { background: var(--fill-2); padding-top: 12px; }
+.xa .xb .xb-ap { text-align: right; white-space: nowrap; }
+.xa .xb .input { min-height: 32px; padding: 4px 9px; font-size: .84rem; width: 100%; }
+.xa .xb-to { font-size: .78rem; word-break: break-all; }
+
+/* 1440 → 981: the three controls drop under the file when the card is narrower */
+@media (max-width: 1180px) {
+  .xa .xa-row { grid-template-areas: "tick file" "tick ctl" "tick to"; grid-template-columns: 22px minmax(0, 1fr); }
+}
+/* 640 and under: the house narrow breakpoint */
+@media (max-width: 640px) {
+  .xar-frame .mu-modal { padding: 12px 8px; }
+  .mu-modal.xa-modal .card { padding: 16px 14px; }
+  .xa .xa-t { padding: 12px 12px 10px; }
+  .xa .xa-th .spacer { display: none; }
+  .xa .xa-folder { flex-basis: 100%; }
+  .xa .xa-owner { margin-left: 0; flex-wrap: wrap; }
+  .xa .xa-ctl { grid-template-columns: minmax(0, 1fr); }
+  .xa .xa-seg { display: flex; }
+  .xa .xa-seg span { flex: 1; text-align: center; padding: 6px 6px; display: flex; align-items: center; justify-content: center; }
+  .xa .xa-to code { min-width: 0; }
+  .xa .xa-tf .spacer { display: none; }
+  .xa .xa-tf .btn { flex: 1 0 100%; justify-content: center; }
+}
+.xar-thumb .tr-play { position: static; color: #fff; font-size: 1.4rem; }

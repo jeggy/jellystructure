@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arrange extras &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders.
+
+      ?w=1440 | 412      the frame width AND the viewport it is rendered in
+
+  Each width is its own render-design.sh run at the matching viewport (the 640 px breakpoint is a
+  media query, and a media query reads the viewport). Theme is per frame (`data-theme`).
+
+  PNG NAMES: the element id IS the file name (render-design.sh --all .xar-frame):
+      arrange-extras-<direction>-<state>
+  directions: cards (a card per title, recommended) · table (one table, the comparison) ·
+              dashboard (the warning row) · titlepage (the Extras card)
+
+  LINKED, NOT COPIED: ../../app/wf.css, app.css, music.css, dashboard.css. The round's stylesheet
+  loads last.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/music.css">
+<link rel="stylesheet" href="../../app/dashboard.css">
+<link rel="stylesheet" href="xa-round.css">
+</head>
+<body class="xar-body">
+<div class="xar-strip" id="frames"></div>
+<script src="xa-data.js"></script>
+<script src="xa-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var W = parseInt(new URLSearchParams(location.search).get('w') || '1440', 10);
+  var K = window.XAKit, DESK = W > 980, root = document.getElementById('frames');
+
+  function add(dir, state, theme, cap, main, nav, over) {
+    var id = 'arrange-extras-' + dir + '-' + state;
+    var hold = document.createElement('div');
+    hold.className = 'xar-hold';
+    hold.innerHTML = '<div class="xar-cap">' + id + '.png &mdash; ' + cap + '</div>';
+    hold.appendChild(K.frame(id, theme, W, K.shell(main, DESK, nav, over), DESK ? '' : 'xar-coarse'));
+    root.appendChild(hold);
+  }
+  var dash = K.dashPage();
+
+  if (DESK) {
+    add('dashboard', 'row', 'dark', 'The Dashboard with the new yellow row (dashed outline: canvas only) in phase 285&rsquo;s grammar: domain, label, sentence, count, <i>One click here</i> and <i>Arrange…</i>, which opens the overview.', dash, 'Dashboard');
+    add('dashboard', 'row-light', 'light', 'The same, light theme.', dash, 'Dashboard');
+    add('cards', 'proposal', 'dark', 'Recommended &mdash; a card per title. The overview as it opens: every row at its default. Both Kestrel Lane rips and A2_t01 have no name left, so the field is empty and required and those two titles&rsquo; Apply is disabled, with the reason beside it.', dash, 'Dashboard', K.overview({ edits: 'proposal' }));
+    add('cards', 'leave-it', 'dark', 'The operator chose <i>Leave it</i> on A2_t01: it reads as a choice, one quiet line, and Cabin summer&rsquo;s Apply is live again (it records the dismissal). Kestrel Lane is still waiting for its names.', dash, 'Dashboard', K.overview({ edits: 'leave' }));
+    add('cards', 'leave-it-light', 'light', 'The same, light theme.', dash, 'Dashboard', K.overview({ edits: 'leave' }));
+    add('cards', 'editing', 'dark', 'A row being edited: on title_t02 the kind picker is open (a native <i>select</i>; its list is a drawn stand-in, canvas only) and the name <i>Backstage/Encore</i> is refused, with the field saying why.', dash, 'Dashboard', K.overview({ edits: 'editing' }));
+    add('cards', 'applied', 'dark', 'After Apply on each title: The Glass Harbour <i>Moved</i> (its Radarr-held interview is still refused and still listed); Kestrel Lane <i>Partly done</i>, waiting on Jellyfin for one file; Cabin summer <i>Stopped</i> before anything moved.', dash, 'Dashboard', K.overview({ edits: 'applied', results: true }));
+    add('cards', 'applied-light', 'light', 'The same, light theme.', dash, 'Dashboard', K.overview({ edits: 'applied', results: true }));
+    add('titlepage', 'finding', 'dark', 'The title page&rsquo;s Overview: the Extras card beside the Trailer card for a film Jellyfin lists no extras for, carrying the finding&rsquo;s line and <i>Arrange…</i> (opens the overview at this title). Existing classes only.', K.titlePage('finding'), 'Library');
+    add('titlepage', 'listed', 'dark', 'The same film after its Apply: two extras listed by Jellyfin, and the one refused video still a finding.', K.titlePage('listed'), 'Library');
+    add('titlepage', 'listed-light', 'light', 'The same, light theme.', K.titlePage('listed'), 'Library');
+    add('cards', 'at-title', 'dark', 'Opened from the title page&rsquo;s <i>Arrange…</i>: the overview at that title, its card ringed.', K.titlePage('finding'), 'Library', K.overview({ edits: 'proposal', at: 'glass' }));
+    add('table', 'proposal', 'dark', 'Drawn for comparison &mdash; one table for every title, each title&rsquo;s Apply on its header row. Denser, but <i>becomes</i> must be a select, the refusal and the folder-of-its-own line have nowhere to go, and it cannot hold at 412.', dash, 'Dashboard', K.overviewTable());
+  } else {
+    add('cards', 'phone', 'dark', '412 px &mdash; the overview with <i>Leave it</i> on A2_t01: each row stacks (file, becomes, kind, name, where it goes), Apply runs the card&rsquo;s width.', dash, 'Dashboard', K.overview({ edits: 'leave' }));
+    add('cards', 'phone-light', 'light', '412 px &mdash; light theme.', dash, 'Dashboard', K.overview({ edits: 'leave' }));
+    add('cards', 'phone-editing', 'dark', '412 px &mdash; the refused name and the open kind list.', dash, 'Dashboard', K.overview({ edits: 'editing' }));
+    add('cards', 'phone-applied', 'dark', '412 px &mdash; after Apply.', dash, 'Dashboard', K.overview({ edits: 'applied', results: true }));
+    add('dashboard', 'phone', 'dark', '412 px &mdash; the Dashboard row.', dash, 'Dashboard');
+  }
+
+  /* whole-pixel frames, measured after the woff2 load; a frame with the modal is as tall as its card */
+  document.fonts.ready.then(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.xar-frame'), function (f) {
+      var h = f.querySelector('.shell').getBoundingClientRect().height;
+      var c = f.querySelector('.xa-modal .card');
+      if (c) h = Math.max(h, c.getBoundingClientRect().height + (DESK ? 72 : 24));
+      f.style.height = Math.ceil(h) + 'px';
+    });
+  });
+}());
+</script>
+</body>
+</html>
