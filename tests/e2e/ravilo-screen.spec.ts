@@ -177,9 +177,20 @@ test("the remote drives the setup screen: focus on open, Up/Down, OK (DEB-4817, 
   await page.goto(SCREEN_URL, { waitUntil: "domcontentloaded", timeout: 10_000 });
   await expect(page.locator("#setup")).toHaveClass(/\bon\b/);
 
-  // The field is focused on open, with a ring a viewer can see across the room.
+  // The field is focused on open as the TV's face a viewer can see across the room, with nothing drawn outside it
+  // (DEB-11324 FR-4, FR-11). The fill's colour is the theme's call (DEB-11467 FR-13), so only "moved off the resting
+  // fill, ink dark, no shadow" is pinned.
+  const face = (id: string) =>
+    page.locator(`#${id}`).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { bg: s.backgroundColor, ink: s.color, shadow: s.boxShadow };
+    });
   await expect.poll(focusedId).toBe("setupHost");
-  expect(await page.locator("#setupHost").evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
+  const connectAtRest = await face("setupConnect");
+  const hostFocused = await face("setupHost");
+  expect(hostFocused.shadow).toBe("none");
+  expect(hostFocused.ink).toBe("rgb(10, 12, 19)");
+  expect(hostFocused.bg).not.toBe("rgba(255, 255, 255, 0.06)");
 
   // OK on the field is Tizen's (it raises the IME): it never probes.
   await page.keyboard.press("Enter");
@@ -188,7 +199,10 @@ test("the remote drives the setup screen: focus on open, Up/Down, OK (DEB-4817, 
 
   await page.keyboard.press("ArrowDown");
   expect(await focusedId()).toBe("setupConnect");
-  expect(await page.locator("#setupConnect").evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
+  const connectFocused = await face("setupConnect");
+  expect(connectFocused.shadow).toBe("none");
+  expect(connectFocused.ink).toBe("rgb(10, 12, 19)");
+  expect(connectFocused.bg).not.toBe(connectAtRest.bg);
   await page.keyboard.press("ArrowUp");
   expect(await focusedId()).toBe("setupHost");
   await remoteKey(40);
