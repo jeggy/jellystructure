@@ -103,6 +103,8 @@ always shown, in *Details*).
    gutter when More is the last button (round 2, frame 14). *Amended 2026-12-26 (DEB-10680): the left edge, see the last section.*
 *Amended 2026-12-26 (DEB-10861): Shuffle joins the row after Another one, and Trailer moves into More when the row would
 hold six (FR-28). Not on the phone.*
+*Amended 2026-12-29 (DEB-11497): My List leaves the row and is More's first row, so every title has More, and the ⋯
+stands 8 dp from its word (FR-30). Not on the phone.*
 
 **The episode code keeps the house spelling, S02E03** (R346 FR-R346-5: *"Episode codes are S01E05 on every viewer
 screen"*), from the shared `episodeCode`. The round drew *S2 E3* on this page alone; that would bring back the mixed
@@ -271,7 +273,7 @@ uses `gap` and `filter`, so it must not be copied (round 2, frames 20a/20b).
 
 *Build note (2026-12-22, DEB-10104):* what the Samsung build settled where this app has no counterpart. None changes what the page promises; each is something this app cannot draw yet, and none is a wire change.
 
-- **No *Another one*, *Trailer*, *Shuffle* or Continue Watching item.** The app has no *Surprise me*, no trailer player, no shuffle play and no Continue Watching removal, so the hero's row is *Play · My List* and, on a film, *More*, and a series has no *More* at all (FR-4). A film's *More* holds *Mark Watched* / *Mark Unwatched*, which is what it always holds.
+- **No *Another one*, *Trailer*, *Shuffle* or Continue Watching item.** The app has no *Surprise me*, no trailer player, no shuffle play and no Continue Watching removal, so the hero's row is *Play · My List* and, on a film, *More*, and a series has no *More* at all (FR-4). A film's *More* holds *Mark Watched* / *Mark Unwatched*, which is what it always holds. *Amended 2026-12-29 (DEB-11497): the row is *Play · More* on a film and a series, and *More* holds *+ My List* first (FR-30).*
 - **Genres in *Details* are text, not focus stops.** The app has no genre page to open (FR-9). *Details* then has no focus stop under it.
 - **The newest-first pills are not drawn.** A newest-first series' primary button still names its newest episode (DEB-4660). Its row order is drawn since 2026-12-23 (DEB-10329, below).
 - **The shell's top bar stays drawn while the hero is folded** (FR-11). The bar belongs to the shell, and the page's body is laid out under it, so drawing the band where the bar is would move the page. The band sits at the top of the page under the bar; the fold, the unfold and what they move are as written.
@@ -903,6 +905,9 @@ decision `e7dc6381`).
 - **The phone is unchanged.** Shuffle stays the icon at the end of its season line (FR-19, R343 FR-5's phone bullet).
 - **Amends R343 FR-5 and FR-9 in their own file** (dated amendment 2026-12-26, DEB-10861).
 
+*Amended 2026-12-29 (DEB-11497): My List is no longer in the row, so the row is at most five without moving Trailer, and
+Trailer stays a button (FR-30).*
+
 **Strings (FR-16)** gain two keys. Both are spoken only: on screen *+N* is a plus and a number, and the season tab shows
 its word and ▾.
 
@@ -1026,3 +1031,95 @@ languages and three subtitle languages, with *Details* open at 412 dp and at 360
 33. A film with one audio and fourteen subtitle languages opens on *Details*. Under Genres comes *About*, then *Audio*,
     then *Subtitles* with every language. *About*, its labels, *Audio*, *Subtitles* and the genre chips all start at
     the same left edge. On the TV the same film's *Details* still has About in the right column.
+
+## Amendment 2026-12-29: My List moves into More (DEB-11497)
+
+The owner (DEB-11497, 2026-12-29): *"Let's move "+ My List" into the "More" section. Let's also add a little bit more
+padding between the 3 dots and the "More" text. Just a little bit"*. *+ My List* and *⋯ More* are the words of the hero's
+row on the TV, Ravilo Web and the desktop (FR-4, FR-28). The phone's line has no words: its My List is a ＋ icon and its
+More a ⋯ icon (FR-18), so the ask is read as the worded row, and the phone is unchanged. Today *⋯ More* is one label
+with an ordinary space between the glyph and the word, about 4 dp at the label's size, while the row's other glyphs
+(Shuffle's, In My List's tick) stand 8 dp from their word.
+
+**FR-30 — My List is More's first row, and the ⋯ stands 8 dp from its word** (every layout but the phone; the Samsung app
+under FR-14). Amends FR-4 items 3 and 5, FR-28's row and its Trailer rule, and FR-14's row.
+
+- **The row, in this order:** the primary button · *Another one* (only on a *Surprise me* page) · *Shuffle* (when FR-28
+  draws it) · *Trailer* (only when there is one) · **More**. My List is not a button any more. Example: *Resume · S02E03 ·
+  32 min left · ⤨ Shuffle · Trailer · ⋯ More*.
+- **More is on every title page**, film and series alike, because it always holds My List. FR-4's *"A series with no
+  Continue Watching item has no More at all"* and FR-18's sheet rule do not apply on these layouts.
+- **The row is at most five without moving anything:** primary, *Another one*, *Shuffle*, *Trailer* and *More*. So
+  FR-28's *"Trailer moves into More"* never happens on these layouts any more, and Trailer is always a button when the
+  title has one. The cap of five stays in the row's composition function, which can no longer reach it.
+- **More's panel holds, in order:**
+  1. **My List**, with the button's words and glyphs: **+ My List** (`nav.my_list`), or **✓ In My List**
+     (`detail.in_my_list`) when the title is in the list;
+  2. on a film, *Mark Watched* / *Mark Unwatched* (FR-4, unchanged);
+  3. the Continue Watching item when the playstate gives one (DEB-5840 FR-6, unchanged).
+
+  Focus opens on My List, so adding a title is More → OK → OK.
+- **OK on My List** does what OK on the button did (add, or take out), closes the panel like every row, and returns
+  focus to More. Because nothing on the page now shows the change, it shows a short note, as the Continue Watching row
+  does: *Added to My List* (`toast.my_list_added`) or *Removed from My List* (`toast.my_list_removed`). If the save fails,
+  the behaviour is the button's today. The Samsung app has no note surface, so there the row only closes the panel; the
+  row's word on the next open says where the title stands.
+- **The first stop.** On a series with nothing to play (no primary button), My List was the first button and took the
+  page's opening focus. **More** now does. Every other rule on where focus opens, and Up from a tab returning to the
+  button last left, is unchanged.
+- **The ⋯ and the word.** The ⋯ is drawn as the button's leading glyph, **8 dp before the word**, in the label's ink,
+  as Shuffle's glyph and the tick are. On the 1920 px stage that is 16 px. The button's spoken name stays *More*. The
+  Samsung app draws the same 16 px gap on its stage. Nothing else about the button changes, and the panel still opens
+  from More's left edge (DEB-10680).
+- **The empty My List page** (`browse.mylist_empty_hint`, Browse on these layouts and on the Samsung app) names the way
+  in: its `{button}` becomes *⋯ More › + My List*, built from the shipped words (`action.more`, `nav.my_list`), so it
+  reads *Add a title with ⋯ More › + My List on its page.* The phone's own empty text (`profile.mylist_empty`) is
+  unchanged.
+- **Unchanged:** the phone (FR-18, FR-19); what My List does on the wire (no wire change); every other row of the
+  panel; Trailer's button; the season tab and the tabs.
+- **No design round.** The panel's row and the leading glyph are both shipped components; nothing new is drawn.
+
+**Accepted cost:** adding a title to My List is one press more than before (More, OK, OK where it was My List, OK), and
+the hero no longer says at a glance whether the title is in My List.
+
+**Strings (FR-16)** gain two keys. The texts are the shipped music notes' (`music.my_list_added`,
+`music.my_list_removed`), which already read for any title:
+
+| Key | en | da | fo |
+|---|---|---|---|
+| `toast.my_list_added` | Added to My List | Føjet til Min liste | Lagt afturat Mín listi |
+| `toast.my_list_removed` | Removed from My List | Fjernet fra Min liste | Tikið úr Mín listi |
+
+**Tests** (`:ravilo-ui:desktopTest` for the pure row; `MovieDetailFocusTest` and `SeriesDetailFocusTest` for the paths,
+asserting the focused node after every key):
+
+- the series row's composition function: no `MY_LIST` in any combination; *More* in every combination; `trailerInMore`
+  false in every combination, the *Surprise me* row with Shuffle, a trailer and a Continue Watching item included
+  (*Resume · Another one · Shuffle · Trailer · More*);
+- FR-28's paths change where they named My List: a one-season series of 6 is primary → Right → *More*; the *Surprise me*
+  page with a trailer and a Continue Watching item is *Resume · Another one · Shuffle · Trailer · More*, and *More* opens
+  on *+ My List* with the Continue Watching item under it; with no Continue Watching item it is *Play · Another one ·
+  Shuffle · Trailer · More*, and *More* holds only My List;
+- a film: More → OK → focus on *+ My List* → Down → *Mark Watched* → Back → More (replaces FR-15's More → *Mark Watched*);
+- More → OK → OK on *+ My List*: the favourite is set, the panel is closed, focus is on More, and opening More again
+  reads *✓ In My List*;
+- a series with nothing to play opens with focus on More;
+- the More button's ⋯ is a leading glyph: its right edge is 8 dp (± 1) left of the word's left edge.
+
+**Acceptance** (the TV, `lab-tv`, aurora; Ravilo Web; the desktop; the lab Tizen):
+
+34. A film's and a series' rows have no *My List* button. Each ends with *⋯ More*, a series with no Continue Watching item
+    included. A series resuming S02E03 with Shuffle and a trailer reads *Resume · S02E03 · … · Shuffle · Trailer · More*.
+35. *More* opens on *+ My List*. OK on it closes the panel, shows *Added to My List*, and leaves focus on More. The title is
+    on the My List page. *More* now reads *✓ In My List*, and OK on it shows *Removed from My List*.
+36. On a film, *More* reads *+ My List*, then *Mark Watched*, then the Continue Watching item when it has one.
+37. The gap between ⋯ and *More* is visibly wider than a word space, the same as between Shuffle's glyph and its word. The
+    row stays inside the gutter in en, da and fo.
+38. The empty My List page reads *Add a title with ⋯ More › + My List on its page.*, in da and fo with their words.
+39. On the lab Tizen, a series' row is *Play · ⋯ More*, and *More* holds *+ My List*; a film's *More* holds *+ My List*
+    and then *Mark Watched*.
+40. On the phone, nothing has changed.
+
+**Build order:** one piece for Android TV, Ravilo Web and the desktop in `ravilo-ui` (the focus paths run under
+`:ravilo-ui:testDebugUnitTest`, so it is not a junior piece), then the Samsung app's row, panel, gap and empty hint under
+FR-14.
