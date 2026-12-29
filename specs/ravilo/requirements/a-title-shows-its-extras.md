@@ -247,6 +247,20 @@ last, as on the Episodes tab.
 `design/incoming/2026-12-29-title-extras/png/`). The pick is owner decision `c28a3b7d`. The round recommends **A**:
 the concert's card gains **+ n extras ›** under it, and a tap opens a small page with the picture, *Play* and the extras
 list. A concert with no extras still plays on tap.
+
+*Amended 2026-12-29 (owner, decision `c28a3b7d`): **A, a small page**, as drawn in `music-a-phone-*` and
+`music-a-desk-*`.*
+- **The row.** The artist's *Videos* row keeps one card per concert. A concert with at least one extra adds one line
+  under its card: **+ n extras ›** (*+ 1 extra ›* for one).
+- **A tap on that concert's card, or on its line, opens the small page.** The › says so, and the card does not play.
+  A concert with no extras plays on tap, as today.
+- **The small page** is the phone's pushed page (`music-a-phone-02-small-page`), and on the computer a page in music
+  mode's content area (`music-a-desk-02-small-page`). It holds the concert's
+  picture, its name, *Play* (from the concert's resume point), and the extras: on the phone as FR-7's list rows, on
+  the computer as FR-7's grid. Back returns to the artist page with the concert's card where it was.
+- An extra on the page plays as FR-10 says. When it ends, or the viewer backs out, the app returns to the small page
+  with that extra's row or card focused.
+- B and C are not built.
 - Whatever the placement, an extra plays in the film player, which stops the music (FR-R322-12), as a concert does.
   An extra never enters the music queue.
 
@@ -363,6 +377,18 @@ Each title has its own **Apply** for its ticked rows. Nothing moves without it.
   widened to 1120 px, with the round's `.xa-*` classes promoted under `.xa`. The admin title page's Extras card
 (FR-9) shows the same finding for its title (*"2 videos beside this film look like extras · Arrange…"*), opening the
 overview at that title.
+
+*Amended 2026-12-29 (owner, decision `334abeb8`): **one table**, the round's direction B, not the recommended card
+per title.* The round drew B once, at 1440, for comparison (`REPORT.md` § *Directions*), and named four things B
+leaves without a place. They are settled before the overview is built, by a short pass of the same round, and written
+here:
+- where a row's refusal and its reason go;
+- where the *folder of its own* line for a main title goes;
+- where each title's **Apply** and its disabled reason sit, since B puts Apply on a header row away from its rows;
+- what the table becomes at 412 px, where B does not hold.
+
+*Becomes* stays one `.seg` per row if the pass can keep it, and a `<select class="input">` otherwise. Everything else in
+this FR and in FR-11 and FR-13 stands. The finder, the Dashboard count and Apply do not depend on the layout.
 
 ### FR-13 — Apply puts the files where Jellyfin looks, through the phase-316 mover
 
