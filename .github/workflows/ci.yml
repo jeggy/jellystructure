@@ -427,21 +427,25 @@ jobs:
         run: ./scripts/check-css-scoping.sh
 
       - name: Install system dependencies
-        # DEB-11602 — in the background too, and without `apt-get update` first: the runner image's package lists resolve the two
-        # packages (the 0.3-5.1 min was the update against the mirror), and only an install that fails falls back to updating.
+        # DEB-11602 — in the background, so the update and the install no longer sit on e2e's critical path (DEB-11600: the update
+        # stays, see below).
         # "Wait for the housekeeping" reports the result; build-fixtures.sh is the first thing that needs ffmpeg.
         run: |
           rm -f /tmp/apt-install.status
-          # DEB-11600 — run 52492471959: the install without an update 404ed three packages on the mirror, and the one retry after
-          # `update` did not recover (status 1, job red). Three attempts, an update before each retry, apt's own retries and
-          # --fix-missing; the log keeps every attempt.
+          # DEB-11600 — runs 52492471959 and 52517500731: the install WITHOUT an update 404ed libsndfile1, libcaca0 and
+          # libboost-filesystem1.83.0 (the runner's lists name versions the mirror no longer serves) and left dpkg half-configured, so
+          # every retry after an `update` ended in "Unmet dependencies" and e2e failed before it loaded an image. The update comes
+          # first again (it runs in the background beside the artifact download, so it is off the critical path), and a failed
+          # attempt repairs dpkg before the next one.
           cat > /tmp/apt-install.sh <<'EOF'
-          install() { sudo apt-get -o Acquire::Retries=5 install -y --fix-missing --no-install-recommends ffmpeg mkvtoolnix; }
           ok=1
-          install && ok=0
-          for _ in 2 3; do
-            [ "$ok" = 0 ] && break
-            sleep 5; sudo apt-get -o Acquire::Retries=5 update && install && ok=0
+          for attempt in 1 2 3; do
+            sudo apt-get -o Acquire::Retries=5 update \
+              && sudo apt-get -o Acquire::Retries=5 install -y --fix-missing --no-install-recommends ffmpeg mkvtoolnix \
+              && { ok=0; break; }
+            sudo dpkg --configure -a || true
+            sudo apt-get -o Acquire::Retries=5 install -y -f || true
+            sleep 5
           done
           echo "$ok" > /tmp/apt-install.status
           EOF
