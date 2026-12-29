@@ -198,6 +198,39 @@ last, as on the Episodes tab.
 - The layout, the card and the TV focus path come from the design round on this task. TV focus follows the house rules:
   one focus look, and Down never skips a row.
 
+*Amended 2026-12-29 (round `design/incoming/2026-12-29-title-extras/`, `REPORT.md`, commit `2d5ac463b`):*
+- **Tab order:**
+  - a film, music video or home video: **Details · Extras · Cast & Crew · More Like This**;
+  - a series: **Episodes · Details · Extras · Cast & Crew · More Like This**.
+
+  With no extras the tab is not drawn and the row closes up.
+- **The card is the round's** (`REPORT.md` § *What the card is*):
+  - the picture at 16:9, or a plain `surfaceVariant` card with the kind's icon;
+  - an inset 3 dp progress bar, which stays visible inside the focus line;
+  - the house's watched ✓;
+  - the name at two lines at most, then *Kind · n min*.
+  - **On the TV:** a focused card grows 1.10 and takes the 3 dp `focusRing` line, and its label keeps its colour,
+    turning SemiBold (FR-13 of the focus spec, over FR-7). Tabs and buttons fill.
+  - **On the phone:** a list row 102 dp tall with a 152 × 86 thumbnail.
+  - **On desktop and web:** a grid with cards at least 240 px wide, and the round's hover look.
+- **TV layout:** grid or row is owner decision `13b03d69`. The
+  round recommends the grid: four across, running downwards like Cast & Crew and More Like This.
+- **On the TV, a section heading travels with its row.** When focus enters a section, the window scrolls so that the
+  section's heading is at its top, even past the end of the content. This refines DEB-10671's "scroll only as far as
+  the focused row needs" for this tab, which would otherwise bring a card in without its heading.
+- **A series' headings:**
+  - its own extras sit under the **series' name**, then *Season N* for each season;
+  - a series with only its own extras draws no heading at all.
+- **The hero's *Trailer* button is unchanged.** It plays TMDB's link (owner, decision `7d335ae8`). A local trailer
+  file is a card on the Extras tab and nowhere else.
+- **Words.** New keys, so that the tab never shares album music's `ed.extras`:
+  - `xt.tab`: en *Extras*, da *Ekstramateriale*, fo *Eykatilfar*;
+  - `xt.kind.*` for the nine kinds;
+  - `xt.card_a11y`, `xt.card_a11y_started` and `xt.more_for`, as in `REPORT.md` § *Words*.
+
+  The da and fo texts are drafts. The fo drafts and the missing shipped da of `detail.details` (*Detaljer*) want a
+  native reader before release.
+
 ### FR-8 — Music mode: a concert's extras
 
 - In music mode (phone and desktop), **a concert with no extras plays straight from the artist's *Videos* row, as
@@ -208,6 +241,11 @@ last, as on the Episodes tab.
   - a *More* sheet on the concert's card.
 
   The pick is written here as a dated amendment before the Ravilo build starts.
+
+*Amended 2026-12-29:* the round drew all three to the same finish (`music-a-*`, `music-b-*` and `music-c-*` in
+`design/incoming/2026-12-29-title-extras/png/`). The pick is owner decision `c28a3b7d`. The round recommends **A**:
+the concert's card gains **+ n extras ›** under it, and a tap opens a small page with the picture, *Play* and the extras
+list. A concert with no extras still plays on tap.
 - Whatever the placement, an extra plays in the film player, which stops the music (FR-R322-12), as a concert does.
   An extra never enters the music queue.
 
@@ -269,6 +307,10 @@ music-video, home-video and series libraries. Finding is read-only: it lists, an
     name the candidate shares, else none ("which title is this?" — the operator picks).
 - **The count shows as a warning row on the Dashboard**, in phase 285's grammar at the yellow level: *"5 videos look
   like extras that Jellyfin can't see · 3 titles"*. It opens the FR-12 overview. With nothing found, there is no row.
+  *Amended 2026-12-29 (admin round `design/incoming/2026-12-29-arrange-extras/`):*
+  - **The count is the candidate files, refused rows included**, less the files FR-11 proposes as a main title, and
+    less dismissed files.
+  - **The titles count** is the findings with at least one counted file.
 
 ### FR-12 — The proposal: where each file would go
 
@@ -300,7 +342,24 @@ The overview lists each finding's title, and under it each candidate file. A can
   - someone is playing it;
   - a job holds it (`MediaFileLock`).
 
-Each title has its own **Apply** for its ticked rows. Nothing moves without it. The admin title page's Extras card
+Each title has its own **Apply** for its ticked rows. Nothing moves without it.
+
+*Amended 2026-12-29 (admin round `design/incoming/2026-12-29-arrange-extras/`, `REPORT.md`, commit `9c0d69c64`):*
+- **There is no tick.** A title's **Apply** carries out every row's choice, and *Leave it* records the dismissal. To do
+  nothing with a title for now, the operator does not press its Apply. The round drew a tick and *Leave it* side by
+  side, and the two read as the same thing.
+- ***Becomes*** is one segmented control (`.seg`): *An extra · The main title · Leave it*.
+  - With *Leave it* chosen, the kind and name fields go away, and one line says *"Stays where it is. It isn't proposed
+    again unless the file changes."*
+  - The kind is a native `<select class="input">`.
+- **Apply is a real `<button disabled>`** (wf.css `.btn:disabled`) while an extra's name is empty. The reason sits
+  beside it in full ink (*"Name both videos to apply"*, `aria-describedby`).
+  - An empty required name has the **warn** edge.
+  - A refused name has the shipped red `.rec-bad` and `.rec-err`.
+- **States use `.badge`**, not `.pill`. The shipped `LooseFilmsUi` emits `.pill`, which no served CSS styles, so its
+  state pills render unstyled. Since this overview reuses that shell, the build moves `LooseFilmsUi` to `.badge` too.
+- **Layout** is owner decision `334abeb8`. The round recommends **a card per title** inside the shipped modal,
+  widened to 1120 px, with the round's `.xa-*` classes promoted under `.xa`. The admin title page's Extras card
 (FR-9) shows the same finding for its title (*"2 videos beside this film look like extras · Arrange…"*), opening the
 overview at that title.
 
@@ -334,6 +393,8 @@ For each title, in order, stopping that title at the first failure and saying wh
      name, and the main title plays;
    - a file Jellyfin has not picked up yet leaves the title `partial` (*"Jellyfin hasn't found it in its new place
      yet"*), never guessed.
+   - *Amended 2026-12-29:* a `partial` title has **Check again**, which re-runs this step alone (no move, no scan). The
+     next Library run re-runs it too.
 7. **The record.** One history entry on the title, `moved_into_extras`, lists every file's old and new path, with a
    `before_snapshot` as in FR-316-9. The history trim never deletes it (FR-316-10).
    - The title's History offers **Undo**: it renames each file back while every new path is unchanged and every old
