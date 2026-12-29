@@ -81,6 +81,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.version.outputs.tag }}
+      build_version: ${{ needs.version.outputs.version }}   # DEB-11600: what the images ci builds report as their version
 
   # The Mac build on a push to main is NOT a job of this workflow (R331 FR-R331-7, DEB-3603 then DEB-10252): it is
   # ci-macos-push.yml, so a macOS runner that never arrives reads on that run and never as this run's `failure`. A release and
@@ -88,6 +89,11 @@ jobs:
 
   # The two images that are deployed as a pair. The A/V sync sidecar is NOT in this matrix (DEB-3118, FR-317-44): a matrix
   # leg that fails cancels its siblings and skips every `needs: publish` job below, and the sidecar is optional.
+  #
+  # DEB-11600 — this job BUILDS NOTHING. ci.yml's `image` jobs built each image once, at t=0 (amd64 on one runner each, the
+  # arm64 halves on their own), `ci / e2e` ran the amd64 archives, and once every `ci / *` job is green this pushes those exact
+  # archives and joins them into one manifest list (FR-231-4: no registry saw an image before). It used to rebuild both images
+  # for both platforms from scratch, 35-52 min.
   publish:
     needs: [version, ci]
     runs-on: ubuntu-latest
@@ -112,8 +118,7 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.tag || github.sha }}
 
-      # DEB-1490 FR-3 — the arm64 runtime stage's RUN steps (apt-get, the dovi_tool download) execute under QEMU, and so
-      # does the FR-5 smoke below. The Kotlin/Native compile does not: it runs on the amd64 builder.
+      # DEB-1490 FR-5 — the smoke below starts the arm64 image under QEMU.
       - name: Set up QEMU
         if: contains(matrix.platforms, 'arm64')
         uses: docker/setup-qemu-action@v3
@@ -129,18 +134,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      # DEB-5992 FR-8 — the Gradle dependency set `ci / e2e` carried from main, so this build asks Maven Central and the Plugin
-      # Portal for nothing it already has. Read here, never written: the `ci` job this one needs has just written it on main. A
-      # miss leaves the directory empty and the image downloads everything, as before.
-      - name: Restore the carried Gradle dependency set
-        uses: actions/cache/restore@v4
-        with:
-          path: /tmp/gradle-dep-seed
-          key: gradle-dep-seed-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
-          restore-keys: gradle-dep-seed-
-      - name: Make sure the seed directory exists
-        run: mkdir -p /tmp/gradle-dep-seed
 
       - name: Compute tags
         id: tags
@@ -159,26 +152,25 @@ jobs:
             echo "$TAGS"
             echo "TAGEOF"
           } >> "$GITHUB_OUTPUT"
-          # Phase 224 (FR-224-6) — what the image reports as its version at runtime: the release's own
-          # number, or the short sha for a continuous main build. A build-arg placed after the compile
-          # layers in both Dockerfiles, so it never invalidates the cached build.
-          echo "build_version=${VERSION:-${GITHUB_SHA::8}}" >> "$GITHUB_OUTPUT"
 
-      - name: Build and push
-        id: build
-        uses: docker/build-push-action@v6
+      # DEB-11600 — the archives ci.yml's `image` jobs made. Their BUILD_VERSION (Phase 224, FR-224-6) was fixed there: the
+      # release's own number, or the short sha for a continuous main build.
+      - name: Download the images ci built and tested
+        uses: actions/download-artifact@v4
         with:
-          context: .
-          file: ${{ matrix.dockerfile }}
-          platforms: ${{ matrix.platforms }}
-          push: true
-          tags: ${{ steps.tags.outputs.tags }}
-          build-args: |
-            BUILD_VERSION=${{ steps.tags.outputs.build_version }}
-          build-contexts: |
-            gradle-dep-seed=/tmp/gradle-dep-seed
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          pattern: image-${{ matrix.image }}-*
+          path: /tmp/images
+          merge-multiple: true
+
+      - name: Push the tested images as one manifest list
+        id: build
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          TAGS: ${{ steps.tags.outputs.tags }}
+          PLATFORMS: ${{ matrix.platforms }}
+        run: |
+          mapfile -t refs <<<"$TAGS"
+          ./scripts/publish-tested-image.sh "$IMAGE" "${{ github.sha }}" "$PLATFORMS" /tmp/images "${refs[@]}"
 
       # DEB-1490 acceptance 1 — the pushed manifest list names exactly the platforms this image is built for.
       - name: Verify the manifest platforms

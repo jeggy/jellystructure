@@ -5,7 +5,8 @@
 # make the arm64 image work from being undone one at a time:
 #   - each Dockerfile's builder is `FROM --platform=$BUILDPLATFORM` and links linuxArm64 for TARGETARCH=arm64
 #   - the main Dockerfile picks dovi_tool's asset AND checksum per architecture
-#   - publish.yml builds both images for both platforms (with QEMU) and leaves avsync amd64
+#   - ci.yml builds both images for both platforms, once each (DEB-11600: the arm64 halves in `image-arm64`, with QEMU for the
+#     runtime stage), publish.yml pushes those archives as one manifest list for both platforms and leaves avsync amd64
 #   - the module build scripts still declare the linuxArm64 target
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,7 +25,15 @@ need Dockerfile 'DOVI_TOOL_SHA256_ARM64=[0-9a-f]{64}' 'dovi_tool needs a pinned 
 need Dockerfile 'libsqlite3-dev:arm64' 'the builder needs the arm64 libsqlite3-dev for the cross link (DEB-1490 FR-2)'
 
 P=.github/workflows/publish.yml
-need "$P" 'docker/setup-qemu-action' 'publish.yml must set up QEMU for the arm64 runtime stage and smoke (DEB-1490 FR-3)'
+need "$P" 'docker/setup-qemu-action' 'publish.yml must set up QEMU for the arm64 smoke (DEB-1490 FR-5)'
+A=.github/actions/build-image/action.yml
+need "$A" 'docker/setup-qemu-action' 'the image build must set up QEMU for the arm64 runtime stage (DEB-1490 FR-3)'
+CI=.github/workflows/ci.yml
+for df in Dockerfile ravilo-web/Dockerfile; do
+  grep -qE "dockerfile: $df, platform: linux/arm64" "$CI" || { echo "$CI: no image-arm64 leg builds $df for linux/arm64 (DEB-11600)"; fail=1; }
+  grep -qE "dockerfile: $df, platform: linux/amd64" "$CI" || { echo "$CI: no image leg builds $df for linux/amd64 (DEB-11600)"; fail=1; }
+done
+need "$P" 'publish-tested-image\.sh' 'publish.yml must push the archives ci built and tested, not rebuild the images (DEB-11600)'
 need "$P" 'Smoke the arm64 image' 'publish.yml must smoke the arm64 image after the push (DEB-1490 FR-5)'
 # The matrix entry for each image carries its platforms on the line after `dockerfile:`.
 for pair in "Dockerfile:linux/amd64,linux/arm64" "ravilo-web/Dockerfile:linux/amd64,linux/arm64"; do

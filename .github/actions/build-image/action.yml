@@ -1,0 +1,133 @@
+name: Build one image and hand it on as an artifact
+description: >-
+  DEB-11600 — builds one image for one platform, loads nothing and pushes nothing (FR-231-4: no registry sees an image before
+  ci is green), and uploads it as a zstd-compressed docker archive for `ci / e2e` to run and `publish` to push. The caller has
+  already checked the repository out.
+
+inputs:
+  key:
+    description: Artifact name suffix and cache scope, e.g. `jellystructure-amd64`.
+    required: true
+  dockerfile:
+    description: Dockerfile path.
+    required: true
+  platform:
+    description: linux/amd64 or linux/arm64.
+    required: true
+  tag:
+    description: Local tag written into the archive, e.g. `jellystructure-ci/app:amd64`. Never a registry name.
+    required: true
+  versioned:
+    description: "`true` for an image that takes BUILD_VERSION (not `ravilo-screen`)."
+    required: false
+    default: "true"
+  build_version:
+    description: What the image reports as its version; empty means the short commit sha, as publish.yml always computed it.
+    required: false
+    default: ""
+  export_seed:
+    description: "`true` on the one leg that carries the Gradle dependency set to the next run (DEB-5992 FR-8)."
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # DEB-1490 FR-3 — the arm64 runtime stage's RUN steps execute under QEMU; the Kotlin/Native compile does not (it runs on the
+    # amd64 builder, `FROM --platform=$BUILDPLATFORM`).
+    - name: Set up QEMU
+      if: inputs.platform == 'linux/arm64'
+      uses: docker/setup-qemu-action@v3
+      with:
+        platforms: arm64
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    # DEB-5992 FR-8 — the Gradle dependency set a recent build on main carried, so a warm image build asks Maven Central and the
+    # Plugin Portal for nothing. A pull request restores it and never writes it. A miss leaves the directory empty and the image
+    # downloads everything, as before.
+    - name: Restore the carried Gradle dependency set
+      id: gradle-dep-seed
+      uses: actions/cache/restore@v4
+      with:
+        path: /tmp/gradle-dep-seed
+        key: gradle-dep-seed-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
+        restore-keys: gradle-dep-seed-
+    - name: Make sure the seed directory exists
+      shell: bash
+      run: mkdir -p /tmp/gradle-dep-seed
+
+    - name: Compute BUILD_VERSION
+      id: version
+      shell: bash
+      env:
+        VERSIONED: ${{ inputs.versioned }}
+        BUILD_VERSION: ${{ inputs.build_version }}
+      run: |
+        # Phase 224 (FR-224-6) — what the image reports as its version at runtime. A build-arg placed after the compile layers
+        # in both Dockerfiles, so it never invalidates the cached build.
+        if [ "$VERSIONED" = "true" ]; then echo "args=BUILD_VERSION=${BUILD_VERSION:-${GITHUB_SHA::8}}" >> "$GITHUB_OUTPUT"; else echo "args=" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Build the image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: ${{ inputs.dockerfile }}
+        platforms: ${{ inputs.platform }}
+        push: false
+        # An attestation turns the archive into an index that `docker load` cannot read; the pushed image's provenance was
+        # never read by anything.
+        provenance: false
+        sbom: false
+        tags: ${{ inputs.tag }}
+        outputs: type=docker,dest=/tmp/image.tar
+        build-args: ${{ steps.version.outputs.args }}
+        build-contexts: |
+          gradle-dep-seed=/tmp/gradle-dep-seed
+        # Final-image layers only, as ci / e2e's local cache always held (publish's mode=max was the 3 GB of gha blobs, S7).
+        cache-from: type=gha,scope=image-${{ inputs.key }}
+        cache-to: type=gha,mode=min,scope=image-${{ inputs.key }},ignore-error=true
+
+    # DEB-5992 FR-8 — on main, and only when this key had no set: what the build ends with (the restored set plus what it
+    # downloaded on top), exported from the builder this job just used, so the target is a cache hit that only copies. Never
+    # fails the build; scripts/export-gradle-dep-seed.sh says what it did.
+    - name: Export the Gradle dependency set
+      if: inputs.export_seed == 'true' && github.ref == 'refs/heads/main' && steps.gradle-dep-seed.outputs.cache-hit != 'true'
+      shell: bash
+      run: ./scripts/export-gradle-dep-seed.sh /tmp/gradle-dep-seed-new /tmp/gradle-dep-seed || true
+    # actions/cache hashes the PATH into the cache version, so a set saved from another directory than the one a restore
+    # names is never found (run 46105231827 restored nothing from a key that existed). Put the export where the restore reads.
+    - name: Did the export write a set
+      id: gradle-dep-export
+      if: always()
+      shell: bash
+      run: |
+        if [ -d /tmp/gradle-dep-seed-new/modules-2/files-2.1 ]; then
+          rm -rf /tmp/gradle-dep-seed && mv /tmp/gradle-dep-seed-new /tmp/gradle-dep-seed
+          echo "written=true" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Carry the Gradle dependency set
+      if: always() && steps.gradle-dep-export.outputs.written == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: /tmp/gradle-dep-seed
+        key: gradle-dep-seed-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
+
+    # The archive's own manifest names the image's config digest: the one name that is the same in the classic and the
+    # containerd image store, and the one publish asserts the registry ends up holding.
+    - name: Compress the image
+      shell: bash
+      run: |
+        echo "config digest: $(./scripts/image-archive-config.sh /tmp/image.tar)"
+        zstd -T0 -3 --rm /tmp/image.tar -o "/tmp/image-${{ inputs.key }}.tar.zst"
+        ls -lh /tmp/image-*.tar.zst
+
+    - name: Hand the image on
+      uses: actions/upload-artifact@v4
+      with:
+        name: image-${{ inputs.key }}
+        path: /tmp/image-${{ inputs.key }}.tar.zst
+        retention-days: 1
+        compression-level: 0

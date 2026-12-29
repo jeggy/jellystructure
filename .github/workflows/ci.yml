@@ -14,6 +14,11 @@ on:
         type: string
         required: false
         default: ""
+      build_version:
+        description: "What the images report as their version at runtime (DEB-11600): a release's own number; empty = the short commit sha"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -175,6 +180,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libsqlite3-dev libatomic1 ffmpeg mkvtoolnix
+      # DEB-11600 — what publish.yml runs after green, tried here against a local registry: both platforms in one list, the amd64
+      # image the archive carries, and nothing joined when an archive is missing.
+      - name: publish-tested-image.sh pushes the archives it is given
+        run: ./scripts/test-publish-tested-image.sh
+
       - name: Backend unit tests
         # CronTest's fixtures are local-wall-clock instants for the deployment's own zone (its header says
         # so); GitHub runners are UTC. First 231 run: 6 CronTest failures, everything else green.
@@ -404,18 +414,65 @@ jobs:
           path: ravilo-android/build/outputs/mapping/release/mapping.txt
           retention-days: 7
 
+  # ── DEB-11600 — the images are built ONCE, here, at t=0 beside unit and android-release, and handed on as artifacts: `e2e` runs
+  #    exactly these, and `publish` (publish.yml) pushes exactly these once every `ci / *` job is green. Nothing is pushed to a
+  #    registry from this file (FR-231-4). Before, `e2e` built the three amd64 images one after another (41 min) and `publish`
+  #    then built the backend and ravilo-web again from scratch for both platforms (35-52 min).
+  #    The BUILD_VERSION is what publish gave its own build: the release's number, else the short sha.
+  image:
+    name: image (${{ matrix.name }})
+    runs-on: ubuntu-24.04   # pinned (DEB-3837)
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        include:
+          - { name: jellystructure amd64, key: jellystructure-amd64, dockerfile: Dockerfile, platform: linux/amd64, tag: "jellystructure-ci/app:amd64", versioned: true, seed: true }
+          - { name: ravilo-web amd64, key: ravilo-web-amd64, dockerfile: ravilo-web/Dockerfile, platform: linux/amd64, tag: "jellystructure-ci/ravilo-web:amd64", versioned: true, seed: false }
+          - { name: ravilo-screen amd64, key: ravilo-screen-amd64, dockerfile: ravilo-screen/Dockerfile, platform: linux/amd64, tag: "jellystructure-ci/ravilo-screen:amd64", versioned: false, seed: false }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: ./.github/actions/build-image
+        with:
+          key: ${{ matrix.key }}
+          dockerfile: ${{ matrix.dockerfile }}
+          platform: ${{ matrix.platform }}
+          tag: ${{ matrix.tag }}
+          versioned: ${{ matrix.versioned }}
+          build_version: ${{ inputs.build_version }}
+          export_seed: ${{ matrix.seed }}
+
+  # The arm64 halves, for `publish` only (a pull request never publishes, so it builds none): Kotlin/Native has no arm64
+  # compiler host, so the executable is cross-compiled on the amd64 runner and only the runtime stage runs under QEMU (DEB-1490
+  # FR-2, FR-3). One runner each, so the two links no longer share four cores. `e2e` does not need these, hence a job of its own.
+  image-arm64:
+    name: image (${{ matrix.name }})
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04   # pinned (DEB-3837)
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        include:
+          - { name: jellystructure arm64, key: jellystructure-arm64, dockerfile: Dockerfile, platform: linux/arm64, tag: "jellystructure-ci/app:arm64" }
+          - { name: ravilo-web arm64, key: ravilo-web-arm64, dockerfile: ravilo-web/Dockerfile, platform: linux/arm64, tag: "jellystructure-ci/ravilo-web:arm64" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: ./.github/actions/build-image
+        with:
+          key: ${{ matrix.key }}
+          dockerfile: ${{ matrix.dockerfile }}
+          platform: ${{ matrix.platform }}
+          tag: ${{ matrix.tag }}
+          build_version: ${{ inputs.build_version }}
+
   # ── The full stack against mocks + Playwright (unchanged by 231, only renamed from `test`). ──
   e2e:
+    needs: image   # DEB-11600: the three amd64 images, built at t=0 beside unit and android-release
     runs-on: ubuntu-24.04   # pinned (DEB-3837): ubuntu-latest became 26.04, whose ffmpeg 8 / mkvtoolnix 97 fail two tests; prod runs ffmpeg 5.1
-    # 2026-08-18: on a cold cache, `app` alone spent ~9.5 of its ~10.4 total build minutes locally in
-    # the two gradlew RUN steps (linkReleaseExecutableLinuxX64 + wasmJsBrowserDistribution) -- on a
-    # warm cache (unchanged source since the last successful run), real CI evidence showed those same
-    # steps hit CACHED and the whole build+test step dropped from 34m13s to 3m40s. But the FIRST build
-    # after any source change is always cold, and GitHub's 2-core ubuntu-latest runners (private repo
-    # tier) are meaningfully slower than a dev box for CPU-bound Kotlin/Wasm compilation, building two
-    # full images (app + ravilo-web + ravilo-screen) plus the mock stack + Playwright run. 60min was cutting a
-    # genuinely-slow-but-not-hung cold run too close; the actual hang risk (headless Chromium/WebGL) is
-    # already fixed at the test level, so a generous ceiling here is just headroom, not risk.
+    # DEB-11600: this job no longer builds anything, so its time is the apt install, the stack's start and the Playwright run.
     timeout-minutes: 120
 
     steps:
@@ -426,13 +483,9 @@ jobs:
       - name: Free disk space
         # 2026-08-18: the last two runs both died mid-"Run test stack" with conclusion=failure but no
         # completion timestamp on the active step and no logs ever captured -- the signature of the
-        # whole runner process dying, not a clean script failure (see the "Run test stack" comment
-        # below for the memory half of this; this step addresses the other likely culprit). This
-        # repo's runner (private repo) has only ~14GB of SSD, and ubuntu-latest ships several GB of
-        # preinstalled toolchains this project never touches (Android SDK, .NET, GHC) -- combined with
-        # two full multi-stage Kotlin/Wasm Docker builds (JDK + Gradle + Node in the builder stage) and
-        # a mode=max cache export that captures every intermediate layer, disk exhaustion is at least
-        # as plausible a cause as memory. This is the standard, low-risk mitigation for it.
+        # whole runner process dying, not a clean script failure. This repo's runner has only ~14GB of SSD,
+        # and ubuntu-latest ships several GB of preinstalled toolchains this project never touches (Android
+        # SDK, .NET, GHC). This is the standard, low-risk mitigation for it.
         run: |
           echo "Disk space before cleanup:"
           df -h /
@@ -454,65 +507,31 @@ jobs:
         env:
           FIXTURE_DIR: /tmp/jellystructure-fixtures
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Cache Docker layers
-        uses: actions/cache@v4
+      # DEB-11600 — the images the `image` job built, byte for byte the ones `publish` pushes after this job is green.
+      - name: Download the images
+        uses: actions/download-artifact@v4
         with:
-          path: /tmp/.buildx-cache
-          # Hashes all three Dockerfiles (app + ravilo-web + ravilo-screen, phase 247) and the webpack
-          # loaders that patch the generated wasm bootstrap, since a change to any one invalidates only
-          # that image's cache scope (docker-compose.test.yml gives each its own subdirectory under
-          # this path).
-          key: ${{ runner.os }}-buildx-${{ hashFiles('Dockerfile', 'ravilo-web/Dockerfile', 'ravilo-screen/Dockerfile', 'build.gradle.kts', 'gradle/libs.versions.toml', 'ravilo-web/webpack.config.d/**') }}
-          restore-keys: ${{ runner.os }}-buildx-
+          pattern: image-*-amd64
+          path: /tmp/images
+          merge-multiple: true
 
-      # DEB-5992 FR-8 — the Gradle dependency set a recent build on main carried, so a warm image build asks Maven Central
-      # and the Plugin Portal for nothing (three 429s on 2026-11-27 held 10-27 min, longer than any retry). A pull request
-      # restores it and never writes it. A miss leaves the directory empty and the images download everything, as before.
-      - name: Restore the carried Gradle dependency set
-        id: gradle-dep-seed
-        uses: actions/cache/restore@v4
-        with:
-          path: /tmp/gradle-dep-seed
-          key: gradle-dep-seed-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
-          restore-keys: gradle-dep-seed-
-      - name: Make sure the seed directory exists
-        run: mkdir -p /tmp/gradle-dep-seed
+      - name: Load the images
+        run: |
+          for f in /tmp/images/*.tar.zst; do
+            zstd -d --rm "$f" -o "${f%.zst}"
+            echo "$(basename "$f" .tar.zst): $(./scripts/image-archive-config.sh "${f%.zst}")"
+            docker load -i "${f%.zst}"
+            rm -f "${f%.zst}"
+          done
+          docker image ls --no-trunc 'jellystructure-ci/*'
 
       - name: Run test stack
         run: |
-          # 2026-08-18: `up --build` builds every image concurrently by default, each spinning up its
-          # own Gradle/Kotlin-Native/Kotlin-Wasm toolchain -- two Gradle daemons at
-          # org.gradle.jvmargs=-Xmx4g each already want 8GB of heap alone, before Docker/buildkit/the
-          # OS need anything, on this private repo's 2-core/8GB runner tier. Building one at a time
-          # keeps peak memory to one Kotlin toolchain's worth. `docker buildx prune` between them
-          # reclaims the previous build's intermediate builder-stage layers (JDK+Gradle+Node, several
-          # GB) before the next build starts -- it only touches BuildKit's build cache, never the
-          # tagged image itself, so the later `up` step still finds it without rebuilding. Phase 247
-          # added ravilo-screen as a third, smaller (plain Kotlin/JS, no wasm) image to this sequence.
-          # Phase 250 FR-250-2: the prunes BETWEEN builds keep BuildKit's cache mounts. A bare prune
-          # deletes them too, which is what kept all three builds downloading the same Gradle
-          # distribution and Kotlin/Native LLVM + sysroot after 250 gave them one shared id (measured
-          # on run 36134323199: three downloads at 12:26, 12:43, 12:51). The last prune may take
-          # everything -- nothing builds after it. Fenced by scripts/check-docker-cache-ids.sh.
-          docker compose -f docker-compose.test.yml build app
           # DEB-7142 (DEB-7042 FR-4) — a SIGTERM stops the image inside Docker's grace and the log file ends on the stop line.
           # Ktor's native engine replaces a handler installed before it starts, and a deploy then read as a crash.
-          ./scripts/check-graceful-stop.sh "$(docker compose -f docker-compose.test.yml config --images | grep -- '-app$' | head -n 1)"
-          # DEB-5992 FR-8 — on main, and only when this key had no set: what the app build ends with (the restored set plus
-          # what it downloaded on top), written out before the prune below deletes the layers it is a cache hit on. Never
-          # fails the build; scripts/export-gradle-dep-seed.sh says what it did.
-          if [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$SEED_HIT" != "true" ]; then
-            ./scripts/export-gradle-dep-seed.sh /tmp/gradle-dep-seed-new /tmp/gradle-dep-seed || true
-          fi
-          docker buildx prune -f --filter 'type!=exec.cachemount'
-          docker compose -f docker-compose.test.yml build ravilo-web
-          docker buildx prune -f --filter 'type!=exec.cachemount'
-          docker compose -f docker-compose.test.yml build ravilo-screen
+          ./scripts/check-graceful-stop.sh "$APP_IMAGE"
           # DEB-4674 FR-13: inspect the exact bundle in the image Playwright will serve.
-          docker compose -f docker-compose.test.yml create ravilo-screen
+          docker compose -f docker-compose.test.yml create --no-build ravilo-screen
           bundle_container=$(docker compose -f docker-compose.test.yml ps -aq ravilo-screen)
           docker cp "$bundle_container:/srv/ravilo-screen.js" /tmp/ravilo-screen.js
           ./scripts/check-tizen-bundle.sh /tmp/ravilo-screen.js
@@ -520,53 +539,19 @@ jobs:
           # DEB-4893: the image Playwright serves packs a flag for every language the title page can draw.
           mkdir -p /tmp/ravilo-screen-wgt && docker cp "$bundle_container:/srv/." /tmp/ravilo-screen-wgt
           ./scripts/check-tizen-assets.sh --packed /tmp/ravilo-screen-wgt
-          docker buildx prune -f
           echo "Disk space before starting stack:"
           df -h /
-          docker compose -f docker-compose.test.yml up \
+          docker compose -f docker-compose.test.yml up --no-build \
             --abort-on-container-exit \
             --exit-code-from playwright
         env:
           FIXTURE_DIR: /tmp/jellystructure-fixtures
           JELLYFIN_USER: admin
           JELLYFIN_PASS: password
-          GRADLE_DEP_SEED_DIR: /tmp/gradle-dep-seed
-          SEED_HIT: ${{ steps.gradle-dep-seed.outputs.cache-hit }}
-          # Consumed directly by docker-compose.test.yml's cache_from/cache_to build keys (the
-          # Compose Specification's real mechanism for this) -- the old BUILDX_CACHE_FROM/
-          # BUILDX_CACHE_TO env vars here were never read by anything and made caching a no-op.
-          BUILDX_CACHE_DIR: /tmp/.buildx-cache
-          # Buildx 0.31+ (runner image, 2026-10) refuses bake's local cache_from/cache_to outside the build
-          # context unless granted ("additional privileges requested: pass --allow=fs.read=…"); compose
-          # build has no --allow, so turn the filesystem entitlement check off for this trusted CI cache.
-          BUILDX_BAKE_ENTITLEMENTS_FS: 0
-
-      - name: Move Docker cache
-        if: always()
-        run: |
-          for img in app ravilo-web ravilo-screen; do
-            rm -rf "/tmp/.buildx-cache/$img"
-            mv "/tmp/.buildx-cache/$img-new" "/tmp/.buildx-cache/$img" 2>/dev/null || true
-          done
-
-      # DEB-5992 FR-8 — the set the export above wrote, saved under this key (main only; the export wrote nothing otherwise).
-      - name: Did the export write a set
-        id: gradle-dep-export
-        if: always()
-        # actions/cache hashes the PATH into the cache version, so a set saved from another directory than the one a restore
-        # names is never found (run 46105231827 restored nothing from a key that existed). Put the export where the restore reads.
-        run: |
-          if [ -d /tmp/gradle-dep-seed-new/modules-2/files-2.1 ]; then
-            rm -rf /tmp/gradle-dep-seed && mv /tmp/gradle-dep-seed-new /tmp/gradle-dep-seed
-            echo "written=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Carry the Gradle dependency set
-        if: always() && steps.gradle-dep-export.outputs.written == 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: /tmp/gradle-dep-seed
-          key: gradle-dep-seed-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
+          # DEB-11600 — docker-compose.test.yml's `image:` names; the `image` job tagged what it built with exactly these.
+          APP_IMAGE: jellystructure-ci/app:amd64
+          RAVILO_WEB_IMAGE: jellystructure-ci/ravilo-web:amd64
+          RAVILO_SCREEN_IMAGE: jellystructure-ci/ravilo-screen:amd64
 
       - name: Upload Playwright report
         if: always()

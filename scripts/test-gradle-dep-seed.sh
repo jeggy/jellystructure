@@ -40,17 +40,19 @@ for svc in app ravilo-web ravilo-screen; do
   check "docker-compose.test.yml gives $svc the carried set" \
     "awk -v s='  $svc:' '\$0==s{f=1;next} f&&/^  [a-z]/{f=0} f&&/gradle-dep-seed: \\\$\\{GRADLE_DEP_SEED_DIR/{ok=1} END{exit !ok}' docker-compose.test.yml"
 done
-check "publish.yml hands the restored set to the image build" "grep -q 'gradle-dep-seed=/tmp/gradle-dep-seed' .github/workflows/publish.yml && grep -q 'actions/cache/restore@v4' .github/workflows/publish.yml"
-check "publish.yml never writes the set" "! grep -q 'actions/cache/save' .github/workflows/publish.yml"
-check "ci.yml saves the set only on main" "grep -q \"refs/heads/main\" .github/workflows/ci.yml && grep -q 'export-gradle-dep-seed.sh' .github/workflows/ci.yml"
-check "ci.yml saves the set from the directory it restores it into (the cache version hashes the path)" "awk '/Carry the Gradle dependency set/{f=1} f&&/path:/{print \$2; exit}' .github/workflows/ci.yml | grep -qx /tmp/gradle-dep-seed"
-check "a pull request restores the set and never writes it" "awk '/export-gradle-dep-seed.sh/{print prev} {prev=\$0}' .github/workflows/ci.yml | grep -q 'refs/heads/main'"
+# DEB-11600 — the images are built by ci.yml's `image` jobs through one composite action, not by compose in e2e or by publish.yml.
+A=.github/actions/build-image/action.yml
+check "the image build hands the restored set to the build" "grep -q 'gradle-dep-seed=/tmp/gradle-dep-seed' $A && grep -q 'actions/cache/restore@v4' $A"
+check "publish.yml builds nothing, so it neither restores nor writes the set" "! grep -q 'gradle-dep-seed\\|actions/cache' .github/workflows/publish.yml"
+check "the image build saves the set only on main" "grep -q \"refs/heads/main\" $A && grep -q 'export-gradle-dep-seed.sh' $A"
+check "the image build saves the set from the directory it restores it into (the cache version hashes the path)" "awk '/Carry the Gradle dependency set/{f=1} f&&/path:/{print \$2; exit}' $A | grep -qx /tmp/gradle-dep-seed"
+check "a pull request restores the set and never writes it" "grep -B3 'export-gradle-dep-seed.sh' $A | grep -q 'refs/heads/main'"
 
 # --- FR-11/FR-12: every runner Gradle job restores the same set, read-only -----------------------------------------
 # The key is the one ci / e2e restores, and the path is part of the cache version, so a job that drifts from either
 # restores nothing and says nothing. FR-12: GRADLE_RO_DEP_CACHE is what keeps the set out of setup-gradle's own bundle.
 want_key="key: gradle-dep-seed-\${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}"
-e2e_keys=$(grep -c -F -- "$want_key" .github/workflows/ci.yml)
+e2e_keys=$(cat .github/workflows/ci.yml .github/actions/build-image/action.yml | grep -c -F -- "$want_key")
 for f in .github/workflows/ci.yml .github/workflows/deploy-play-store.yml .github/workflows/deploy-tizen-tv.yml; do
   restores=$(grep -c 'name: Restore the carried Gradle dependency set (read-only)' "$f")
   ro=$(grep -c 'GRADLE_RO_DEP_CACHE: /tmp/gradle-dep-seed$' "$f")
@@ -66,7 +68,7 @@ for f in .github/workflows/deploy-play-store.yml .github/workflows/deploy-tizen-
   check "$f restores the set and never writes it" "! grep -q 'actions/cache/save' $f"
 done
 check "ci / unit and ci / android-release both read the set" "[ $(grep -c 'GRADLE_RO_DEP_CACHE: /tmp/gradle-dep-seed$' .github/workflows/ci.yml) -eq 2 ]"
-check "e2e's own restore uses the key the runner jobs use" "[ $e2e_keys -ge 4 ]"
+check "the image build's restore and save use the key the runner jobs use" "[ $e2e_keys -ge 4 ]"
 check "the Flatpak capture keeps its empty home (FR-11 exclusion)" "! grep -q 'gradle-dep-seed\\|GRADLE_RO_DEP_CACHE' .github/workflows/deploy-linux.yml"
 
 exit $fail

@@ -115,6 +115,12 @@ with `platforms: linux/amd64,linux/arm64`. It adds `docker/setup-qemu-action` so
 `:<MAJOR.MINOR>` on a release. `jellystructure-avsync` stays `linux/amd64`. Nothing else in the pipeline changes:
 CI still gates the push (Phase 231), and `latest` still moves only on a release.
 
+> **Amendment, 2026-12-29 (DEB-11600; DEB-11596 S4).** `publish.yml` no longer builds the two images. `ci.yml`'s `image` jobs
+> build each platform once, on its own runner, at t=0 (the arm64 halves in `image-arm64`, with QEMU for the runtime stage, the
+> Kotlin/Native cross link still on the amd64 builder), and `publish` pushes those archives and joins them with
+> `docker buildx imagetools create`. Every published tag is still one manifest list for both platforms. Spec:
+> [the-images-are-built-once-and-the-tested-ones-ship.md](the-images-are-built-once-and-the-tested-ones-ship.md).
+
 **FR-4 — The encoder downloads the build for its own architecture.** Phase 313's first-start download
 (`Encoder.JELLYFIN_FFMPEG_URL` / `_SHA256`, FR-313-11) picks jellyfin-ffmpeg 8.1.2-5's `portable_linux64-gpl` on
 `linuxX64` and `portable_linuxarm64-gpl` on `linuxArm64`, each with its own pinned SHA-256. The version stays the
