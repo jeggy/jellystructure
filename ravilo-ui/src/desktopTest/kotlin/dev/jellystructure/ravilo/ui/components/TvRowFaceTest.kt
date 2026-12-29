@@ -90,7 +90,7 @@ class TvRowFaceTest {
         runOnIdle { fr.requestFocus() }
         waitForIdle()
         assertTrue(near(extremes(TV_SWITCH_ON).first, ink), "focused On's pill is faceInk")
-        assertTrue(!near(centre(TV_SWITCH_KNOB_ON), ink) && near(centre(TV_SWITCH_KNOB_ON), AuroraColors.text), "focused On's knob is the face colour so it reads on the pill, was ${centre(TV_SWITCH_KNOB_ON)}")
+        assertTrue(!near(centre(TV_SWITCH_KNOB_ON), ink) && near(centre(TV_SWITCH_KNOB_ON), AuroraColors.focusRing), "focused On's knob is the face colour so it reads on the pill, was ${centre(TV_SWITCH_KNOB_ON)}")
     }
 
     @Test fun `the switch's Off is an outlined pill with the knob left, and its knob is faceInk in focus`() = runComposeUiTest {
@@ -107,15 +107,15 @@ class TvRowFaceTest {
         assertTrue(near(centre(TV_SWITCH_KNOB_OFF), ink), "focused Off's knob is faceInk")
     }
 
-    @Test fun `the text caret is the dim accent on the TV and the accent elsewhere, in every theme`() {
+    @Test fun `the text caret is faceInk on the TV and the accent elsewhere, in every theme`() {
         for (c in listOf(AuroraColors, MidnightColors, NoirColors, GraphiteColors)) {
-            assertEquals(c.accentDim, fieldCaretColor(c, tv = true))
+            assertEquals(c.faceInk, fieldCaretColor(c, tv = true))
             assertEquals(c.accent, fieldCaretColor(c, tv = false))
         }
     }
 
-    @Test fun `the Studios and Networks plate rests at 7e818c on the TV and e8eaf0 on the phone and the desktop`() {
-        assertEquals(Color(0xFF7E818C), taxoLogoPlate(LayoutFamily.TV))
+    @Test fun `the Studios and Networks plate rests at e8eaf0 on every layout family`() {
+        assertEquals(Color(0xFFE8EAF0), taxoLogoPlate(LayoutFamily.TV))
         assertEquals(Color(0xFFE8EAF0), taxoLogoPlate(LayoutFamily.PHONE))
         assertEquals(Color(0xFFE8EAF0), taxoLogoPlate(LayoutFamily.DESKTOP))
     }

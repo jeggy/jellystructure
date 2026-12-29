@@ -40,4 +40,21 @@ class FocusLookSourceScanTest {
             }
         }
     }
+
+    /**
+     * FR-13 (DEB-11467) — the face is the theme's `focusRing`, never `text`, and a second line or a placeholder on it is `faceInk` at full strength: 72 % and
+     * 60 % measured under 4.5 : 1 on aurora's and graphite's fill.
+     */
+    @Test fun `a face is never filled with text, and no ink on it is faded to 60 or 72 percent`() {
+        val files = root.walkTopDown().filter { it.extension == "kt" }.toList()
+        for (f in files) {
+            val rel = f.invariantSeparatorsPath.substringAfter("dev/jellystructure/ravilo/")
+            for (line in code(f)) {
+                if (line.contains("rememberFocusFace(") && !line.contains("fun rememberFocusFace")) {
+                    assertTrue(line.contains("focusRing") || line.contains("faceColor"), "$rel fills a face with something other than focusRing: ${line.trim()}")
+                }
+                assertTrue(!(line.contains("faceInk") && (line.contains("alpha = 0.6f") || line.contains("alpha = 0.72f"))), "$rel fades faceInk to 60 or 72 %: ${line.trim()}")
+            }
+        }
+    }
 }

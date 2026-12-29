@@ -67,7 +67,7 @@ class ChipLook internal constructor(
     fun inkOver(): Modifier = face?.inkedOver(faceInk) ?: Modifier
 
     /** A mark drawn beside the label (a bar) that eases from [rest] to `faceInk` with the face. Empty off the TV. */
-    fun bar(rest: Color, shape: Shape): Modifier = face?.let { Modifier.faceFill(it, rest, faceInk, shape) } ?: Modifier.background(rest, shape)
+    fun bar(rest: Color, shape: Shape): Modifier = face?.let { Modifier.faceInkFill(it, rest, faceInk, shape) } ?: Modifier.background(rest, shape)
 }
 
 @Composable
@@ -81,7 +81,7 @@ fun rememberChipLook(
 ): ChipLook {
     val tv = LocalLayoutFamily.current == LayoutFamily.TV
     val rest = if (selected) colors.accentDim else colors.surfaceVariant
-    val face = rememberFocusFace(tv && focused, shape, rest, colors.text, GROW_CONTROL, originX)
+    val face = rememberFocusFace(tv && focused, shape, rest, colors.focusRing, GROW_CONTROL, originX)
     return if (tv) ChipLook(true, selected, face.modifier, face, if (selected) colors.onAccentDim else colors.textSecondary, colors.faceInk)
     else ChipLook(false, selected, Modifier.background(legacyFill, shape).chipFocusRing(focused, selected, shape, colors), null, colors.textSecondary, colors.faceInk)
 }
@@ -94,8 +94,13 @@ fun FocusFace.inkedOver(faceInk: Color): Modifier = Modifier
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        drawRect(faceInk.copy(alpha = faceInk.alpha * fraction()), blendMode = BlendMode.SrcAtop)
+        drawRect(faceInk.copy(alpha = faceInk.alpha * ink()), blendMode = BlendMode.SrcAtop)
     }
+
+/** FR-13 — a mark drawn in the label's ink (a bar, a sliver): [rest] until the 75 ms midpoint and [ink] from it, one step, in the draw phase. */
+fun Modifier.faceInkFill(face: FocusFace, rest: Color, ink: Color, shape: Shape): Modifier = drawBehind {
+    drawOutline(shape.createOutline(size, layoutDirection, this), if (face.ink() >= 0.5f) ink else rest)
+}
 
 /** A fill that eases from [rest] to [focus] with [face]'s fraction, in the draw phase. */
 fun Modifier.faceFill(face: FocusFace, rest: Color, focus: Color, shape: Shape): Modifier = drawBehind {
@@ -148,7 +153,7 @@ fun TabFaceContent(face: FocusFace, label: String, selected: Boolean, colors: Ra
         if (selected) Box(Modifier.matchParentSize()) {
             Box(
                 Modifier.align(Alignment.BottomCenter).offset(y = 2.dp + 3.dp).fillMaxWidth().height(3.dp)
-                    .faceFill(face, colors.accent, colors.faceInk, RoundedCornerShape(2.dp))
+                    .faceInkFill(face, colors.accent, colors.faceInk, RoundedCornerShape(2.dp))
                     .then(if (barTag != null) Modifier.testTag(barTag) else Modifier),
             )
         }

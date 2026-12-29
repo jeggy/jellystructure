@@ -206,7 +206,7 @@ fun ChannelCard(
     // DEB-11330 (FR-5) — on the TV the card is the one focus look: its brand fill (or the `accent` wash over `card`) at rest, a white face in focus with the
     // name and a re-inked logo in `faceInk`, grown 1.05, nothing outside it. The other layouts keep the glow, the ring and the spring below.
     if (LocalLayoutFamily.current == LayoutFamily.TV) {
-        val face = rememberFocusFace(focused, cardShape, Color.Transparent, colors.text, GROW_CONTROL)
+        val face = rememberFocusFace(focused, cardShape, Color.Transparent, colors.focusRing, GROW_CONTROL)
         Box(
             modifier = Modifier
                 .size(ChannelButtonSpec.WIDTH_DP.dp, ChannelButtonSpec.HEIGHT_DP.dp)

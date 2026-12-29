@@ -59,7 +59,7 @@ class RemotePlayCircleFaceTest {
         val fr = FocusRequester()
         draw(LayoutFamily.TV, fr); waitForIdle()
         runOnIdle { fr.requestFocus() }; waitForIdle()
-        assertTrue(near(fill(), AuroraColors.text), "focused fill ${fill()}")
+        assertTrue(near(fill(), AuroraColors.focusRing), "focused fill ${fill()}")
         assertTrue(near(darkest(), AuroraColors.faceInk), "focused glyph ${darkest()}")
     }
 

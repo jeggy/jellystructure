@@ -43,9 +43,12 @@ fun rememberRowLook(
     originX: Float = 0.5f,
 ): RowLook {
     val tv = LocalLayoutFamily.current == LayoutFamily.TV
-    val face = rememberFocusFace(tv && focused, shape, rest, colors.text, grow, originX)
+    val face = rememberFocusFace(tv && focused, shape, rest, colors.focusRing, grow, originX)
     return if (tv) RowLook(true, face.modifier, face, colors.faceInk) else RowLook(false, legacy, null, colors.faceInk)
 }
 
-/** DEB-11330 (FR-4) — the text caret on the TV is the dim accent: on the focused field's white face the accent is 1.64–3.59 : 1 and the dim accent 5.67–11.43. */
-fun fieldCaretColor(colors: RaviloColors, tv: Boolean): Color = if (tv) colors.accentDim else colors.accent
+/**
+ * DEB-11330 (FR-4), amended by FR-13 (DEB-11467) — the text caret on the TV is `faceInk`: the field's face is `focusRing` in focus, and the dim accent is 3 : 1 or
+ * less against it. The caret is drawn only while the field has focus, which is when it is on the face.
+ */
+fun fieldCaretColor(colors: RaviloColors, tv: Boolean): Color = if (tv) colors.faceInk else colors.accent

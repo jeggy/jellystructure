@@ -365,7 +365,7 @@ fun AppBar(
                 // DEB-11328 (FR-3) — on the TV a tab is FR-1's white face: the open one is the `text` SemiBold word with a 3 dp `accent` bar, and in focus the
                 // word and the bar are `faceInk`, grown 1.05 with nothing outside the face.
                 val tv = LocalLayoutFamily.current == LayoutFamily.TV
-                val tabFace = rememberFocusFace(tv && isFocused, RoundedCornerShape(g.navCorner), Color.Transparent, colors.text, GROW_CONTROL)
+                val tabFace = rememberFocusFace(tv && isFocused, RoundedCornerShape(g.navCorner), Color.Transparent, colors.focusRing, GROW_CONTROL)
                 val tabFocus = Modifier
                         .onFocusChanged { state ->
                             focusedIdx = if (state.isFocused) i
@@ -707,7 +707,7 @@ private fun SearchIcon(
     // DEB-11328 (FR-3) — on the TV the round Search button is FR-1's white disc with its glyph `faceInk`, nothing outside the circle. The outset ring
     // (DEB-3967) and the accent disc are the other layouts'.
     val tv = LocalLayoutFamily.current == LayoutFamily.TV
-    val face = rememberFocusFace(tv && focused, CircleShape, Color.Transparent, colors.text, GROW_CONTROL)
+    val face = rememberFocusFace(tv && focused, CircleShape, Color.Transparent, colors.focusRing, GROW_CONTROL)
     Box(
         modifier = Modifier
             .size(g.circle)

@@ -305,10 +305,10 @@ internal fun titleCountLabel(n: Int): String =
 private const val TAXO_TV_COLUMNS = 6
 private val TAXO_LOGO_PLATE = androidx.compose.ui.graphics.Color(0xFFE8EAF0)
 
-/** DEB-11330 (FR-5, FR-8) — on the TV the plate rests at `#7e818c`: a wall of near-white plates read as a wall of focused things. Focus turns it white. */
-internal val TAXO_LOGO_PLATE_TV = androidx.compose.ui.graphics.Color(0xFF7E818C)
+/** FR-13 (DEB-11467) — on the TV the plate rests at `#E8EAF0` again, as R308 drew it: white no longer means focus, so a wall of near-white plates is no wall of focused things. Focus fills it with the theme's `focusRing`. */
+internal val TAXO_LOGO_PLATE_TV = TAXO_LOGO_PLATE
 
-/** The Studios and Networks plate's resting colour by layout family: [TAXO_LOGO_PLATE_TV] on the TV layout, `#E8EAF0` on the phone and the desktop (R308). */
+/** The Studios and Networks plate's resting colour by layout family: `#E8EAF0` on every one (R308; FR-13 withdrew the TV's darker rest). */
 internal fun taxoLogoPlate(family: LayoutFamily): androidx.compose.ui.graphics.Color = if (family == LayoutFamily.TV) TAXO_LOGO_PLATE_TV else TAXO_LOGO_PLATE
 /** R308 (FR-R308-2/3) — the one dark ink on the plate: a no-logo tile's name, and a re-inked logo. Fixed,
  *  not the skin's `colors.text` (light on every skin, so it would vanish on the plate). */
@@ -334,7 +334,7 @@ private fun TaxonomyTile(
     val shape = RoundedCornerShape(16.dp)
     val family = LocalLayoutFamily.current
     val plate = taxoLogoPlate(family)
-    // DEB-11330 (FR-5) — on the TV the card (a plate, or a genre's `surfaceVariant`) turns white in focus and grows 1.05 with nothing outside it; the plate's
+    // DEB-11330 (FR-5) — on the TV the card (a plate, or a genre's `surfaceVariant`) fills with `focusRing` in focus (FR-13) and grows 1.05 with nothing outside it; the plate's
     // ink and a genre's name go `faceInk`. The other layouts keep their 1.045 scale and ring.
     val look = rememberRowLook(focused, shape, colors, if (genre) colors.surfaceVariant else plate,
         Modifier.graphicsLayer { val sc = if (focused) 1.045f else 1f; scaleX = sc; scaleY = sc }

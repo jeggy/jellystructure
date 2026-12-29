@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 class ServerSetupAddressFaceTest {
-    @Test fun `the address frame is white while it has focus and the field is not yet being edited`() = runComposeUiTest {
+    @Test fun `the address frame is the focusRing face while it has focus and the field is not yet being edited`() = runComposeUiTest {
         setContent {
             CompositionLocalProvider(LocalLayoutFamily provides LayoutFamily.TV, LocalReducedMotion provides true) {
                 ServerSetupScreen(onUrlSaved = {})   // no address: focus arrives on the address frame
@@ -31,10 +31,10 @@ class ServerSetupAddressFaceTest {
         val pm = onNodeWithTag(ServerSetupTags.ADDRESS).captureToImage().toPixelMap()
         // A pixel near the frame's top-right corner holds no label or text: the face colour alone.
         val c = pm[pm.width - 24, 12]
-        val white = AuroraColors.text
+        val white = AuroraColors.focusRing
         assertTrue(
             abs(c.red - white.red) < 0.08f && abs(c.green - white.green) < 0.08f && abs(c.blue - white.blue) < 0.08f,
-            "focused, before OK, the address face is the theme's text colour, was $c",
+            "focused, before OK, the address face is the theme's focusRing colour, was $c",
         )
     }
 }

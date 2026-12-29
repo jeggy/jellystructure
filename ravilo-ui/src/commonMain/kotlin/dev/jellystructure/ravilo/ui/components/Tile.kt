@@ -399,7 +399,7 @@ fun SeeAllTile(
     val tileShape = remember(colors.tileRadius) { RoundedCornerShape(colors.tileRadius) }
     // DEB-11329 (FR-7) — the See-all tile is not a picture: it is `card` at rest and the white face in focus, its arrow and words in `faceInk`, grown 1.10 with its row.
     // A computer's tile keeps its ring and glow (the desktop is unchanged), so the face is drawn on the TV layout only.
-    val face = rememberFocusFace(focused && !desk, tileShape, if (desk) Color.Transparent else colors.card, colors.text, GROW_PICTURE, growOriginX)
+    val face = rememberFocusFace(focused && !desk, tileShape, if (desk) Color.Transparent else colors.card, colors.focusRing, GROW_PICTURE, growOriginX)
     val edge = rememberFocusPicture(focused && desk, tileShape, colors.focusRing, 1f, glow = 24.dp, glowColor = colors.focusGlow)
 
     val (w, h) = tileSize(variant)
@@ -423,7 +423,7 @@ fun SeeAllTile(
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // The ink of each line eases to `faceInk` with the face, in the draw phase; the second line is `faceInk` at 72 % (FR-1).
+                // The ink of each line eases to `faceInk` with the face, in the draw phase; the second line is `faceInk` at full strength (FR-13).
                 Box(face.inkedBy(colors.accent, colors.faceInk)) { Text("→", color = colors.accent, fontSize = 26.sp, fontFamily = sora, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.height(6.dp))
                 Box(face.inkedBy(colors.text, colors.faceInk)) {
@@ -434,7 +434,7 @@ fun SeeAllTile(
                 }
                 if (count != null) {
                     Spacer(Modifier.height(2.dp))
-                    Box(face.inkedBy(colors.textDim, colors.faceInk.copy(alpha = 0.72f))) { Text(text = count.toString(), color = colors.textDim, fontSize = 12.sp, fontFamily = sora) }
+                    Box(face.inkedBy(colors.textDim, colors.faceInk)) { Text(text = count.toString(), color = colors.textDim, fontSize = 12.sp, fontFamily = sora) }
                 }
             }
         }

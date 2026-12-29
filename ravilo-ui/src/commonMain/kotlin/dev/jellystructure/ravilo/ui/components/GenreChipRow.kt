@@ -178,7 +178,7 @@ internal fun GenreChip(
     // DEB-11328 (FR-3) — on the TV a chip that leads somewhere is FR-1's white face: `text` at 6 %, the lead chip `accent` at 22 % with its 1 dp edge, which is
     // gone in focus so there is never more than one edge; the label eases to `faceInk` with the face, and so does the ›, which fades in on focus.
     val tv = LocalLayoutFamily.current == LayoutFamily.TV
-    val face = rememberFocusFace(tv && focused, shape, restingBg, colors.text, GROW_CONTROL)
+    val face = rememberFocusFace(tv && focused, shape, restingBg, colors.focusRing, GROW_CONTROL)
     val restInk = if (lead) colors.text else colors.textSecondary
 
     Row(

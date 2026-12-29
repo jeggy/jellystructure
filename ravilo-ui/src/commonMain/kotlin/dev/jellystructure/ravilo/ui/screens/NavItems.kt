@@ -256,7 +256,7 @@ fun DiscoverSegmentBar(
             val scope = rememberCoroutineScope()
             // DEB-11328 (FR-3) — on the TV a segment is FR-1's white face; the open one is the `text` SemiBold word with a 3 dp `accent` bar, both `faceInk` in focus.
             val tv = LocalLayoutFamily.current == LayoutFamily.TV
-            val face = rememberFocusFace(tv && focused, RoundedCornerShape(12.dp), Color.Transparent, colors.text, GROW_CONTROL)
+            val face = rememberFocusFace(tv && focused, RoundedCornerShape(12.dp), Color.Transparent, colors.focusRing, GROW_CONTROL)
             val label = discoverSegmentLabel(seg)
             // Measured against the scroller's own content, so the bounds are scroll-independent. Outside the face's layer: its 1.05 growth is drawn only, and a
             // bound that followed it would change with focus and re-run the entry effect above.

@@ -25,6 +25,8 @@ import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalRaviloColors
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
+import dev.jellystructure.ravilo.ui.theme.GraphiteColors
+import dev.jellystructure.ravilo.ui.theme.MidnightColors
 import dev.jellystructure.ravilo.ui.theme.NoirColors
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
@@ -36,7 +38,7 @@ import kotlin.test.assertTrue
 
 /**
  * DEB-11327 (FR-1, FR-2) — a `RaviloButton` on the TV layout: the primary rests on the dim accent, a ghost on `text` at 14 % with no edge; in focus both are the
- * white face with a `faceInk` label, and nothing is drawn outside it (no ring, no outset, no glow).
+ * `focusRing` face (FR-13) with a `faceInk` label, and nothing is drawn outside it (no ring, no outset, no glow).
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 class RaviloButtonFaceTest {
@@ -90,18 +92,18 @@ class RaviloButtonFaceTest {
         assertTrue(near(pm.at(density, 0f, -26f), AuroraColors.background), "nothing outside it at rest")
     }
 
-    @Test fun `in focus both styles are the white face and nothing is drawn outside it`() = runComposeUiTest {
-        for (style in listOf(ButtonStyle.PRIMARY, ButtonStyle.GHOST)) {
+    @Test fun `in focus both styles are the theme's focusRing face and nothing is drawn outside it`() = runComposeUiTest {
+        for (colors in listOf(AuroraColors, MidnightColors, NoirColors, GraphiteColors)) for (style in listOf(ButtonStyle.PRIMARY, ButtonStyle.GHOST, ButtonStyle.NEUTRAL)) {
             val fr = FocusRequester()
             mainClock.autoAdvance = true
-            stage(style, fr = fr)
+            stage(style, colors = colors, fr = fr)
             focusIt(fr)
             val pm = pixels(); val density = pm.width / (200f + 2 * pad)
             // The face at the left end, clear of the label.
-            assertTrue(near(pm.at(density, -90f, 0f), AuroraColors.text), "$style focused face was ${pm.at(density, -90f, 0f)}")
+            assertTrue(near(pm.at(density, -90f, 0f), colors.focusRing), "$style focused face was ${pm.at(density, -90f, 0f)}, wanted ${colors.focusRing}")
             // The old outer ring sat 3 to 5 dp outside the bounds, and the glow beyond: the page is what is there now. The face grows 5 %: to 23.1 dp from the centre vertically and 105 dp horizontally.
-            for (dy in listOf(-26f, -25f, 25f, 26f)) assertTrue(near(pm.at(density, 0f, dy), AuroraColors.background), "$style: $dy dp from the centre is the page, was ${pm.at(density, 0f, dy)}")
-            for (dx in listOf(-110f, -107f, 107f, 110f)) assertTrue(near(pm.at(density, dx, 0f), AuroraColors.background), "$style: $dx dp from the centre is the page")
+            for (dy in listOf(-26f, -25f, 25f, 26f)) assertTrue(near(pm.at(density, 0f, dy), colors.background), "$style: $dy dp from the centre is the page, was ${pm.at(density, 0f, dy)}")
+            for (dx in listOf(-110f, -107f, 107f, 110f)) assertTrue(near(pm.at(density, dx, 0f), colors.background), "$style: $dx dp from the centre is the page")
         }
     }
 
@@ -154,10 +156,26 @@ class RaviloButtonFaceTest {
         assertTrue(white > 40, "the label is white (found $white pixels)")
     }
 
-    @Test fun `the destructive and neutral styles rest on red and surfaceVariant`() = runComposeUiTest {
-        stage(ButtonStyle.DESTRUCTIVE)
-        var pm = pixels(); val density = pm.width / (200f + 2 * pad)
-        assertTrue(near(pm.at(density, -90f, 0f), DestructiveRest), "destructive rest was ${pm.at(density, -90f, 0f)}")
+    /** FR-13 — the destructive button never takes the theme colour: red at 24 % with a `#ffa29c` label at rest, `#ff6b6b` with a `faceInk` label in focus, in every theme. */
+    @Test fun `the destructive button rests on red at 24 percent and fills ff6b6b in focus, in every theme`() = runComposeUiTest {
+        for (colors in listOf(AuroraColors, MidnightColors, NoirColors, GraphiteColors)) {
+            mainClock.autoAdvance = true
+            val fr = FocusRequester()
+            stage(ButtonStyle.DESTRUCTIVE, colors = colors, fr = fr)
+            var pm = pixels(); val density = pm.width / (200f + 2 * pad)
+            val rest = over(Color(0xFFE0393A), 0.24f, colors.background)
+            assertTrue(near(pm.at(density, -90f, 0f), rest), "${colors.focusRing}: destructive rest was ${pm.at(density, -90f, 0f)}, wanted $rest")
+            assertTrue(!near(pm.at(density, -90f, 0f), colors.focusRing, 0.05f), "rest is not the theme colour")
+            var lit = 0
+            for (x in (pad * density).toInt() + 20 until ((pad + 200) * density).toInt() - 20) for (y in (pad * density).toInt() + 6 until ((pad + 44) * density).toInt() - 6) {
+                if (near(pm[x, y], DestructiveRestInk, 0.05f)) lit++
+            }
+            assertTrue(lit > 40, "the resting label is #ffa29c (found $lit pixels)")
+            focusIt(fr)
+            pm = pixels()
+            assertTrue(near(pm.at(density, -90f, 0f), DestructiveFace), "destructive focused face was ${pm.at(density, -90f, 0f)}")
+            assertTrue(!near(pm.at(density, -90f, 0f), colors.focusRing, 0.05f), "focus is not the theme colour")
+        }
     }
 
     @Test fun `the neutral style rests on surfaceVariant`() = runComposeUiTest {
@@ -171,8 +189,9 @@ class RaviloButtonFaceTest {
         stage(ButtonStyle.GHOST, family = LayoutFamily.DESKTOP, fr = fr)
         focusIt(fr)
         val pm = pixels(); val density = pm.width / (200f + 2 * pad)
-        // The desktop's ghost is a 38 dp plate that does not grow: 22 dp from the centre is still the page, and the face is not white.
+        // The desktop's ghost is a 38 dp plate that does not grow: 22 dp from the centre is still the page, and the face is not the focusRing.
         assertTrue(near(pm.at(density, 0f, -21f), AuroraColors.background), "the desktop plate is 38 dp tall")
         assertFalse(near(pm.at(density, -90f, 0f), AuroraColors.text), "the desktop ghost does not turn white")
+        assertFalse(near(pm.at(density, -90f, 0f), AuroraColors.focusRing), "…nor the theme colour")
     }
 }

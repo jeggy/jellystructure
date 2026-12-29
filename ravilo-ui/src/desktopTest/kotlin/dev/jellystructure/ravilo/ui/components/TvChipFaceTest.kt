@@ -134,7 +134,7 @@ class TvChipFaceTest {
         assertInk(darkest(APP_BAR_TAB_BAR_TAG), "focused tab's bar")
     }
 
-    @Test fun `the bar's Search draws a white disc in focus and nothing outside its circle`() = runComposeUiTest {
+    @Test fun `the bar's Search draws a focusRing disc in focus and nothing outside its circle`() = runComposeUiTest {
         val fr = FocusRequester()
         tv { Box(Modifier.size(900.dp, 120.dp)) { AppBar(navItems = listOf("Home"), activeNav = 0, onSearch = {}, searchFocusRequester = fr) } }
         waitForIdle()
@@ -147,10 +147,11 @@ class TvChipFaceTest {
         assertTrue(abs(now.red - restCorner.red) < 0.03f && abs(now.green - restCorner.green) < 0.03f && abs(now.blue - restCorner.blue) < 0.03f && abs(now.alpha - restCorner.alpha) < 0.03f,
             "the box's corner is outside the circle: focus draws nothing there (no ring, no outset): rest $restCorner, focused $now")
         val top = centre()
-        assertTrue(top.red > 0.9f && top.green > 0.9f && top.blue > 0.9f, "the disc is white in focus, was $top")
+        val ring = AuroraColors.focusRing
+        assertTrue(abs(top.red - ring.red) < 0.05f && abs(top.green - ring.green) < 0.05f && abs(top.blue - ring.blue) < 0.05f, "the disc is the theme's focusRing in focus, was $top")
     }
 
-    @Test fun `a focused filter chip is a white face grown 1_05 and draws nothing outside it`() = runComposeUiTest {
+    @Test fun `a focused filter chip is a focusRing face grown 1_05 and draws nothing outside it`() = runComposeUiTest {
         val focused = mutableStateOf(true)
         tv {
             Box(Modifier.fillMaxSize().background(Color.Black).padding(24.dp)) {
@@ -161,12 +162,13 @@ class TvChipFaceTest {
         val node = onNodeWithTag("chip", useUnmergedTree = true).fetchSemanticsNode()
         val img = onRoot().captureToImage().toPixelMap()
         val y = (node.positionInRoot.y + node.size.height / 2).toInt()
-        // The white run along the chip's middle line: the face, grown from its centre.
+        // The focusRing run along the chip's middle line (FR-13): the face, grown from its centre.
+        val ring = AuroraColors.focusRing
         var first = -1; var last = -1
         for (x in 0 until img.width) {
             val c = img[x, y]
-            // The word is dark on the face, so the run is the face's extent: first and last near-white pixels.
-            if (c.red > 0.9f && c.green > 0.9f && c.blue > 0.9f) { if (first < 0) first = x; last = x }
+            // The word is dark on the face, so the run is the face's extent: first and last pixels of the face colour.
+            if (abs(c.red - ring.red) < 0.05f && abs(c.green - ring.green) < 0.05f && abs(c.blue - ring.blue) < 0.05f) { if (first < 0) first = x; last = x }
         }
         val drawn = (last - first + 1).toFloat()
         assertEquals(1.05f, drawn / node.size.width, 0.03f, "the face is drawn 1.05 wide (layout ${node.size.width} px, drawn $drawn px)")
