@@ -6,8 +6,8 @@ import dev.jellystructure.filefix.PosixFileFixShell
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
 import dev.jellystructure.nowEpochSec
+import dev.jellystructure.ops.boundedOrNull
 import dev.jellystructure.tv.secureHexId
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -137,7 +137,7 @@ class ArtworkSnapshots(
         val sources = sourcesOf(item, season)
         if (sources.isEmpty()) throw SnapshotRefused(404, "This title has no video file.")
         val out = ArrayList<SnapshotDto>()
-        val finished = withTimeoutOrNull(requestCeilingMs) {
+        val finished = boundedOrNull(requestCeilingMs, "artwork studio cut") {
             if (at != null) out += cutAt(item, sources, at, episode) else cutSpread(item, sources, count, exclude, out)
             true
         }
