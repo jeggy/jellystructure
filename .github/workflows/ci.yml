@@ -419,6 +419,8 @@ jobs:
         run: |
           echo "Disk space before cleanup:"
           df -h /
+          # DEB-11602 — an annotation is public, the job log is not: whether this runner needs the deletion at all is read from this.
+          echo "::notice title=disk before cleanup::$(df -h --output=avail,used,size / | tail -n 1)"
           rm -f /tmp/free-disk.done
           setsid nohup bash -c 'sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /opt/az 2>/dev/null; touch /tmp/free-disk.done' >/dev/null 2>&1 &
           sudo docker image prune -af 2>/dev/null || true
@@ -444,6 +446,7 @@ jobs:
           [ -e /tmp/free-disk.done ] || { echo "::error::the disk cleanup did not finish in 10 min"; exit 1; }
           echo "Disk space after cleanup:"
           df -h /
+          echo "::notice title=disk after cleanup::$(df -h --output=avail,used,size / | tail -n 1)"
 
       - name: Load the images
         run: |
