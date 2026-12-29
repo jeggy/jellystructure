@@ -24,6 +24,8 @@ object MusicFlags {
         MusicScanner.musicLibraries(cfg).map { it.localPath.trimEnd('/') }.filter { it.isNotBlank() }.toSet()
 
     /** Case-, punctuation- and space-blind: what two names are compared on. */
+    private val VARIOUS = setOf("variousartists", "various", "va")
+
     fun key(s: String?): String = s.orEmpty().lowercase().filter { it.isLetterOrDigit() }
 
     /** A folder name without what folder names carry and tags do not: `(Single)`, `[FLAC]`, `(2004)`, a year, and a
@@ -108,11 +110,16 @@ object MusicFlags {
                 val cleaned = cleanFolder(f.album, a.albumArtists.firstOrNull()?.name)
                 val titleOff = !agree(cleaned, a.title)
                 val names = a.albumArtists.map { it.name }
-                val artistOff = f.artist != null && names.isNotEmpty() && names.none { agree(f.artist, it) }
+                val variousFolder = f.artist != null && key(f.artist) in VARIOUS
+                val exempt = variousFolder && (names.size >= 2 || a.secondaryTypes.any { it.equals("compilation", ignoreCase = true) })
+                val artistOff = !exempt && f.artist != null && names.isNotEmpty() && names.none { agree(f.artist, it) }
                 if ((titleOff || artistOff) && (withDismissed || a.flagsDismissed[FOLDER] != fingerprint(FOLDER, a, emptyList(), roots))) {
                     out.getOrPut(a.id) { mutableListOf() } += MusicFlagDto(
                         kind = FOLDER,
-                        sentence = "The folder and the songs disagree",
+                        sentence = listOfNotNull(
+                            "The folder's name, ${f.album}, and the album's title, ${a.title}, name different things.".takeIf { titleOff },
+                            "The artist folder, ${f.artist}, names none of this album's artists: ${names.joinToString(" & ")}.".takeIf { artistOff },
+                        ).joinToString(" "),
                         folder = f.album, folderArtist = f.artist, filesTitle = a.title, filesArtist = artistName(a).ifBlank { null },
                         search = cleaned.takeIf { titleOff && it.isNotBlank() },
                         writtenFromMatch = a.releaseGroupMbid != null && (a.nfoWrittenAt != null || a.coverSource == "caa"),

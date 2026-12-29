@@ -258,7 +258,7 @@ private fun alBanners(p: MusicAlbumPageDto): String = buildString {
 /** The matcher's note as a sentence of its own, so the banner's next sentence doesn't run into it. */
 private fun alSentence(note: String?): String = note?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.last() in ".!?…") it else "$it." }.orEmpty()
 
-private fun alFlagName(kind: String) = if (kind == "shared_album") "Several folders" else "Folder and songs disagree"
+private fun alFlagName(kind: String) = if (kind == "shared_album") "Several folders" else "Check"
 
 private fun alFlagCard(f: MusicFlagDto, showSearch: Boolean, showWritten: Boolean): String = buildString {
     val mono = { s: String? -> s?.let { """<span class="mono">${it.esc()}</span>""" } ?: "" }
@@ -271,9 +271,9 @@ private fun alFlagCard(f: MusicFlagDto, showSearch: Boolean, showWritten: Boolea
         if (f.others.size > shown.size) append(" and ${f.others.size - shown.size} more")
         append(""". If they are one album, put the songs in one folder. If each folder is its own release — a single, an EP — give each its own match with Find match… on its page.""")
     } else {
-        append("""<b>${f.sentence.esc()}.</b>""")
+        append("""<b>${f.sentence.esc()}</b>""")
         append("""<div style="margin-top:4px">Folder: ${mono(listOfNotNull(f.folderArtist, f.folder).joinToString("/"))}</div>""")
-        append("""<div>Songs: ${listOfNotNull(f.filesArtist?.esc(), f.filesTitle?.let { "<i>${it.esc()}</i>" }).joinToString(" — ")}</div>""")
+        append("""<div>This album: ${listOfNotNull(f.filesArtist?.esc(), f.filesTitle?.let { "<i>${it.esc()}</i>" }).joinToString(" — ")}</div>""")
         append("""<div style="margin-top:4px">A search by the songs’ tags can find the wrong album, or none. Fix the tags or the folder, or search by the folder’s name.</div>""")
     }
     if (showWritten) append("""<div class="tiny" style="margin-top:6px">The cover and <span class="mono">album.nfo</span> in this folder came from the match this puts in doubt.</div>""")

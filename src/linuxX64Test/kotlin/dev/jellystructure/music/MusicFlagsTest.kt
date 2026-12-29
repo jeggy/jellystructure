@@ -106,4 +106,31 @@ class MusicFlagsTest {
         val read = MusicStore.Snapshot(mapOf("band" to band), mapOf("b1" to raw), emptyMap()).identity.snapshot
         assertNull(MusicFlags.of(read.albums.values, roots)["b1"])
     }
+
+    private fun many(folder: String, title: String, artists: List<String>, types: List<String> = emptyList()) = MusicAlbum(
+        id = "m", title = title, path = "$root/$folder", secondaryTypes = types,
+        albumArtists = artists.map { MusicCredit("ar-" + MusicFlags.key(it), it) },
+    )
+
+    private fun flagsOf(a: MusicAlbum) = MusicFlags.of(listOf(a), roots)["m"].orEmpty().filter { it.kind == MusicFlags.FOLDER }
+
+    @Test fun a_multi_artist_or_compilation_album_in_a_various_artists_folder_raises_no_flag() {
+        assertTrue(flagsOf(many("Various Artists/Road Songs", "Road Songs", listOf("A One", "B Two", "C Three", "D Four"))).isEmpty())
+        assertTrue(flagsOf(many("Various Artists/Road Songs", "Road Songs", listOf("A One"), listOf("Compilation"))).isEmpty())
+        assertTrue(flagsOf(many("VA/Road Songs", "Road Songs", listOf("A One"), listOf("compilation"))).isEmpty())
+    }
+
+    @Test fun a_one_artist_album_or_a_title_mismatch_in_a_various_artists_folder_is_still_flagged() {
+        assertEquals(1, flagsOf(many("Various Artists/Road Songs", "Road Songs", listOf("A One"))).size)
+        assertEquals(1, flagsOf(many("VA/Road Songs", "Road Songs", listOf("A One"))).size)
+        assertEquals(1, flagsOf(many("Various Artists/Road Songs", "Other Name", listOf("A One", "B Two"))).size)
+    }
+
+    @Test fun the_sentences_name_the_folder_and_what_disagrees() {
+        val title = "The folder's name, Road Songs, and the album's title, Other Name, name different things."
+        assertEquals(title, flagsOf(many("A One/Road Songs", "Other Name", listOf("A One"))).single().sentence)
+        val artist = "The artist folder, Zed, names none of this album's artists: A One & B Two."
+        assertEquals(artist, flagsOf(many("Zed/Road Songs", "Road Songs", listOf("A One", "B Two"))).single().sentence)
+        assertEquals("$title $artist".replace("A One/", ""), flagsOf(many("Zed/Road Songs", "Other Name", listOf("A One", "B Two"))).single().sentence)
+    }
 }

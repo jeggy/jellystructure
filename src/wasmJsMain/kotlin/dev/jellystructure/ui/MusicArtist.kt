@@ -181,7 +181,7 @@ private fun arOverview(p: MusicArtistPageDto): String {
                 shared.takeIf { it > 0 }?.let { "$it ${if (it == 1) "is one of several folders" else "are folders"} that say they are the same album" },
                 folder.takeIf { it > 0 }?.let { "$it ${if (it == 1) "has a folder" else "have folders"} whose name and songs disagree" },
             )
-            append("""<div class="mu-note w" style="margin-top:14px"><span class="badge warn" style="flex:none">Check</span><div class="t"><b>${muPlural(flagged.size, "album")} here ${if (flagged.size == 1) "needs" else "need"} a look.</b> Of them, ${parts.joinToString("; ")}. Each album’s page says what it sees and what you can do; the tiles carry a <b>check</b> chip.</div></div>""")
+            append("""<div class="mu-note w" style="margin-top:14px"><span class="badge warn" style="flex:none">Check</span><div class="t"><b>${muPlural(flagged.size, "album")} here ${if (flagged.size == 1) "needs" else "need"} a look.</b> Of them, ${parts.joinToString("; ")}. Each album’s page has a Check card that says what it saw, with <b>This is right</b> if the album is fine. The tiles carry a <b>check</b> chip.</div></div>""")
         }
         val repeated = muRepeatedTitles(p.albums + p.creditedOn)
         var any = false
