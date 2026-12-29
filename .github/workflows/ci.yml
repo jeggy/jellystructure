@@ -165,6 +165,9 @@ jobs:
       - name: Make sure the seed directory exists
         run: mkdir -p /tmp/gradle-dep-seed
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # DEB-11602 — drop what this run never used before the entry is stored; an entry is stored per main run.
+          cache-cleanup: on-success
       - name: Cache Kotlin/Native toolchain
         uses: actions/cache@v4
         with:
@@ -278,6 +281,8 @@ jobs:
         run: mkdir -p /tmp/gradle-dep-seed
       - uses: gradle/actions/setup-gradle@v4
         with:
+          # DEB-11602 — drop what this run never used before the entry is stored; an entry is stored per main run.
+          cache-cleanup: on-success
           # FR-10 — the jars are carried above; a Gradle-home entry that held them too stored a second copy.
           gradle-home-cache-excludes: |
             caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
@@ -433,26 +438,28 @@ jobs:
         # two full multi-stage Kotlin/Wasm Docker builds (JDK + Gradle + Node in the builder stage) and
         # a mode=max cache export that captures every intermediate layer, disk exhaustion is at least
         # as plausible a cause as memory. This is the standard, low-risk mitigation for it.
+        # DEB-11602 — the deletion (2.2-2.5 min of the e2e critical path, and of every shard) runs in the background while the
+        # cache restores below read from the network; "Wait for the housekeeping" ends it before the first build needs the space.
         run: |
           echo "Disk space before cleanup:"
           df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /opt/az 2>/dev/null || true
+          rm -f /tmp/free-disk.done
+          setsid nohup bash -c 'sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /opt/az 2>/dev/null; touch /tmp/free-disk.done' >/dev/null 2>&1 &
           sudo docker image prune -af 2>/dev/null || true
-          echo "Disk space after cleanup:"
-          df -h /
 
       - name: Check CSS scoping
         run: ./scripts/check-css-scoping.sh
 
       - name: Install system dependencies
+        # DEB-11602 — in the background too, and without `apt-get update` first: the runner image's package lists resolve the two
+        # packages (the 0.3-5.1 min was the update against the mirror), and only an install that fails falls back to updating.
+        # "Wait for the housekeeping" reports the result; build-fixtures.sh is the first thing that needs ffmpeg.
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg mkvtoolnix
-
-      - name: Build test fixtures
-        run: ./scripts/build-fixtures.sh
-        env:
-          FIXTURE_DIR: /tmp/jellystructure-fixtures
+          rm -f /tmp/apt-install.status
+          setsid nohup bash -c '
+            install() { sudo apt-get install -y --no-install-recommends ffmpeg mkvtoolnix; }
+            if install || { sudo apt-get update -qq && install; }; then echo 0; else echo 1; fi > /tmp/apt-install.status
+          ' >/tmp/apt-install.log 2>&1 &
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -480,6 +487,25 @@ jobs:
           restore-keys: gradle-dep-seed-
       - name: Make sure the seed directory exists
         run: mkdir -p /tmp/gradle-dep-seed
+
+      - name: Wait for the housekeeping
+        # DEB-11602 — the two background steps above. The disk deletion must be finished before the first image build; a failed
+        # install fails the job here, with the apt log, not as a missing ffmpeg inside build-fixtures.sh.
+        run: |
+          for _ in $(seq 1 300); do
+            [ -e /tmp/free-disk.done ] && [ -e /tmp/apt-install.status ] && break
+            sleep 2
+          done
+          [ -e /tmp/free-disk.done ] || { echo "::error::the disk cleanup did not finish in 10 min"; exit 1; }
+          [ -e /tmp/apt-install.status ] || { echo "::error::the ffmpeg/mkvtoolnix install did not finish in 10 min"; cat /tmp/apt-install.log; exit 1; }
+          if [ "$(cat /tmp/apt-install.status)" != "0" ]; then echo "::error::installing ffmpeg and mkvtoolnix failed"; cat /tmp/apt-install.log; exit 1; fi
+          echo "Disk space after cleanup:"
+          df -h /
+
+      - name: Build test fixtures
+        run: ./scripts/build-fixtures.sh
+        env:
+          FIXTURE_DIR: /tmp/jellystructure-fixtures
 
       - name: Run test stack
         run: |
