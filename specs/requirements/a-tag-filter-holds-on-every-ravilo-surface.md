@@ -246,3 +246,16 @@ shown only as a container of such songs.
 
 Audiobooks are unchanged: an account with an allowed list still sees none. The access line reads *Music: tagged only*
 for such an account. FR-7's disagreement finding counts music too.
+
+## Amendment 2026-12-29 (DEB-11491) — Live TV follows the tag rule, because a channel can now carry a tag
+
+The owner's answer above (*"films and series only … no Live TV"*) and the measured *"no live channel carries it"* came
+from the fact that no channel could carry a tag. `a-live-channel-carries-tags-that-decide-who-sees-it.md` gives every
+channel and radio station jellystructure tags and sends them to Jellyfin. From then on, an account with an allowed-tag
+list sees the channels that carry one of its tags, and an account with a blocked-tag list loses the ones that carry a
+blocked tag. This was the owner's ask on DEB-11491 (2026-12-28).
+
+FR-1 is unchanged and already covers it: the list, the guide, the Radio row and the tune ask Jellyfin per account
+(DEB-2520). The QA line *"show … no live TV"* holds only while no channel carries that account's tag. On release day
+none does (DEB-11491 FR-9).
+

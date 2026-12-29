@@ -273,4 +273,14 @@ The admin half of Live TV. It is design-authored from `design/app/livetv.html`, 
 [R177](../ravilo/requirements/phase-R177-livetv-viewing.md). Amended by DEB-2628, which adds radio stations to the lineup (A2, B2), by
 DEB-3067, which takes now/next off the cadence (D1), and by DEB-8239, which lays the page out for a phone (A4, B4–B8) and makes the
 desktop lineup fit its card (B9, B10, D3). The owner picked DEB-8239's layout on 2026-12-11. Amended by DEB-8330, which marks a
-hidden or unavailable channel on the desktop without fading it (B11).
+hidden or unavailable channel on the desktop without fading it (B11). Amended by DEB-11491, which gives each channel jellystructure tags that reach Jellyfin, so an account's tag lists decide
+who sees it (§E, B: a Tags column).
+
+## Amendment 2026-12-29 (DEB-11491) — a channel carries tags, and they decide who sees it
+
+§E left *which channels each viewer may see* to the Phase 142 user policy, and the non-goals say there is no per-channel
+parental logic here. Both still hold. Jellyfin's account policy still decides, and this page writes no per-user
+setting. What changes is that a channel can now carry jellystructure tags. The lineup gains a *Tags* column (B), the
+tags are sent to the channel in Jellyfin, and an account's allowed-tag and blocked-tag lists then act on it. Until
+then, an account with an allowed-tag list saw no channel at all, because no channel carried a tag. The requirements are
+in [`a-live-channel-carries-tags-that-decide-who-sees-it.md`](a-live-channel-carries-tags-that-decide-who-sees-it.md).

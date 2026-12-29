@@ -369,3 +369,12 @@ its *Amendment 2026-12-27*, FR-7). FR-5's closed list gains one writer:
    tag, never adds, and deletes the removed subjects' rows from `music_lidarr_tagged` in the same transaction.
 
 Everything else in FR-5 stands. No scan, pass or timer removes a music tag. Acceptance 5 lists seven writers.
+
+## Amendment 2026-12-29 (DEB-11491) — a sixth group, Live TV
+
+FR-1's *"there is no new enumeration"* gives way here, because live channels are not in the Library and have no
+Library kind key. `TagScope.KEYS` gains `livetv`, labelled *Live TV*, after `audiobooks`. Its items are live channels and
+radio stations (`a-live-channel-carries-tags-that-decide-who-sees-it.md` FR-4). FR-2's *Used for* row gets a seventh
+chip. A tag scoped *All* covers Live TV. FR-3's server check and dashed out-of-scope chip apply to the channel lineup's
+Tags column. FR-4's removal outside a narrowed scope counts and removes channels too. Every other FR stands.
+
