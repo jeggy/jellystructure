@@ -14,7 +14,7 @@ class CastSoundRecoveryTest {
     }
 
     @Test
-    fun `the retry policy reaches a minute, far past the film policy`() {
+    fun `the retry policy reaches a minute and goes far past the film policy`() {
         val p = CastSoundRecovery.shakaRetryParameters
         assertTrue(CastSoundRecovery.retryBudgetMs() >= 60_000L, "budget ${CastSoundRecovery.retryBudgetMs()} ms")
         assertEquals(20_000, p.timeoutMs)
@@ -23,7 +23,7 @@ class CastSoundRecoveryTest {
     }
 
     @Test
-    fun `a failed MEDIA_FINISHED is a stall, only the stream's end or a stop is the end, a replaced one is nothing`() {
+    fun `a failed MEDIA_FINISHED is a stall and only the stream's end or a stop is the end and a replaced one is nothing`() {
         assertEquals(SyncState.BUFFERING, CastSoundRecovery.stateOfFinished("ERROR"))
         assertEquals(SyncState.FINISHED, CastSoundRecovery.stateOfFinished("END_OF_STREAM"))
         assertEquals(SyncState.FINISHED, CastSoundRecovery.stateOfFinished("STOPPED"))
@@ -32,7 +32,7 @@ class CastSoundRecoveryTest {
     }
 
     @Test
-    fun `it asks again after 1 s, then 2 s, then every 5 s`() {
+    fun `it asks again after 1 s then 2 s then every 5 s`() {
         assertEquals(listOf(1_000L, 2_000L, 5_000L, 5_000L, 5_000L), (1..5).map { CastSoundRecovery.askAgainDelayMs(it) })
     }
 }
