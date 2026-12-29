@@ -261,3 +261,74 @@ browser and one Ravilo client, no specific device). Never name an artist in the 
 
 **Build.** Two pieces, in this order: **C** FR-8 and FR-9 (stored row, data folder, artwork and biography), then **D**
 FR-10 (tags), which needs C's stored row. Neither changes the wire, the schema or the match (`MusicMatchService`).
+
+## Amendment (2026-12-29) — an artist is called by its own MusicBrainz name, never by the credit printed on one release (DEB-11492)
+
+**What goes wrong.** Reported from an install outside the household, on v1.88-10, after matching about 115 ripped
+CDs. On one early release, MusicBrainz's credit for a band prints its members' names (*{member A}, {member B} &
+{member C}, {member D}*) under the band's own artist id. The band is then shown under that text, on its artist page
+and in the admin. A search for the band's name finds neither the band nor its albums. Every one of its albums
+carries the *check* chip (phase 283 FR-283-1), because the folder's artist no longer agrees. The band's
+`artist.nfo`, its folders and its file tags all carry its own name.
+
+**Why.** Three places read MusicBrainz's *credited-as* name (`artist-credit[].name`) where FR-1 and FR-8 say *the
+MusicBrainz artist's name* (`artist-credit[].artist.name`):
+
+1. The matcher stores one name per credit, `MusicMbCredit.name`. It takes the printed name and falls back to the
+   artist's own name only when the printed one is blank (`MusicScoring.credits`).
+2. FR-1 rung 1 compares Jellyfin rows against the **first** printed name the view meets for each id. Piece A's build
+   note says so (*"MusicBrainz's credit name as the matcher stored it"*); that note contradicted FR-1 and this
+   amendment supersedes it. The band's own folder row has the right name, yet it is not found, even when it carries
+   that MusicBrainz id, and FR-3 retires it.
+3. Rung 2 names the `mb-` artist with that same first printed name. FR-8.1 stores the name once and never rewrites it.
+
+**FR-11 — An artist's name is MusicBrainz's name for the artist.**
+
+1. **Both names are kept.** Each stored MusicBrainz credit keeps the printed name **and** the artist's own MusicBrainz
+   name. A credit stored before this amendment has only the printed name. It reads as today until its album is
+   matched again or refreshed from its own ids (FR-276-3's `all` scope).
+2. **Rung 1 reads the id first.** A Jellyfin artist row that carries the MusicBrainz id is that person, whatever its
+   name. A row without the id is the person when its name equals, folded as FR-1 folds, any of:
+   - the artist's own MusicBrainz name;
+   - one of its MusicBrainz aliases;
+   - any name a stored credit prints for that id.
+
+   The tie order is FR-1's: the row carrying the id, then a folder-backed row, then the lowest id. A row is still the
+   person for one id only. The printed names are in the list so that an artist whose MusicBrainz name is written in
+   another script keeps its folder row, its picture and its tags.
+3. **Rung 2 and FR-8 use MusicBrainz's name.** A new `mb-` artist takes the artist's own MusicBrainz name. A stored
+   `mb-` row whose name differs takes that name at the next FR-8 sync. It keeps everything else FR-8.2 keeps: its
+   pictures, biography, tags and `updatedAt`. If no stored credit has the artist's own name yet, the row takes the
+   printed name most of its credits share; on a tie, the first in library order.
+4. **An old id keeps opening the person.** A Jellyfin row that was retired only because of this defect comes back. The
+   `mb-` row it replaced becomes FR-8.2's *row the view no longer makes*. As FR-4 does for a retired row, its id still
+   answers on `GET /api/tv/music/artist/{id}` and on the admin's artist page, and opens the artist that now holds the
+   MusicBrainz id. An installed app's saved link or back stack keeps working.
+5. **Nothing else changes.** Which people an album or song credits (FR-2), the clients' join (D5), the stored ids and
+   the wire stay as they are. The album and song `artists` keep their shape; only a name can change.
+
+**Tests** (`linuxX64Test`, `dev.jellystructure.music`):
+
+1. `MusicArtistIdentityTest`: an id whose credit on one album prints a members' text, and whose MusicBrainz name
+   equals a folder row's name. The folder row is the artist on every album, under the folder's name, and is not
+   retired. No `mb-` row is made.
+2. The same with the folder row carrying the MusicBrainz id and a name in another script than MusicBrainz's. The row
+   wins.
+3. An id credited under two different printed names on two albums is one artist, named by MusicBrainz, whichever
+   album comes first in library order.
+4. A stored `mb-` row with a printed name is renamed at the next sync. Its picture states, biography and tags are kept.
+5. A credit stored without the artist's own name behaves as before this amendment.
+6. `MusicBrowse`: a search for the MusicBrainz name finds the artist and its albums.
+7. `MusicFlagsTest`: the band's albums, in its own folder, raise no `folder_disagrees`.
+8. `GET /api/tv/music/artist/mb-{mbid}` for the replaced `mb-` row answers the artist that now holds the id.
+
+**Acceptance** (QA after a deploy and the first `scan_music` and match run past it; `prod-backend` and a browser,
+read-only; no device). Never name an artist in the report.
+
+1. Report how many live artists changed name, and that no artist name in the admin's Artists tab is a printed credit
+   joining two or more names whose MusicBrainz artist has a name of its own.
+2. Report that the *check* count on the Music page did not rise.
+3. For one artist that changed name, an old `mb-` id from before the deploy opens that artist.
+
+**Build.** One piece (backend). No schema migration: the credit is stored inside the album and song rows, and a
+missing artist name reads as before (FR-11.1). No wire change.

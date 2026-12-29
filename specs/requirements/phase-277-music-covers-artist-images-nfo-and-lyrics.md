@@ -506,3 +506,41 @@ pass; `prod-backend` plus a browser for the admin, no device). A read-only DB co
    Discogs image changes the cover and locks it. Then *Clear* returns the album to the state before *Use* (QA may
    induce this reversible state, and must undo it).
 5. Settings → Music providers shows the Discogs row with a green dot.
+
+## Amendment (2026-12-29) — an uploaded picture may be WebP, and `cover.jpg` is always a JPEG (DEB-11492)
+
+**What is true today.** The album's upload tile says *JPG or PNG, square*, so an admin never tries WebP. An install
+outside the household asked for WebP on DEB-11492. The server does accept WebP already, and also GIF and SVG. It
+checks only the file's signature and writes the bytes unchanged as `cover.jpg`, or as the artist's `folder.jpg`,
+`backdrop.jpg` or `logo.png` (`MusicMediaService.writeImage`). So a PNG or WebP upload today is a file whose format
+does not match its name. When *Embed cover* is on (phase 284), those bytes go into every song, and many players
+cannot show a WebP picture inside an audio file.
+
+**FR-277-U1 — An upload takes JPEG, PNG and WebP, and the file holds the format its name says.**
+
+1. **What is accepted.** The album's cover upload and the artist's picture, backdrop and logo uploads accept JPEG,
+   PNG and WebP. Any other file (GIF, SVG, or not an image) answers 400 and changes nothing. The admin's toast then
+   says *Use a JPG, PNG or WebP picture*.
+2. **What is written.** A picture already in the format of the file it is written to is written byte for byte.
+   Any other picture is converted first:
+   - for `cover.jpg`, `folder.jpg` and `backdrop.jpg`, to a JPEG at high quality and the same pixel size;
+   - for `logo.png`, to a PNG, keeping transparency.
+
+   If the conversion fails, the upload answers 400 and the file already there is left as it was.
+3. **The admin.** The album's upload tile reads *JPG, PNG or WebP, square*. The album and artist file pickers offer
+   those three (`accept="image/jpeg,image/png,image/webp"`).
+4. **Nothing else changes.** The lock (FR-277-2), the history line, the Jellyfin refresh and the file names stay as
+   they are. This amendment does not change pictures fetched from a source (Cover Art Archive, fanart.tv, Wikimedia
+   Commons, Discogs).
+
+**Tests** (`linuxX64Test`):
+
+1. A WebP and a PNG upload to an album each leave a `cover.jpg` whose signature is JPEG, at the source's pixel size.
+2. A JPEG upload is written byte for byte.
+3. A WebP logo becomes a PNG with its alpha kept.
+4. A GIF, an SVG and a truncated WebP each answer 400 and leave the existing `cover.jpg` unchanged.
+
+**Acceptance** (QA after a deploy; `prod-backend` and a browser). Upload a WebP picture as the cover of one album the
+QA seat picks. In the admin and in one Ravilo client the cover shows, and the album folder's `cover.jpg` is a JPEG
+(`file` on the host says so). Then put the album's previous cover back: QA may induce this reversible state, and
+must undo it. Never name the album in the report.
