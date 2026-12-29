@@ -108,7 +108,7 @@ internal class ScreenProfiles(
             button(label("nav.my_list")) { onMyList() },
             button(label("profile.switch")) { onSwitch() },
             button(label("nav.settings")) { onSettings() },
-            button(label("profile.sign_out")) { onSignOut() },
+            button(label("profile.sign_out"), destructive = true) { onSignOut() },
         )
         targets.forEach { body.appendChild(it) }
         selected = 1; refocus()
@@ -153,8 +153,8 @@ internal class ScreenProfiles(
         onclick = { action() }
     }
 
-    private fun button(text: String, action: () -> Unit): HTMLElement = (document.createElement("button") as HTMLElement).apply {
-        className = "profile-choice"
+    private fun button(text: String, destructive: Boolean = false, action: () -> Unit): HTMLElement = (document.createElement("button") as HTMLElement).apply {
+        className = if (destructive) "profile-choice danger" else "profile-choice"
         textContent = text
         onclick = { action() }
     }

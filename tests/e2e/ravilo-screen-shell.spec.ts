@@ -58,7 +58,7 @@ for (const [name, path, url] of [["Home", "**/api/tv/home", ""], ["a browse page
     expect(Math.abs(middle(parts.block) - middle(parts.body))).toBeLessThanOrEqual(2);   // the block's own middle is the body's
     expect(parts.block.top).toBeGreaterThan(parts.body.top + 200);   // not directly under the heading
     await expect(retry).toHaveClass(/\bfocused\b/);
-    await expect.poll(() => retry.evaluate(e => { const s = getComputedStyle(e, "::before"); return `${s.backgroundColor} ${s.opacity}`; })).toBe("rgb(255, 255, 255) 1");   // DEB-11331 (FR-11): the white face, not the accent
+    await expect.poll(() => retry.evaluate(e => { const s = getComputedStyle(e, "::before"); return `${s.backgroundColor} ${s.opacity}`; })).toBe("rgb(142, 130, 255) 1");   // DEB-11505 (DEB-11467 FR-13): the colour face, not the dim accent
   });
 }
 
@@ -287,6 +287,24 @@ test.describe("Tizen Back on Who's watching? (DEB-9861, FR-67)", () => {
     await expect(page.locator("#profile-picker")).toHaveClass(/\bon\b/);
     await expect(page.locator("#shell")).not.toHaveClass(/\bon\b/);
   }
+
+  test("Sign out is red at rest and #ff6b6b with a dark label in focus, never the theme colour (DEB-11505, DEB-11467 FR-13)", async ({ page }) => {
+    await boot(page, [viewer]);
+    await expect(page.locator("#nav-home.focused")).toBeVisible();
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");   // the face is the bar's last target
+    await expect(page.locator("#nav-profile")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#profile-menu")).toHaveClass(/\bon\b/);
+    const signOut = page.locator("#profile-menu .profile-choice.danger");
+    await expect(signOut).toHaveCount(1);
+    const paint = () => signOut.evaluate(e => { const s = getComputedStyle(e); return { background: s.backgroundColor, color: s.color }; });
+    await page.waitForTimeout(350);
+    expect(await paint()).toEqual({ background: "rgba(224, 57, 58, 0.24)", color: "rgb(255, 162, 156)" });
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");   // Switch profile is focused first; Sign out is the fourth row
+    await expect(signOut).toHaveClass(/\bfocused\b/);
+    await page.waitForTimeout(350);
+    expect(await paint()).toEqual({ background: "rgb(255, 107, 107)", color: "rgb(10, 12, 19)" });
+  });
 
   async function backOnMovies(page: import("@playwright/test").Page) {
     await expect(page.locator("#profile-picker")).not.toHaveClass(/\bon\b/);

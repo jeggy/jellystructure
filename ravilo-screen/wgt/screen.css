@@ -34,8 +34,8 @@
     #idle-server { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 15px; color: rgba(255,255,255,.45); margin-top: 14px; }
     /* R269 — the receiver's one exception to no-navigation: server setup, shown only with no address stored. */
     #setup input { font-size: 26px; padding: 14px 18px; width: 480px; max-width: 80vw; border-radius: 10px; border: 2px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; text-align: center; outline: none; }
-    #setup input:focus { border-color: transparent; background: #fff; color: #0a0c13; }   /* DEB-11331 (DEB-11324 FR-4, FR-11): the white face, nothing outside it */
-    #setup button:focus { outline: none; background: #fff; color: #0a0c13; }
+    #setup input:focus { border-color: transparent; background: #8e82ff; color: #0a0c13; }   /* DEB-11331 (DEB-11324 FR-4, FR-11): the white face, nothing outside it */
+    #setup button:focus { outline: none; background: #8e82ff; color: #0a0c13; }
     #setup button { margin-top: 22px; font-size: 20px; font-weight: 700; padding: 14px 40px; border-radius: 999px; border: none; background: #3c2c8a; color: #fff; cursor: pointer; }
     #setupHint { font-size: 16px; color: rgba(255,255,255,.45); margin-top: 16px; max-width: 480px; }
     /* paused / seeked overlay */
@@ -191,7 +191,7 @@
     #shell-saved[hidden] { display: none; }
     .shell-nav .shell-target { padding: 12px 24px; border-radius: 22px; color: #AEB4CB; font-size: 30px; margin-right: 36px; }
     .shell-nav .shell-target.cur { color: #F3F4FB; font-weight: 600; }
-    .shell-nav .shell-target.focused { background: #fff; color: #0a0c13; }
+    .shell-nav .shell-target.focused { background: #8e82ff; color: #0a0c13; }
     /* DEB-9860 (FR-65) — the page the bar is over, a collection's name: Android TV's PageContextLabel (16 sp SemiBold in text-secondary) at 2 px per dp, in the
        flexible slot after the tabs so it never moves them. One line; it ends in an ellipsis before the viewer's face. */
     #shell-context { flex: 1 1 0; min-width: 0; margin-right: 36px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #AEB4CB; font-size: 32px; font-weight: 600; }
@@ -201,7 +201,7 @@
     #nav-profile::before { content: attr(data-initial); }
     #shell-body { padding: 90px 72px; }
     .shell-placeholder { font-size: 48px; font-weight: 700; display: inline-block; padding: 16px 24px; border-radius: 14px; }
-    .shell-placeholder.focused { background: #fff; color: #0a0c13; }
+    .shell-placeholder.focused { background: #8e82ff; color: #0a0c13; }
     /* DEB-4663 FR-11 — Settings: language, server, about. Margins, never flex gap (FR-13). */
     #shell-body h1 { font-size: 56px; margin: 0 0 8px; }   /* DEB-6300 (DEB-5852 FR-1): PageTitle, 28 sp */
     #shell-body h2 { font-size: 24px; font-weight: 600; letter-spacing: 2px; color: #AEB4CB; margin: 64px 0 24px; }   /* SectionHeader, 12 sp; 32 dp above, 12 dp below */
@@ -210,10 +210,10 @@
     /* DEB-11331 (DEB-11324 FR-3, FR-4, FR-11) — a chosen pill rests on the dim accent with a ✓ before the word; in focus it is the white face like every other kind. */
     .set-choice.cur { background: #3c2c8a; color: #fff; }
     .set-choice.cur::before { content: "\2713\00a0"; }
-    .set-choice.focused { background: #fff; color: #0a0c13; transform: scale(1.05); }
+    .set-choice.focused { background: #8e82ff; color: #0a0c13; transform: scale(1.05); }
     /* DEB-5632 — a playback switch: its label, and a track whose knob sits right while it is on. */
     .set-switch { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 1600px; font-size: 30px; padding: 32px 40px; margin: 0 0 16px; border-radius: 20px; background: rgba(255,255,255,.08); color: #F3F4FB; }
-    .set-switch.focused { background: #fff; color: #0a0c13; }
+    .set-switch.focused { background: #8e82ff; color: #0a0c13; }
     .set-switch.focused .set-switch-track { background: #0a0c13; }   /* the switch redrawn in faceInk: On filled with a white knob, Off outlined with a dark knob */
     .set-switch.focused:not(.on) .set-switch-track { background: transparent; box-shadow: inset 0 0 0 4px #0a0c13; }
     .set-switch.focused:not(.on) .set-switch-track::after { background: #0a0c13; }
@@ -224,7 +224,7 @@
     /* DEB-8928 (FR-5a, design round 2026-12-17-still-watching-count) — the still-watching count: one focus target shaped like the switch row, the label and
        a round − key, the number and a round + key. The ring is the ::after layer every target here uses; the key just pressed fills for 200 ms (a plain class toggle, so a cut and never a fade). */
     .set-count { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 1600px; font-size: 30px; padding: 32px 32px 32px 40px; margin: 0 0 12px; border-radius: 20px; background: rgba(255,255,255,.08); color: #F3F4FB; }
-    .set-count.focused { background: #fff; color: #0a0c13; }
+    .set-count.focused { background: #8e82ff; color: #0a0c13; }
     .set-count-step { display: flex; align-items: center; flex: none; }
     .set-count-key { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.08); color: #AEB4CB; display: flex; align-items: center; justify-content: center; }
     .set-count-key svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
@@ -262,8 +262,11 @@
     .auth-tv strong { color: #F3F4FB; margin-left: 12px; }
     .auth-button, .profile-choice { background: rgba(255,255,255,.08); color: #F3F4FB; border: 2px solid transparent; border-radius: 11px; padding: 14px 24px; font: inherit; font-size: 28px; cursor: pointer; }
     .auth-button, .profile-choice { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
-    .auth-button:focus, .profile-choice:focus, .profile-choice.focused { outline: none; border-color: transparent; background: #fff; color: #0a0c13; transform: scale(1.05); }
+    .auth-button:focus, .profile-choice:focus, .profile-choice.focused { outline: none; border-color: transparent; background: #8e82ff; color: #0a0c13; transform: scale(1.05); }
     #profile-menu .profile-choice:focus, #profile-menu .profile-choice.focused { transform: none; }   /* a list row fills its column and does not grow */
+    /* DEB-11505 (DEB-11467 FR-13, FR-11): Sign out never takes the theme colour - red at 24 % with a #ffa29c label at rest, #ff6b6b with the dark label in focus. */
+    .profile-choice.danger { background: rgba(224,57,58,.24); color: #ffa29c; }
+    .profile-choice.danger:focus, .profile-choice.danger.focused { background: #ff6b6b; color: #0a0c13; }
     #signin-password-instead { margin-top: 30px; }
     #signin-wrong-server { margin-top: 40px; }
     #signin-server { color: #AEB4CB; font-size: 22px; margin-top: 10px; }
@@ -274,8 +277,8 @@
     #signin-code-only-button { margin-top: 24px; }
     #signin-form label { display: block; margin: 18px 0 7px; font-size: 18px; }
     #signin-form input { box-sizing: border-box; width: 100%; padding: 14px 18px; font: inherit; font-size: 24px; border: 2px solid rgba(255,255,255,.2); border-radius: 10px; color: #F3F4FB; background: rgba(255,255,255,.07); }
-    #signin-form input:focus { outline: none; border-color: transparent; background: #fff; color: #0a0c13; caret-color: #3c2c8a; }
-    #signin-form input:focus::-webkit-input-placeholder { color: rgba(10,12,19,.6); }
+    #signin-form input:focus { outline: none; border-color: transparent; background: #8e82ff; color: #0a0c13; caret-color: #0a0c13; }
+    #signin-form input:focus::-webkit-input-placeholder { color: #0a0c13; }
     .auth-actions { display: flex; justify-content: center; margin-top: 24px; }
     .auth-actions button + button { margin-left: 14px; }
     .profile-choices { display: flex; justify-content: center; flex-wrap: wrap; }
@@ -344,7 +347,7 @@
     .tl-hdr { position: relative; display: flex; align-items: center; height: 64px; white-space: nowrap; }
     #shell-body .tl-hdr h1 { margin: 0 40px 0 0; font-size: 56px; line-height: 64px; font-weight: 700; letter-spacing: -1.2px; color: #F3F4FB; }
     .tl-chip { transition: transform .15s cubic-bezier(.22,.61,.36,1); display: flex; align-items: center; box-sizing: border-box; height: 64px; padding: 0 24px 0 28px; margin-right: 20px; border-radius: 36px; background: #202431; color: #AEB4CB; font-size: 28px; }
-    .tl-chip.focused { background: #fff; color: #0a0c13; transform: scale(1.05); }   /* DEB-11331 (FR-3, FR-11): the white face, 1.05, nothing outside it */
+    .tl-chip.focused { background: #8e82ff; color: #0a0c13; transform: scale(1.05); }   /* DEB-11331 (FR-3, FR-11): the white face, 1.05, nothing outside it */
     .tl-chip.picked { color: #F3F4FB; padding-left: 12px; }
     .tl-chip.picked.focused { color: #0a0c13; }
     .tl-clear { padding: 0 28px 0 22px; }
@@ -376,9 +379,9 @@
     .tl-pick .tl-pick-row b { flex: 1; overflow: hidden; font-size: 30px; line-height: 38px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
     .tl-pick .tl-pick-row.on b { font-weight: 600; }
     .tl-pick .tl-pick-row small { margin-left: 20px; font-size: 24px; line-height: 32px; color: #AEB4CB; white-space: nowrap; }
-    .tl-list .opt.focused, .tl-pick .tl-pick-row.focused { background: #F3F4FB; color: #0a0c13; }
+    .tl-list .opt.focused, .tl-pick .tl-pick-row.focused { background: #8e82ff; color: #0a0c13; }
     .tl-list .opt.focused .mk, .tl-pick .tl-pick-row.focused .mk { color: #0a0c13; }
-    .tl-list .opt.focused .tl-sample, .tl-pick .tl-pick-row.focused small { color: #0a0c13; opacity: .72; }
+    .tl-list .opt.focused .tl-sample, .tl-pick .tl-pick-row.focused small { color: #0a0c13; }
     #shell-body .home-heading { margin: 0 0 20px; font-size: 32px; line-height: 40px; font-weight: 650; color: #F3F4FB; }   /* the id keeps Settings' `#shell-body h2` from winning */
     /* DEB-5487 FR-39/FR-41 — the page and its rails move by transform (opacity and transform only, FR-14), never by scrolling.
        A rail clips edge to edge and leaves 40 px round a tile (Android TV's row padding) for the grown tile and its ring; the
@@ -393,7 +396,7 @@
     .rail-track > * + * { margin-left: 32px; }
     .home-tile, .home-channel, .detail-ep { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
     .home-tile.focused, .detail-ep.focused { transform: scale(1.1); }
-    .home-channel.focused { background: #fff !important; color: #0a0c13; transform: scale(1.05); }   /* DEB-11331 (FR-5, FR-11): the channel card is the white face, its name and logo re-inked, and grows as a control; DEB-11565: !important because a brand colour is an inline style */
+    .home-channel.focused { background: #8e82ff !important; color: #0a0c13; transform: scale(1.05); }   /* DEB-11331 (FR-5, FR-11): the channel card is the white face, its name and logo re-inked, and grows as a control; DEB-11565: !important because a brand colour is an inline style */
     .home-channel.focused img { -webkit-filter: brightness(0); filter: brightness(0); }
     .home-channel { box-sizing: border-box; flex: 0 0 448px; height: 188px; border-radius: 26px; background: #202431; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 36px; }
     .home-channel img { max-width: 80%; max-height: 112px; object-fit: contain; }
@@ -413,7 +416,7 @@
     .tile-square .tile-see-all { height: 360px; }
     .see-all-arrow { font-size: 52px; font-weight: 600; color: #7b6ef0; }
     .see-all-label { margin-top: 12px; font-size: 28px; font-weight: 600; }
-    .home-tile.focused .tile-see-all { background: #fff; }   /* DEB-11331 (FR-7, FR-11): the See-all tile is not a picture; it takes the white face and grows 1.10 with its row */
+    .home-tile.focused .tile-see-all { background: #8e82ff; }   /* DEB-11331 (FR-7, FR-11): the See-all tile is not a picture; it takes the white face and grows 1.10 with its row */
     .home-tile.focused .see-all-arrow, .home-tile.focused .see-all-label { color: #0a0c13; }
     /* DEB-5693 (FR-62) — no art, or art that failed: the title's first two letters over a gradient from its own colour. */
     .tile-letters { width: 100%; height: 100%; line-height: 464px; text-align: center; font-size: 64px; font-weight: 700; color: rgba(255,255,255,.7); }
@@ -442,7 +445,7 @@
     #nav-profile::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 6px #8e82ff;
       transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
     .detail-btn { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
-    .detail-btn::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit; background: #fff; opacity: 0;
+    .detail-btn::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit; background: #8e82ff; opacity: 0;
       transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
     .detail-btn.focused::before, #nav-profile.focused::after { opacity: 1; }
     .home-tile.focused .tile-frame::after, .detail-ep.focused::after, .detail-face.focused::after { opacity: 1; }
@@ -534,7 +537,7 @@
     .detail-ep-toggle { box-sizing: border-box; flex: 0 0 640px; min-width: 0; padding: 12px 20px; border-radius: 20px; background: rgba(255,255,255,.12); font-size: 28px; font-weight: 650; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .detail-ep-toggle.on { color: #3fb6f5; }
     .detail-ep-toggle.on.focused { color: #0a0c13; }
-    .detail-ep-toggle.focused { background: #fff; color: #0a0c13; }   /* DEB-11331 (FR-11): the white face; it does not grow, its neighbours abut */
+    .detail-ep-toggle.focused { background: #8e82ff; color: #0a0c13; }   /* DEB-11331 (FR-11): the white face; it does not grow, its neighbours abut */
     /* DEB-5631 (FR-7 amended) — the cast row: Android TV's CastCircle in DOM. The photo's holder is a .tile-art (FR-42's image cap counts
        it); the initials sit under it, so a person with no photo, or an image that fails, shows them on the plain circle. */
     .detail-cast { position: relative; z-index: 1; margin-top: 30px; }
@@ -584,7 +587,7 @@
     .person-more, .person-close { flex: none; box-sizing: border-box; border-radius: 26px; background: rgba(255,255,255,.12); color: #F3F4FB; font-family: "Sora", system-ui, sans-serif; font-weight: 600; white-space: nowrap; }
     .person-more { height: 44px; line-height: 44px; padding: 0 20px; font-size: 20px; margin-right: 22px; border-radius: 22px; }
     .person-more::after { content: ""; display: inline-block; width: 0; height: 0; margin-left: 10px; vertical-align: middle; border-style: solid; border-width: 7px 5px 0 5px; border-color: currentColor transparent transparent transparent; opacity: .6; }   /* the round's small ▾, drawn: Sora has no U+25BE (DEB-7508) */
-    .person-more.focused, .person-close.focused { background: #fff; color: #0a0c13; }   /* DEB-11331 (FR-11): the white face, nothing outside it */
+    .person-more.focused, .person-close.focused { background: #8e82ff; color: #0a0c13; }   /* DEB-11331 (FR-11): the white face, nothing outside it */
     .person-scrim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #05060a; }
     .person-panel { box-sizing: border-box; display: flex; width: 1560px; max-height: 920px; padding: 44px 48px; border-radius: 24px; background: #0e111b; border: 1px solid rgba(255,255,255,.12); }
     .person-panel-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
@@ -606,8 +609,8 @@
     .browse-grid .browse-gap { flex: 0 0 100%; margin: 0; }
     /* DEB-4662 FR-8 — the search field is a real input; the results reuse the browse grid. */
     .search-field { box-sizing: border-box; display: block; width: 100%; margin-top: 18px; height: 120px; padding: 0 48px; font: inherit; font-size: 32px; color: #F3F4FB; background: rgba(255,255,255,.08); border: 2px solid transparent; border-radius: 28px; outline: none; }
-    .search-field.focused { background: #fff; color: #0a0c13; caret-color: #3c2c8a; }   /* DEB-11331 (FR-4, FR-11): the white face, the placeholder at 60 %, a dim-accent caret */
-    .search-field.focused::-webkit-input-placeholder { color: rgba(10,12,19,.6); }
+    .search-field.focused { background: #8e82ff; color: #0a0c13; caret-color: #0a0c13; }   /* DEB-11331 (FR-4, FR-11): the white face, the placeholder at 60 %, a dim-accent caret */
+    .search-field.focused::-webkit-input-placeholder { color: #0a0c13; }
     .search-hint { color: #AEB4CB; font-size: 32px; }
 
     /* DEB-4893 (DEB-4889 FR-19) — a title's page shows its audio and subtitle languages as flags: Android TV's
@@ -703,7 +706,7 @@
        move (176 ms) on an ease-out, and is a cut where the viewer asks for less motion. */
     .detail-tab-bar { position: absolute; left: 0; bottom: 8px; width: 88px; height: 6px; border-radius: 3px; background: #7b6ef0; transition: transform .176s cubic-bezier(.33,1,.68,1); }
     @media (prefers-reduced-motion: reduce) { .detail-tab-bar { transition: none; } }   /* after the rule it undoes: equal specificity, so the later wins */
-    .detail-tab.focused { background: #fff; color: #0a0c13; }
+    .detail-tab.focused { background: #8e82ff; color: #0a0c13; }
     /* DEB-10861 (FR-27) — the first tab of a series of two or more seasons names the shown season and says it opens a list: a ▾ drawn at the word's size. */
     .detail-tab.season::after { content: ""; display: inline-block; width: 0; height: 0; margin-left: 14px; vertical-align: middle; border-style: solid; border-width: 9px 7px 0 7px; border-color: currentColor transparent transparent transparent; opacity: .7; }
     /* The open tab's content is clipped to the screen's width so a layer sliding in from 120 px never widens the page, and keeps 40 px round it for a grown
@@ -719,9 +722,9 @@
     .pop-check { flex: none; width: 44px; color: #2dd49a; }
     .pop-name { flex: 1 1 auto; }
     .pop-count { flex: none; margin-left: 32px; font-size: 26px; font-weight: 500; color: #AEB4CB; }
-    .detail-pop-row.focused { background: #fff; color: #0a0c13; }
+    .detail-pop-row.focused { background: #8e82ff; color: #0a0c13; }
     .detail-pop-row.focused .pop-check { color: #0a0c13; }
-    .detail-pop-row.focused .pop-count { color: #2a2f3d; }
+    .detail-pop-row.focused .pop-count { color: #0a0c13; }
     /* FR-7 — the Coming card ends its season's row: text, not a target, in the cards' own size. */
     .detail-coming { box-sizing: border-box; flex: 0 0 640px; min-width: 0; height: 360px; padding: 36px; border-radius: 24px; border: 2px solid rgba(255,255,255,.18); background: #141721; display: flex; flex-direction: column; justify-content: center; }
     .detail-coming-spacer { box-sizing: border-box; flex: 0 0 640px; min-width: 0; height: 1px; }

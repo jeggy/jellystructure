@@ -602,17 +602,17 @@ test.describe("Tizen the focus ring is Android TV's and moves by opacity only (D
     expect((await ring(page, "#home-row-0-tile-0 .tile-frame")).opacity).toBe("0");
   });
 
-  test("a channel button is the white face with a dark name and no ring, grown 1.05 (DEB-11331, FR-5, FR-11)", async ({ page }) => {
+  test("a channel button is the colour face with a dark name and no ring, grown 1.05 (DEB-11331, FR-5, FR-11)", async ({ page }) => {
     await boot(page, homeFeed);
     const channel = page.locator("#home-channel-0");
     for (let i = 0; i < 5 && !(await channel.getAttribute("class"))!.includes("focused"); i++) await page.keyboard.press("ArrowDown");
     await expect(channel).toHaveClass(/focused/);
     await page.waitForTimeout(350);
     const look = await channel.evaluate(e => { const s = getComputedStyle(e); return { background: s.backgroundColor, color: s.color, transform: s.transform, after: getComputedStyle(e, "::after").content }; });
-    expect(look).toEqual({ background: "rgb(255, 255, 255)", color: "rgb(10, 12, 19)", transform: "matrix(1.05, 0, 0, 1.05, 0, 0)", after: "none" });
+    expect(look).toEqual({ background: "rgb(142, 130, 255)", color: "rgb(10, 12, 19)", transform: "matrix(1.05, 0, 0, 1.05, 0, 0)", after: "none" });
   });
 
-  test("a channel card with a brand colour still turns white when focused, and shows it unfocused (DEB-11565, DEB-11331 FR-5)", async ({ page }) => {
+  test("a channel card with a brand colour still turns the colour face when focused, and shows it unfocused (DEB-11565, DEB-11331 FR-5)", async ({ page }) => {
     const gradient = "linear-gradient(135deg, #c2185b, #4a148c)";
     await boot(page, { ...homeFeed, channels: [
       { id: "forest", name: "Forest Stories", logo_url: "/api/tv/image/forest-logo", style: "TEXT", brand_color: gradient },
@@ -623,12 +623,12 @@ test.describe("Tizen the focus ring is Android TV's and moves by opacity only (D
     await expect(first).toHaveClass(/focused/);
     await page.waitForTimeout(350);
     const paint = (l: typeof first) => l.evaluate(e => { const s = getComputedStyle(e); return { color: s.backgroundColor, image: s.backgroundImage }; });
-    expect(await paint(first)).toEqual({ color: "rgb(255, 255, 255)", image: "none" });
+    expect(await paint(first)).toEqual({ color: "rgb(142, 130, 255)", image: "none" });
     expect(await paint(second)).toEqual({ color: "rgb(18, 52, 86)", image: "none" });
     await page.keyboard.press("ArrowRight");
     await expect(second).toHaveClass(/focused/);
     await page.waitForTimeout(350);
-    expect(await paint(second)).toEqual({ color: "rgb(255, 255, 255)", image: "none" });
+    expect(await paint(second)).toEqual({ color: "rgb(142, 130, 255)", image: "none" });
     expect((await paint(first)).image).toContain("linear-gradient");
   });
 });
