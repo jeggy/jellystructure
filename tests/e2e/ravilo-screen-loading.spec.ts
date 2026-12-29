@@ -281,7 +281,8 @@ test.describe("DEB-4893 — a title's page (FR-20)", () => {
     await page.keyboard.press("Enter");                                  // chosen: the panel closes and the server's answer redraws the page
     await expect(page.locator("#detail-more")).toHaveClass(/focused/);
     await expect(page.locator(".detail-more-panel")).toHaveCount(0);
-    expect((await animationOf(page.locator("#shell-body .detail"))).name).toBe("none");
+    // Two redraws now (the panel closing, then the server's answer): sample the page once it has settled, since a node read mid-redraw has no style.
+    await expect.poll(async () => (await animationOf(page.locator("#shell-body .detail")).catch(() => ({ name: "" }))).name).toBe("none");
   });
 
   test("a series gets the same skeleton, with no episode strip", async ({ page }) => {
