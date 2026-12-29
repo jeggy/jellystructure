@@ -37,12 +37,9 @@ for (const theme of ["light", "dark"] as const) {
     for (const how of ["click", "hover"] as const) {
       await field.click();
       if (how === "hover") await field.hover();
-      const s = await field.evaluate((el) => {
-        const c = getComputedStyle(el);
-        return { border: c.borderTopColor, shadow: c.boxShadow };
-      });
-      expect(s.border).toBe(hi);
-      expect(s.shadow).toBe(`${hi} 0px 0px 0px 1px`);
+      // .input transitions border-color and box-shadow over .2s, so read them with a retrying assertion.
+      await expect(field).toHaveCSS("border-top-color", hi);
+      await expect(field).toHaveCSS("box-shadow", `${hi} 0px 0px 0px 1px`);
     }
   });
 }
