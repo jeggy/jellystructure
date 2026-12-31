@@ -51,16 +51,13 @@ async function login(page: Page) {
 async function stubServer(page: Page) {
   const seen = { proposals: [] as any[], applied: [] as any[] };
   let state = "waiting";
-  await page.route(/\/api\/dashboard$/, async (route) => {
-    const r = await route.fetch();
-    const dto = await r.json();
-    dto.rows = [
-      { id: "extras_arrange", domain: "films", severity: "warning", label: "2 videos look like extras that Jellyfin can't see · 1 title", sentence: "", count: 2, unit: "video", fix: "here", action: "Show the videos", opens: "arrange_extras" },
-      ...(dto.rows ?? []),
-    ];
-    dto.built = true;
-    await route.fulfill({ response: r, json: dto });
-  });
+  // The whole overview is answered here: the e2e stack's Jellyfin is a mock, and the page draws one line for an unreachable Jellyfin instead of its rows.
+  await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill({
+    json: {
+      headline: {}, domains: [], jellyfin_reachable: true, built: true, first_run: false,
+      rows: [{ id: "extras_arrange", domain: "films", severity: "warning", label: "2 videos look like extras that Jellyfin can't see · 1 title", sentence: "", count: 2, unit: "video", fix: "here", action: "Show the videos", opens: "arrange_extras" }],
+    },
+  }));
   await page.route(/\/api\/extras-arrange$/, (route) => route.fulfill({ json: FINDING(state) }));
   await page.route(/\/api\/extras-arrange\/proposal$/, async (route) => {
     const req = route.request().postDataJSON();
