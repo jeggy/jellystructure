@@ -345,6 +345,13 @@ music-video, home-video and series libraries. Finding is read-only: it lists, an
     less dismissed files.
   - **The titles count** is the findings with at least one counted file.
 
+*Amended 2026-12-31 (DEB-11529, the build of FR-11 and FR-13):* five details the build settled.
+- **The extras word list also holds *soundcheck*** (kind *Extra*), since acceptance 7's artist folder holds a `Soundcheck.mkv` and no other word would pick it. It is the one constant.
+- **A series candidate with no other signal carries `not_an_episode`**, so every finding says why it was picked.
+- **Dismissals are kept in a file beside the config** (`extras-dismissed.json`, path → size), not in a table: a table is a schema migration, and the finder needs none.
+- **Where the finder runs:** at the end of every Library run, and on `POST /api/extras-arrange/scan`. Its last answer is kept beside the config too, so the Dashboard row survives a restart.
+- **Series extras go under the series folder** (`<series>/<kind folder>/`), never a season's.
+
 ### FR-12 — The proposal: where each file would go
 
 The overview lists each finding's title, and under it each candidate file. A candidate's row shows:
@@ -478,6 +485,12 @@ For each title, in order, stopping that title at the first failure and saying wh
    `before_snapshot` as in FR-316-9. The history trim never deletes it (FR-316-10).
    - The title's History offers **Undo**: it renames each file back while every new path is unchanged and every old
      path is free, then repeats steps 4 to 6 the other way.
+*Amended 2026-12-31 (DEB-11529):*
+- **A file that is a torrent's own content path in the library is refused** (*"A torrent seeds this file in the library itself"*), not repointed. Apply renames the file, and qBittorrent's client has no file rename; pointing a torrent at a folder only works when the name stays. A hard-linked seeder, which is how cross-seed keeps one, is untouched as in FR-316-4 step 3.
+- **A refused row is left where it is and not dismissed;** the title's other rows are applied. A title with no row left to move is not applied.
+- **A main title that needs a folder of its own moves first, through `LooseFilmsService.moveIntoOwnFolder`** (the phase-316 plan and mover, with the film's own images and NFO and no other title's video). If the extras then fail to rename, the title is `partial`: its main title is in its folder, the extras are where they were, and Apply can be pressed again.
+- **The routes** are under `/api/extras-arrange`: `GET` (last finding), `POST /scan`, `POST /proposal` and `POST /apply` (a title's key, the title picked when it names none, each row's `becomes`/`kind`/`name`), `POST /dismiss`, `POST /check` and `POST /undo` (a `moved_into_extras` history id).
+
 8. **Nothing outside the library is told** except Jellyfin, qBittorrent and Radarr/Sonarr as above. A library folder
    that another service also shows (a synced or shared folder) catches up through that service's own scan.
    jellystructure runs no other service's command.
