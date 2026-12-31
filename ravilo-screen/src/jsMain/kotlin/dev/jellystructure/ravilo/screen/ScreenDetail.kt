@@ -1110,7 +1110,7 @@ internal class ScreenDetail(
             tile.setAttribute("data-episode-id", episode.id)
             tile.setAttribute("data-twin", "detail-ep-toggle-$index")
             val art = node("div", "detail-ep-art")
-            episode.stillUrl?.let(::image)?.let { art.appendChild(it) }
+            episode.stillUrl?.let(::image)?.let { ScreenPictureEdge.watch(it); art.appendChild(it) }   // DEB-11707: a light still takes the deeper focus line
             val state = overlay[episode.id]
             if (state?.played == true) art.appendChild(label("span", "detail-ep-check", "✓"))
             else if (state != null && state.resumeMs > 0) {

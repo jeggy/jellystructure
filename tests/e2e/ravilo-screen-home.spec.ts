@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { deflateSync } from "node:zlib";
 import { fakeAvPlayInitScript } from "./helpers/screen-cast";
 
 const SCREEN_URL = process.env.RAVILO_SCREEN_CAST_URL ?? "http://localhost:8092";
@@ -1602,4 +1603,83 @@ test("Tizen every slide holds Android TV's floor under its copy (DEB-10796, FR-7
     expect(slide.kids.indexOf("hero-floor")).toBeLessThan(slide.kids.indexOf("hero-copy"));
     expect(slide.image).toContain("linear-gradient(0deg, rgb(10, 12, 19) 0%, rgba(10, 12, 19, 0.6) 45%, rgba(10, 12, 19, 0) 100%)");
   }
+});
+
+// DEB-11707 (DEB-11324, FR-7, Samsung bullet) — on light artwork a tile's focus line takes aurora's ringDeep, #6b5cff, by one class; a picture whose canvas read is
+// refused (the server sends no CORS headers on the image) keeps the shipped #8e82ff and raises no error. The pictures come from another origin than the app here, as on a TV.
+test.describe("Tizen a light poster's focus line is the deeper shade, a dark one's and a refused read's are not (DEB-11707, FR-7)", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  // A solid-colour PNG, built here so the fixtures need no files: signature, IHDR, one zlib'd scanline per row, IEND.
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc32 = (bytes: Buffer) => { let c = 0xffffffff; for (const b of bytes) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const solidPng = (r: number, g: number, b: number, side = 32) => {
+    const header = Buffer.alloc(13); header.writeUInt32BE(side, 0); header.writeUInt32BE(side, 4); header[8] = 8; header[9] = 2;
+    const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: side }, () => [r, g, b]).flat())]);
+    const raw = Buffer.concat(Array.from({ length: side }, () => row));
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  };
+
+  const SHIPPED = "rgb(142, 130, 255) 0px 0px 0px 6px inset";
+  const DEEP = "rgb(107, 92, 255) 0px 0px 0px 6px inset";
+  const shadowOf = (page: Page, id: string) => page.locator(`#${id} .tile-frame`).evaluate(e => getComputedStyle(e, "::after").boxShadow);
+
+  const feed = (ids: string[]) => ({
+    heroes: homeFeed.heroes, channels: [],
+    rows: [{ id: "row-0", title: "Shelf 0", kind: "CUSTOM", items: ids.map(id => card(id, `Story ${id}`)) }],
+    tile_shape: "POSTER", hero_height_pct: 48, focus_detail: "none",
+  });
+
+  const pictures = async (page: Page) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const colours: Record<string, Buffer> = { light: solidPng(0xeb, 0xe7, 0xdd), dark: solidPng(0x10, 0x10, 0x14), refused: solidPng(0xeb, 0xe7, 0xdd) };
+    await page.route("**/api/tv/image/**", route => {
+      const name = /image\/(light|dark|refused)-/.exec(route.request().url())?.[1] ?? "dark";
+      // `refused` is the light picture the server admits another origin to: the tile still shows it (an <img> needs no CORS), the anonymous read the probe asks for is
+      // blocked by the browser. (route.fulfill adds a permissive header itself to a request that carries an Origin, unless it is given one.)
+      const headers = { "access-control-allow-origin": name === "refused" ? "http://elsewhere.invalid" : "*" };
+      return route.fulfill({ status: 200, contentType: "image/png", headers, body: colours[name] });
+    });
+    return errors;
+  };
+
+  test("a near-white poster gets the deep line, a near-black one and a refused read keep the ring, and nothing throws", async ({ page }) => {
+    const errors = await pictures(page);
+    await boot(page, feed(["light", "dark", "refused"]));
+    await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/ring-deep/);   // the read lands after the picture loads, before any key
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    expect(await shadowOf(page, "home-row-0-tile-0")).toBe(DEEP);
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#home-row-0-tile-1")).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    await expect(page.locator("#home-row-0-tile-1")).not.toHaveClass(/ring-deep/);
+    expect(await shadowOf(page, "home-row-0-tile-1")).toBe(SHIPPED);
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#home-row-0-tile-2")).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    await expect(page.locator("#home-row-0-tile-2 img")).toHaveJSProperty("complete", true);   // the refused one still shows its picture
+    await expect(page.locator("#home-row-0-tile-2")).not.toHaveClass(/ring-deep/);
+    expect(await shadowOf(page, "home-row-0-tile-2")).toBe(SHIPPED);
+    expect(errors).toEqual([]);
+  });
+
+  test("the shipped ring is the whole look when no read is allowed: every picture refused, every tile on #8e82ff", async ({ page }) => {
+    const errors = await pictures(page);
+    await boot(page, feed(["refused", "refused-b"]));
+    await expect(page.locator("#home-row-0-tile-1 img")).toHaveJSProperty("complete", true);
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(350);
+    await expect(page.locator("#shell-body .ring-deep")).toHaveCount(0);
+    expect(await shadowOf(page, "home-row-0-tile-0")).toBe(SHIPPED);
+    expect(errors).toEqual([]);
+  });
 });

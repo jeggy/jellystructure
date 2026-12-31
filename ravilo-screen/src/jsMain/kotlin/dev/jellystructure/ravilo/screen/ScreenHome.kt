@@ -151,6 +151,7 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
             if (holder in selected) {
                 if (holder.firstChild == null) holder.getAttribute("data-art-url")?.let(::image)?.let { img ->
                     img.addEventListener("error", { failed(holder) })
+                    ScreenPictureEdge.watch(img)   // DEB-11707: light art takes the deeper focus line
                     holder.appendChild(ScreenSkeleton.fadeOnLoad(img))
                 }
             } else if (holder.firstChild != null) {
