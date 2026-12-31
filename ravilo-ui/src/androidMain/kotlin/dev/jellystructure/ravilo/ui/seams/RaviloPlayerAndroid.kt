@@ -402,6 +402,14 @@ actual class RaviloPlayer actual constructor() {
                 android.os.Handler(failed.applicationLooper).post { restartPreferringExtensions(failed) }
                 return
             }
+            // R379 (FR-R379-2b, DEB-11765) — the audio output refused the track (a passthrough the TV rejects): the same
+            // one rebuild, but no decoder failed, so nothing is recorded for the process.
+            if (!preferExtensions && isAudioSinkFailure(error)) {
+                preferExtensions = true
+                android.util.Log.i("R291", "audio sink failure (${error.cause?.javaClass?.simpleName}): rebuilding once with FFmpeg preferred")
+                android.os.Handler(failed.applicationLooper).post { restartPreferringExtensions(failed) }
+                return
+            }
             _playbackFailed = true
         }
         /** DEB-9198 (FR-R379-2) — when the platform decoder that failed was an audio one, remember it for its track's own mime. */
