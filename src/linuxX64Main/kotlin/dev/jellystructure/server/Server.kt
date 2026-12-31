@@ -30,6 +30,7 @@ import dev.jellystructure.server.routes.fileFixRoutes
 import dev.jellystructure.server.routes.processingRoutes
 import dev.jellystructure.server.routes.jellyfinCollectionsRoutes
 import dev.jellystructure.server.routes.looseFilmRoutes
+import dev.jellystructure.server.routes.extrasArrangeRoutes
 import dev.jellystructure.server.routes.playbackSessionRoutes
 import dev.jellystructure.server.routes.supportRoutes
 import dev.jellystructure.server.routes.samsungTvRoutes
@@ -746,6 +747,7 @@ fun startServer(
                 seedingRoutes(mediaStore, mediaHistory, seedingSnapshot, configStore, appScope)   // Phase 315 — FR-315-4
                 dev.jellystructure.filefix.FileFixService.current?.let { fileFixRoutes(it, appScope) }   // Phase 314
                 looseFilms?.let { looseFilmRoutes(it, appScope) }   // Phase 316 — FR-316-3/-4
+                dev.jellystructure.media.ExtrasArrangeService.current?.let { extrasArrangeRoutes(it, appScope) }   // DEB-11529 — Arrange extras
                 segmentRoutes(mediaStore, mediaSegmentStore, configStore, fingerprintService, appScope, jellyfinClient, mediaJobQueue, mediaHistory)
                 metadataRoutes(mediaStore, jsTagStore, logoDownloader, seedingSnapshot, configStore, musicPipeline?.let { dev.jellystructure.music.MusicJsTagService(it.store, jsTagStore, it.audiobooks?.store) }, imageProxyService,
                     lidarrTags = musicPipeline?.let { mp -> dev.jellystructure.music.MusicLidarrTags(mp.store, configStore, jsTagStore, read = { url, key -> lidarrClient?.trackFilePaths(url, key) }) },

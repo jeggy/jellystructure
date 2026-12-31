@@ -265,6 +265,8 @@ suspend fun runPipeline(
         // FR-3.3 — a run of whole-library features alone looked at nothing: no Scan finished, no library refresh (the music steps tell Jellyfin themselves).
         if (!discover) return
         deps.processingRuns?.record(ProcessingFeatures.FIND)
+        // DEB-11529 (a-title-shows-its-extras FR-11) — the Library run finds the videos that look like extras; read-only, and a failure never fails the run.
+        if (target is RunTarget.Library) ExtrasArrangeService.current?.let { svc -> if (svc.beginScan()) runCatching { svc.scan() } }
         val cfg = configStore.current
         if (cfg.apiKeys.jellyfinUrl.isNotBlank() && cfg.apiKeys.jellyfinToken.isNotBlank()) {
             jellyfinClient.triggerLibraryRefresh(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken)

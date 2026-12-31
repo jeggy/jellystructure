@@ -238,6 +238,40 @@ class LooseFilmsService(
         )
     }
 
+    /**
+     * DEB-11529 (a-title-shows-its-extras FR-13 step 3) — a film whose video shares its folder with other titles' videos moves into a folder
+     * of its own, `<its folder>/<folderName>/`, by this mover and no other: the same plan, ports, Radarr rule (`moveFiles=false`), watch
+     * data, id re-binding and history entry as a loose film's move. Other videos in the folder are never part of the plan. The film's own
+     * `<basename>-poster.jpg` and friends take the folder names, as FR-316-4 step 2 says.
+     */
+    suspend fun moveIntoOwnFolder(videoPath: String, folderName: String, item: MediaItem?): LooseFilm {
+        val cfg = configStore.current
+        val dir = videoPath.substringBeforeLast('/')
+        val video = videoPath.substringAfterLast('/')
+        val names = listNames(dir).filter { !it.startsWith(".") }
+        val (title, year) = titleAndYear(item, video)
+        val base = LooseFilm(
+            key = videoPath, root = dir, mediaId = item?.id, title = title, year = year, jellyfinId = item?.jellyfinId, video = video,
+            sizeBytes = SystemFileSystem.metadataOrNull(Path(videoPath))?.size ?: 0L,
+            files = planOwnFolderMove(video, names), targetFolder = "$dir/$folderName",
+        )
+        val film = attachRadarr(attachTorrents(listOf(base), cfg), cfg, item?.let { mapOf(videoPath to it) } ?: emptyMap()).first()
+        val moved = LooseFilmMover(Ports(cfg, "${configDir()}/backups/extras-arrange/${nowEpochSec()}")).move(film)
+        Logger.info("Arrange extras: ${film.title} into its own folder → ${moved.state}${moved.error?.let { " ($it)" } ?: ""} (DEB-11529)", "media")
+        return moved
+    }
+
+    /** DEB-11529 (FR-12) — does a torrent seed [path] through the library file itself? Moving that file would break the torrent. */
+    suspend fun torrentSeedsLibraryPath(path: String): Boolean {
+        val cfg = configStore.current
+        val film = LooseFilm(key = path, root = path.substringBeforeLast('/'), title = "", video = path.substringAfterLast('/'), targetFolder = path.substringBeforeLast('/'))
+        return attachTorrents(listOf(film), cfg).first().torrents.any { it.seedsLibraryPath }
+    }
+
+    /** DEB-11529 — the library mapping's view of a local path, and back; the arr, Jellyfin and qBittorrent each see the library by their own paths. */
+    fun jellyfinView(local: String): String = toJellyfinView(local, configStore.current)
+    fun localView(jellyfin: String): String = fromJellyfinView(jellyfin, configStore.current)
+
     /** DEB-2051 (FR-5) — where Jellyfin has [item] right now, in the backend's view; null when it cannot be asked. */
     suspend fun jellyfinPathOf(item: MediaItem): String? {
         val cfg = configStore.current

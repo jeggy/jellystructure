@@ -172,6 +172,14 @@ fun planLooseFilm(video: String, rootEntries: Collection<String>, rootImages: Co
 }
 
 /**
+ * DEB-11529 (a-title-shows-its-extras FR-13 step 3) — the plan of a film that moves into a folder of its own out of a folder it shares
+ * with other titles: FR-316-4 step 2's plan with every other video left out of it, since another title's video is never part of this
+ * one's move.
+ */
+fun planOwnFolderMove(video: String, folderEntries: Collection<String>): List<LooseFile> =
+    planLooseFilm(video, folderEntries.filter { it == video || !isVideoFile(it) }, emptyList())
+
+/**
  * FR-316-3 (dev review 3) — does folder-named root image [image] belong to a film? Its `.src` equals one of the film's
  * recorded sources, or its bytes equal one of the film's own images ([sameBytesAsOwn]).
  */

@@ -181,6 +181,8 @@ class DashboardService(
         rows += runCatching { dev.jellystructure.torrent.seedingDashboardRows() }.getOrDefault(emptyList())
         // Phase 316 (FR-316-3) — films loose in a library root: their artwork becomes the library's.
         runCatching { looseFilmsDashboardRow(dev.jellystructure.media.LooseFilmsService.current) }.getOrNull()?.let { rows += it }
+        // DEB-11529 (a-title-shows-its-extras FR-11) — videos that look like extras where Jellyfin does not look.
+        runCatching { dev.jellystructure.media.ExtrasArrangeService.current?.dashboardRow() }.getOrNull()?.let { rows += it }
 
         // Phase 314 (FR-314-11) — files a kind would fix while it is off, and files that couldn't be fixed.
         rows += runCatching { dev.jellystructure.filefix.FileFixService.current?.dashboardRows().orEmpty() }.getOrDefault(emptyList())

@@ -422,6 +422,8 @@ fun main(): Unit = runBlocking {
     val filmAssets = dev.jellystructure.media.FilmAssets(mediaStore, artworkDownloader) { configStore.current }
     // Phase 316 — films with no folder of their own: the Dashboard warning and the owner's Apply.
     val looseFilms = dev.jellystructure.media.LooseFilmsService(configStore, mediaStore, jellyfinClient, arrClient, qbClient, seedingSnapshot, mediaHistory, db, filmAssets)
+    // DEB-11529 (a-title-shows-its-extras FR-11–FR-13) — Arrange extras; the Library run's finder, the Dashboard row and the routes find it by `current`.
+    dev.jellystructure.media.ExtrasArrangeService(configStore, mediaStore, looseFilms, jellyfinClient, arrClient, mediaHistory, db)
     dev.jellystructure.media.FileDamage.service = fileIntegrity
     dev.jellystructure.media.TimelineHolesFlags.service = fileIntegrity.timeline   // DEB-3637
     // Phase 255 — a track that stops before the file does: the tail probe, its table, and the two Triage types.
