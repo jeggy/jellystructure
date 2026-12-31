@@ -130,6 +130,40 @@ data class ProbeDiagnosis(
     val managed: Boolean = false,
 )
 
+private const val DIAGNOSE_LOG_MARK = "@@ffprobe-log@@"
+
+/**
+ * DEB-11736 (FR-4) — the diagnosis from ffprobe's [stdout] (the JSON) and its [log] (stderr). A stdout that
+ * parses wins whatever the log says: a readable file is `OK`, or `NO_AUDIO` with no audio stream. Only a
+ * stdout that does not parse is classified from the log text, and an `UNKNOWN`'s detail is the first log
+ * line that is not the `Input #…` stream summary.
+ */
+internal fun classifyProbeOutput(stdout: String, log: String): ProbeDiagnosis {
+    val parsed = runCatching { json.decodeFromString(FfprobeOutput.serializer(), stdout) }.getOrNull()
+    if (parsed != null) {
+        val counts = parsed.streams.groupingBy {
+            when (it.codecType) {
+                "audio" -> TrackKind.AUDIO
+                "subtitle" -> TrackKind.SUBTITLE
+                "video" -> TrackKind.VIDEO
+                else -> TrackKind.DATA
+            }
+        }.eachCount()
+        val status = if ((counts[TrackKind.AUDIO] ?: 0) > 0) ProbeStatus.OK else ProbeStatus.NO_AUDIO
+        return ProbeDiagnosis(status, "Parsed ${parsed.streams.size} stream(s)", counts)
+    }
+    val text = log + "\n" + stdout
+    val status = when {
+        text.contains("No such file or directory") || text.contains("Permission denied") -> ProbeStatus.UNREADABLE
+        text.contains("moov atom not found") || text.contains("Invalid data found") || text.contains("Invalid NAL") -> ProbeStatus.CORRUPT
+        text.contains("ffprobe: not found") || text.contains("command not found") -> ProbeStatus.PROBE_MISSING
+        else -> ProbeStatus.UNKNOWN
+    }
+    val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
+    val detail = lines.firstOrNull { !it.startsWith("Input #") } ?: lines.firstOrNull() ?: "ffprobe produced no output"
+    return ProbeDiagnosis(status, detail)
+}
+
 object FfprobeRunner {
     suspend fun probe(filePath: String): List<Track> = probeChecked(filePath).tracks
 
@@ -214,44 +248,25 @@ object FfprobeRunner {
     }
 
     /**
-     * Phase 128 — a diagnostic probe that keeps ffprobe's stderr (`2>&1`, unlike [probe]'s `2>/dev/null`
-     * on the scan hot path) so a corrupt/unreadable file or a missing ffprobe binary is distinguishable
-     * from a genuinely audio-less container instead of collapsing into the same empty track list.
+     * Phase 128 — a diagnostic probe that keeps ffprobe's stderr (unlike [probe]'s `2>/dev/null` on the
+     * scan hot path) so a corrupt/unreadable file or a missing ffprobe binary is distinguishable from a
+     * genuinely audio-less container instead of collapsing into the same empty track list.
+     *
+     * DEB-11736 (FR-4) — stdout and stderr are kept apart: ffprobe writes its `Input #0, …` summary to
+     * stderr even under `-hide_banner`, and `2>&1` used to put it in front of the JSON, so every readable
+     * file failed to parse and came out `UNKNOWN`. The shell prints stdout, then [DIAGNOSE_LOG_MARK], then
+     * stderr; [classifyProbeOutput] takes the two halves.
      */
     suspend fun diagnose(filePath: String): ProbeDiagnosis {
         if (!SystemFileSystem.exists(Path(filePath))) {
             return ProbeDiagnosis(ProbeStatus.UNREADABLE, "File not found: $filePath")
         }
         val escaped = filePath.replace("'", "'\\''")
-        val command = "ffprobe -hide_banner -show_streams -print_format json '$escaped' 2>&1"
+        val command = "{ err=\$(ffprobe -hide_banner -show_streams -print_format json '$escaped' 2>&1 1>&3); } 3>&1; " +
+            "printf '\\n$DIAGNOSE_LOG_MARK\\n%s' \"\$err\""
         val output = runCommand(command)
             ?: return ProbeDiagnosis(ProbeStatus.UNKNOWN, "ffprobe produced no output")
-
-        // A clean JSON parse (streams present or not) wins over any warning noise ffprobe printed to
-        // stderr alongside otherwise-valid output.
-        val parsed = runCatching { json.decodeFromString(FfprobeOutput.serializer(), output) }.getOrNull()
-        if (parsed != null) {
-            val counts = parsed.streams.groupingBy {
-                when (it.codecType) {
-                    "audio" -> TrackKind.AUDIO
-                    "subtitle" -> TrackKind.SUBTITLE
-                    "video" -> TrackKind.VIDEO
-                    else -> TrackKind.DATA
-                }
-            }.eachCount()
-            val status = if ((counts[TrackKind.AUDIO] ?: 0) > 0) ProbeStatus.OK else ProbeStatus.NO_AUDIO
-            return ProbeDiagnosis(status, "Parsed ${parsed.streams.size} stream(s)", counts)
-        }
-
-        // Parse failed — classify from the raw (stdout+stderr) text.
-        val firstLine = output.lineSequence().firstOrNull { it.isNotBlank() } ?: output
-        val status = when {
-            output.contains("No such file or directory") || output.contains("Permission denied") -> ProbeStatus.UNREADABLE
-            output.contains("moov atom not found") || output.contains("Invalid data found") || output.contains("Invalid NAL") -> ProbeStatus.CORRUPT
-            output.contains("ffprobe: not found") || output.contains("command not found") -> ProbeStatus.PROBE_MISSING
-            else -> ProbeStatus.UNKNOWN
-        }
-        return ProbeDiagnosis(status, firstLine)
+        return classifyProbeOutput(output.substringBefore(DIAGNOSE_LOG_MARK), output.substringAfter(DIAGNOSE_LOG_MARK, ""))
     }
 
     /**

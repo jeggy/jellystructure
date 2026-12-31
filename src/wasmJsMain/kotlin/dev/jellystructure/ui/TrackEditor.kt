@@ -434,6 +434,14 @@ fun wireUnifiedTrackEditor(
         // reorder/default explanation while it's up).
         if (arr.isEmpty()) {
             explainEl?.innerHTML = ""
+            // DEB-11736 (FR-1, FR-2) — a file with no embedded subtitles is ordinary, not a broken one: one
+            // muted line (never the diagnosis card, never a diagnose fetch), any sidecars listed under it.
+            if (currentKind == "subs") {
+                val line = if (externalSubs.isEmpty()) "No subtitles in this file." else "No subtitles inside the file."
+                listEl.innerHTML = """<div class="muted tiny" style="padding:12px 4px;">$line</div>""" + externalSubsHtml()
+                cascade()
+                return
+            }
             if (diagnosis == null && !diagnosisLoading) {
                 diagnosisLoading = true
                 scope.launch {
