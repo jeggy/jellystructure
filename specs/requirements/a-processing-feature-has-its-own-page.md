@@ -174,6 +174,9 @@ picture and this file disagree, this file wins and the picture is a defect.
 5. **Additive only.** No route, event or field anything reads today is removed or retyped.
 6. **Intro & credits gets a time-left estimate** from the episodes-per-minute it already measures, sent as
    `etaSeconds` on its jobs as remux does today, and summed for the feature's Now line.
+7. **Amendment, 2026-12-31 (DEB-11747): a holding feature's detail carries `holdingText`.** The Now block of a page that is holding for a
+   TV (FR-11.1) says which TV is playing (*Living-room TV is playing*), in the server's words, as the feature's line on Now does. The
+   field is additive and null for every other state, and the page draws nothing of its own in its place.
 
 ### FR-13 — Names and copy
 

@@ -184,6 +184,7 @@ class ProcessingActivityService(
                 feature, running, mediaJobQueue::paceSeconds, activeStep?.let { steps[it] },
                 if (activeStep != null) scanTracker.activeItemsSnapshot().map { it.label } else emptyList(),
             ),
+            holdingText = af.holdingText.takeIf { af.state == "holding" },
             parts = FeatureDetailViews.parts(feature, pv, steps, st.stepPlan.toSet(), runActive, snap.inputs.queuedByType),
             failed = failed, waiting = waiting, log = lines.log,
             lastRan = af.lastRan, next = af.next,

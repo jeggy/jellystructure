@@ -14,6 +14,10 @@ import dev.jellystructure.model.ActivityRefusal
 import dev.jellystructure.model.ActivityRunLog
 import dev.jellystructure.model.ActivityRunStarted
 import dev.jellystructure.model.ActivityView
+import dev.jellystructure.model.FeatureDetail
+import dev.jellystructure.model.FeatureGroupCancelled
+import dev.jellystructure.model.FeatureGroupRequest
+import dev.jellystructure.model.FeatureRetryRequest
 import io.ktor.client.request.delete
 import kotlinx.serialization.Serializable
 
@@ -166,6 +170,13 @@ sealed class EmptyResult {
     data object Failed : EmptyResult()
 }
 
+/** DEB-11747 (DEB-11476, FR-6, FR-7) — what *Retry* or *Cancel* on a feature's page came to: the server's sentence on a refusal, or nothing at all. */
+sealed class FeatureActionResult {
+    data class Done(val text: String, val detail: FeatureDetail? = null) : FeatureActionResult()
+    data class Refused(val reason: String) : FeatureActionResult()
+    data object Failed : FeatureActionResult()
+}
+
 object ProcessingApi {
     suspend fun get(): ProcessingView? = runCatching { httpClient.get("/api/processing").body<ProcessingView>() }.getOrNull()
 
@@ -224,4 +235,50 @@ object ProcessingApi {
 
     /** *Clear log* (the log's own control, unchanged): empties the retained activity entries and the runs index. */
     suspend fun clearLog(): Boolean = runCatching { httpClient.delete("/api/activity/log").status.value in 200..299 }.getOrDefault(false)
+
+    // DEB-11747 (DEB-11476, FR-12) — a feature's own page. `null` for an id that is no feature (404), which Activity answers with Now and one line.
+
+    suspend fun featureDetail(feature: String): FeatureDetailRead = runCatching {
+        val response = httpClient.get("/api/processing/${encodeURIComponent(feature)}/detail")
+        when (response.status) {
+            HttpStatusCode.OK -> FeatureDetailRead.Found(response.body<FeatureDetail>())
+            HttpStatusCode.NotFound -> FeatureDetailRead.Unknown
+            else -> FeatureDetailRead.Failed
+        }
+    }.getOrDefault(FeatureDetailRead.Failed)
+
+    /** *Retry* on a failed job (FR-6.2): the existing `POST /api/jobs/{id}/retry`. */
+    suspend fun retryJob(jobId: String): FeatureActionResult = runCatching {
+        val response = httpClient.post("/api/jobs/${encodeURIComponent(jobId)}/retry")
+        if (response.status.value in 200..299) FeatureActionResult.Done("") else FeatureActionResult.Refused(refusalOf(response))
+    }.getOrDefault(FeatureActionResult.Failed)
+
+    /** *Retry* on a failure that is no job (FR-6.2): that feature's part runs again for the one title. */
+    suspend fun retryItem(feature: String, item: String): FeatureActionResult = runCatching {
+        val response = httpClient.post("/api/processing/${encodeURIComponent(feature)}/retry") {
+            contentType(ContentType.Application.Json)
+            setBody(FeatureRetryRequest(item))
+        }
+        if (response.status.value in 200..299) FeatureActionResult.Done("") else FeatureActionResult.Refused(refusalOf(response))
+    }.getOrDefault(FeatureActionResult.Failed)
+
+    /** *Cancel* on one waiting group (FR-7.2): one click, the server's sentence and the page's new detail come back. */
+    suspend fun cancelWaiting(feature: String, group: String): FeatureActionResult = runCatching {
+        val response = httpClient.post("/api/processing/${encodeURIComponent(feature)}/waiting/cancel") {
+            contentType(ContentType.Application.Json)
+            setBody(FeatureGroupRequest(group))
+        }
+        if (response.status == HttpStatusCode.OK) response.body<FeatureGroupCancelled>().let { FeatureActionResult.Done(it.text, it.detail) }
+        else FeatureActionResult.Refused(refusalOf(response))
+    }.getOrDefault(FeatureActionResult.Failed)
+
+    private suspend fun refusalOf(response: io.ktor.client.statement.HttpResponse): String =
+        runCatching { response.body<ActivityRefusal>().reason }.getOrNull()?.takeIf { it.isNotBlank() } ?: ""
+}
+
+/** What reading a feature's detail came to. */
+sealed class FeatureDetailRead {
+    data class Found(val detail: FeatureDetail) : FeatureDetailRead()
+    data object Unknown : FeatureDetailRead()
+    data object Failed : FeatureDetailRead()
 }

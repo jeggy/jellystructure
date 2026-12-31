@@ -250,6 +250,9 @@ internal class ActivityLive(private val container: Element, private val scope: C
         return """<span class="rr-wrap"><span class="btn sm dis${if (primary) " primary" else ""}" role="button" tabindex="0" aria-disabled="true" data-why="${key.esc()}" data-why-text="${(reason ?: "").esc()}">${label.esc()}</span></span>"""
     }
 
+    /** DEB-11747 (DEB-11476, FR-1, FR-13.2) — the door to a feature's own page. A link, not a button: it navigates, and it adds no weight to Now. */
+    private fun door(featureId: String) = """<a class="fpg-open" href="#/activity?feature=${featureId.esc()}" data-act="door">Open<span aria-hidden="true">&nbsp;›</span></a>"""
+
     private fun dotOf(state: String) = when (state) { "running" -> "busy"; "bad" -> "bad"; "idle", "ok", "done", "queued" -> "ok"; else -> "" }
 
     private fun renderRun() {
@@ -274,7 +277,7 @@ internal class ActivityLive(private val container: Element, private val scope: C
                 l.chip != null -> "${l.text.esc()} · ${badge("info", l.chip!!)}"
                 else -> l.text.esc()
             }
-            """<div class="lane"><div class="dot ${dotOf(l.state)}"></div><div><div class="t">${l.name.esc()}</div><div class="s">$tail</div></div><div></div></div>"""
+            """<div class="lane fpg-dl"><div class="dot ${dotOf(l.state)}"></div><div><div class="t">${l.name.esc()}</div><div class="s">$tail</div></div><div class="acts">${door(l.featureId)}</div></div>"""
         }
         val shownBadge = if (online) badge(badgeKind, run.badge) else badge("flat", "last seen ${run.badge.lowercase()}")
         val linesHtml = if (lines.isEmpty()) "" else "<div class=\"pf-queued\">$lines</div>"
@@ -312,7 +315,7 @@ internal class ActivityLive(private val container: Element, private val scope: C
                 else -> f.line.esc()
             }
             val prog = if (f.state == "running" && f.pct != null) "<div class=\"prog\"><i style=\"width:${f.pct}%\"></i></div>" else ""
-            val acts = button("Run now", "run", f.id, f.canRun, f.runReason) + button("Empty", "empty", f.id, f.canEmpty, f.emptyReason)
+            val acts = button("Run now", "run", f.id, f.canRun, f.runReason) + button("Empty", "empty", f.id, f.canEmpty, f.emptyReason) + door(f.id)
             """<div class="lane"><div class="dot ${dotOf(f.state)}"></div><div><div class="t">${f.name.esc()}</div><div class="s">$sub</div>$prog</div><div class="acts">$acts</div></div>"""
         }
         host.innerHTML = """<div class="card" style="margin-bottom:16px"><h3 style="font-size:1.05rem">Queued work</h3>
@@ -337,7 +340,7 @@ internal class ActivityLive(private val container: Element, private val scope: C
 
     private fun schedActions(f: ActivityFeature) =
         button("Run now", "run", f.id, f.canRun, f.runReason, key = "sched-run:${f.id}") +
-            (if (f.queuesWork) button("Empty", "empty", f.id, f.canEmpty, f.emptyReason, key = "sched-empty:${f.id}") else "")
+            (if (f.queuesWork) button("Empty", "empty", f.id, f.canEmpty, f.emptyReason, key = "sched-empty:${f.id}") else "") + door(f.id)
 
     private fun schedRow(f: ActivityFeature): String {
         val off = f.state == "off"
@@ -456,6 +459,8 @@ internal class ActivityLive(private val container: Element, private val scope: C
         val id = el.getAttribute("data-id") ?: ""
         when (el.getAttribute("data-act")) {
             "tab" -> { e.preventDefault(); selectTab(el.getAttribute("data-tab") ?: "now") }
+            // The link itself navigates; this only remembers which tab it was on, so *← Activity* returns there (FR-1.4).
+            "door" -> ActivityNav.from = if (tab == "schedule") "schedule" else "now"
             "run" -> runNow(id)
             "empty" -> openEmpty(id)
             "empty-go" -> confirmEmpty()

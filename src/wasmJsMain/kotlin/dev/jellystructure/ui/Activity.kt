@@ -71,8 +71,21 @@ private data class HealthProbeDto(
  * shell and tab control, the socket and its reconnect, and the three cards Activity keeps as they were — Pacing, AI and Playback quality (FR-7.5).
  * `#/activity?view=jobs`, which the AI links use, opens Now, where the AI card lives.
  */
-fun renderActivity(container: Element, scope: CoroutineScope, query: Map<String, String> = emptyMap()) {
+fun renderActivity(container: Element, scope: CoroutineScope, query: Map<String, String> = emptyMap(), unknownFeature: Boolean = false) {
     activityScope = scope
+    // DEB-11747 (DEB-11476, FR-1.4, FR-1.5) — `?feature={id}` is one feature's own page; an id that is none shows Now with one line saying so, never an empty page.
+    val feature = query["feature"]
+    if (feature != null && !unknownFeature) {
+        activityGen++
+        activitySocket?.close(); activitySocket = null
+        healthPollActive = false
+        renderFeaturePage(container, scope, feature) {
+            Router.updateQuery(mapOf("feature" to null), replace = true)
+            renderActivity(container, scope, query - "feature", unknownFeature = true)
+        }
+        return
+    }
+    closeFeaturePage()
     activityGen++
     val gen = activityGen
     aiJobsSig = ""; aiHistorySig = ""; aiOpenBatch = null
@@ -89,6 +102,7 @@ fun renderActivity(container: Element, scope: CoroutineScope, query: Map<String,
           <span class="seg viewseg" id="viewseg"><span data-view="now" class="on">Now</span><span data-view="schedule">Schedule</span><span data-view="history">History</span><span data-view="support" id="viewseg-support" style="display:none;">Support log</span></span>
         </div>
         <p class="page-sub" id="act-sub"></p>
+        ${if (unknownFeature) """<div class="note warn" id="act-unknown-feature" role="status" style="margin-bottom:14px;">That feature does not exist, so Now is showing instead.</div>""" else ""}
 
         <div id="gate-saturation-banner" class="note warn" style="display:none;margin-bottom:14px;align-items:flex-start;gap:11px;">
           <span style="flex:none;">⚠</span>

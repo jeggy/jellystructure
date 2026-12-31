@@ -114,6 +114,8 @@ data class FeatureDetail(
     val about: String = "",
     val controls: FeatureControls = FeatureControls(),
     val now: FeatureNow? = null,
+    /** *Living-room TV is playing* while the feature is holding for a TV (the Now block of a holding page); null otherwise. */
+    val holdingText: String? = null,
     val parts: List<FeaturePart> = emptyList(),
     val failed: FeatureFailed = FeatureFailed(),
     val waiting: FeatureWaiting = FeatureWaiting(),

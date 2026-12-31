@@ -35,6 +35,23 @@ private val dockJson = Json { classDiscriminator = "type"; ignoreUnknownKeys = t
 private var dockSocket: WebSocket? = null
 private var dockScanned = 0
 private var dockTotal = 0
+
+// DEB-11747 (DEB-11476, FR-10) — the dock follows the feature that is running, not only Find new & changed. What it knows comes from the summaries the server already
+// pushes to every page (`processing_run`, `processing_feature`) and the step counts a part reports; a first read seeds it, and a reconnect reads again.
+/** A scan is going, as the dock's own events have said (Started … Finished): the dock shows then even before the run says which feature is running. */
+private var dockScanLive = false
+private var dockRun: dev.jellystructure.model.ActivityRun? = null
+private val dockFeatures = LinkedHashMap<String, dev.jellystructure.model.ActivityFeature>()
+/** Features whose summary an event delivered since the seeding read was asked for: the event is newer than that answer. */
+private val dockFresh = HashSet<String>()
+private var dockSeeded = false
+private var dockSeeding = false
+/** The part now reporting a count: its done count, its total and the item it is on. */
+private class DockStep(val current: Int, val total: Int, val item: String)
+private var dockStep: DockStep? = null
+/** The feature the dock last drew for, so a change of feature clears the line and bar the old one left. */
+private var dockShown: String? = null
+private var dockChipsHtml = ""
 private val ICONS = mapOf(
     "dashboard" to """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>""",
     "library"   to """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg>""",
@@ -416,6 +433,7 @@ private fun injectDock(body: HTMLElement) {
           <div class="mono tiny" id="dock-file" style="margin-top:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
           <div class="row center" style="gap:7px;margin-top:11px">
             <span class="chip" style="font-size:.68rem" id="dock-chip-scanned"><span class="dot ok"></span> 0</span>
+            <span id="dock-feature-chips" style="display:contents"></span>
             <span class="spacer"></span>
             <a href="#" id="dock-activity-link" class="tiny">open console ↗</a>
           </div>
@@ -433,7 +451,13 @@ private fun injectDock(body: HTMLElement) {
 
     el.querySelector("#dock-activity-link")?.addEventListener("click") { e ->
         e.preventDefault()
-        App.navigate("/activity")
+        dockOpen((e.currentTarget as? HTMLElement)?.getAttribute("data-feature"))
+    }
+    // A chip for a second running feature opens that feature's own page (FR-10.2).
+    el.querySelector("#dock-feature-chips")?.addEventListener("click") { e ->
+        val chip = (e.target as? org.w3c.dom.Element)?.closest("[data-feature]") as? HTMLElement ?: return@addEventListener
+        e.preventDefault()
+        dockOpen(chip.getAttribute("data-feature"))
     }
 }
 private fun connectDockSocket() {
@@ -448,14 +472,22 @@ private fun connectDockSocket() {
                 is JobEvent.Started -> {
                     // Only reset to 0 for a fresh scan; resume keeps the existing dockScanned base
                     if (dockScanned == 0) dockTotal = event.total
+                    dockScanLive = true
                     showDock()
                     updateDockCount()
+                    syncDock()
                 }
                 is JobEvent.ItemScanned -> {
                     dockScanned++
                     updateDockCount()
                 }
+                // DEB-11747 (FR-10.1) — a part of the run reporting n of m and the item it is on; the dock shows it while a feature other than Find new & changed runs in the scan.
+                is JobEvent.StepStarted -> { dockStep = DockStep(0, event.total, ""); syncDock() }
+                is JobEvent.StepProgress -> { dockStep = DockStep(event.current, event.total, event.item); syncDock() }
+                is JobEvent.ProcessingFeatureChanged -> { dockFeatures[event.feature.id] = event.feature; dockFresh += event.feature.id; syncDock() }
+                is JobEvent.ProcessingRunChanged -> { dockRun = event.run; syncDock() }
                 is JobEvent.FileProgress -> {
+                    if (dockShown != null && dockShown != ProcessingFeatureIdFind) return@runCatching
                     val short = event.file.substringAfterLast('/')
                     (document.getElementById("dock-file") as? HTMLElement)?.textContent = short
                     if (event.total > 0) {
@@ -465,9 +497,12 @@ private fun connectDockSocket() {
                 }
                 is JobEvent.Finished -> {
                     ScanToasts.finished(event, MainScope())   // FR-5.10 — for a run this browser started
+                    dockScanLive = false
+                    dockStep = null
                     hideDock()
                     dockScanned = 0
                     hideCancelledBanner()
+                    syncDock()   // a queued feature may still be running: the dock follows it
                 }
                 // DEB-1500 (FR-2, FR-6) — the count in the sidebar, and the open Support tab or log, follow the push.
                 is JobEvent.SupportTicketChanged -> SupportLive.event(event)
@@ -486,7 +521,12 @@ private fun connectDockSocket() {
         }
     }
 
-    ws.onopen = { _: Event -> ContainerConversionUi.connection(true) }
+    ws.onopen = { _: Event ->
+        ContainerConversionUi.connection(true)
+        dockSeeded = false
+        dockFresh.clear()
+        seedDock()
+    }
 
     ws.onclose = { _: Event ->
         if (dockSocket == ws) {
@@ -528,6 +568,104 @@ private fun showCancelledBanner(processedCount: Int) {
 
 private fun hideCancelledBanner() {
     document.getElementById("scan-cancelled-banner")?.remove()
+}
+
+private const val ProcessingFeatureIdFind = "find"
+
+/** Reads the nine summaries and the run once, so a page opened mid-run knows what is running. Not on Activity, which holds the same facts itself and is not showing the dock. */
+private fun seedDock() {
+    if (dockSeeded || dockSeeding || window.location.hash.removePrefix("#").startsWith("/activity")) return
+    dockSeeding = true
+    MainScope().launch {
+        val view = dev.jellystructure.api.ProcessingApi.activity()
+        dockSeeding = false
+        if (view == null) return@launch
+        for (f in view.features) if (f.id !in dockFresh) dockFeatures[f.id] = f
+        if (dockRun == null || dockFresh.isEmpty()) dockRun = view.run
+        dockSeeded = true
+        syncDock()
+    }
+}
+
+/** The dock's door: a feature's own page, or the console when nothing is named. */
+private fun dockOpen(featureId: String?) {
+    ActivityNav.from = "now"
+    if (featureId.isNullOrBlank()) App.navigate("/activity") else window.location.hash = "#/activity?feature=$featureId"
+}
+
+/**
+ * FR-10 — which feature the dock names. The scan's feature first (the run's line that is running or holding); with no scan, the first feature reading queued work.
+ * A feature reading queued work while the scan runs another is the chip. Null when nothing is running.
+ */
+private class DockPick(val primary: dev.jellystructure.model.ActivityFeature?, val chips: List<dev.jellystructure.model.ActivityFeature>, val inScan: Boolean)
+
+private fun dockPick(): DockPick {
+    val run = dockRun
+    val scanLine = if (run != null && (run.state == "running" || run.state == "holding")) run.lines.firstOrNull { it.state == "running" || it.state == "holding" } else null
+    val scanFeature = scanLine?.let { dockFeatures[it.featureId] }
+    val queued = dockFeatures.values.filter { it.queuesWork && it.state == "running" && it.id != scanFeature?.id }
+    return if (scanFeature != null) DockPick(scanFeature, queued, true) else DockPick(queued.firstOrNull(), queued.drop(1), false)
+}
+
+/** Draws the dock for what is running; with nothing running it behaves as it did (shown while a scan is, hidden otherwise). */
+private fun syncDock() {
+    val pick = dockPick()
+    val primary = pick.primary
+    val chips = pick.chips
+    val dock = document.getElementById("ambient-dock") as? HTMLElement ?: return
+    val title = document.getElementById("dock-title") as? HTMLElement
+    val count = document.getElementById("dock-count") as? HTMLElement
+    val file = document.getElementById("dock-file") as? HTMLElement
+    val bar = document.getElementById("dock-bar") as? HTMLElement
+    val scanned = document.getElementById("dock-chip-scanned") as? HTMLElement
+    val link = document.getElementById("dock-activity-link") as? HTMLElement
+    val chipHost = document.getElementById("dock-feature-chips") as? HTMLElement
+    val chipsHtml = chips.joinToString("") { f ->
+        """<a href="#/activity?feature=${f.id.esc()}" class="chip" style="font-size:.68rem" data-feature="${f.id.esc()}"><span class="dot ok"></span> ${f.name.esc()}</a>"""
+    }
+    if (chipsHtml != dockChipsHtml) { dockChipsHtml = chipsHtml; chipHost?.innerHTML = chipsHtml }
+    if (primary == null) {
+        // Nothing named: today's dock. A change from a feature's line goes back to the scan's.
+        if (dockShown != null) {
+            dockShown = null
+            title?.textContent = "Scanning"
+            file?.textContent = ""
+            bar?.setAttribute("style", "width:0%")
+            scanned?.style?.display = ""
+            link?.removeAttribute("data-feature")
+            link?.textContent = "open console ↗"
+            updateDockCount()
+            if (!dockScanLive && dockScanned == 0) hideDock()
+        }
+        return
+    }
+    if (dockShown != primary.id) {
+        dockShown = primary.id
+        file?.textContent = ""
+        bar?.setAttribute("style", "width:0%")
+    }
+    title?.textContent = primary.name
+    link?.setAttribute("data-feature", primary.id)
+    link?.textContent = "open ↗"
+    if (primary.id == ProcessingFeatureIdFind) {
+        scanned?.style?.display = ""
+        updateDockCount()
+    } else {
+        scanned?.style?.display = "none"
+        val step = dockStep
+        if (pick.inScan && step != null && step.total > 0) {
+            count?.textContent = "${step.current}/${step.total}"
+            file?.textContent = step.item
+            bar?.setAttribute("style", "width:${(step.current * 100 / step.total).coerceIn(0, 100)}%")
+        } else {
+            // A feature reading queued work: what is waiting, the item being read and its own bar, all as the server worded them.
+            count?.textContent = if (primary.waiting > 0) "${primary.waitingText} waiting" else ""
+            file?.textContent = primary.runningLabel ?: primary.line
+            bar?.setAttribute("style", "width:${primary.pct ?: 0}%")
+        }
+    }
+    val onActivity = window.location.hash.removePrefix("#").startsWith("/activity")
+    if (!onActivity) dock.style.display = ""
 }
 
 private fun showDock() {
@@ -588,8 +726,9 @@ fun updateActiveNav(currentRoute: String) {
     val dock = document.getElementById("ambient-dock") as? HTMLElement ?: return
     if (currentRoute.startsWith("/activity")) {
         dock.style.display = "none"
-    } else if (dock.style.display == "none" && dockScanned > 0) {
-        dock.style.display = ""
+    } else {
+        if (dock.style.display == "none" && (dockScanned > 0 || dockShown != null)) dock.style.display = ""
+        seedDock()   // leaving Activity: the dock has not read what is running yet
     }
 }
 
