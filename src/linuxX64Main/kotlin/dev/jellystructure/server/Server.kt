@@ -722,13 +722,16 @@ fun startServer(
                 jellyfinRoutes(configStore, jellyfinClient, mediaStore)
                 // DEB-10842 (studio FR-5.1) — the one write the upload route, the studio's save and a restore share.
                 val artworkWrites = dev.jellystructure.media.ArtworkAdminWrites(mediaStore, artworkDownloader, jellyfinClient, configStore, artworkVault)
-                mediaRoutes(mediaStore, scanner, artworkDownloader, tmdbClient, appScope, scanTracker, broadcaster, jellyfinClient, configStore, mediaHistory, scanDispatcher, seedingGuard, seedingSnapshot, raviloConfigService, logoDownloader, arrRescan, sonarrEnrich, mediaJobQueue, imdbClient, fingerprintService, mediaSegmentStore, realtimeIngest, dirtyItemStore, imageProxyService = imageProxyService, musicPipeline = musicPipeline, processingRuns = processingRuns, jsTagStore = jsTagStore, jellyfinCollections = jellyfinCollections, onAgeRatingChanged = tvEventBus::notifyHomeChangedForAll, artworkWrites = artworkWrites)
+                val titleRefreshRef = kotlin.concurrent.AtomicReference<dev.jellystructure.media.TitleRefresh?>(null)
+                mediaRoutes(mediaStore, scanner, artworkDownloader, tmdbClient, appScope, scanTracker, broadcaster, jellyfinClient, configStore, mediaHistory, scanDispatcher, seedingGuard, seedingSnapshot, raviloConfigService, logoDownloader, arrRescan, sonarrEnrich, mediaJobQueue, imdbClient, fingerprintService, mediaSegmentStore, realtimeIngest, dirtyItemStore, imageProxyService = imageProxyService, musicPipeline = musicPipeline, processingRuns = processingRuns, jsTagStore = jsTagStore, jellyfinCollections = jellyfinCollections, onAgeRatingChanged = tvEventBus::notifyHomeChangedForAll, artworkWrites = artworkWrites, titleRefreshOut = titleRefreshRef)
                 artworkSnapshots?.let { artworkSnapshotRoutes(mediaStore, it) }   // DEB-10841 (studio FR-2.7, FR-13.2)
                 artworkSnapshots?.let { artworkStudioRoutes(mediaStore, artworkDownloader, artworkWrites, it, mediaHistory) }   // DEB-10842 (studio FR-5, FR-14)
                 artworkStyles?.let { artworkStyleRoutes(it) }   // DEB-10843 (studio FR-11.5)
                 artworkMissingRoutes(mediaStore, dev.jellystructure.media.ArtworkMissing(artworkDownloader))   // DEB-10843 (studio FR-12.5)
                 jellyfinCollections?.let { jellyfinCollectionsRoutes(it, mediaStore, configStore, jellyfinClient) }   // DEB-4075 (DEB-4032, FR-5..FR-7)
-                processingRoutes(configStore, processingRuns, mediaJobQueue, scanTracker, mediaStore, processingActivity)   // DEB-1664 (FR-9)
+                processingRoutes(configStore, processingRuns, mediaJobQueue, scanTracker, mediaStore, processingActivity) { itemId, featureId ->
+                    mediaStore.resolve(itemId)?.let { item -> titleRefreshRef.value?.run(item, featureId, null, configStore.current) }
+                }   // DEB-1664 (FR-9)
                 activityRoutes(activityLog)
                 aiRoutes(configStore, jellyfinClient, deviceService)   // Phase 270; DEB-2826 (FR-1.7)
                 aiPageRoutes({ configStore.current }, { suggestionService?.available() == true })   // DEB-1253 (FR-2)
@@ -849,6 +852,8 @@ fun startServer(
                 try {
                     for (frame in incoming) {
                         if (frame is Frame.Close) break
+                        // DEB-11744 (DEB-11476, FR-12.2) — a feature's page subscribes to its own detail here; nothing else is read from a client.
+                        if (frame is Frame.Text) broadcaster.handleClientText(this, frame.readText()) { id -> processingActivity?.detail(id) }
                     }
                 } catch (e: CancellationException) {
                     throw e

@@ -955,8 +955,10 @@ fun main(): Unit = runBlocking {
         }
     }
     // DEB-2197 (DEB-1664, FR-12.2) — Activity's per-feature summary: built on the server, pushed when it changes, at most once a second per feature.
-    val processingActivity = dev.jellystructure.server.routes.ProcessingActivityService(configStore, processingRuns, mediaJobQueue, scanTracker, activityLog, broadcaster) { bazarrSteering.activeRuns() }
+    val processingActivity = dev.jellystructure.server.routes.ProcessingActivityService(configStore, processingRuns, mediaJobQueue, scanTracker, activityLog, broadcaster, store = mediaStore) { bazarrSteering.activeRuns() }
     dev.jellystructure.media.ActivityPublisher.over(broadcaster, { processingActivity.view() }, { kotlinx.datetime.Clock.System.now().toEpochMilliseconds() }).start(rootScope)
+    // DEB-11744 (DEB-11476, FR-12.2) — a feature page's detail, built only for the features a socket has open and sent to those sockets alone.
+    dev.jellystructure.media.FeatureDetailPublisher.over(broadcaster, { processingActivity.detail(it) }, { kotlinx.datetime.Clock.System.now().toEpochMilliseconds() }).start(rootScope)
     // DEB-8533 (FR-7–FR-14) — the monitor API's state; it looks only while a monitor socket is open or a monitor GET came lately.
     // DEB-9226 (FR-32, FR-33) — the pictures of the plays the monitor shows, from the same artwork service and covers the apps use.
     val monitorImages = dev.jellystructure.monitor.MonitorImages(

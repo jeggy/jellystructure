@@ -728,6 +728,11 @@ class MediaStore(
         return MediaPage(paged, total, page, pageSize)
     }
 
+    /** DEB-11744 (FR-7.1) — kind and title of each of [ids] straight from the columns (no JSON decoded); an id that names nothing is absent. */
+    fun kindAndTitleOf(ids: Collection<String>): Map<String, Pair<MediaKind, String>> = ids.distinct().chunked(500).flatMap { chunk ->
+        db.mediaQueries.kindAndTitleByIds(chunk).executeAsList().mapNotNull { r -> runCatching { MediaKind.valueOf(r.kind) }.getOrNull()?.let { r.id to (it to r.title) } }
+    }.toMap()
+
     fun get(id: String): MediaItem? {
         val blob = db.mediaQueries.getById(id).executeAsOneOrNull() ?: return null
         return runCatching { json.decodeFromString(MediaItem.serializer(), blob) }.getOrNull()

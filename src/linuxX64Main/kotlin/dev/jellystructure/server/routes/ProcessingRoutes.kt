@@ -16,6 +16,7 @@ import dev.jellystructure.model.MediaKind
 import io.ktor.http.HttpStatusCode
 import dev.jellystructure.media.ProcessingInputs
 import dev.jellystructure.media.ProcessingRuns
+import dev.jellystructure.media.ProcessingView
 import dev.jellystructure.media.ProcessingViews
 import dev.jellystructure.media.ScanTracker
 import dev.jellystructure.music.MusicScanner
@@ -25,7 +26,12 @@ import dev.jellystructure.config.ProcessingFeatures
 import dev.jellystructure.config.processingOrDerived
 import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.media.ActivityInputs
+import dev.jellystructure.media.ActivityEntry
 import dev.jellystructure.media.ActivityLog
+import dev.jellystructure.media.ActivityText
+import dev.jellystructure.media.FeatureDetailViews
+import dev.jellystructure.media.TitleRefresh
+import dev.jellystructure.media.nounOf
 import dev.jellystructure.media.ActivityViews
 import dev.jellystructure.media.RunInputs
 import dev.jellystructure.media.RunSummary
@@ -35,6 +41,13 @@ import dev.jellystructure.media.RunProgress
 import dev.jellystructure.model.ActivityEmptied
 import dev.jellystructure.model.ActivityRefusal
 import dev.jellystructure.model.ActivityView
+import dev.jellystructure.model.FeatureDetail
+import dev.jellystructure.model.FeatureGroupCancelled
+import dev.jellystructure.model.FeatureGroupRequest
+import dev.jellystructure.model.FeatureLog
+import dev.jellystructure.model.FeatureRetryRequest
+import dev.jellystructure.model.FeatureWaiting
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -99,6 +112,8 @@ class ProcessingActivityService(
     private val scanTracker: ScanTracker,
     private val activityLog: ActivityLog,
     broadcaster: WsBroadcaster,
+    /** DEB-11744 (FR-7.1) — names the titles a feature's waiting jobs belong to; null leaves each group named by its job's own label. */
+    private val store: MediaStore? = null,
     /** DEB-6732 (FR-3, FR-4) — the subtitle fix runs going now (the Now card, and the live count of a History entry). */
     private val subtitleFixes: () -> List<dev.jellystructure.bazarr.BazarrSteering.FitRun> = { emptyList() },
 ) {
@@ -108,7 +123,12 @@ class ProcessingActivityService(
 
     private val allTypes = ProcessingViews.JOB_TYPES.values.flatten().toSet()
 
-    suspend fun view(): ActivityView {
+    suspend fun view(): ActivityView = snapshot().activity
+
+    /** One read of the configuration, the queue and the tracker, as every surface builds from it: the page's detail and Activity's summary agree because they share it. */
+    private class Snapshot(val inputs: ProcessingInputs, val processing: ProcessingView, val activity: ActivityView, val run: RunInputs)
+
+    private suspend fun snapshot(): Snapshot {
         val cfg = configStore.current
         val inputs = processingInputs(configStore, runs, mediaJobQueue, scanTracker)
         val view = ProcessingViews.build(cfg, inputs)
@@ -125,13 +145,84 @@ class ProcessingActivityService(
             deferred = st.deferred, deferredDevices = st.deferredDevices, skipped = started?.skippedNames.orEmpty(),
             processed = st.processedCount, canResume = st.canResume, resumeReason = st.resumeReason,
         )
-        return ActivityViews.build(
+        val activity = ActivityViews.build(
             view,
             ActivityInputs(
                 nowSec = inputs.nowSec, playingDevices = inputs.playingDevices, deferWhilePlaying = cfg.scan.deferWhilePlaying,
                 runningByFeature = running, scanBusy = st.status == "RUNNING" && !st.deferred, run = run,
             ),
         ).copy(subtitleFixes = ActivityViews.subtitleFixes(subtitleFixes()))
+        return Snapshot(inputs, view, activity, run)
+    }
+
+    /**
+     * DEB-11744 (DEB-11476, FR-12.1) — everything one feature's page shows: the state and header controls, Now, Parts, the failed items, the waiting groups and the
+     * feature's own log lines, each capped. Null for an id that is no feature. The same function seeds the page and feeds the push, so the two are one shape.
+     */
+    suspend fun detail(featureId: String): FeatureDetail? {
+        val feature = ProcessingFeatures.feature(featureId) ?: return null
+        val snap = snapshot()
+        val af = snap.activity.features.firstOrNull { it.id == featureId } ?: return null
+        val pv = snap.processing.features.first { it.id == featureId }
+        val types = ProcessingViews.JOB_TYPES[featureId]
+        val st = scanTracker.status()
+        val runActive = st.status == "RUNNING"
+        val steps = progress.stepsOf(st.jobId)
+        val running = types?.let { mediaJobQueue.runningOfTypes(it) }.orEmpty()
+        val activeStep = st.activeStep?.takeIf { runActive && ProcessingFeatures.featureOfStep(it) == featureId }
+        val lines = featureLines(featureId)
+        val failed = if (types != null) mediaJobQueue.failedOfTypes(types, FeatureDetailViews.FAILED_MAX).let { (jobs, total) -> FeatureDetailViews.failedJobs(jobs, total) }
+        else FeatureDetailViews.failedLines(featureId, lines.entries)
+        val waiting = if (types != null) {
+            val refs = mediaJobQueue.queuedRefs(types)
+            FeatureDetailViews.waiting(featureId, refs, kindsOf(refs), af.waiting, canCancel = true)
+        } else FeatureWaiting()
+        return FeatureDetail(
+            id = featureId, name = feature.name, state = FeatureDetailViews.state(af), about = FeatureDetailViews.about(featureId),
+            controls = FeatureDetailViews.controls(af, snap.activity.run),
+            now = FeatureDetailViews.now(
+                feature, running, mediaJobQueue::paceSeconds, activeStep?.let { steps[it] },
+                if (activeStep != null) scanTracker.activeItemsSnapshot().map { it.label } else emptyList(),
+            ),
+            parts = FeatureDetailViews.parts(feature, pv, steps, st.stepPlan.toSet(), runActive, snap.inputs.queuedByType),
+            failed = failed, waiting = waiting, log = lines.log,
+            lastRan = af.lastRan, next = af.next,
+        )
+    }
+
+    private class FeatureLines(val log: FeatureLog, val entries: List<ActivityEntry>)
+
+    /** FR-8.1, FR-8.3 — the run's lines for [featureId]: this run's while it goes, otherwise the newest run that has any (its date says which). */
+    private suspend fun featureLines(featureId: String): FeatureLines {
+        val all = activityLog.list(1, 10_000, null, null, null, null).entries
+        val mine = all.filter { e -> e.runId != null && e.step?.let { ProcessingFeatures.featureOfStep(it) } == featureId }
+        val st = scanTracker.status()
+        val current = st.jobId?.takeIf { st.status == "RUNNING" }
+        val runId = mine.firstOrNull { it.runId == current }?.runId ?: mine.maxByOrNull { it.id }?.runId
+            ?: return FeatureLines(FeatureLog(), emptyList())
+        val entries = mine.filter { it.runId == runId }
+        val summary = activityLog.runSummaries().firstOrNull { it.runId == runId }
+        val title = when {
+            runId == current -> "Log · this run"
+            summary != null -> "Log · the run ${ActivityText.ago(summary.finishedAt ?: summary.startedAt, nowEpochSec())}"
+            else -> "Log"
+        }
+        return FeatureLines(FeatureDetailViews.log(title, entries), entries.sortedByDescending { it.id })
+    }
+
+    private fun kindsOf(refs: List<MediaJobQueue.QueuedRef>) = store?.kindAndTitleOf(refs.map { it.mediaId }).orEmpty()
+
+    /** What *Cancel* on one waiting group did, or null when the id names no feature that queues work. */
+    suspend fun cancelWaiting(featureId: String, group: String, by: String): FeatureGroupCancelled? {
+        val feature = ProcessingFeatures.feature(featureId) ?: return null
+        val types = ProcessingViews.JOB_TYPES[featureId] ?: return null
+        val refs = mediaJobQueue.queuedRefs(types)
+        val kinds = kindsOf(refs)
+        val mine = refs.filter { FeatureDetailViews.groupOf(featureId, it, kinds).first == group }
+        val label = mine.firstOrNull()?.let { FeatureDetailViews.groupOf(featureId, it, kinds).second } ?: group
+        val removed = mediaJobQueue.cancelWaiting(feature.name, label, mine.map { it.id }, recordLane(featureId), by)
+        val text = if (removed == 0) "Nothing in that group was waiting." else "$removed waiting ${nounOf(featureId, removed)} cancelled for $label. What was being read keeps going."
+        return FeatureGroupCancelled(removed, text, detail(featureId))
     }
 
     suspend fun history(): dev.jellystructure.model.ActivityHistory {
@@ -167,7 +258,11 @@ class ProcessingActivityService(
  * (`[processing]` round-trips there); a scan is started by `POST /api/processing/scan` (in the media routes, beside the scan it
  * shares its run with), and the old scan routes stay where they were, mapped onto the features.
  */
-fun Route.processingRoutes(configStore: ConfigStore, runs: ProcessingRuns?, mediaJobQueue: MediaJobQueue, scanTracker: ScanTracker, store: MediaStore, activity: ProcessingActivityService? = null) {
+fun Route.processingRoutes(
+    configStore: ConfigStore, runs: ProcessingRuns?, mediaJobQueue: MediaJobQueue, scanTracker: ScanTracker, store: MediaStore, activity: ProcessingActivityService? = null,
+    /** DEB-11744 (FR-6.2) — run one feature's parts for one title again, as a single-title run does (features spec FR-10.2); null when the title is unknown. */
+    retryItem: (suspend (itemId: String, featureId: String) -> TitleRefresh.Outcome?)? = null,
+) {
     get("/processing") {
         call.respond(ProcessingViews.build(configStore.current, processingInputs(configStore, runs, mediaJobQueue, scanTracker)))
     }
@@ -215,5 +310,43 @@ fun Route.processingRoutes(configStore: ConfigStore, runs: ProcessingRuns?, medi
             else -> "${result.removed} waiting removed from ${feature.name}."
         }
         call.respond(ActivityEmptied(result.removed, text, after))
+    }
+
+    // DEB-11744 (DEB-11476, FR-12.1) — one feature's page: state, controls, Now, Parts, failed items, waiting groups and its log, all built here. The same
+    // shape follows as `processing_feature_detail`, pushed only to a socket that subscribed to this feature (FR-12.2).
+    get("/processing/{feature}/detail") {
+        val id = call.parameters["feature"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+        val detail = activity.detail(id) ?: return@get call.respond(HttpStatusCode.NotFound, ActivityRefusal("no such feature", "There is no such feature."))
+        call.respond(detail)
+    }
+
+    // FR-6.2 — Retry on a failure that is not a job: that feature's parts run again for that one title, as the title page's refresh does. A job's Retry stays `POST /api/jobs/{id}/retry`.
+    post("/processing/{feature}/retry") {
+        val id = call.parameters["feature"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+        if (ProcessingFeatures.feature(id) == null) return@post call.respond(HttpStatusCode.NotFound, ActivityRefusal("no such feature", "There is no such feature."))
+        val item = runCatching { call.receive<FeatureRetryRequest>() }.getOrNull()?.item?.takeIf { it.isNotBlank() }
+            ?: return@post call.respond(HttpStatusCode.BadRequest, ActivityRefusal("no item", "Say which title to run it for."))
+        if (id !in TitleRefresh.MENU_ORDER || retryItem == null) {
+            return@post call.respond(HttpStatusCode.Conflict, ActivityRefusal("whole library", "That feature runs for the whole library, so it cannot be run for one item. Run it again with Run now."))
+        }
+        when (val r = retryItem(item, id)) {
+            null -> call.respond(HttpStatusCode.NotFound, ActivityRefusal("no such title", "That title is no longer in the library."))
+            is TitleRefresh.Outcome.Done -> call.respond(if (r.result.queued) HttpStatusCode.Accepted else HttpStatusCode.OK, r.result)
+            is TitleRefresh.Outcome.Refused -> call.respond(HttpStatusCode.Conflict, ActivityRefusal("refused", r.reason))
+            is TitleRefresh.Outcome.Failed -> call.respond(HttpStatusCode.InternalServerError, ActivityRefusal("failed", r.reason))
+        }
+    }
+
+    // FR-7.2 — Cancel on one waiting group: that group's WAITING jobs of this feature's types only. Running work, other features' jobs for the same titles and the queue's order are untouched;
+    // one History entry, as Empty writes (FR-8.3 of the features spec).
+    post("/processing/{feature}/waiting/cancel") {
+        val id = call.parameters["feature"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+        if (ProcessingFeatures.feature(id) == null) return@post call.respond(HttpStatusCode.NotFound, ActivityRefusal("no such feature", "There is no such feature."))
+        if (ProcessingViews.JOB_TYPES[id] == null) return@post call.respond(HttpStatusCode.Conflict, ActivityRefusal("no queue", "That feature queues no work, so there is nothing to cancel."))
+        val group = runCatching { call.receive<FeatureGroupRequest>() }.getOrNull()?.group?.takeIf { it.isNotBlank() }
+            ?: return@post call.respond(HttpStatusCode.BadRequest, ActivityRefusal("no group", "Say which group to cancel."))
+        val by = runCatching { call.attributes[SessionKey] }.getOrNull()?.jellyfinUsername
+            ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Not logged in"))
+        call.respond(activity.cancelWaiting(id, group, by) ?: return@post call.respond(HttpStatusCode.NotFound))
     }
 }

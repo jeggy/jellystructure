@@ -90,6 +90,11 @@ sealed class JobEvent {
     @Serializable @SerialName("processing_run")
     data class ProcessingRunChanged(val run: dev.jellystructure.model.ActivityRun) : JobEvent()
 
+    /** DEB-11744 (DEB-11476, FR-12.2) — one feature's page content changed: its Now, Parts, failed items, waiting groups and log, capped as the `GET` is. Sent at most
+     *  once a second per feature, **only to a socket that subscribed to that feature** — never through [WsBroadcaster.broadcast]'s fan-out — so Activity ▸ Now never receives it. */
+    @Serializable @SerialName("processing_feature_detail")
+    data class ProcessingFeatureDetailChanged(val detail: dev.jellystructure.model.FeatureDetail) : JobEvent()
+
     /** DEB-2198 (DEB-1664, FR-10.5) — work a person started for one title has finished, or an inline refresh of it has: an open title page asks
      *  `GET /api/media/{id}/checks` again and moves its rows. Carries the title's id and nothing else. Never sent for the whole-library run's jobs (FR-12.2's rule). */
     @Serializable @SerialName("title_checks")

@@ -25,7 +25,7 @@ import kotlin.concurrent.AtomicReference
 // Everything below the publisher is a pure function of its inputs, so the sentences are tested rather than eyeballed.
 
 /** FR-7.3 / FR-8.3 — the queue features' own noun for what they hold, for the *Empty* confirmation. */
-private fun nounOf(featureId: String, n: Int): String = when (featureId) {
+internal fun nounOf(featureId: String, n: Int): String = when (featureId) {
     ProcessingFeatures.HEALTH, ProcessingFeatures.DIRECT_PLAY -> if (n == 1) "file" else "files"
     else -> if (n == 1) "job" else "jobs"
 }
@@ -79,14 +79,16 @@ object ActivityText {
  * so the run card needs no change to the engine and the admin needs no sentence of its own. In memory only, the last few runs.
  */
 class RunProgress {
-    class StepState(val running: Boolean, val summary: String?)
+    /** DEB-11744 (FR-5.1) — [current] of [total] and the [item] last finished, as the pooled parts report them; 0 / 0 / null for a part that sends only its opening and closing. */
+    class StepState(val running: Boolean, val summary: String?, val current: Int = 0, val total: Int = 0, val item: String? = null)
 
     private val byJob = AtomicReference<Map<String, Map<String, StepState>>>(emptyMap())
 
     fun observe(e: JobEvent) {
         when (e) {
             is JobEvent.PipelinePlan -> update(e.jobId) { it }
-            is JobEvent.StepStarted -> update(e.jobId) { it + (e.step to StepState(true, null)) }
+            is JobEvent.StepStarted -> update(e.jobId) { it + (e.step to StepState(true, null, 0, e.total)) }
+            is JobEvent.StepProgress -> update(e.jobId) { it + (e.step to StepState(true, null, e.current, e.total, e.item)) }
             is JobEvent.StepFinished -> update(e.jobId) { it + (e.step to StepState(false, e.summary)) }
             else -> {}
         }
@@ -420,5 +422,43 @@ class ActivityPublisher(
     companion object {
         fun over(broadcaster: WsBroadcaster, build: suspend () -> ActivityView, clockMs: () -> Long) =
             ActivityPublisher({ broadcaster.hasSubscribers() }, build, { broadcaster.broadcast(it) }, clockMs)
+    }
+}
+
+// ── DEB-11744 (DEB-11476, FR-12.2): one feature's page, pushed only to a socket that has it open ──────────────────────────
+
+/**
+ * Looks, a couple of times a second, at the features some socket has open and pushes each one's detail when it changed, through the same [SummaryThrottle] (at most
+ * once a second per feature). A feature nobody has open is not built, so an idle server pays nothing, and the event goes to those sockets only
+ * ([WsBroadcaster.broadcastFeatureDetail]); Activity ▸ Now never receives it. A page seeds from `GET /api/processing/{feature}/detail` and a reconnect asks again.
+ */
+class FeatureDetailPublisher(
+    private val open: suspend () -> Set<String>,
+    private val build: suspend (String) -> dev.jellystructure.model.FeatureDetail?,
+    private val push: suspend (String, JobEvent) -> Unit,
+    private val clockMs: () -> Long,
+    private val tickMs: Long = 500L,
+    private val throttle: SummaryThrottle = SummaryThrottle(),
+) {
+    suspend fun tick() {
+        val features = open()
+        if (features.isEmpty()) return
+        val now = clockMs()
+        for (id in features) {
+            val detail = build(id) ?: continue
+            if (throttle.admit("detail:$id", detail, now)) push(id, JobEvent.ProcessingFeatureDetailChanged(detail))
+        }
+    }
+
+    fun start(scope: CoroutineScope): Job = scope.launch {
+        while (isActive) {
+            runCatching { tick() }.onFailure { if (it is kotlinx.coroutines.CancellationException && !currentCoroutineContext().isActive) throw it }
+            delay(tickMs)
+        }
+    }
+
+    companion object {
+        fun over(broadcaster: WsBroadcaster, build: suspend (String) -> dev.jellystructure.model.FeatureDetail?, clockMs: () -> Long) =
+            FeatureDetailPublisher({ broadcaster.subscribedFeatures() }, build, { id, e -> broadcaster.broadcastFeatureDetail(id, e) }, clockMs)
     }
 }

@@ -171,6 +171,33 @@ SELECT * FROM media_job WHERE type IN :types AND state = 'running' ORDER BY star
 queuedCountsByType:
 SELECT type, COUNT(*) AS n FROM media_job WHERE state = 'queued' GROUP BY type;
 
+-- DEB-11744 (DEB-11476, FR-7.1, FR-12.1) — what a feature's page groups: the waiting rows of the given types as four narrow columns, in claim order.
+-- Capped by the caller; the grouping is done once per push in Kotlin, never per row on the wire.
+listQueuedRefsByTypes:
+SELECT id, type, media_id, label FROM media_job WHERE type IN :types AND state = 'queued'
+ORDER BY priority DESC, created_at ASC, rowid ASC LIMIT :max_rows;
+
+-- DEB-11744 (FR-7.2) — Cancel on ONE waiting group: only these rows, and only while still waiting (a row a worker claimed a moment ago is left alone).
+-- `emptied`, as Empty writes it, so Recent never lists them.
+cancelQueuedByIds:
+UPDATE media_job SET state = 'cancelled', finished_at = :finished_at, error = 'emptied'
+WHERE id IN :ids AND state = 'queued';
+
+-- DEB-11744 (FR-6.1, FR-12.1) — a feature's failed jobs, newest first, minus the ones a later row for the same work has since replaced
+-- (a retry that is waiting, running or done: the failed row is history, not a failure to show). `dedupe_key IS` matches two NULLs, so a job with no key is
+-- replaced by a later row of its type for the same title. Reads through `media_job_media_id`.
+listFailedByTypes:
+SELECT f.* FROM media_job f WHERE f.type IN :types AND f.state = 'failed' AND NOT EXISTS (
+    SELECT 1 FROM media_job n WHERE n.media_id = f.media_id AND n.type = f.type AND n.id != f.id AND n.dedupe_key IS f.dedupe_key
+        AND (n.created_at > f.created_at OR (n.created_at = f.created_at AND n.rowid > f.rowid))
+) ORDER BY COALESCE(f.finished_at, f.created_at) DESC, f.rowid DESC LIMIT :max_rows;
+
+countFailedByTypes:
+SELECT COUNT(*) FROM media_job f WHERE f.type IN :types AND f.state = 'failed' AND NOT EXISTS (
+    SELECT 1 FROM media_job n WHERE n.media_id = f.media_id AND n.type = f.type AND n.id != f.id AND n.dedupe_key IS f.dedupe_key
+        AND (n.created_at > f.created_at OR (n.created_at = f.created_at AND n.rowid > f.rowid))
+);
+
 -- Phase 260 (FR-260-6) — the synthetic `queue_emptied` record: already finished when inserted; file_count
 -- carries how many were removed, speed the "kept the running job — …" clause (164's precedent for detail text).
 insertRecord:

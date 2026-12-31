@@ -237,6 +237,8 @@ fun Route.mediaRoutes(
     onAgeRatingChanged: () -> Unit = {},
     // DEB-10842 (studio FR-5.1, FR-14) — the one write every admin artwork change goes through, and what it keeps for *Previous* and *Edit*.
     artworkWrites: ArtworkAdminWrites? = null,
+    // DEB-11744 (DEB-11476, FR-6.2) — where the one TitleRefresh these routes run is handed to the processing routes, so Retry on a feature's page runs a part through the same per-title lock.
+    titleRefreshOut: kotlin.concurrent.AtomicReference<dev.jellystructure.media.TitleRefresh?>? = null,
 ) {
     val artworkWriter = artworkWrites ?: ArtworkAdminWrites(store, artwork, jellyfinClient, configStore, null)
     // Phase 175 — shared collaborator bundle for every runPipeline() call these routes make.
@@ -253,6 +255,7 @@ fun Route.mediaRoutes(
     )
     // DEB-2198 (DEB-1664, FR-10) — a title's Refresh ▾ and the per-title buttons that used to carry their own code.
     val titleRefresh = dev.jellystructure.media.TitleRefresh(pipelineDeps)
+    titleRefreshOut?.value = titleRefresh
     route("/media") {
         get {
             val kindStr = call.request.queryParameters["kind"]

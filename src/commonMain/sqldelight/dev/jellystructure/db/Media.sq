@@ -98,3 +98,7 @@ DELETE FROM media WHERE id = :id;
 
 deleteAll:
 DELETE FROM media;
+
+-- DEB-11744 (DEB-11476, FR-7.1) — a processing feature's page names the titles its waiting jobs belong to, and tells a series from a film, without decoding a single title's JSON.
+kindAndTitleByIds:
+SELECT id, kind, title FROM media WHERE id IN :ids;

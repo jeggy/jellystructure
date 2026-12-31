@@ -12,6 +12,7 @@ import dev.jellystructure.jobs.MediaJobParams
 import dev.jellystructure.jobs.MediaJobSnapshot
 import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.log.Logger
+import dev.jellystructure.log.RunContext
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.TrackKind
 import dev.jellystructure.resolver.LanguageResolver
@@ -26,8 +27,10 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -385,7 +388,9 @@ class MediaJobQueue(
     suspend fun enqueueSubtitles(mediaId: String, label: String, params: MediaJobParams): SegmentEnqueueResult =
         enqueueDeduped("prewarm_subtitles", mediaId, label, params, 1, "sub:$mediaId", "subtitles")
 
-    private suspend fun enqueueDeduped(type: String, mediaId: String, label: String, params: MediaJobParams, fileCount: Int, dedupeKey: String, lane: String): SegmentEnqueueResult {
+    private suspend fun enqueueDeduped(type: String, mediaId: String, label: String, requested: MediaJobParams, fileCount: Int, dedupeKey: String, lane: String): SegmentEnqueueResult {
+        // DEB-11744 (FR-8.2) — an Intro & credits job remembers the run that queued it, so its lines are filed under that run when a worker reads it later.
+        val params = if (type in SEGMENT_RUN_TYPES && requested.runId == null) requested.copy(runId = currentCoroutineContext()[RunContext]?.runId) else requested
         val id = "mj-${genId()}"
         val inserted = runCatching {
             queries.insert(id, type, mediaId, label, json.encodeToString(MediaJobParams.serializer(), params), "queued", "admin", epochSeconds(), fileCount.toLong(), lane, dedupeKey, params.deferWhilePlaying.toLong(), 0L)
@@ -794,6 +799,40 @@ class MediaJobQueue(
         return EmptyFeatureResult(removed, kept)
     }
 
+    /** DEB-11744 (DEB-11476, FR-7.1) — a waiting job as the feature page groups it: four columns, in the order the queue claims them. */
+    class QueuedRef(val id: String, val type: String, val mediaId: String, val label: String)
+
+    /** The waiting jobs of [types], in claim order, up to [max] (the page groups them and draws the first twenty groups). */
+    fun queuedRefs(types: Collection<String>, max: Int = QUEUED_REFS_MAX): List<QueuedRef> =
+        if (types.isEmpty()) emptyList() else queries.listQueuedRefsByTypes(types, max.toLong()).executeAsList().map { QueuedRef(it.id, it.type, it.media_id, it.label) }
+
+    /** DEB-11744 (FR-6.1) — a feature's failed jobs, newest first, minus those a later job for the same work replaced; with how many there are in all. */
+    fun failedOfTypes(types: Collection<String>, max: Int): Pair<List<MediaJobSnapshot>, Int> =
+        if (types.isEmpty()) emptyList<MediaJobSnapshot>() to 0
+        else queries.listFailedByTypes(types, max.toLong()).executeAsList().map { toSnapshot(it) } to queries.countFailedByTypes(types).executeAsOne().toInt()
+
+    /**
+     * DEB-11744 (DEB-11476, FR-7.2) — cancel the WAITING jobs [ids] (one group on a feature's page). Only rows still waiting are touched: what runs finishes, jobs of other
+     * features for the same titles are not in [ids] and stay, and nothing is reordered. One `queue_emptied` record is the History entry, as [emptyFeature] writes it.
+     */
+    suspend fun cancelWaiting(featureName: String, groupLabel: String, ids: List<String>, recordLane: String, by: String): Int {
+        if (ids.isEmpty()) return 0
+        val now = epochSeconds()
+        var removed = 0
+        queries.transaction {
+            ids.chunked(CANCEL_CHUNK).forEach { chunk ->
+                queries.cancelQueuedByIds(finished_at = now, ids = chunk)
+                removed += queries.changes().executeAsOne().toInt()
+            }
+            if (removed > 0) queries.insertRecord(
+                id = "mj-${genId()}", type = QUEUE_EMPTIED_TYPE, media_id = "", label = "Cancelled $groupLabel in $featureName · $removed waiting", params = "{}",
+                enqueued_by = by, created_at = now, started_at = now, finished_at = now, file_count = removed.toLong(), lane = recordLane, speed = null,
+            )
+        }
+        if (removed > 0) Logger.info("jobs: $by cancelled $groupLabel in $featureName ($removed waiting)", "jobs")
+        return removed
+    }
+
     private fun snapshotRowOf(id: String): Media_job? = queries.findById(id).executeAsOneOrNull()
 
     /** Phase 262 (FR-262-1) — should a job that asked to defer actually wait for playback right now? The
@@ -812,13 +851,15 @@ class MediaJobQueue(
      *  cleanup tails. */
     private suspend fun runClaimed(row: Media_job) {
         val outcome = try {
-            when (row.lane) {
-                "media" -> runMediaJob(row)
-                "segments" -> runSegmentsJobBody(row)
-                "subtitles" -> runSubtitlesJob(row)
-                // Phase 317 (FR-317-8) — its own lane, its own worker; the body is the same per-file check.
-                FileCheckSchedule.AVSYNC_LANE -> runFileCheck(row, isCancelled = { row.id in cooperativeCancelledIds })
-                else -> Failure("Unknown queue '${row.lane}'")
+            withContext(runContextOf(row)) {
+                when (row.lane) {
+                    "media" -> runMediaJob(row)
+                    "segments" -> runSegmentsJobBody(row)
+                    "subtitles" -> runSubtitlesJob(row)
+                    // Phase 317 (FR-317-8) — its own lane, its own worker; the body is the same per-file check.
+                    FileCheckSchedule.AVSYNC_LANE -> runFileCheck(row, isCancelled = { row.id in cooperativeCancelledIds })
+                    else -> Failure("Unknown queue '${row.lane}'")
+                }
             }
         } catch (e: Exception) {
             Logger.error("job ${row.id} threw: ${e.message}", "jobs")
@@ -861,12 +902,23 @@ class MediaJobQueue(
             broadcaster.broadcast(JobEvent.TitleChecksChanged(row.media_id))
         // FR-317-29 — the busy run belongs to a row that is still going round; anything terminal (and a
         // cancel from outside this lane's own branch is one) ends it, so the count can never be inherited.
-        if (!(outcome is Requeue && outcome.inPlace)) avSyncBusyRun -= row.id
+        if (!(outcome is Requeue && outcome.inPlace)) { avSyncBusyRun -= row.id; pace.forget(row.id) }
         if (row.lane == "media") { runningJobId = null; cancelRunning = false }
         cooperativeCancelledIds = cooperativeCancelledIds - row.id
         claimMutex.withLock { occupiedQueues -= row.lane }
         // Phase 261 (dev review item 1) — no page renders a per-file row's event; the Jobs view polls.
         if (row.type !in FileCheckSchedule.JOB_TYPES) broadcastSnapshot(row.id)
+    }
+
+    /**
+     * DEB-11744 (DEB-11476, FR-8.2) — the run an Intro & credits job's log lines belong to: the run that queued it, under the part that read it, so History's log
+     * and the feature's page find them. Every other job (and one queued by hand) has none, as before.
+     */
+    internal fun runContextOf(row: Media_job): kotlin.coroutines.CoroutineContext {
+        if (row.type !in SEGMENT_RUN_TYPES) return kotlin.coroutines.EmptyCoroutineContext
+        val runId = runCatching { json.decodeFromString(MediaJobParams.serializer(), row.params) }.getOrNull()?.runId
+            ?: return kotlin.coroutines.EmptyCoroutineContext
+        return RunContext(runId, SEGMENTS_STEP)
     }
 
     /** Phase 261 (FR-261-9, dev review item 7) — the enqueue-only pipeline steps' per-title record, written
@@ -1571,16 +1623,27 @@ class MediaJobQueue(
         return (step?.chapterKeywords ?: emptyList()) to (step?.detectFingerprint ?: false)
     }
 
+    /** DEB-11744 (FR-12.6) — Intro & credits' measured pace, per running job: episodes finished over the time since the phase began. */
+    private val pace = RateMeter()
+    private fun nowMs(): Long = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+
     private suspend fun segmentsProgress(jobId: String, done: Int, total: Int) {
         val pct = if (total > 0) (done.toDouble() / total * 100.0) else 100.0
-        queries.updateProgress(pct, null, done.toLong(), null, jobId)
+        val eta = pace.note(jobId, done, total, nowMs())
+        queries.updateProgress(pct, null, done.toLong(), eta, jobId)
         broadcastSnapshot(jobId)
     }
 
     private suspend fun segmentsDetail(jobId: String, filesDone: Int, detail: String?) {
-        queries.updateProgress(100.0, detail, filesDone.toLong(), null, jobId)
+        // The fingerprint passes name the episode they are on as *(3/10)*; that is the episode count the pace is measured over. A line with no count
+        // (*correlating …*) keeps the last pace rather than blanking it.
+        val eta = SegmentDetail.position(detail)?.let { (i, n) -> pace.note(jobId, i - 1, n, nowMs()) } ?: pace.etaSeconds(jobId)
+        queries.updateProgress(100.0, detail, filesDone.toLong(), eta, jobId)
         broadcastSnapshot(jobId)
     }
+
+    /** DEB-11744 (FR-4.2) — seconds one episode has taken on this running job, or null while none has finished since the phase began. */
+    fun paceSeconds(jobId: String): Long? = pace.secondsPerUnit(jobId)
 
     private suspend fun runSegmentsMovie(row: Media_job, item: dev.jellystructure.model.MediaItem, params: MediaJobParams, segmentStore: MediaSegmentStore, isCancelled: () -> Boolean): Outcome {
         val (chapterKeywords, _) = segmentPipelineSettings()
@@ -1850,6 +1913,14 @@ class MediaJobQueue(
         const val QUEUE_EMPTIED_TYPE = "queue_emptied"
         /** Phase 314 — a file every device can play directly: one file, one kind (FileFixService). */
         const val FILE_FIX_JOB = "file_fix"
+
+        /** DEB-11744 (FR-8.2) — the Intro & credits job types whose lines are filed under the run that queued them, and the part that reads them. */
+        val SEGMENT_RUN_TYPES: Set<String> = setOf("segments_movie", "segments_season", "segments_episodes")
+        const val SEGMENTS_STEP = "detect_segments"
+
+        /** DEB-11744 — how many waiting rows a feature page reads to group (a library's file checks are thousands), and how many ids one UPDATE carries. */
+        const val QUEUED_REFS_MAX = 50_000
+        private const val CANCEL_CHUNK = 500
 
         /** DEB-2198 (FR-10.5) — the job types a title's Checks card shows a row for; one of them finishing for a person's click moves that card. */
         val TITLE_CARD_JOB_TYPES: Set<String> = FileCheckSchedule.JOB_TYPES.toSet() +

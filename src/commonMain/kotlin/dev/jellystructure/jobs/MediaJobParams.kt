@@ -62,4 +62,8 @@ data class MediaJobParams(
     // DEB-2051 — container_convert (the media lane): the language the operator asked for on each track, carried by the
     // one conversion (FR-3). The file is the title's own, so no path is stored: the job reads it at run time.
     val convertLanguages: List<dev.jellystructure.media.ConversionRequested>? = null,
+
+    // DEB-11744 (DEB-11476, FR-8.2) — segments_*: the run that queued the job, so its log lines are filed under that run and under Intro & credits
+    // when a worker reads it later (a job outlives the run that queued it). Null for a job a person queued by hand, which belongs to no run.
+    val runId: String? = null,
 )
