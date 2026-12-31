@@ -346,3 +346,50 @@ the player reads the stream is a device fact (Media3 against Jellyfin's real seg
 8. On a device with no platform AC-3 decoder (`lab-tv`), against a backend with no encoder of its own, an H.264 film
    with an AC-3 track starts from 0:00 and plays with sound; the stream's segments are `.ts`; the backend logs
    `no platform ac3/eac3 decoder — those are re-encoded (R379)` with no fMP4 clause.
+
+## Amendment (2026-12-31, DEB-11732) — FR-R379-2: the retry also covers an audio output that refuses a passthrough track
+
+**What happened.** Prod, 2026-12-30 20:21 UTC: a MediaTek Android TV (Sony BRAVIA, Ravilo 1.88 release) direct-played
+a film twice. The film is H.264 in MKV with a DTS-HD MA 5.1 default track and an AC-3 5.1 track in the same language.
+Both starts ended at 0 ms within 2 s on R306's failure screen, and *Try again* did the same. The first start's QoE row
+reads `video_decoder=OMX.MTK.VIDEO.DECODER.AVC`, first frame at 773 ms, one frame rendered, and **no `audio_decoder`**.
+The same set played an E-AC-3 title for 76 minutes straight afterwards. On this set every DTS play has a null
+`audio_decoder`, including a 43-minute DTS-HD MA play on 2026-12-17. So the set does not decode DTS: its audio output
+takes it as **passthrough**, and on 12-30 the output refused it.
+
+**Why the retry did not save it.** FR-R379-2's retry is keyed on a platform *decoder* failing
+(`MediaCodecDecoderException`, or since DEB-9242 an audio renderer's `DecoderInitializationException`). A passthrough
+track has no decoder. When the audio output will not open or write the passthrough stream, the error's cause is the
+audio sink (`AudioSink.InitializationException` or `AudioSink.WriteException`), and the play goes straight to R306.
+The rebuild FR-R379-2 already does would have played it. Under `EXTENSION_RENDERER_MODE_PREFER` the FFmpeg audio
+renderer comes first. It takes DTS and TrueHD and decodes them to PCM, which every audio output accepts, so nothing
+is passed through.
+
+**FR-R379-2b — A refused passthrough is retried like a failed decoder.** FR-R379-2's retry also fires when the error
+comes from the **audio** renderer and its cause is an `AudioSink.InitializationException` or an
+`AudioSink.WriteException`. The retry is the existing one: once per player screen, the engine rebuilt with
+`EXTENSION_RENDERER_MODE_PREFER`, the same item, position, play/pause state and track choices. A failure on the
+preferring engine is a failure (R306), as today. Nothing is recorded for the process: no platform decoder failed, so
+FR-R379-2a's record is not written. The next start on a new player screen tries passthrough again, because the output
+may take it by then (a soundbar switched back on). That costs about one second on a set whose output still refuses it.
+
+- **Unchanged:** passthrough stays first where the output takes the format (FR-R379-1). The declared audio codecs, the
+  server's track choice, direct play versus transcode, the music engine, video and the wire are all unchanged.
+- **Rejected:** having the server pick the AC-3 track when a file has both. The server cannot see the set's audio
+  output, so it would take lossless sound from every set whose output plays it. Also rejected: turning passthrough off
+  for DTS on Android TV. That takes the bitstream away from every household with a receiver that decodes it.
+- **Not decided here:** a later play on a set that still refuses passthrough costs a one-second detour each time.
+  Remembering the refusal for the process, as FR-R379-2a does for a decoder, comes back as its own task if QA shows
+  the detour is noticeable.
+
+**Tests.** `PlatformDecoderFailureTest` (`:ravilo-ui:testDebugUnitTest`) gains three cases. An audio renderer's error
+caused by an `AudioSink.InitializationException` counts as a retryable failure. An audio renderer's error caused by an
+`AudioSink.WriteException` also counts. A video renderer's error never does.
+
+**Acceptance (amendment).**
+
+9. On the set above (`sovevaerelse-tv`), with its audio output in the state that refuses DTS, a film whose default
+   track is DTS-HD MA starts from its detail page and plays with sound. Logcat shows one failed first player with an
+   `AudioSink` cause, a second `Init`, and `audio decoder ffmpegLavc…`. With the output in a state that takes DTS, the
+   same film still plays by passthrough (`audio_decoder` null) with no rebuild. QA DEB-11742 records which exception
+   and which audio route the set had. If it is not an `AudioSink` cause, this amendment is re-read before it ships.
