@@ -395,6 +395,21 @@ here:
 *Becomes* stays one `.seg` per row if the pass can keep it, and a `<select class="input">` otherwise. Everything else in
 this FR and in FR-11 and FR-13 stands. The finder, the Dashboard count and Apply do not depend on the layout.
 
+*Amended 2026-12-30 (from B's drawn frame, `arrange-extras-table-proposal.png`):* two of the four are already in that
+frame, and the other two go to a short pass (DEB-11751).
+- **Settled from the frame:**
+  - **Apply and its reason.** Each title's **Apply** sits right-aligned on its own header row, with the disabled
+    reason beside it (*"Name both videos to apply"*). The header row also carries the title, its year and its folder.
+  - **A refused row** has no controls. Its *Goes to* cell shows a **Won't move** `.badge bad` and the reason
+    (*"Radarr has this as the film's file"*).
+  - **The columns** are *File · Becomes · Kind · Name · Goes to*. *Goes to* is the live path, with the dashed `name`
+    slot while a required name is empty. *Becomes* is a `<select class="input">` (*An extra · The main title · Leave
+    it*).
+  - **B's tick column is not built.** The no-tick rule above stands.
+- **Settled by the pass (DEB-11751), written here when it returns:**
+  - where the *folder of its own* line goes;
+  - what the table becomes at 412 px.
+
 ### FR-13 — Apply puts the files where Jellyfin looks, through the phase-316 mover
 
 For each title, in order, stopping that title at the first failure and saying why. A title is never half-moved.
