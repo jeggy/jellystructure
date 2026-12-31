@@ -18,7 +18,10 @@ async function login(page: Page) {
 }
 
 test("step 3 names the Intent to Join URI, and Copy copies it", async ({ page, context }: { page: Page; context: import("@playwright/test").BrowserContext }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // The test stack is served over plain http, where the browser has no navigator.clipboard at all: record what Copy hands to it.
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: (t: string) => { (window as any).__copied = t; return Promise.resolve(); } }, configurable: true });
+  });
   await login(page);
   await page.goto("/#/settings?tab=connections");
   await page.reload();
@@ -47,5 +50,5 @@ test("step 3 names the Intent to Join URI, and Copy copies it", async ({ page, c
   await expect(steps).not.toContainText(/may stay empty/i);
 
   await page.locator("#cc-copy-join").click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(INTENT_TO_JOIN_URI);
+  await expect.poll(() => page.evaluate(() => (window as any).__copied)).toBe(INTENT_TO_JOIN_URI);
 });
