@@ -300,7 +300,7 @@ test.describe("Tizen Back on Who's watching? (DEB-9861, FR-67)", () => {
     const paint = () => signOut.evaluate(e => { const s = getComputedStyle(e); return { background: s.backgroundColor, color: s.color }; });
     await page.waitForTimeout(350);
     expect(await paint()).toEqual({ background: "rgba(224, 57, 58, 0.24)", color: "rgb(255, 162, 156)" });
-    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");   // Switch profile is focused first; Sign out is the fourth row
+    for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowDown");   // the menu opens on Switch profile (My List above it); Settings, then Sign out
     await expect(signOut).toHaveClass(/\bfocused\b/);
     await page.waitForTimeout(350);
     expect(await paint()).toEqual({ background: "rgb(255, 107, 107)", color: "rgb(10, 12, 19)" });
