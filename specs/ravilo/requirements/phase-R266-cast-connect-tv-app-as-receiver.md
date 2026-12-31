@@ -541,3 +541,13 @@ No new string, no wire change, no server change.
     start and stop are both under A, and B logs no play.
 11. The same, with *OK* on B about 0.25 s before the LOAD: the film plays as A, its start and stop are both under A, and
     Home shows B after Back.
+
+## Amendment (2026-12-31, DEB-11727) — Intent to Join is wanted after all
+
+The non-goal *Intent to Join* above is withdrawn. The owner tapped the Ravilo icon on Play services' Cast sheet on a
+phone and got *The app couldn't be opened* (2026-12-30), and chose on 2026-12-31 (Decisions tab, `884e1ae1`) to make it
+open Ravilo and join the cast. The requirement lives in `the-cast-sheets-icon-opens-ravilo.md`. Two facts there replace
+this phase's sketch: the URI is the app's own `dev.jellystructure.ravilo://cast/intent-to-join`, not
+`public_url + /cast/join`, because one APK serves every deployment; and a join keeps its controls only when the server
+says the viewer may control that cast. Nothing else in R266 changes: Cast Connect, the web-receiver fallback and the
+phone UI are as above.

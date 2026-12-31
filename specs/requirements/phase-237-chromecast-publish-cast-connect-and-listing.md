@@ -8,23 +8,20 @@
 > steps in three labelled groups, one value or one download for every field Google asks for, and
 > the one config-free fact that makes both kinds of TV work.
 
-## Status
+## Scope
 
-`✓ Built` — design-authored 2026-09-18, dev-reviewed 2026-09-19 against `main` `b397f5e6`, **the
-admin-facing half built 2026-09-20.** Renumbered from design drafts 228 → 235 → 237.
+The admin's Cast setup card (`#cc-steps` in Settings) and the receiver's listing icon. Design-authored
+2026-09-18, dev-reviewed 2026-09-19 against `main` `b397f5e6`. Renumbered from design drafts 228 → 235 → 237.
 
-**Closed 2026-09-25 (owner decision):** the one line this phase could not pass, acceptance 6 (*the
-registered state shows the "opens Ravilo itself" line only once a native launch is on record*), has
-moved to **R266** as its acceptance 8 — it tests R266's launch observation, not this card, and
-FR-237-7's status line already moved there on 2026-09-19. Everything this phase still owns is built and
-its acceptance 1–5 and 7 are covered by the card and `tests/e2e/cast-icon.spec.ts`. R266 stays `Planned`.
+- **Moved to R266:** acceptance 6 (*the registered state shows the "opens Ravilo itself" line only once
+  a native launch is on record*), as R266's acceptance 8 (owner decision, 2026-09-25): it tests R266's
+  launch observation, not this card. FR-237-7's Cast Connect status line, and everything Cast Connect
+  actually does, moved there too (dev review items 1 and 2, the carve-out shape 236's review used for
+  FR-236-11). FR-237-7's two *timing* facts (publishing is not instant; your test devices keep working
+  meanwhile) stay here, on step 8.
+- **Amended 2026-12-31 (DEB-11727):** step 3's Intent to Join row; see the amendment at the end.
 
-**FR-237-7's Cast Connect status line, and everything Cast Connect actually does, have moved to
-R266** — dev review items 1 and 2, the same carve-out shape 236's review used for FR-236-11. FR-237-7's
-two honest *timing* facts (publishing is not instant; your test devices keep working meanwhile) stayed
-here and are built, on step 8.
-
-### Build (2026-09-20)
+## Build (2026-09-20)
 
 The card is eight steps in three labelled groups, each heading stating its consequence so an admin can
 see where it is safe to stop.
@@ -308,3 +305,19 @@ today's route, produce the wrong device.**
 are buildable now and are the whole admin-facing value of this phase. Step 6's row is buildable now too
 (item 5). **FR-237-7's status line and everything Cast Connect actually does move to R266** (items 1, 2),
 which itself shrinks to a sender flag, a launch intent and a translation into 236's `play_item`.
+
+## Amendment (2026-12-31, DEB-11727) — step 3 names the Intent to Join URI
+
+FR-237-1's clause that **Intent to Join URI** *may stay empty* is withdrawn. Play services opens the sender app from
+the Ravilo icon on its Cast sheet through that field, and with it empty the icon answers *The app couldn't be opened*.
+The owner chose on 2026-12-31 to make the icon open Ravilo (`the-cast-sheets-icon-opens-ravilo.md`, which owns the
+behaviour).
+
+**FR-237-1a — Step 3 has three rows.** After *Package Name*, one more row in the 226 Copy-row idiom: label **Intent to
+Join URI**, qualifier *· lets the Ravilo icon on Android's Cast controls open the app*, value the constant
+`dev.jellystructure.ravilo://cast/intent-to-join` (from `shared`, the same one the phone checks), Copy. One `.cc-note`
+sentence under it: *Works once the receiver is published and listed (steps 7–8).* Google requires both for Intent to
+Join. The row does not depend on `public_url`. *Website URL* may still stay empty.
+
+FR-237-8's *no viewer-facing string* still holds: the row is admin text. **Acceptance 2** now reads: step 3 has the two
+226 rows and the Intent to Join row, whose value equals the constant and whose Copy copies it.
