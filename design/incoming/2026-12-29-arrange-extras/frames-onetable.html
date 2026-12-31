@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arrange extras &mdash; the one-table pass</title>
+<!--
+  frames-onetable.html — the short pass on the owner's pick, one table (decision 334abeb8), as FR-12's
+  2026-12-30 amendment rules it: the folder-of-its-own line and the 412 px layout.
+
+      ?w=1440 | 412      the frame width AND the viewport it is rendered in
+
+  PNG NAMES: the element id IS the file name (render-design.sh --all .xar-frame):
+      arrange-extras-onetable-<width>[-light]
+
+  Data: xa-data.js, unchanged. Builders: xa-kit.js + xa-onetable.js. Styles: the linked production
+  CSS, xa-round.css, then xa-onetable.css.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/music.css">
+<link rel="stylesheet" href="../../app/dashboard.css">
+<link rel="stylesheet" href="xa-round.css">
+<link rel="stylesheet" href="xa-onetable.css">
+</head>
+<body class="xar-body">
+<div class="xar-strip" id="frames"></div>
+<script src="xa-data.js"></script>
+<script src="xa-kit.js"></script>
+<script src="xa-onetable.js"></script>
+<script>
+(function () {
+  'use strict';
+  var W = parseInt(new URLSearchParams(location.search).get('w') || '1440', 10);
+  var K = window.XAKit, DESK = W > 980, root = document.getElementById('frames');
+
+  function add(state, theme, cap) {
+    var id = 'arrange-extras-onetable-' + state;
+    var hold = document.createElement('div');
+    hold.className = 'xar-hold';
+    hold.innerHTML = '<div class="xar-cap">' + id + '.png &mdash; ' + cap + '</div>';
+    hold.appendChild(K.frame(id, theme, W, K.shell(K.dashPage(), DESK, 'Dashboard', K.overviewOneTable({ edits: 'leave' })), DESK ? '' : 'xar-coarse'));
+    root.appendChild(hold);
+  }
+  if (DESK) {
+    add('1440', 'dark', 'One table, no tick column. Kestrel Lane&rsquo;s header row is followed by its folder-of-its-own line and the concert&rsquo;s own row; its two disc rips have no name yet, so its Apply is disabled with the reason. A2_t01 is set to <i>Leave it</i>, and The Glass Harbour&rsquo;s interview is refused.');
+    add('1440-light', 'light', 'The same, light theme.');
+  } else {
+    add('412', 'dark', '412 px &mdash; every file row stacks into a block: the file and its meta, then Becomes, Kind, Name and Goes to, a line each with its column label. The title header keeps the title, with Apply on its own line under it.');
+    add('412-light', 'light', '412 px &mdash; light theme.');
+  }
+
+  document.fonts.ready.then(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.xar-frame'), function (f) {
+      var h = f.querySelector('.shell').getBoundingClientRect().height;
+      var c = f.querySelector('.xa-modal .card');
+      if (c) h = Math.max(h, c.getBoundingClientRect().height + (DESK ? 72 : 24));
+      f.style.height = Math.ceil(h) + 'px';
+    });
+  });
+}());
+</script>
+</body>
+</html>

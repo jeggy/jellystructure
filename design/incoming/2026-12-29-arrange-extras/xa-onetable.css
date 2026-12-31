@@ -1,0 +1,58 @@
+/* ==============================================================================================
+   xa-onetable.css — the one-table pass. Loaded after xa-round.css (for the canvas, the modal width
+   and the shared .xa-* inks: .xa-meta, .xa-sig, .xa-gap, .xa-left, .xa-whynot, .xa-folder).
+   THE ONE TABLE (.xa .xa-tbl) — the owner's pick, decision 334abeb8. PROPOSED; promotes into
+   wf.css as one block, every selector under `.xa .xa-tbl` (the modal's card, then the table), so it
+   is scoped by construction and touches no other .wf-table. No tick column (FR-12, 2026-12-29). */
+.xa .xa-tbl { font-size: .84rem; margin-top: 12px; table-layout: fixed; }
+.xa .xa-tbl .xa-c2 { width: 160px; }
+.xa .xa-tbl .xa-c3 { width: 178px; }
+.xa .xa-tbl .xa-c4 { width: 262px; }
+.xa .xa-tbl .xa-c5 { width: 27%; }
+.xa .xa-tbl th, .xa .xa-tbl td { padding: 9px 8px; vertical-align: top; }
+.xa .xa-tbl tr:hover td { background: transparent; }
+.xa .xa-tbl .input { min-height: 32px; padding: 4px 9px; font-size: .84rem; width: 100%; }
+.xa .xa-tbl .input::placeholder { color: var(--ink-soft); opacity: 1; }
+.xa .xa-tbl .xa-empty .input.rec-bad { border-color: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+/* a title's header row: title, year, library, folder; Apply and its reason right-aligned */
+.xa .xa-tbl tr.xa-tg td { background: var(--fill-2); border-top: 1px solid var(--line-2); border-bottom: 0; padding: 10px 8px; }
+.xa .xa-tbl tbody.xa-grp + tbody.xa-grp tr.xa-tg td { border-top-width: 6px; border-top-color: var(--bg-2); }
+.xa .xa-tgi { display: flex; align-items: center; gap: 12px; }
+.xa .xa-tgt { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.xa .xa-tgt b { font-size: .95rem; }
+.xa .xa-tga { display: flex; align-items: center; gap: 12px; flex: none; }
+.xa .xa-tga .btn:disabled { border-style: dashed; }
+/* the folder-of-its-own line: a full-width sub-row, in the header's ink and on the header's fill */
+.xa .xa-tbl tr.xa-own td { background: var(--fill-2); color: var(--ink); padding: 0 8px 10px; font-size: .82rem; }
+.xa .xa-tbl tr.xa-own .dot { position: relative; top: -1px; margin-right: 8px; }
+.xa .xa-tbl .xa-fixed { display: inline-block; padding-top: 6px; color: var(--ink); }
+.xa .xa-tbl .xa-path { overflow-wrap: anywhere; }
+.xa .xa-tbl .xa-gc { color: var(--ink-soft); }
+.xa .xa-tbl .xa-goes { font-size: .78rem; color: var(--ink); overflow-wrap: anywhere; line-height: 1.5; }
+.xa .xa-tbl .xa-gc, .xa .xa-tbl .xa-fixed { line-height: 1.45; }
+.xa .xa-tbl .xa-gc .xa-left, .xa .xa-tbl .xa-gc .xa-rf, .xa .xa-tbl .xa-gc .xa-goes { display: inline-block; padding-top: 6px; }
+.xa .xa-tbl .xa-rf .badge { margin-right: 4px; }
+.xa .xa-tbl .xa-rsn { color: var(--ink); }
+
+/* 412 px — the admin's narrow tier. THE PHONE RULE (check-mobile-css.sh candidate):
+   `.xa .xa-tbl tr.xa-fr td::before { content: attr(data-label)`  — each file row stacks into a block,
+   a cell to a line with its column label; an empty cell takes no line. */
+@media (max-width: 640px) {
+  .xa .xa-tbl, .xa .xa-tbl tbody, .xa .xa-tbl tr, .xa .xa-tbl td { display: block; width: auto; }
+  .xa .xa-tbl colgroup, .xa .xa-tbl thead { display: none; }
+  .xa .xa-tbl td { padding: 0; border: 0; }
+  .xa .xa-tbl tr.xa-tg td { padding: 12px 12px 10px; border-top: 1px solid var(--line-2); border-radius: var(--radius-s) var(--radius-s) 0 0; }
+  .xa .xa-tbl tbody.xa-grp + tbody.xa-grp { margin-top: 14px; }
+  .xa .xa-tbl tbody.xa-grp + tbody.xa-grp tr.xa-tg td { border-top-width: 1px; border-top-color: var(--line-2); }
+  .xa .xa-tgi { flex-direction: column; align-items: stretch; gap: 10px; }
+  .xa .xa-tga { flex-direction: column; align-items: stretch; gap: 6px; }
+  .xa .xa-tga .btn { justify-content: center; }
+  .xa .xa-tbl tr.xa-own td { padding: 0 12px 12px 30px; text-indent: -18px; }
+  .xa .xa-tbl tr.xa-own .dot { text-indent: 0; }
+  .xa .xa-tbl tr.xa-fr { padding: 12px 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  .xa .xa-tbl tr.xa-fr td:not(.xa-fc) { display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 10px; align-items: center; }
+  .xa .xa-tbl tr.xa-fr td:not(.xa-fc)::before { content: attr(data-label); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); font-weight: 600; }
+  .xa .xa-tbl tr.xa-fr td.xa-gc { align-items: baseline; }
+  .xa .xa-tbl tr.xa-fr td:not(.xa-fc):empty { display: none; }
+  .xa .xa-tbl .xa-gc .xa-left, .xa .xa-tbl .xa-gc .xa-rf, .xa .xa-tbl .xa-gc .xa-goes, .xa .xa-tbl .xa-fixed { padding-top: 0; }
+}
