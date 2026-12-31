@@ -26,10 +26,14 @@ object FfmpegRunner {
         return runRemux(filePath, withOwnershipPreservation(escaped, core))
     }
 
-    suspend fun setLanguage(filePath: String, streamIndex: Int, language: String): Boolean {
-        val core = TrackCommandBuilder.ffmpegLanguage(filePath, streamIndex, language) ?: return false
+    /** DEB-11734 (FR-4) — a finished remux: [ok], and on a failure [detail], the last meaningful line ffmpeg printed. */
+    class RemuxResult(val ok: Boolean, val detail: String? = null)
+
+    /** DEB-11734 (FR-2) — [specifier] is the track's own (`0:a:0`): ffmpeg tags it by type-relative position. */
+    suspend fun setLanguage(filePath: String, specifier: String, language: String): RemuxResult {
+        val core = TrackCommandBuilder.ffmpegLanguage(filePath, specifier, language) ?: return RemuxResult(false)
         val escaped = filePath.replace("'", "'\\''")
-        return runRemux(filePath, withOwnershipPreservation(escaped, core))
+        return runRemuxResult(filePath, withOwnershipPreservation(escaped, core))
     }
 
     suspend fun reorderTracks(filePath: String, kind: TrackKind, orderedIndices: List<Int>): Boolean {
@@ -51,19 +55,21 @@ object FfmpegRunner {
     }
 
     // Phase 234 (FR-234-2) — every remux of one file shares one temp name; [MediaFileLock] makes that safe.
-    private suspend fun runRemux(filePath: String, cmd: String): Boolean = MediaFileLock.withLock(filePath) {
+    private suspend fun runRemux(filePath: String, cmd: String): Boolean = runRemuxResult(filePath, cmd).ok
+
+    private suspend fun runRemuxResult(filePath: String, cmd: String): RemuxResult = MediaFileLock.withLock(filePath) {
         runRemuxUnlocked(filePath, cmd)
     }
 
-    private suspend fun runRemuxUnlocked(filePath: String, cmd: String): Boolean {
-        val ok = runCommand(cmd)
-        if (!ok) {
+    private suspend fun runRemuxUnlocked(filePath: String, cmd: String): RemuxResult {
+        val result = runCommandResult(cmd)
+        if (!result.ok) {
             val tmp = tmpPath(filePath)
             @OptIn(ExperimentalForeignApi::class)
             remove(tmp)
         }
         removeWorkDirIfEmpty(filePath)   // Phase 311 — after the swap and after a failed or cancelled remux
-        return ok
+        return result
     }
 
     // Wraps a core shell command with stat capture before and chown/chmod restore after success.
@@ -249,11 +255,13 @@ object FfmpegRunner {
         }
     }
 
-    private suspend fun runCommand(cmd: String): Boolean {
+    private suspend fun runCommand(cmd: String): Boolean = runCommandResult(cmd).ok
+
+    private suspend fun runCommandResult(cmd: String): RemuxResult {
         Logger.info("ffmpeg: $cmd", "track")
         val run = runCommandCapture(cmd)
         if (run.rc > 0) Logger.warn("ffmpeg exit ${run.rc}: ${run.output}", "track")
-        return run.rc == 0
+        return if (run.rc == 0) RemuxResult(true) else RemuxResult(false, FfmpegFailure.detailOf(run.output))
     }
 
     /**

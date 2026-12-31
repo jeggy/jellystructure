@@ -19,6 +19,16 @@ object TrackCommandBuilder {
     private fun prepare(filePath: String) = WorkFiles.prepareCommand(filePath) + " && \\\n"
     private fun esc(path: String) = path.replace("'", "'\\''")
 
+    /** DEB-11734 (FR-1) — `mp4`/`m4v`/`mov`, any case: the muxers that cannot write the chapter track as a data stream. */
+    fun isMp4Family(filePath: String): Boolean = filePath.substringAfterLast('.').lowercase() in MP4_FAMILY
+    private val MP4_FAMILY = setOf("mp4", "m4v", "mov")
+
+    /** `-map 0` for a stream-copy remux; an MP4-family file also maps no data stream (the muxer rebuilds the chapter track from the chapter list). */
+    private fun mapAll(filePath: String) = if (isMp4Family(filePath)) "-map 0 -map -0:d" else "-map 0"
+
+    /** DEB-11734 (FR-4) — `2>&1` sends ffmpeg's stderr to the captured output, so a failed remux can say why. */
+    private const val ERR = " 2>&1"
+
     // ── MKV (mkvpropedit, in-place, fast) ────────────────────────────────────────
 
     /** Set the language + language-ietf tags on one track. Returns null if [language] has no
@@ -52,16 +62,22 @@ object TrackCommandBuilder {
     // ── FFmpeg (remux, slow — non-MKV or reorder) ─────────────────────────────────
 
     /** Set language metadata on one stream. Returns null if [language] has no ISO-639-2 mapping. */
-    fun ffmpegLanguage(filePath: String, streamIndex: Int, language: String): String? {
+    fun ffmpegLanguage(filePath: String, specifier: String, language: String): String? {
         val iso3 = LanguageResolver.toIso6392(language) ?: return null
+        val typed = typeRelative(specifier) ?: return null
         val cleanLang = iso3.replace("'", "").replace("\"", "").take(10)
         val escaped = esc(filePath)
         val escapedTmp = esc(tmpPath(filePath))
         return prepare(filePath) + "ffmpeg -y -i '$escaped' \\\n" +
-            "  -map 0 -c copy \\\n" +
-            "  -metadata:s:$streamIndex language=$cleanLang \\\n" +
-            "  '$escapedTmp' && mv '$escapedTmp' '$escaped'"
+            "  ${mapAll(filePath)} -c copy \\\n" +
+            "  -metadata:s:$typed language=$cleanLang \\\n" +
+            "  '$escapedTmp'$ERR && mv '$escapedTmp' '$escaped'"
     }
+
+    /** DEB-11734 (FR-2) — `0:a:1` → `a:1`. `-metadata:s:N` counts OUTPUT streams, so a dropped data stream would shift an
+     *  absolute index; the type-relative form cannot move. Null for anything that is not `<input>:<v|a|s|d>:<n>`. */
+    private fun typeRelative(specifier: String): String? =
+        Regex("^\\d+:([vasd]:\\d+)$").matchEntire(specifier)?.groupValues?.get(1)
 
     /** Set disposition:default on tracks of [typeChar] ("a" = audio, "s" = subtitle).
      *  [sameTypeIndices] must be in file order (ascending absolute stream index). */
@@ -77,9 +93,9 @@ object TrackCommandBuilder {
             "-disposition:$typeChar:$relIdx ${if (absIdx == defaultStreamIndex) "default" else "0"}"
         }.joinToString(" \\\n  ")
         return prepare(filePath) + "ffmpeg -y -i '$escaped' \\\n" +
-            "  -map 0 -c copy \\\n" +
+            "  ${mapAll(filePath)} -c copy \\\n" +
             "  $dispositions \\\n" +
-            "  '$escapedTmp' && mv '$escapedTmp' '$escaped'"
+            "  '$escapedTmp'$ERR && mv '$escapedTmp' '$escaped'"
     }
 
     /** Reorder tracks of one type. [orderedIndices] gives the desired physical order as absolute
@@ -88,10 +104,12 @@ object TrackCommandBuilder {
         val escaped = esc(filePath)
         val escapedTmp = esc(tmpPath(filePath))
         val specificMaps = orderedIndices.joinToString(" ") { "-map 0:$it" }
+        // DEB-11734 (FR-1) — an MP4-family file leaves out `-map 0:d?`: its chapter track is a data stream the muxer cannot write.
+        val data = if (isMp4Family(filePath)) "" else " -map 0:d?"
         val maps = if (isAudio)
-            "-map 0:v $specificMaps -map 0:s? -map 0:d?"
+            "-map 0:v $specificMaps -map 0:s?$data"
         else
-            "-map 0:v -map 0:a $specificMaps -map 0:d?"
+            "-map 0:v -map 0:a $specificMaps$data"
         // Bug fix (live report, 2026-08-16) — ffmpeg's own Matroska muxer writes Cues (the seek index)
         // at the END of the file by default, unlike mkvmerge (what most original releases are muxed
         // with), which writes them near the front. Confirmed live: a title reordered through this path
@@ -104,7 +122,7 @@ object TrackCommandBuilder {
         return prepare(filePath) + "ffmpeg -y -i '$escaped' \\\n" +
             "  $maps \\\n" +
             "  -c copy$cuesFix \\\n" +
-            "  '$escapedTmp' && mv '$escapedTmp' '$escaped'"
+            "  '$escapedTmp'$ERR && mv '$escapedTmp' '$escaped'"
     }
 
     /**
@@ -119,6 +137,6 @@ object TrackCommandBuilder {
         val escapedTmp = esc(tmpPath(filePath))
         return prepare(filePath) + "ffmpeg -y -i '$escaped' \\\n" +
             "  -map 0 -c copy -cues_to_front 1 \\\n" +
-            "  '$escapedTmp' && mv '$escapedTmp' '$escaped'"
+            "  '$escapedTmp'$ERR && mv '$escapedTmp' '$escaped'"
     }
 }

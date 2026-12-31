@@ -41,4 +41,13 @@ class ApplyResultTest {
     @Test fun `failure without refusal shows failure`() {
         assertEquals("Some changes failed — see details", result(failed = true).messageOf())
     }
+
+    @Test fun `failure with a detail shows the detail`() {
+        val r = ApplyResult(failed = true, refused = false, othersApplied = false, reorderQueued = false, failureDetail = "Could not write header for output file #0")
+        assertEquals("Some changes failed — Could not write header for output file #0", r.messageOf())
+    }
+
+    @Test fun `failure with a blank detail shows today's text`() {
+        assertEquals("Some changes failed — see details", ApplyResult(true, false, false, false, "  ").messageOf())
+    }
 }

@@ -531,7 +531,7 @@ fun wireUnifiedTrackEditor(
             val orig = audioOriginal.find { it.sp == trk.sp } ?: continue
             if (trk.lang != orig.lang && !trk.lang.isNullOrBlank()) {
                 val cmd = if (isMkv) TrackCommandBuilder.mkvLanguage(filePath, trk.streamIndex, trk.lang!!)
-                          else       TrackCommandBuilder.ffmpegLanguage(filePath, trk.streamIndex, trk.lang!!)
+                          else       TrackCommandBuilder.ffmpegLanguage(filePath, trk.sp, trk.lang!!)
                 cmd?.let { cmds += it }
             }
         }
@@ -539,7 +539,7 @@ fun wireUnifiedTrackEditor(
             val orig = subsOriginal.find { it.sp == trk.sp } ?: continue
             if (trk.lang != orig.lang && !trk.lang.isNullOrBlank()) {
                 val cmd = if (isMkv) TrackCommandBuilder.mkvLanguage(filePath, trk.streamIndex, trk.lang!!)
-                          else       TrackCommandBuilder.ffmpegLanguage(filePath, trk.streamIndex, trk.lang!!)
+                          else       TrackCommandBuilder.ffmpegLanguage(filePath, trk.sp, trk.lang!!)
                 cmd?.let { cmds += it }
             }
         }
@@ -672,6 +672,7 @@ fun wireUnifiedTrackEditor(
 
         scope.launch {
             var failed = false
+            var failureDetail: String? = null   // DEB-11734 (FR-4) — the first language edit's failure line
             var refused = false
             var othersApplied = false
             // DEB-2051 (FR-1/FR-2) — what the server refused because the container (AVI) cannot keep a language. The
@@ -685,7 +686,7 @@ fun wireUnifiedTrackEditor(
                     val res = if (epFilename == null) MediaApi.setTrackLanguage(mediaId, trk.sp, trk.lang!!)
                               else MediaApi.setEpisodeTrackLanguage(mediaId, epFilename, trk.sp, trk.lang!!)
                     if (res.refusal != null) { newlyRefused[trk.sp] = trk.lang!!; trk.lang = orig.lang; refused = true }
-                    else if (res.error != null) failed = true
+                    else if (res.error != null) { failed = true; if (failureDetail == null) failureDetail = res.detail }
                     else { res.language?.let { trk.lang = it }; othersApplied = true }
                 }
             }
@@ -744,12 +745,12 @@ fun wireUnifiedTrackEditor(
             renderPending()
             if (isMovieEditor && newlyRefused.isNotEmpty()) ContainerConversionUi.refused(newlyRefused)
             // DEB-2051 FR-2 (amended 2026-10-23) — a refusal alone says nothing; null = show no message at all.
-            val finalMsg = ApplyResult(failed, refused, othersApplied, reorderQueued).messageOf()
+            val finalMsg = ApplyResult(failed, refused, othersApplied, reorderQueued, failureDetail).messageOf()
             if (finalMsg != null) {
                 // Bug fix: #detail-msg lives at the top of the page, well above the fold on the Tracks tab —
                 // a "nothing happened" report turned out to be this message firing invisibly off-screen.
                 // Show it right next to the button the user is actually looking at too.
-                showDetailMsg(finalMsg, !failed)
+                showDetailMsg(finalMsg.esc(), !failed)   // DEB-11734 — the detail is ffmpeg's text, and showDetailMsg writes innerHTML
                 (document.getElementById("$prefix-apply-msg") as? HTMLElement)?.let { msgEl ->
                     msgEl.textContent = finalMsg
                     msgEl.style.color = if (failed) "var(--bad)" else "var(--ok)"

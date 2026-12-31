@@ -31,14 +31,14 @@ class WorkFilesTest {
         val work = WorkFiles.pathFor(file, WorkFiles.Kind.REMUX).replace("'", "'\\''")
         val lib = file.replace("'", "'\\''")
         val commands = listOf(
-            TrackCommandBuilder.ffmpegLanguage(file, 1, "da")!!,
+            TrackCommandBuilder.ffmpegLanguage(file, "0:a:0", "da")!!,
             TrackCommandBuilder.ffmpegDefault(file, 1, listOf(1, 2), "a"),
             TrackCommandBuilder.ffmpegReorder(file, listOf(2, 1), isAudio = true),
             TrackCommandBuilder.ffmpegRepairTracksLayout(file),
         )
         for (cmd in commands) {
             assertTrue(cmd.startsWith("mkdir -p '/media/movies/Bob'\\''s Film (2020)/.jellystructure'"), cmd)
-            assertTrue(cmd.trimEnd().endsWith("'$work' && mv '$work' '$lib'"), cmd)
+            assertTrue(cmd.trimEnd().endsWith("'$work' 2>&1 && mv '$work' '$lib'"), cmd)
             assertFalse(".jstmp_" in cmd, cmd)
         }
     }

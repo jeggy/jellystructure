@@ -211,12 +211,13 @@ fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, config
                 else -> Unit
             }
 
+            var failureDetail: String? = null
             val ok = if (ext == "mkv") MkvpropeditRunner.setLanguage(ep.path, track.streamIndex, lang)
-                     else FfmpegRunner.setLanguage(ep.path, track.streamIndex, lang)
+                     else FfmpegRunner.setLanguage(ep.path, track.specifier, lang).also { failureDetail = it.detail }.ok
 
             if (!ok) {
                 val tool = if (ext == "mkv") "mkvpropedit" else "ffmpeg"
-                call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "$tool failed"))
+                call.respondToolFailed(tool, failureDetail)
                 return@post
             }
 
@@ -276,15 +277,16 @@ fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, config
                 else -> Unit
             }
 
+            var failureDetail: String? = null
             val ok = if (ext == "mkv") {
                 MkvpropeditRunner.setLanguage(item.path, track.streamIndex, lang)
             } else {
-                FfmpegRunner.setLanguage(item.path, track.streamIndex, lang)
+                FfmpegRunner.setLanguage(item.path, track.specifier, lang).also { failureDetail = it.detail }.ok
             }
 
             if (!ok) {
                 val tool = if (ext == "mkv") "mkvpropedit" else "ffmpeg"
-                call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "$tool failed"))
+                call.respondToolFailed(tool, failureDetail)
                 return@post
             }
 

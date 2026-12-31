@@ -1296,10 +1296,11 @@ fun Route.mediaRoutes(
                         else -> Unit
                     }
 
+                    var failureDetail: String? = null
                     val ok = if (ext == "mkv") MkvpropeditRunner.setLanguage(ep.path, targetTrack.streamIndex, req.language)
-                             else FfmpegRunner.setLanguage(ep.path, targetTrack.streamIndex, req.language)
+                             else FfmpegRunner.setLanguage(ep.path, targetTrack.specifier, req.language).also { failureDetail = it.detail }.ok
 
-                    if (!ok) { call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "${if (ext == "mkv") "mkvpropedit" else "ffmpeg"} failed")); return@post }
+                    if (!ok) { call.respondToolFailed(if (ext == "mkv") "mkvpropedit" else "ffmpeg", failureDetail); return@post }
 
                     val probeStamp = FileProbe.stampBefore(ep.path)   // DEB-8897 (FR-1)
                     val newTracks = FfprobeRunner.probe(ep.path)

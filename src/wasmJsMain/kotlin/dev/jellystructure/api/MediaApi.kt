@@ -666,14 +666,14 @@ object MediaApi {
     }.getOrNull()
 
     @Serializable
-    data class TrackOpError(val error: String = "")
+    data class TrackOpError(val error: String = "", val detail: String? = null)
 
     @Serializable
     private data class LangWriteBody(val ok: Boolean = false, val language: String? = null)
 
     /** Result of a track-language write: [error] non-null on failure; [language] is the re-probed
      *  (on-disk) code on success — the client adopts this instead of its optimistic 2-letter guess. */
-    data class TrackLangResult(val error: String?, val language: String?, val refusal: dev.jellystructure.media.LanguageRefusal? = null)
+    data class TrackLangResult(val error: String?, val language: String?, val refusal: dev.jellystructure.media.LanguageRefusal? = null, val detail: String? = null)
 
     /** DEB-2051 (FR-1) — a 422 naming the container as the reason: the AVI cannot keep the tag. Null for any other failure. */
     private suspend fun languageRefusalOf(response: io.ktor.client.statement.HttpResponse): dev.jellystructure.media.LanguageRefusal? =
@@ -702,7 +702,10 @@ object MediaApi {
         } else {
             val refusal = languageRefusalOf(response)
             if (refusal != null) TrackLangResult(refusal.error, null, refusal)
-            else TrackLangResult(runCatching { response.body<TrackOpError>().error }.getOrDefault("HTTP ${response.status.value}"), null)
+            else {
+                val body = runCatching { response.body<TrackOpError>() }.getOrNull()
+                TrackLangResult(body?.error ?: "HTTP ${response.status.value}", null, detail = body?.detail)   // DEB-11734 (FR-4)
+            }
         }
     }.getOrDefault(TrackLangResult("request failed", null))
 
@@ -915,7 +918,10 @@ object MediaApi {
         } else {
             val refusal = languageRefusalOf(response)
             if (refusal != null) TrackLangResult(refusal.error, null, refusal)
-            else TrackLangResult(runCatching { response.body<TrackOpError>().error }.getOrDefault("HTTP ${response.status.value}"), null)
+            else {
+                val body = runCatching { response.body<TrackOpError>() }.getOrNull()
+                TrackLangResult(body?.error ?: "HTTP ${response.status.value}", null, detail = body?.detail)   // DEB-11734 (FR-4)
+            }
         }
     }.getOrDefault(TrackLangResult("request failed", null))
 

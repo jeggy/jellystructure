@@ -1036,7 +1036,9 @@ class MediaJobQueue(
         val escaped = targetPath.replace("'", "'\\''")
         val escapedTmp = FfmpegRunner.tmpPath(targetPath).replace("'", "'\\''")
         // Phase 311 — the work file goes in `<dir>/.jellystructure/`, made first (WorkFiles).
-        val cmd = "${WorkFiles.prepareCommand(targetPath)} && ffmpeg -y -i '$escaped' -map 0 -map -0:${target.streamIndex} -c copy '$escapedTmp' 2>&1 && mv '$escapedTmp' '$escaped'"
+        // DEB-11734 (FR-1) — an MP4-family file also drops its data streams (the chapter track the muxer cannot write).
+        val noData = if (TrackCommandBuilder.isMp4Family(targetPath)) " -map -0:d" else ""
+        val cmd = "${WorkFiles.prepareCommand(targetPath)} && ffmpeg -y -i '$escaped' -map 0 -map -0:${target.streamIndex}$noData -c copy '$escapedTmp' 2>&1 && mv '$escapedTmp' '$escaped'"
         val duration = FfmpegRunner.probeDurationSeconds(targetPath)
         val ok = FfmpegRunner.runRemuxTracked(targetPath, cmd, duration) { pct, speed, etaSeconds -> onProgress(row.id, pct, speed, etaSeconds) }
         if (cancelRunning) return Cancelled()

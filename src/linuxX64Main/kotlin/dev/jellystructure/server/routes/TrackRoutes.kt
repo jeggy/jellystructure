@@ -443,15 +443,16 @@ fun Route.trackRoutes(
                 else -> Unit
             }
 
+            var failureDetail: String? = null
             val ok = if (ext == "mkv") {
                 MkvpropeditRunner.setLanguage(item.path, targetTrack.streamIndex, req.language)
             } else {
-                FfmpegRunner.setLanguage(item.path, targetTrack.streamIndex, req.language)
+                FfmpegRunner.setLanguage(item.path, targetTrack.specifier, req.language).also { failureDetail = it.detail }.ok
             }
 
             if (!ok) {
                 val tool = if (ext == "mkv") "mkvpropedit" else "ffmpeg"
-                call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "$tool failed"))
+                call.respondToolFailed(tool, failureDetail)
                 val cfg = configStore.current
                 if (cfg.behavior.notifyOnWriteFailed) fireWebhook(cfg, """{"event":"write_failed","mediaId":"$id","tool":"$tool","action":"set_language"}""")
                 return@post
