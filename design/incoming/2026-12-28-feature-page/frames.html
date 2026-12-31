@@ -77,9 +77,9 @@
       K.dashPage(), { nav: 'Dashboard', after: K.dock('feature'), cls: 'fpr-dockroom' });
     add('drawer', 'b-drawer', 'dark', 'Rejected, drawn for comparison: option B, the <i>Intro &amp; credits</i> line on Now expanded in place. Every other line grows a ⌄, and the drawer pushes Pacing and Playback quality a screen down.', K.nowPage({ drawer: true }));
   } else {
-    add('both', 'music-phone', 'dark', '412 px — <i>Music</i>. The two directions are one page at this width: the blocks stack in the column order.', K.featurePage('music', 'column', { phone: true }));
+    add('both', 'music-phone', 'dark', '412 px — <i>Music</i>. The two directions are one page at this width: the blocks stack in the column order.', K.featurePage('music', 'panes', { phone: true }));
     add('both', 'intro-phone', 'dark', '412 px — <i>Intro &amp; credits</i>, with the disabled <i>Run now</i>&rsquo;s reason open as a line under its row (FR-11).', K.featurePage('intro', 'column', { phone: true, whyLine: true }));
-    add('both', 'music-phone-light', 'light', '412 px — <i>Music</i> in the light theme.', K.featurePage('music', 'column', { phone: true }));
+    add('both', 'music-phone-light', 'light', '412 px — <i>Music</i> in the light theme.', K.featurePage('music', 'panes', { phone: true }));
     add('doors', 'now-doors-phone', 'dark', '412 px — Activity ▸ Now with the doors.', K.nowPage({ doors: true, phone: true }));
     add('drawer', 'b-drawer-phone', 'dark', '412 px — option B at phone width, for comparison.', K.nowPage({ drawer: true, phone: true }));
   }

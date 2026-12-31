@@ -81,8 +81,8 @@
       ],
       failedHead: 'Failed · 3',
       failed: [
-        { item: 'Harbour Bells', by: 'Brekka Trio', err: 'MusicBrainz didn’t answer.', when: '6 min ago' },
-        { item: 'Grey Gulls, Volume Two', by: 'Ola Dam', err: 'MusicBrainz didn’t answer.', when: '5 min ago' },
+        { item: 'Harbour Bells', by: 'Brekka Trio', err: 'The music database didn’t answer.', when: '6 min ago' },
+        { item: 'Grey Gulls, Volume Two', by: 'Ola Dam', err: 'The music database didn’t answer.', when: '5 min ago' },
         { item: 'Lamplighter Sessions', by: 'Ina Holm', err: 'No match above 90 %.', when: '2 min ago' }
       ],
       waitHead: 'Next to match · 428 albums',
@@ -99,8 +99,8 @@
       log: [
         ['21:02:11', 'Read the music library', '640 albums, 7 new.'],
         ['21:02:12', 'Match on the music database', 'Started — 640 albums.'],
-        ['21:08:40', 'Match on the music database', '<i>Harbour Bells</i> — Brekka Trio: MusicBrainz didn’t answer. Retries at the end of the pass.', 'warn'],
-        ['21:09:02', 'Match on the music database', '<i>Grey Gulls, Volume Two</i> — Ola Dam: MusicBrainz didn’t answer.', 'warn'],
+        ['21:08:40', 'Match on the music database', '<i>Harbour Bells</i> — Brekka Trio: the music database didn’t answer. Retries at the end of the pass.', 'warn'],
+        ['21:09:02', 'Match on the music database', '<i>Grey Gulls, Volume Two</i> — Ola Dam: the music database didn’t answer.', 'warn'],
         ['21:11:57', 'Match on the music database', '<i>Lamplighter Sessions</i> — Ina Holm: no match above 90 %. Best was 84 %.', 'warn'],
         ['21:13:30', 'Match on the music database', '<i>Ember Road</i> — Teo Varn: matched, 97 %.'],
         ['21:13:58', 'Match on the music database', '<i>Saltwater Hymns</i> — Ola Dam: reading.']

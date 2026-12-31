@@ -525,3 +525,152 @@
   .pfx .sd-ai { padding: 9px 10px; }
   .pfx .qv-row .select { min-width: 0; width: 100%; }
 }
+
+
+/* DEB-11745 (DEB-11476, FR-3, FR-9, FR-13.2) — a feature's own page (`fpg-*`), the Panes direction, promoted
+   by hand from the design round `2026-12-28-feature-page` (8a883bf5c). The page is rendered into Activity's own
+   `.pfx` host. Not promoted: the round's Column-only header hold (`.pfx.fpg-c`), the rejected drawer
+   (`fpg-chev`, `fpg-open-lane`, `fpg-drawer`), the dock's link weight (the dock is outside `.pfx`) and every
+   `fpr-*` canvas class. */
+
+/* the header: ← Activity, then the shipped `.pagebar` with the name, the ONE state chip and the controls */
+.pfx .fpg-back { display: inline-block; font-size: .84rem; color: var(--ink-soft); margin-bottom: 6px; text-decoration: none; }
+.pfx .fpg-back:hover { color: var(--ink); }
+.pfx .fpg-bar { row-gap: 10px; }
+.pfx .fpg-bar h1 { line-height: 1.15; }
+.pfx .fpg-acts { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* `Off in Settings →` is a way out, not an action: it reads as the Schedule row's own link */
+.pfx .fpg-set { font-size: .84rem; margin-left: 6px; }
+.pfx .fpg-sub { margin-bottom: 22px; }
+.pfx .fpg-inrun { color: var(--ink); }
+.pfx .fpg-why { margin: 2px 0 6px; }
+
+/* FR-9 — the layout. Two panes for a feature with a Parts block (Now and Parts left; Failed, Waiting and
+   Log right). One column for a feature with no Parts block, or one that is idle or off: Intro & credits
+   in two panes left a ~550 px hole under one short card. The DOM order is Now → Parts → Failed → Waiting
+   → Log in both, so the 640 px block below only has to drop the grid to one track. */
+.pfx .fpg-col { display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
+/* a one-column page holds its header to the column, so the controls end where the cards end rather than
+   ~420 px to their right at 1440. It follows the layout the page is in, and needs no class of its own. */
+.pfx.fpg:has(> .fpg-col) { max-width: 980px; }
+.pfx .fpg-panes { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pfx .fpg-pl, .pfx .fpg-pr { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* a block's heading: the size Queued work's own heading already is */
+.pfx .fpg-h { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.pfx .fpg-h h3, .pfx .fpg-logh h3 { font-size: 1.05rem; margin: 0; }
+.pfx .fpg-h2 { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pfx .fpg-hn { font-size: .8rem; color: var(--ink-soft); }
+
+/* Now */
+.pfx .fpg-now { padding-top: 16px; padding-bottom: 18px; }
+.pfx .fpg-k { font-size: .66rem; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; color: var(--ink-soft); }
+.pfx .fpg-item { font-family: 'Space Grotesk', sans-serif; font-size: 1.32rem; font-weight: 600; line-height: 1.25; margin-top: 6px; }
+.pfx .fpg-by { font-family: 'Sora', sans-serif; font-weight: 400; font-size: .9rem; color: var(--ink-soft); }
+.pfx .fpg-item .fpg-by { font-size: 1rem; }
+.pfx .fpg-say { font-size: .88rem; color: var(--ink-soft); margin-top: 4px; max-width: 70ch; }
+.pfx .fpg-prog { height: 8px; margin-top: 14px; }
+.pfx .fpg-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: .84rem; color: var(--ink-soft);
+  font-variant-numeric: tabular-nums; }
+.pfx .fpg-meta span:first-child { color: var(--ink); font-weight: 600; }
+.pfx .fpg-meta .fpg-eta { color: var(--ink); }
+.pfx .fpg-hold { border-left: 3px solid var(--warn); }
+.pfx .fpg-hold .fpg-item { font-family: 'Sora', sans-serif; font-size: 1.08rem; }
+/* idle: what the page reduces to is three facts */
+.pfx .fpg-kv { display: flex; flex-wrap: wrap; gap: 10px 40px; margin: 0; }
+.pfx .fpg-kv dt { font-size: .66rem; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; color: var(--ink-soft); }
+.pfx .fpg-kv dd { margin: 3px 0 0; font-size: 1rem; font-weight: 600; }
+/* off, nothing mapped: the first-run note's look (`.card.pf-hi`), one sentence */
+.pfx .fpg-offnote { font-size: .92rem; line-height: 1.6; }
+.pfx.fpg-isoff .fpg-bar h1 { color: var(--ink-soft); }
+
+/* Parts */
+.pfx .fpg-parts { display: flex; flex-direction: column; }
+.pfx .fpg-part { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: start;
+  padding: 11px 0; border-top: 1px solid var(--line); }
+.pfx .fpg-part:first-child { border-top: none; }
+.pfx .fpg-mk { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: .72rem; font-weight: 700; margin-top: 1px; border: 1.5px solid var(--line-2); color: var(--ink-soft); }
+.pfx .st-done .fpg-mk { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.pfx .st-running .fpg-mk { border-color: var(--warn); background: var(--warn); box-shadow: 0 0 0 4px var(--warn-soft);
+  width: 12px; height: 12px; margin: 5px 4px 0; }
+.pfx .st-blocked .fpg-mk { border-color: var(--warn); color: var(--warn); }
+.pfx .fpg-pn .n { font-size: .92rem; font-weight: 500; }
+.pfx .st-running .fpg-pn .n { font-weight: 600; }
+.pfx .fpg-pn .s { font-size: .8rem; color: var(--ink-soft); margin-top: 2px; }
+.pfx .st-blocked .fpg-pn .s { color: var(--warn); }
+.pfx .st-skipped .fpg-pn .n, .pfx .st-waiting .fpg-pn .n { color: var(--ink-soft); }
+.pfx .fpg-pc { font-size: .84rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pfx .fpg-part .prog { margin-top: 8px; }
+
+/* Failed and Waiting */
+.pfx .fpg-list { display: flex; flex-direction: column; }
+.pfx .fpg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center;
+  padding: 10px 0; border-top: 1px solid var(--line); min-height: 30px; }
+.pfx .fpg-row:first-child { border-top: none; }
+.pfx .fpg-it { font-size: .9rem; font-weight: 500; }
+.pfx .fpg-it .fpg-by { font-size: .84rem; }
+.pfx .fpg-err { font-size: .8rem; color: var(--bad); margin-top: 2px; }
+.pfx .fpg-when { color: var(--ink-soft); margin-left: 4px; white-space: nowrap; }
+.pfx .fpg-rn { font-size: .82rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pfx .fpg-ra { display: flex; justify-content: flex-end; }
+.pfx .fpg-row.no-act { grid-template-columns: minmax(0, 1fr) auto; }
+.pfx .fpg-fail { grid-template-columns: minmax(0, 1fr) auto; }
+/* FR-9.4: a disabled control's reason on a Failed or Waiting row opens as a line UNDER its row, across
+   the row's whole width, at every width. As a popover in the narrow pane it covered the next row's error
+   sentence (the round's `panes-offline`). */
+.pfx .fpg-row > .pf-why-line { grid-column: 1 / -1; margin-top: -6px; padding: 0 2px; }
+.pfx .fpg-more { font-size: .82rem; color: var(--ink-soft); padding: 10px 0 0; border-top: 1px solid var(--line); }
+.pfx .fpg-all { display: inline-block; font-size: .84rem; margin-top: 10px; }
+
+/* Log — the shipped `.logbox`; a warning line keeps its colour */
+.pfx .fpg-logh { margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
+.pfx .fpg-eo { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: .82rem; }
+.pfx .logbox .fpg-lw { color: var(--warn); }
+.pfx .logbox .fpg-lw .run { color: var(--warn); }
+.pfx .fpg-loglink { font-size: .86rem; color: var(--ink-soft); margin: 2px 0 0; }
+
+/* the door `Open ›` (FR-13.2), on Now's lines and Schedule's rows. A link sized like Now's sentences, so
+   it adds no weight a button would. The `›` follows a no-break space: inline-flex trims a plain one. */
+.pfx .fpg-open { font-size: .84rem; font-weight: 500; white-space: nowrap; text-decoration: none; padding: 4px 2px;
+  color: var(--ink-soft); }
+.pfx .fpg-open:hover, .pfx .fpg-open:focus-visible { color: var(--ink); text-decoration: underline; }
+.pfx .lane .acts .fpg-open { margin-left: 6px; }
+.pfx .sched .acts .fpg-open { margin-left: 4px; align-self: center; }
+
+/* light: processing.css's own values for the token colours used as TEXT */
+[data-theme="light"] .pfx .fpg-err { color: #c23b2d; }
+[data-theme="light"] .pfx .st-blocked .fpg-pn .s,
+[data-theme="light"] .pfx .st-blocked .fpg-mk,
+[data-theme="light"] .pfx .logbox .fpg-lw,
+[data-theme="light"] .pfx .logbox .fpg-lw .run { color: #9a6a06; }
+[data-theme="light"] .pfx .st-done .fpg-mk { color: #128a5f; }
+
+/* FR-9.5: every control 44 px tall on a coarse pointer. `.btn.sm` already is (app.css); these are the
+   page's own links and the Errors only switch. */
+@media (pointer: coarse) {
+  .pfx .fpg-open, .pfx .fpg-set, .pfx .fpg-back, .pfx .fpg-all { min-height: 44px; display: inline-flex; align-items: center; }
+  .pfx .fpg-eo { min-height: 44px; }
+}
+
+@media (max-width: 640px) {
+  /* FR-9.3: one stack. The panes' DOM is already in reading order, so the grid drops to one track. */
+  .pfx .fpg-panes { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pfx .fpg-pl, .pfx .fpg-pr { gap: 12px; }
+  .pfx .fpg-bar h1 { flex: 0 1 auto; min-width: 0; }
+  .pfx .fpg-acts { flex: 0 0 100%; }
+  .pfx .fpg-set { margin-left: auto; }
+  .pfx .fpg-sub { margin-bottom: 16px; font-size: .9rem; }
+  .pfx .fpg-col { gap: 12px; }
+  .pfx .fpg-item { font-size: 1.14rem; }
+  /* a row keeps its count and its one control on the name's line; the season or the artist drops
+     under the name instead of wrapping beside it */
+  .pfx .fpg-row { gap: 10px; }
+  .pfx .fpg-row .fpg-by { display: block; margin-top: 1px; }
+  .pfx .fpg-row .fpg-sep { display: none; }
+  .pfx .fpg-card .logbox { word-break: break-word; }
+  /* the door on a run-card line keeps the line's own row: there is nothing else in its column */
+  .pfx .lane.fpg-dl { grid-template-columns: 12px minmax(0, 1fr) auto; }
+  .pfx .lane.fpg-dl .acts { grid-column: auto; margin-top: 0; }
+  .pfx .lane .acts .fpg-open { margin-left: auto; }
+}

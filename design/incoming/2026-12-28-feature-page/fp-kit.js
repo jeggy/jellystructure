@@ -181,7 +181,10 @@
           return '<div class="fpg-row fpg-fail"><div class="fpg-rt"><div class="fpg-it">' + f.item +
             '<span class="fpg-by"><span class="fpg-sep"> · </span>' + f.by + '</span></div><div class="fpg-err">' + f.err +
             ' <span class="fpg-when">' + f.when + '</span></div></div><div class="fpg-ra">' +
-            btn('Retry', { dis: dis, why: D.OFFLINE.why, pop: dis && o.popRetry && i === 0 }) + '</div></div>';
+            btn('Retry', { dis: dis, why: D.OFFLINE.why, pop: dis && o.popRetry && i === 0 && !o.whyUnder }) + '</div>' +
+            /* FR-9.4: in the narrow pane the reason opens as a line under its row, not a popover over the next */
+            (dis && o.popRetry && i === 0 && o.whyUnder ? '<div class="pf-why-line tiny muted" role="status">' + D.OFFLINE.why + '</div>' : '') +
+            '</div>';
         }).join('') + '</div>' +
         (o.phone && failed.length > 3 ? '<a class="fpg-all" href="#">Show all</a>' : '');
     }
@@ -221,18 +224,19 @@
     o = o || {};
     var p = D.PAGES[id];
     var off = o.offline ? '<div class="pf-offline"><span>◴</span><div>' + D.OFFLINE.banner + '</div></div>' : '';
+    /* FR-9.4: on the page a row's reason is always a line under its row: a popover covered the next row */
+    if (dir === 'panes') o.whyUnder = true;
     var head = header(p, o);
     var now = nowBlock(p, o), parts = partsBlock(p, o), wf = waitFailBlock(p, o), log = logBlock(p, o);
     var body;
-    if (dir === 'panes' && !o.phone) {
-      var right = wf + log;
-      body = right.replace(/<p class="fpg-loglink">.*<\/p>/, '') === ''
-        ? '<div class="fpg-col">' + now + parts + log + '</div>'
-        : '<div class="fpg-panes"><div class="fpg-pl">' + now + parts + '</div><div class="fpg-pr">' + right + '</div></div>';
+    /* FR-9 (DEB-11745): two panes only for a feature with a Parts block that is neither idle nor off; at
+       640 px and below processing.css drops the same DOM to one track, so the phone frames get panes markup. */
+    if (dir === 'panes' && parts && p.state !== 'idle' && p.state !== 'off') {
+      body = '<div class="fpg-panes"><div class="fpg-pl">' + now + parts + '</div><div class="fpg-pr">' + wf + log + '</div></div>';
     } else {
       body = '<div class="fpg-col">' + now + parts + wf + log + '</div>';
     }
-    return '<div class="pfx fpg' + (dir === 'column' || o.phone ? ' fpg-c' : '') + (p.state === 'off' ? ' fpg-isoff' : '') + '">' + off + head + body + '</div>';
+    return '<div class="pfx fpg' + (p.state === 'off' ? ' fpg-isoff' : '') + '">' + off + head + body + '</div>';
   }
 
   /* ---------------------------------------------------------------------------------------------
