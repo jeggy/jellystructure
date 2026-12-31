@@ -855,3 +855,36 @@ sentences now record it rather than ask for it.
 - **Every other word stands as drafted:** the rest of FR-11's table in da and fo, and FR-18's `settings.old_player` and
   `settings.old_player_sub` in da and fo.
 - Nothing else changes: no key is added or removed, and the en words are untouched.
+
+## Amendment 2026-12-31: focus in the player takes the theme's colour (DEB-11467)
+
+The owner did not like the white face once he saw it across the TV app (DEB-11467, 2026-12-28): *"I feel that this
+white color is not so beautiful."* He picked **B-flat** for the rest of the TV, where the face fills with the theme's
+`focusRing` (`one-focus-look-on-the-tv-white-face-no-ring.md`, FR-13). Asked separately whether the player follows
+(decision `66c88285`), he answered **"Player follows the new look"** (2026-12-29). He made that choice after he was
+told that the theme colour misses this spec's 3 : 1 floor over white video in two themes. The pictures are Rannvá's
+round DEB-11474 (`design/incoming/2026-12-29-tv-focus-colour-fill/`, frames `*-p1-player-bar`, `*-p2-player-button`,
+`*-p3-player-tracks`).
+
+### FR-24 — The player's focus is the theme's colour face
+
+Replaces FR-4's first bullet. FR-4's other lines and FR-12 stand.
+
+- **In focus**, every focusable control in the new player fills with the active theme's **`focusRing`** (aurora
+  `#8E82FF`, midnight `#28E6D6`, noir `#FFCF6B`, graphite `#4F8EF0`) instead of `#ffffff`. Its label and glyph are
+  `#0a0c13`, and it grows 5 %. This is the same face as the rest of the TV (that spec's FR-13): no glow, no lift, no ring,
+  and the label changes colour in one step at the midpoint of the 150 ms.
+- **The bar** keeps its own focus (it thickens and the knob grows). In focus, the played part and the knob take
+  `focusRing`.
+- **The panels** (Audio & Subs, the tracks panel, the episode rail's card focus in FR-16) follow. The rail's cards are
+  pictures, so they take that spec's FR-7 line, which is already the same colour.
+- **The theme's colour, never the title's.** A colour taken from the artwork can be near-white or near-black, and the
+  dark label cannot sit on the latter.
+- **The floor still holds.** In focus, a control is ≥ 3 : 1 against the page beside it, over plain white video too
+  (FR-4, FR-12). Measured on the round's pictures, the bare `focusRing` there is 5.31 (midnight) and 5.71 (noir), but
+  **2.69 (aurora) and 2.56 (graphite)**. In those two themes the shade behind the controls' row deepens until the focused
+  face clears 3 : 1 over white video. Rannvá measures that shade value, and also Skip Intro and the Next-up card under the
+  new face, before the build. If a value cannot be reached without the shade looking heavy on normal video, that goes
+  back to the owner with the pictures. The floor is not silently dropped.
+- **Unchanged:** the phone, the mouse and touch show no focus (R298). The player stays dark in every skin (`KeepDark`).
+  The desktop's player is out of scope.

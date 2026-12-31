@@ -374,6 +374,10 @@ FR-4). Over plain white video, `focusRing` is 2.69 : 1 against the player's row 
 that FR's 3 : 1. Whether the player follows anyway is open with the owner (decision `66c88285`). Until he answers, it
 stays white.
 
+*Amended 2026-12-31 (DEB-11467):* **the player follows.** The owner answered decision `66c88285` with *Player follows the
+new look* (2026-12-29). The player takes this face in the theme's `focusRing`, and its 3 : 1 floor over white video still
+holds. Both are written in the player's own spec, `a-calmer-video-player-behind-an-experimental-setting.md`, FR-24.
+
 **Verification (adds to § Verification):**
 - The shared face's focused fill is the active theme's `focusRing` (one test per theme). The label, a second line, a
   field's placeholder and the caret are `faceInk`.
