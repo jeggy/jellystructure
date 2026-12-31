@@ -406,9 +406,28 @@ frame, and the other two go to a short pass (DEB-11751).
     slot while a required name is empty. *Becomes* is a `<select class="input">` (*An extra · The main title · Leave
     it*).
   - **B's tick column is not built.** The no-tick rule above stands.
-- **Settled by the pass (DEB-11751), written here when it returns:**
-  - where the *folder of its own* line goes;
-  - what the table becomes at 412 px.
+- **Settled by the pass (DEB-11751, commit `ceb6be6e1`, `frames-onetable.html`, `REPORT.md` § *Pass: one table*):**
+  - **The *folder of its own* line** is a full-width sub-row (`tr.xa-own`) directly under the title's header row, on
+    the header's fill, in `--ink`, with no rule between them: *"Gets a folder of its own: Jellyfin only finds extras
+    beside a video that has one."* The main title's own row follows it.
+  - **The main title's row:**
+    - when the main title is already Jellyfin's title (it has a row), it shows plain *The main title*, with no select,
+      and *Goes to* its new path;
+    - a main title that FR-11 only proposed keeps the *Becomes* select.
+  - **At 412 px** (the admin's 640 px tier), each file row is a block: file, meta and signals first, then *Becomes*,
+    *Kind*, *Name* and *Goes to*, one line each with its column label (`data-label`). An empty cell takes no line, so a
+    *Leave it* row shows only *Becomes* and *Goes to*. The header row stacks, with Apply full width under it.
+    - Everything is scoped under `.xa .xa-tbl`.
+    - `check-mobile-css.sh` fences `.xa .xa-tbl tr.xa-fr td:not(.xa-fc)::before` (the label) and
+      `.xa .xa-tbl tr.xa-fr td:not(.xa-fc):empty { display: none }`.
+- *Amended 2026-12-31 (Bárður, the pass's two open points):* two of the card layout's lines stay, as sub-rows in the
+  folder line's style, both under the title's header row.
+  - ***These belong to*** with a `<select class="input">` of the titles in that folder. It appears only when the folder
+    holds more than one title's video, which is FR-11's "which title is this?" case.
+  - ***Another title, not touched:*** one line per other title's video in the folder, so the operator sees what a
+    folder-of-its-own move leaves where it is.
+
+  No new pictures are needed. They reuse `tr.xa-own`'s look.
 
 ### FR-13 — Apply puts the files where Jellyfin looks, through the phase-316 mover
 
