@@ -59,6 +59,7 @@ body.xar-body { margin: 0; background: #eceef2; color: #12141b; font-family: 'So
   background: var(--fill); border: 1px solid var(--line-2); border-radius: 6px; box-shadow: var(--shadow); display: flex; flex-direction: column; }
 .xar-list span { padding: 5px 12px; font-size: .86rem; white-space: nowrap; color: var(--ink); }
 .xar-list span.on { background: var(--hi); color: #fff; }
+.xb .xar-pickwrap { display: flex; }
 
 /* 2 · THE OVERVIEW (.xa .xa-*) — PROPOSED */
 .mu-modal.xa-modal .card { max-width: 1120px; }
@@ -132,13 +133,46 @@ body.xar-body { margin: 0; background: #eceef2; color: #12141b; font-family: 'So
 .xa .xa-missw { color: #f5b542; }
 [data-theme="light"] .xa .xa-missw { color: #8a5e05; }
 
-/* direction B — one table (comparison only) */
-.xa .xb { font-size: .84rem; margin-top: 10px; }
-.xa .xb td { padding: 8px 8px; vertical-align: top; }
-.xa .xb tr.xb-g td { background: var(--fill-2); padding-top: 12px; }
-.xa .xb .xb-ap { text-align: right; white-space: nowrap; }
-.xa .xb .input { min-height: 32px; padding: 4px 9px; font-size: .84rem; width: 100%; }
-.xa .xb-to { font-size: .78rem; word-break: break-all; }
+/* direction B — one table (owner decision 334abeb8; the follow-up pass). Each title is a <tbody>. */
+.xa .xb { font-size: .84rem; margin-top: 6px; table-layout: fixed; }
+.mu-modal.xa-modal.xb-modal .card { max-width: 1200px; }
+.xa .xb .xb-c-seg { width: 286px; }
+.xa .xb .xb-c-kind { width: 180px; }
+.xa .xb .xb-c-name { width: 262px; }
+.xa .xb .xb-c-to { width: 19%; }
+.xa .xb th, .xa .xb td { padding: 10px 8px; vertical-align: top; }
+.xa .xb tr:hover td { background: transparent; }
+.xa .xb thead th { padding-top: 4px; padding-bottom: 8px; }
+/* the title's header row: a band, and a gap above every title but the first */
+.xa .xb tbody.xb-t + tbody.xb-t tr.xb-g th { border-top: 14px solid var(--bg-2); }
+.xa .xb tr.xb-g th { background: var(--fill-2); text-transform: none; letter-spacing: 0; font-size: inherit; color: var(--ink); font-weight: 400; padding: 10px 12px; }
+.xa .xb .xb-file { min-width: 0; }
+.xa .xb .xb-file .xa-path { font-size: .8rem; }
+.xa .xb .xa-sig .badge { white-space: nowrap; }
+.xa .xb .xa-seg { display: flex; }
+.xa .xb .xa-seg span { flex: 1 1 auto; text-align: center; padding: 6px 9px; }
+.xa .xb .input { min-height: 34px; padding: 5px 9px; font-size: .84rem; width: 100%; }
+.xa .xb .xb-line, .xa .xb .xb-to { color: var(--ink-soft); font-size: .82rem; padding-top: 16px; }
+.xa .xb .xb-line code, .xa .xb .xb-to code { color: var(--ink); font-size: .8rem; overflow-wrap: anywhere; }
+.xa .xb .xb-line .xa-arrow, .xa .xb .xb-to .xa-arrow, .xa .xb .xb-line .xa-y, .xa .xb .xb-line .xa-q { margin-right: 6px; }
+.xa .xb .xb-ctx .badge { margin-top: 4px; }
+/* a refused row: Becomes … Goes to merge into one cell carrying the refusal and its reason, in full ink */
+.xa .xb .xb-why-cell { padding-top: 13px; color: var(--ink); font-size: .84rem; }
+.xa .xb .xb-why-cell .badge { margin-right: 9px; }
+/* the folder-of-its-own line and a result: a full-width note under the row it explains */
+.xa .xb tr.xb-note td { padding-top: 0; padding-left: 12px; }
+.xa .xb tr.xb-ctx:has(+ tr.xb-note) td { border-bottom: 0; }
+.xa .xb tr.xb-note .xa-why { margin-top: 0; }
+.xa .xb tr.xb-g + tr.xb-note td { padding-top: 10px; }
+.xa .xb tr.xb-res td { padding-top: 10px; }
+.xa .xb tr.xb-res .xa-res { margin-top: 0; }
+.xa .xb tr.xb-res:has(+ tr.xb-note) td { border-bottom: 0; padding-bottom: 6px; }
+.xa .xb .xb-was { color: var(--ink); }
+/* the title's foot: what Apply will do, why not yet, and Apply — right under the title's last row */
+.xa .xb tr.xb-f td { padding: 0 8px 12px; border-bottom: 0; }
+.xa .xb tr.xb-f .xa-tf { margin-top: 0; padding-top: 10px; border-top: 0; justify-content: flex-end; }
+.xa .xb tr.xb-f .xa-tf > .tiny.muted:first-child { margin-right: auto; }
+.xa .xb tr.xb-f .xa-tf .spacer { display: none; }
 
 /* 1440 → 981: the three controls drop under the file when the card is narrower */
 @media (max-width: 1180px) {
@@ -158,5 +192,35 @@ body.xar-body { margin: 0; background: #eceef2; color: #12141b; font-family: 'So
   .xa .xa-to code { min-width: 0; }
   .xa .xa-tf .spacer { display: none; }
   .xa .xa-tf .btn { flex: 1 0 100%; justify-content: center; }
+
+  /* B at 412: the same table, reflowed. Every row is a block and its cells stack, each control
+     cell under its own small label (data-l). The column heads are kept for a screen reader only.
+     display:block drops a table's implicit roles in some engines: the build sets role="table",
+     "rowgroup", "row", "cell" and "columnheader" explicitly. */
+  .xa .xb, .xa .xb colgroup, .xa .xb tbody, .xa .xb tr, .xa .xb th, .xa .xb td { display: block; width: auto; }
+  .xa .xb colgroup { display: none; }
+  .xa .xb thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .xa .xb tbody.xb-t { border: 1px solid var(--line); border-radius: var(--radius-s); margin-top: 12px; overflow: hidden; }
+  .xa .xb tbody.xb-t + tbody.xb-t tr.xb-g th { border-top: 0; }
+  .xa .xb tr.xb-g th { padding: 10px 12px; }
+  .xa .xb .xa-owner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; flex-basis: 100%; white-space: normal; align-items: center; }
+  .xa .xb .xa-owner > .tiny { grid-column: 1 / -1; }
+  .xa .xb tr.xb-r, .xa .xb tr.xb-ctx { padding: 10px 12px 12px; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .xa .xb tr.xb-g + tr.xb-r, .xa .xb tr.xb-g + tr.xb-ctx { border-top: 0; }
+  .xa .xb tr.xb-r td, .xa .xb tr.xb-ctx td { padding: 0; border: 0; }
+  .xa .xb tr.xb-ctx { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .xa .xb tr.xb-ctx .xb-file { grid-column: 1 / -1; }
+  .xa .xb tr.xb-ctx .badge { margin-top: 1px; }
+  .xa .xb td[data-l="Kind"]::before, .xa .xb td[data-l="Name"]::before, .xa .xb td[data-l="Goes to"]::before {
+    content: attr(data-l); display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); font-weight: 600; margin-bottom: 4px; }
+  .xa .xb .xb-line, .xa .xb .xb-to, .xa .xb .xb-why-cell { padding-top: 0; }
+  .xa .xb .xb-why-cell { display: flex; flex-wrap: wrap; gap: 6px 9px; align-items: baseline; }
+  .xa .xb .xa-seg span { padding: 6px 6px; display: flex; align-items: center; justify-content: center; }
+  .xa .xb tr.xb-note td { padding: 0 12px 10px; border: 0; }
+  .xa .xb tr.xb-res td { padding-top: 0; }
+  .xa .xb tr.xb-f td { padding: 0 12px 12px; }
+  .xa .xb tr.xb-f .xa-tf { border-top: 1px solid var(--line); }
+  .xa .xb tr.xb-f .xa-tf .btn { flex: 1 0 100%; justify-content: center; }
+  .xa .xb tr.xb-f .xa-tf > .tiny.muted:first-child { margin-right: 0; flex-basis: 100%; }
 }
 .xar-thumb .tr-play { position: static; color: #fff; font-size: 1.4rem; }

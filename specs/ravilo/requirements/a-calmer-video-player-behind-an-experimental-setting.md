@@ -901,6 +901,8 @@ Replaces FR-4's first bullet. FR-4's other lines and FR-12 stand.
   - **Skip Intro's tight shade is drawn inside the face's growth** (so it grows with it), in every theme, and its strength is 1.00 (aurora) / 1.02 (graphite),
     midnight and noir keeping today's 0.64. **The Next-up card needs nothing** (5.57 or more against its own ground).
   - **▶ grows 5 %, as every control does** (it grew 7 %); a full-width row in a panel (Audio & Subs, the tracks panel, Speakers) fills with the colour and grows nothing.
-  - **Open, with the owner (not built):** holding the face ≥ 3 : 1 against its *own resting control* over white video (▶ against a resting ▶ is 2.14 / 2.18 in
-    aurora / graphite on the shelf above) takes an 86 % / 88 % shelf, which reads like a letterbox bar on normal video. Until the owner picks, the lighter shelf stands
-    and that one pair stays under 3 : 1 over white video.
+  - **Decided by the owner 2026-12-31 (decision `3b9c8d75`, *Keep the gentle band*): the lighter shelf stands.** Holding the face ≥ 3 : 1 against its *own
+    resting control* over white video (▶ against a resting ▶ is 2.14 / 2.18 in aurora / graphite on the shelf above) would take an 86 % / 88 % shelf, which reads
+    like a letterbox bar on normal video. The owner chose the film over that one pair. So **in aurora and graphite, over plain white video, the focused face
+    against a resting control of the row is an accepted exception to FR-4's 3 : 1** (2.14–2.46 : 1). The face against the page, the label, and every other
+    floor in FR-4 and FR-12 still hold. The face is the row's only coloured control, and it grows 5 %.

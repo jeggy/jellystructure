@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arrange extras &mdash; one table (the follow-up pass)</title>
+<!--
+  frames-table.html — direction B, one table (owner decision 334abeb8), in A's states.
+
+      ?w=1440 | 412      the frame width AND the viewport it is rendered in
+
+  Same data (xa-data.js, unchanged), same builders (xa-kit.js, K.table), same stylesheets as
+  frames.html. PNG NAMES: the element id IS the file name:
+      arrange-extras-table-<state>[-light]          1440
+      arrange-extras-table-phone-<state>[-light]    412
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/music.css">
+<link rel="stylesheet" href="../../app/dashboard.css">
+<link rel="stylesheet" href="xa-round.css">
+</head>
+<body class="xar-body">
+<div class="xar-strip" id="frames"></div>
+<script src="xa-data.js"></script>
+<script src="xa-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var W = parseInt(new URLSearchParams(location.search).get('w') || '1440', 10);
+  var K = window.XAKit, DESK = W > 980, root = document.getElementById('frames');
+  var dash = K.dashPage();
+
+  function add(state, theme, cap, o) {
+    var id = 'arrange-extras-table-' + (DESK ? '' : 'phone-') + state + (theme === 'light' ? '-light' : '');
+    var hold = document.createElement('div');
+    hold.className = 'xar-hold';
+    hold.innerHTML = '<div class="xar-cap">' + id + '.png &mdash; ' + (DESK ? '1440' : '412') + ' px, ' + theme + '. ' + cap + '</div>';
+    hold.appendChild(K.frame(id, theme, W, K.shell(dash, DESK, 'Dashboard', K.table(o)), DESK ? '' : 'xar-coarse'));
+    root.appendChild(hold);
+  }
+  var STATES = [
+    ['proposal', 'As it opens. The Glass Harbour&rsquo;s interview is refused on its row. Kestrel Lane&rsquo;s concert needs a folder of its own: the line sits under the concert&rsquo;s row. Kestrel Lane and Cabin summer have empty names, so their Apply is disabled, with the reason beside it in the title&rsquo;s foot.', { edits: 'proposal' }],
+    ['leave-it', '<i>Leave it</i> chosen on A2_t01: one quiet line in place of kind, name and path, and Cabin summer&rsquo;s Apply is live (it records the dismissal).', { edits: 'leave' }],
+    ['editing', 'Editing: title_t02&rsquo;s kind list open (a drawn stand-in for the native list, canvas only) and the name <i>Backstage/Encore</i> refused; A2_t01&rsquo;s required name still empty, with the warn edge.', { edits: 'editing' }],
+    ['applied', 'The results: The Glass Harbour <i>Moved</i> (the refused interview is still listed), Kestrel Lane <i>Partly done</i> with <i>Check again</i>, Cabin summer <i>Stopped</i> before anything moved, with its rows and Apply as they were.', { edits: 'applied', results: true }]
+  ];
+  STATES.forEach(function (s) { add(s[0], 'dark', s[1], s[2]); add(s[0], 'light', s[1], s[2]); });
+
+  /* whole-pixel frames, measured after the woff2 load; a frame with the modal is as tall as its card */
+  document.fonts.ready.then(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.xar-frame'), function (f) {
+      var h = f.querySelector('.shell').getBoundingClientRect().height;
+      var c = f.querySelector('.xa-modal .card');
+      if (c) h = Math.max(h, c.getBoundingClientRect().height + (DESK ? 72 : 24));
+      f.style.height = Math.ceil(h) + 'px';
+    });
+  });
+}());
+</script>
+</body>
+</html>

@@ -283,27 +283,108 @@
   };
 
   /* ---------------------------------------------------------------------------------------------
-     DIRECTION B — one table for every title (the comparison the brief's first decision asks for)
+     DIRECTION B — one table (owner decision 334abeb8), the follow-up pass.
+     Five columns, no tick: File · Becomes · Kind · Name · Goes to. Each title is its own <tbody>:
+       header row  — the title, its library, *these belong to*, and its folder (→ its own folder)
+       context     — the title's own video and another title's, as read-only rows of the table
+       why         — the folder-of-its-own line, full width, right under the title's own video
+       candidates  — a refused row merges Becomes…Goes to into one cell: the refusal and its reason
+       foot        — what Apply will do, the disabled reason, Apply: right under the title's last row
+     At 640 px and under the same table reflows: every row a block, the cells stacked (xa-round.css).
      --------------------------------------------------------------------------------------------- */
-  K.overviewTable = function () {
-    var body = D.TITLES.map(function (t) {
-      var rs = rows(t, 'proposal');
-      var empty = rs.filter(function (r) { return r.err === 'empty' && !r.refuse; }).length;
-      var head = '<tr class="xb-g"><td colspan="6"><b>' + (t.artist ? esc(t.artist) + ' · ' : '') + esc(t.name) + '</b>' + (t.year ? ' <span class="muted">(' + t.year + ')</span>' : '') +
-        ' <code class="xa-folder">' + esc(t.folder) + '/</code></td><td class="xb-ap">' + (empty ? '<span class="tiny xa-whynot">' + (empty === 1 ? 'Name the video' : 'Name both videos') + '</span> ' : '') +
-        '<button class="btn sm primary" type="button"' + (empty ? ' disabled' : '') + '>Apply</button></td></tr>';
-      return head + rs.map(function (r) {
-        var kindC = r.becomes === 'extra' && !r.refuse ? '<select class="input xa-kind"><option>' + kind(r.kind).en + '</option></select>' : '';
-        var nameC = r.becomes === 'extra' && !r.refuse ? '<input class="input' + (r.err ? ' rec-bad' : '') + '" value="' + esc(r.name) + '"' + (r.err === 'empty' ? ' placeholder="Name it as viewers should see it"' : '') + '>' : '';
-        var to = r.refuse ? '<span class="badge bad">Won’t move</span> <span class="tiny">Radarr has this as the film’s file</span>' : r.becomes === 'main' ? '<span class="tiny muted">stays, as the title</span>' : '<code class="xb-to">…/' + esc(kind(r.kind).dir) + '/' + (r.err === 'empty' ? '<span class="xa-gap">name</span>' : esc(r.name)) + ext(r.f.f) + '</code>';
-        return '<tr><td><input type="checkbox"' + (r.refuse ? ' disabled' : ' checked') + '></td><td><code class="xa-path">' + esc(r.f.f) + '</code><div class="xa-meta">' + r.min + ' min · ' + r.size + '</div></td>' +
-          '<td>' + (r.refuse ? '' : '<select class="input xa-kind"><option>' + (r.becomes === 'main' ? 'The main title' : 'An extra') + '</option></select>') + '</td><td>' + kindC + '</td><td>' + nameC + '</td><td colspan="2">' + to + '</td></tr>';
+  function rel(t, to) { return to.indexOf(titleFolder(t) + '/') === 0 ? to.slice(titleFolder(t).length + 1) : to; }
+  function relTo(r) {
+    var t = r.t, k = kind(r.kind).dir + '/';
+    if (r.err === 'empty') return esc(k) + '<span class="xa-gap">name</span>' + ext(r.f.f);
+    if (r.err === 'bad') return esc(k) + '<span class="xa-gap xa-gapbad">' + esc(r.name) + '</span>' + ext(r.f.f);
+    return wb(rel(t, r.to));
+  }
+  function bFile(r) {
+    /* the title's folder is on its header row, so a row names the file inside it */
+    return '<td class="xb-file" data-l="File"><div class="xa-file"><code class="xa-path">' + wb(r.f.f) + '</code><div class="xa-meta">' + r.min + ' min · ' + r.size + '</div>' +
+      '<div class="xa-sig">' + r.sig.map(function (x) { return '<span class="badge flat">' + esc(x.t) + '</span>'; }).join('') + '</div></div></td>';
+  }
+  function bRow(r) {
+    if (r.refuse) return '<tr class="xb-r xb-refused">' + bFile(r) + '<td colspan="4" class="xb-why-cell"><span class="badge bad">Won’t move</span>' +
+      '<span>Radarr has this as the film’s file. Change it in Radarr, then open this again.</span></td></tr>';
+    var cells = '<td class="xb-seg">' + seg(r) + '</td>';
+    if (r.becomes === 'extra') {
+      cells += '<td data-l="Kind">' + kindSelect(r) + '</td><td data-l="Name">' + nameField(r) + '</td>' +
+        '<td class="xb-to" data-l="Goes to"><span class="xa-arrow" aria-hidden="true">→</span><code>…/' + relTo(r) + '</code></td>';
+    } else if (r.becomes === 'leave') {
+      cells += '<td colspan="3" class="xb-line xa-left">Stays where it is. It isn’t proposed again unless the file changes.</td>';
+    } else {
+      cells += '<td colspan="3" class="xb-line">' + (r.to === r.path ? 'Stays where it is, as the title Jellyfin shows.' :
+        '<span class="xa-arrow" aria-hidden="true">→</span><code>' + wb(r.to) + '</code>') + '</td>';
+    }
+    return '<tr class="xb-r' + (r.becomes === 'leave' ? ' xb-left' : '') + '">' + bFile(r) + cells + '</tr>';
+  }
+  function bDone(r, mark, note) {
+    return '<tr class="xb-r xb-done">' + bFile(r) + '<td class="xb-line xb-was">' + (r.becomes === 'extra' ? kind(r.kind).en : 'The title') + '</td><td colspan="3" class="xb-line"><span class="' + (mark === '…' ? 'xa-q' : 'xa-y') + '" aria-hidden="true">' + mark + '</span>' +
+      '<code>…/' + wb(rel(r.t, r.to)) + '</code>' + (note ? ' <span class="xa-missw">' + note + '</span>' : '') + '</td></tr>';
+  }
+  function bContext(t, moved) {
+    var out = '';
+    t.files.forEach(function (f) {
+      if (f.role === 'title') {
+        var moves = t.sharedFolder;
+        out += '<tr class="xb-ctx"><td class="xb-file" data-l="File"><div class="xa-file"><code class="xa-path">' + wb(f.f) + '</code><div class="xa-meta">' + f.min + ' min</div></div></td>' +
+          '<td><span class="badge info">The title</span></td><td colspan="3" class="xb-line">' +
+          (moves ? '<span class="' + (moved ? 'xa-y' : 'xa-arrow') + '" aria-hidden="true">' + (moved ? '✓' : '→') + '</span><code>' + wb(t.ownFolder + '/' + f.f) + '</code>' : 'Stays where it is.') + '</td></tr>';
+        if (moves && !moved) out += '<tr class="xb-note"><td colspan="5"><div class="xa-why"><span class="dot info"></span>This folder holds two concerts, and Jellyfin reads extras only from a title’s own folder, so <b>' +
+          esc(t.name) + '</b> moves into <code>' + esc(t.ownFolder) + '/</code> with them.</div></td></tr>';
+      }
+      if (f.role === 'other') out += '<tr class="xb-ctx xa-other"><td class="xb-file" data-l="File"><div class="xa-file"><code class="xa-path">' + wb(f.f) + '</code><div class="xa-meta">' + f.min + ' min</div></div></td>' +
+        '<td><span class="badge flat">Another title</span></td><td colspan="3" class="xb-line">Not touched.</td></tr>';
+    });
+    if (t.proposed && !moved) out += '<tr class="xb-note"><td colspan="5"><div class="xa-why"><span class="dot info"></span>Jellyfin has no title here yet. The longest video is proposed as the title; change it on its row.</div></td></tr>';
+    return out;
+  }
+  function bHead(t, res) {
+    var nm = t.artist ? esc(t.artist) + ' <span class="xa-sep">·</span> ' : '';
+    var folder = t.sharedFolder && !(res && res.state !== 'stopped') ? '<code class="xa-folder">' + esc(t.folder) + '/ <span aria-hidden="true">→</span> ' + esc(t.ownFolder) + '/</code>'
+      : '<code class="xa-folder">' + esc(titleFolder(t)) + '/</code>';
+    return '<tr class="xb-g"><th colspan="5" scope="rowgroup"><div class="xa-th"><h4>' + nm + esc(t.name) + (t.year ? ' <span class="muted">(' + t.year + ')</span>' : '') + '</h4>' +
+      '<span class="badge flat">' + t.libLabel + '</span>' + (res && res.state !== 'stopped' ? '' : owner(t)) + '<span class="spacer"></span>' + folder + '</div></th></tr>';
+  }
+  function bFoot(t, rs, res) {
+    var f = foot(t, rs, res && res.state !== 'stopped' ? res : null);
+    if (res && res.state === 'partial') f = f.replace('<a class="btn sm ghost"', '<button class="btn sm" type="button">Check again</button><a class="btn sm ghost"');
+    return '<tr class="xb-f"><td colspan="5">' + f + '</td></tr>';
+  }
+  function bResult(t, res) {
+    if (!res) return '';
+    return '<tr class="xb-note xb-res"><td colspan="5">' + (res.state === 'moved' ? '<div class="xa-res xa-ok"><span class="badge ok">Moved</span><span>Jellyfin lists both as extras of this film.</span></div>'
+      : res.state === 'partial' ? '<div class="xa-res xa-part"><span class="badge warn">Partly done</span><span>Every file is in its new place. Jellyfin hasn’t found <b>Backstage</b> in its new place yet.</span></div>'
+      : '<div class="xa-res xa-stop"><span class="badge bad">Stopped</span><span>Nothing moved: someone started playing <code>' + esc(res.at) + '</code> at 21:04. Apply again when it has stopped.</span></div>') + '</td></tr>';
+  }
+  function bTitle(t, o) {
+    var rs = rows(t, o.edits), res = o.results && D.RESULTS[t.key];
+    var done = res && (res.state === 'moved' || res.state === 'partial');
+    var body = bHead(t, res) + bResult(t, res);
+    if (done) {
+      body += bContext(t, true) + rs.map(function (r) {
+        if (r.refuse) return bRow(r);
+        var miss = base(r.f.f) === res.missing;
+        return bDone(r, miss ? '…' : '✓', miss ? 'Jellyfin hasn’t found it in its new place yet' : '');
       }).join('');
-    }).join('');
-    return '<div class="mu-modal xa-modal on"><div class="card xa"><div class="xa-mh"><h3>Videos that look like extras</h3><span class="spacer"></span><span class="btn ghost sm">Close</span></div>' +
-      '<p>One table for every title. Each title’s Apply sits on its own header row.</p>' +
-      '<table class="wf-table xb"><thead><tr><th></th><th>File</th><th>Becomes</th><th>Kind</th><th>Name</th><th colspan="2">Goes to</th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
+    } else {
+      body += bContext(t, false) + rs.map(bRow).join('');
+    }
+    return '<tbody class="xb-t">' + body + bFoot(t, rs, res) + '</tbody>';
+  }
+  K.table = function (o) {
+    o = o || {};
+    var c = K.count();
+    return '<div class="mu-modal xa-modal xb-modal on" role="dialog" aria-labelledby="xa-h"><div class="card xa">' +
+      '<div class="xa-mh"><h3 id="xa-h">Videos that look like extras</h3><span class="spacer"></span><span class="btn ghost sm" role="button">Close</span></div>' +
+      '<p>' + c.videos + ' videos sit where Jellyfin doesn’t look for extras, so viewers can’t find them. Choose what each one becomes, name it as viewers should see it, then apply each title on its own. ' +
+      'A move renames the file on the same disk: torrents keep seeding, Radarr keeps its file, watch history comes along. ' + (o.results ? 'Each title says below what its Apply did.</p>' : '<b>Nothing has been changed yet.</b></p>') +
+      '<table class="wf-table xb"><colgroup><col class="xb-c-file"><col class="xb-c-seg"><col class="xb-c-kind"><col class="xb-c-name"><col class="xb-c-to"></colgroup>' +
+      '<thead><tr><th scope="col">File</th><th scope="col">Becomes</th><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Goes to</th></tr></thead>' +
+      D.TITLES.map(function (t) { return bTitle(t, o); }).join('') + '</table></div></div>';
   };
+
 
   /* ---------------------------------------------------------------------------------------------
      FRAME 5 — the admin title page's Extras card (FR-9: existing classes only, no new CSS)
