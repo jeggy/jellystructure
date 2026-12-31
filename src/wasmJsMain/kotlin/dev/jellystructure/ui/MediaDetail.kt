@@ -307,7 +307,7 @@ private fun buildExtrasCard(item: MediaItem): String {
         <div class="card" id="extras-card" style="margin-top:16px;">
           <div class="row center"><h4 style="margin:0;">Extras</h4><span class="badge info" style="margin-left:8px;">${extras.size} from Jellyfin</span><span class="spacer"></span><span class="tiny muted">Read from the folders beside the file · shown on the Extras tab in Ravilo</span></div>
           <hr class="dash" style="margin:10px 0 14px;">
-          <div style="overflow-x:auto;"><table><thead><tr><th style="text-align:left;">Name</th><th style="text-align:left;">Kind</th><th style="text-align:left;">Runtime</th>${if (series) "<th style=\"text-align:left;\">Season</th>" else ""}<th style="text-align:left;">File</th></tr></thead><tbody>$rows</tbody></table></div>
+          <div style="overflow-x:auto;"><table class="wf-table" id="extras-table"><thead><tr><th>Name</th><th>Kind</th><th>Runtime</th>${if (series) "<th>Season</th>" else ""}<th>File</th></tr></thead><tbody>$rows</tbody></table></div>
         </div>"""
 }
 
