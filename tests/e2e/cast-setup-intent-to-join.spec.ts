@@ -22,7 +22,14 @@ test("step 3 names the Intent to Join URI, and Copy copies it", async ({ page, c
   await login(page);
   await page.goto("/#/settings?tab=connections");
   await page.reload();
-  if (!(await page.locator("#cc-on").isVisible())) await page.locator("#cc-toggle").click();
+  // The card reads the saved config after the page loads: wait for it, then turn the card on only if it is off, and open the steps if a
+  // confirmed application ID has folded them away ("Show the registration steps again").
+  await expect(page.locator("#cc-toggle")).toBeVisible({ timeout: 15_000 });
+  await page.waitForLoadState("networkidle");
+  if (!(await page.locator("#cc-toggle").evaluate((el) => el.classList.contains("on")))) await page.locator("#cc-toggle").click();
+  await expect(page.locator("#cc-on")).toBeVisible();
+  const again = page.locator("#cc-steps-again");
+  if (await again.isVisible()) await again.click();
   const steps = page.locator("#cc-steps");
   await expect(steps).toBeVisible({ timeout: 15_000 });
 
