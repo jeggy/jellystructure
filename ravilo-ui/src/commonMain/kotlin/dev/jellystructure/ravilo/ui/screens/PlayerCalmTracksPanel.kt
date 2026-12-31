@@ -65,7 +65,9 @@ import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.i18n.t
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
+import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
 import org.jetbrains.compose.resources.painterResource
@@ -278,7 +280,7 @@ private fun Modifier.alpha(a: Float): Modifier = if (a >= 1f) this else this.gra
 // ─── Rows ─────────────────────────────────────────────────────────────────────
 
 /**
- * A row's face: the white face with a dark label when the focus is on it, a quiet lift when it is the one that is on, nothing at rest. One 150 ms fade.
+ * A row's face: the theme's `focusRing` with a dark label when the focus is on it (FR-24), a quiet lift when it is the one that is on, nothing at rest. One 150 ms fade.
  * DEB-10380 — on a pointer surface the focused row (the sheet opens with it on the chosen row) is the lifted grey and its label keeps its ink.
  */
 @Composable
@@ -288,13 +290,16 @@ private fun CalmRowFace(
 ) {
     val reduced = LocalReducedMotion.current
     val pointer = LocalCalmPanelMetrics.current.pointer
-    val face by animateColorAsState(
-        when { focused && pointer -> CalmLifted; focused -> CalmFaceWhite; selected -> Color.White.copy(alpha = 0.07f); else -> Color.Transparent },
+    val onFace = focused && !pointer
+    // FR-24 — the focused row is the theme's `focusRing`; a full-width row grows nothing (the shared face's rule for a row that fills a column).
+    val rest by animateColorAsState(
+        when { focused && pointer -> CalmLifted; selected -> Color.White.copy(alpha = 0.07f); else -> Color.Transparent },
         calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmRowFace",
     )
-    val ink by animateColorAsState(if (focused && !pointer) CalmFaceInk else Color.White, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmRowInk")
+    val face = rememberFocusFace(onFace, RoundedCornerShape(8.dp), rest, RaviloTheme.colors.focusRing, grow = 1f)
+    val ink = rememberCalmInk(onFace)
     Row(
-        modifier.fillMaxWidth().heightIn(min = minHeight).clip(RoundedCornerShape(8.dp)).background(face).clickable(onClick = onTap).padding(horizontal = 7.dp),
+        modifier.fillMaxWidth().heightIn(min = minHeight).then(face.modifier).clip(RoundedCornerShape(8.dp)).clickable(onClick = onTap).padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content(ink) }
 }

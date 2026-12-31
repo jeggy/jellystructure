@@ -88,7 +88,6 @@ object RaviloMotion {
     /** Focus moves — the old face fades to rest as the new one fills and grows. */
     const val CALM_FOCUS_MS = 150
     const val CALM_FOCUS_SCALE = 1.05f
-    const val CALM_PLAY_FOCUS_SCALE = 1.07f
     /** The bar takes focus — it thickens and the knob grows; the preview fades in over [CALM_PREVIEW_FADE_MS]. */
     const val CALM_BAR_FOCUS_MS = 150
     const val CALM_PREVIEW_FADE_MS = 120

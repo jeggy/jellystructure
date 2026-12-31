@@ -253,14 +253,16 @@ class PlayerCalmTracksPanelTest {
         return pm[2, pm.height / 2]
     }
 
-    @Test fun `DEB-10380 - on the phone the focused row is a lifted grey and never the white face`() = runComposeUiTest {
+    @Test fun `DEB-10380 - on the phone the focused row is a lifted grey and never the theme's face`() = runComposeUiTest {
         val face = focusedFace(state(subsOn = -1), CalmSurface.PHONE)
         assertTrue(face.red < 0.6f && face.green < 0.6f && face.blue < 0.6f, "a touch draws no white face, got $face")
         assertTrue(face != androidx.compose.ui.graphics.Color.Transparent)
     }
 
-    @Test fun `DEB-10380 - the TV still draws the focused row as the white face`() = runComposeUiTest {
+    // DEB-11753 (FR-24) — the white face became the theme's colour; the sheet is aurora here (the player stays dark in every skin).
+    @Test fun `DEB-10380 - the TV draws the focused row as the theme's focusRing face`() = runComposeUiTest {
         val face = focusedFace(state(subsOn = -1), CalmSurface.TV)
-        assertTrue(face.red > 0.95f && face.green > 0.95f && face.blue > 0.95f, "the TV's focus is the white face, got $face")
+        val ring = dev.jellystructure.ravilo.ui.theme.AuroraColors.focusRing
+        assertTrue(kotlin.math.abs(face.red - ring.red) + kotlin.math.abs(face.green - ring.green) + kotlin.math.abs(face.blue - ring.blue) < 0.03f, "the TV's focus is the theme's focusRing ($ring), got $face")
     }
 }

@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -86,6 +87,8 @@ import dev.jellystructure.ravilo.ui.RemoteControl
 import dev.jellystructure.ravilo.ui.RemoteTarget
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.PlayerFullscreen
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.theme.LocalRaviloTheme
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
@@ -167,7 +170,9 @@ internal fun PlayerCalmChrome(
     val shown: PlFocus? = if (focusHidden || surface == CalmSurface.PHONE) null else focus
     val m = calmMetrics(surface)
     val topScrim = remember { Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)) }
-    val botScrim = remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))) }
+    // DEB-11753 (FR-24) — the shelf: deeper behind the row and the bar in the themes whose `focusRing` is a mid-tone, so a face in focus holds 3 : 1 over white video.
+    val shelfTheme = LocalRaviloTheme.current
+    val botScrim = remember(shelfTheme) { calmShelfBrush(shelfTheme) }
     val position = if (scrubbing) scrubPos else positionMs
     val reduced = LocalReducedMotion.current
     val density = LocalDensity.current
@@ -491,7 +496,7 @@ private fun Long.calmTimestamp(): String {
 
 // ─── The bar ──────────────────────────────────────────────────────────────────
 
-/** FR-4 — the bar's focus is its own: it thickens and the knob grows, with no halo. FR-3 — the pointer drags and taps as the shipped bar does. */
+/** FR-4, FR-24 — the bar's focus is its own: it thickens and the knob grows, with no halo, and the played part and the knob take the theme's `focusRing` over a dark groove. FR-3 — the pointer drags and taps as the shipped bar does. */
 @Composable
 private fun CalmSeekBar(
     positionMs: Long, durationMs: Long, bufferedMs: Long, scrubbing: Boolean, scrubPos: Long, focused: Boolean,
@@ -504,6 +509,9 @@ private fun CalmSeekBar(
     val head = if (durationMs > 0 && scrubbing) (scrubPos.toFloat() / durationMs).coerceIn(0f, 1f) else played
     val barH by animateDpAsState(if (focused) 7.dp else 4.dp, calmSpec(reduced, RaviloMotion.CALM_BAR_FOCUS_MS), label = "calmBarH")
     val knobR by animateDpAsState(if (focused) 8.dp else 4.5.dp, calmSpec(reduced, RaviloMotion.CALM_BAR_FOCUS_MS), label = "calmKnob")
+    // DEB-11753 (FR-24) — in focus the played part and the knob are the theme's `focusRing` and the unplayed track a dark groove; 0..1, read in the draw.
+    val focusT by animateFloatAsState(if (focused) 1f else 0f, calmSpec(reduced, RaviloMotion.CALM_BAR_FOCUS_MS), label = "calmBarFocus")
+    val ring = colors.focusRing
     val accent = colors.accent
     val accentS = colors.accentSecondary
     val position = if (scrubbing) scrubPos else positionMs
@@ -529,12 +537,19 @@ private fun CalmSeekBar(
         val h = barH.toPx()
         val top = center.y - h / 2
         val corner = CornerRadius(h / 2)
-        drawRoundRect(Color.White.copy(alpha = 0.24f), Offset(0f, top), Size(size.width, h), corner)
-        if (buffered > 0f) drawRoundRect(Color.White.copy(alpha = 0.30f), Offset(0f, top), Size(size.width * buffered, h), corner)
-        if (played > 0f) drawRoundRect(Brush.linearGradient(listOf(accent, accentS), start = Offset.Zero, end = Offset(size.width, 0f)), Offset(0f, top), Size(size.width * played, h), corner)
+        val groove = focusT
+        drawRoundRect(lerp(Color.White.copy(alpha = 0.24f), CalmGroove, groove), Offset(0f, top), Size(size.width, h), corner)
+        if (buffered > 0f) drawRoundRect(lerp(Color.White.copy(alpha = 0.30f), CalmGrooveBuffered, groove), Offset(0f, top), Size(size.width * buffered, h), corner)
+        if (played > 0f) {
+            val rest = Brush.linearGradient(listOf(accent, accentS), start = Offset.Zero, end = Offset(size.width, 0f))
+            val at = Offset(0f, top)
+            val sz = Size(size.width * played, h)
+            drawRoundRect(rest, at, sz, corner, alpha = 1f - focusT)
+            if (focusT > 0f) drawRoundRect(ring, at, sz, corner, alpha = focusT)
+        }
         // While a scrub runs the knob is where the film will land; a faint mark stays at the real position (R365 FR-R365-8).
         if (scrubbing) drawRect(Color.White.copy(alpha = 0.55f), Offset(size.width * played - 1.dp.toPx(), center.y - 7.dp.toPx()), Size(2.dp.toPx(), 14.dp.toPx()))
-        drawCircle(Color.White, knobR.toPx(), Offset(size.width * head, center.y))
+        drawCircle(lerp(Color.White, ring, focusT), knobR.toPx(), Offset(size.width * head, center.y))
     }
 }
 
@@ -578,8 +593,8 @@ private fun BoxScope.CalmTopStrip(
 // ─── The row ──────────────────────────────────────────────────────────────────
 
 /**
- * FR-4 — the one focus treatment on the TV: the face fills white, the label turns dark and the control grows ([grow]); the face that loses it fades back to
- * rest. The colour and the scale are the only things that change, so there is nothing to draw twice. With a [pointer] (the phone's touch, the desktop's mouse)
+ * FR-4, FR-24 — the one focus treatment on the TV: the face fills with the theme's `focusRing`, the label turns [CalmFaceInk] in one step at the 75 ms midpoint and the
+ * control grows ([grow]); the face that loses it fades back to rest. No glow, no lift, no ring. With a [pointer] (the phone's touch, the desktop's mouse)
  * there is no focus to show (R298): the hovered control is a lifted grey fill and its label keeps its ink.
  */
 @Composable
@@ -589,17 +604,16 @@ private fun CalmFace(
 ) {
     val reduced = LocalReducedMotion.current
     val onFace = focused && !pointer
-    val face by animateColorAsState(
-        when { onFace -> CalmFaceWhite; focused -> CalmLifted; else -> rest }, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmFace",
-    )
-    val ink by animateColorAsState(if (onFace) CalmFaceInk else Color.White, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmInk")
-    val scale by animateFloatAsState(if (onFace) grow else 1f, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmScale")
+    val face = rememberFocusFace(onFace, shape, rest, RaviloTheme.colors.focusRing, grow)
+    // The pointer's lift is drawn over the brush, as it always was: the play button's gradient sits between the rest fill and the lift.
+    val lifted by animateColorAsState(if (focused && pointer) CalmLifted else Color.Transparent, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmLift")
+    val ink = rememberCalmInk(onFace)
     Box(
         modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(face.modifier)
             .clip(shape)
             .then(if (brush != null) Modifier.background(brush) else Modifier)
-            .background(face)
+            .background(lifted)
             .pointerInput(onClick) { detectTapGestures(onTap = { onClick() }) }
             .hoverToCall(onHover),
         contentAlignment = Alignment.Center,
@@ -727,7 +741,7 @@ private fun CalmPlayButton(isPlaying: Boolean, buffering: Boolean, focused: Bool
     // FR-9, FR-10 — on the phone and the desktop the play button is the accent's gradient (phone-01, desktop-01), drawn inside CalmFace's circle clip so it is round; the TV's is a quiet disc that takes the white face.
     val rest = if (pointer) Color.Transparent else CalmRestPlay
     CalmFace(
-        focused, rest, RaviloMotion.CALM_PLAY_FOCUS_SCALE, CircleShape,
+        focused, rest, RaviloMotion.CALM_FOCUS_SCALE, CircleShape,
         modifier.size(size).testTag(PLAYER_PLAY_TAG).semantics { contentDescription = desc },
         onClick, onHover, pointer = pointer, brush = if (pointer) Brush.linearGradient(listOf(accent, accentS)) else null,
     ) { ink ->

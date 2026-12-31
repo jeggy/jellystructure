@@ -888,3 +888,19 @@ Replaces FR-4's first bullet. FR-4's other lines and FR-12 stand.
   back to the owner with the pictures. The floor is not silently dropped.
 - **Unchanged:** the phone, the mouse and touch show no focus (R298). The player stays dark in every skin (`KeepDark`).
   The desktop's player is out of scope.
+
+- **Amendment 2026-12-31 (DEB-11753, from DEB-11752's measurement, `design/incoming/2026-12-31-player-colour-focus-shade/REPORT.md`)** — what the build
+  settled where FR-24 says "Rannvá measures":
+  - **The starting numbers are 2.03 (aurora) and 1.93 (graphite), not 2.69 / 2.56.** Measured on the shipped chrome (a linear ramp to 82 %, resting buttons in
+    white 14 % / 10 %), the bare `focusRing` against the page at the focused ▶'s top is 2.03 / 1.93 aurora / graphite and 4.00 / 4.30 midnight / noir.
+  - **The shade becomes a shelf.** The bottom shade is clear at 300 dp as today, eases to its value at 117 dp (the top of the bar's band) and holds it to the foot,
+    never lighter than today's ramp: **aurora 74 %, graphite 76 %, midnight 56 %, noir 54 %**. That holds the face ≥ 3 : 1 against the page for the row and the
+    bar over white video in all four themes (3.23 / 3.33 for aurora / graphite at the ▶, 3.1 or more at the knob). The stops are `calmShelfStops`.
+  - **The bar in focus has a dark groove.** The shelf alone leaves the `focusRing` knob under 3 : 1 against the white 24 % / 30 % track in every theme (1.6 and
+    1.1 in aurora). While the bar has focus its unplayed track is `#0a0c13` at 60 % and the buffered part white at 12 % over it; the knob against them is 3.47 or more.
+  - **Skip Intro's tight shade is drawn inside the face's growth** (so it grows with it), in every theme, and its strength is 1.00 (aurora) / 1.02 (graphite),
+    midnight and noir keeping today's 0.64. **The Next-up card needs nothing** (5.57 or more against its own ground).
+  - **▶ grows 5 %, as every control does** (it grew 7 %); a full-width row in a panel (Audio & Subs, the tracks panel, Speakers) fills with the colour and grows nothing.
+  - **Open, with the owner (not built):** holding the face ≥ 3 : 1 against its *own resting control* over white video (▶ against a resting ▶ is 2.14 / 2.18 in
+    aurora / graphite on the shelf above) takes an 86 % / 88 % shelf, which reads like a letterbox bar on normal video. Until the owner picks, the lighter shelf stands
+    and that one pair stays under 3 : 1 over white video.

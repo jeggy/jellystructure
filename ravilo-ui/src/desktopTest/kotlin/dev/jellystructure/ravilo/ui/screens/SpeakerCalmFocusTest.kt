@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 
 /**
  * DEB-11096 (DEB-11088 FR-20) — on the TV, the speaker volume readout stands under the new player's clock, right-aligned to it, inside the gutter; and the Speakers
- * panels' focused row is FR-4's white face with the face's dark ink, not R350's ring.
+ * panels' focused row is FR-24's colour face with the face's dark ink, not R350's ring.
  */
 @OptIn(ExperimentalTestApi::class)
 class SpeakerCalmFocusTest {
@@ -75,7 +75,7 @@ class SpeakerCalmFocusTest {
         assertTrue((b.bottom - b.top).value + 2 * padY <= 40f, "one line: the name ellipsises, the word does not wrap")
     }
 
-    @Test fun `a focused Speakers row in the new player is the white face with dark ink, and an unfocused one keeps the theme's`() {
+    @Test fun `a focused Speakers row in the new player is the theme's face with dark ink, and an unfocused one keeps the theme's`() {
         val on = calmRowColors(DaylightColors, focused = true, calm = true)
         assertEquals(CalmFaceInk, on.text)
         assertEquals(DaylightColors.text, calmRowColors(DaylightColors, focused = false, calm = true).text)

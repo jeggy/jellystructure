@@ -55,7 +55,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -70,7 +72,11 @@ import dev.jellystructure.ravilo.ui.components.EpisodeTriptych
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.i18n.t
+import dev.jellystructure.ravilo.ui.focus.FocusFace
+import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
+import dev.jellystructure.ravilo.ui.theme.LocalRaviloTheme
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
+import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -229,21 +235,25 @@ internal fun BoxScope.CalmSkipIntroSlot(
 internal fun CalmSkipIntro(countdown: Int, totalSecs: Int, focused: Boolean, showRing: Boolean, surface: CalmSurface = CalmSurface.TV, onTap: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(8.dp)
     val touch = surface != CalmSurface.TV   // a touch screen has no focus to show, and a mouse's click is its press (R298)
+    val reduced = LocalReducedMotion.current
+    val onFace = focused && !touch
+    // FR-24 — one surface: the slot's dark ground with the quiet 16 % lift over it, which the face in the theme's `focusRing` replaces in focus (or the lifted grey under a pointer).
+    val rest by animateColorAsState(if (focused && touch) CalmTouchLifted else CalmSkipOnGround, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmSkipRest")
+    val face = rememberFocusFace(onFace, shape, rest, RaviloTheme.colors.focusRing, RaviloMotion.CALM_FOCUS_SCALE)
+    val theme = LocalRaviloTheme.current
     Row(
         Modifier
             .testTag(CALM_SKIP_INTRO_TAG)
-            .calmTightShade(8.dp)
-            .calmFocusScale(focused && !touch)
+            .calmTightShade(8.dp, calmSkipShadeStrength(theme), face)
+            .then(face.modifier)
             .clip(shape)
-            .background(CalmSlotGround)
-            .calmFace(focused, CalmSkipRest, touch)
             .then(if (onTap != null && touch) Modifier.pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) } else Modifier)
             .heightIn(min = if (surface == CalmSurface.PHONE) 48.dp else 36.dp)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val ink by animateColorAsState(if (focused && !touch) CalmFaceInk else Color.White, calmSpec(LocalReducedMotion.current, RaviloMotion.CALM_FOCUS_MS), label = "calmSkipInk")
+        val ink = rememberCalmInk(onFace)
         if (showRing) {
             Box(Modifier.testTag(SKIP_INTRO_RING_TAG).size(18.dp), contentAlignment = Alignment.Center) {
                 CalmCountdownRing(countdown, totalSecs, 18.dp, 1.8.dp, ink)
@@ -360,13 +370,14 @@ private fun CalmSlotButton(label: String, glyph: CalmGlyph, focused: Boolean, su
     val shape = RoundedCornerShape(8.dp)
     val touch = surface != CalmSurface.TV
     val onFace = focused && !touch
-    val ink by animateColorAsState(if (onFace) CalmFaceInk else Color.White, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotInk")
+    val rest by animateColorAsState(if (focused && touch) CalmTouchLifted else Color(0x800A0C13), calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotRest")
+    val face = rememberFocusFace(onFace, shape, rest, RaviloTheme.colors.focusRing, RaviloMotion.CALM_FOCUS_SCALE)
+    val ink = rememberCalmInk(onFace)
     val outline by animateColorAsState(if (focused) Color.Transparent else Color.White.copy(alpha = 0.34f), calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotOutline")
     Row(
         Modifier
-            .calmFocusScale(onFace)
+            .then(face.modifier)
             .clip(shape)
-            .calmFace(focused, Color(0x800A0C13), touch)
             .border(1.dp, outline, shape)
             .then(if (onTap != null && touch) Modifier.pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) } else Modifier)
             .heightIn(min = if (surface == CalmSurface.PHONE) 48.dp else 33.dp)
@@ -416,37 +427,30 @@ internal fun CalmCountdownRing(countdown: Int, totalSecs: Int, size: Dp, stroke:
 private val CalmSlotGround = Color(0xC70A0C13)
 private val CalmCardGround = Color(0xF20E1119)
 private val CalmSkipRest = Color.White.copy(alpha = 0.16f)
+/** Skip Intro at rest: the quiet 16 % lift laid on the slot's ground, as one colour, so the face in focus replaces both. */
+private val CalmSkipOnGround = CalmSkipRest.compositeOver(CalmSlotGround)
 private val CalmTouchLifted = Color.White.copy(alpha = 0.26f)
 private val CalmCardSoft = Color(0xFFB4B9CE)
 
-/** FR-4 — the one focus treatment: the control grows [RaviloMotion.CALM_FOCUS_SCALE]; the colour moves with it in [calmFace]. */
-@Composable
-private fun Modifier.calmFocusScale(focused: Boolean): Modifier {
-    val scale by animateFloatAsState(if (focused) RaviloMotion.CALM_FOCUS_SCALE else 1f, calmSpec(LocalReducedMotion.current, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotScale")
-    return graphicsLayer { scaleX = scale; scaleY = scale }
-}
-
-/** The face: white in focus, [rest] otherwise, fading between over [RaviloMotion.CALM_FOCUS_MS]. [touch]: the one the card would press is a lifted grey instead (no focus on a touch screen). */
-@Composable
-private fun Modifier.calmFace(focused: Boolean, rest: Color, touch: Boolean = false): Modifier {
-    val face by animateColorAsState(if (focused) (if (touch) CalmTouchLifted else CalmFaceWhite) else rest, calmSpec(LocalReducedMotion.current, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotFace")
-    return background(face)
-}
-
 /**
- * FR-4, FR-7 — a shade in the control's own shape, tight to it: a wide soft ground read as a smudge on a bright sky, and one that fades at once left a
- * white face in focus under 3 : 1 against white video. Built of a few rounded rectangles of falling alpha, so it needs no blur. [wide] is the card's.
+ * FR-4, FR-7, FR-24 — a shade in the control's own shape, tight to it: a wide soft ground read as a smudge on a bright sky, and one that fades at once left a
+ * face in focus under 3 : 1 against white video. Built of a few rounded rectangles of falling alpha, so it needs no blur. [wide] is the card's.
+ * [strength] is the alpha the rings share between them (today's 0.64; FR-24 raises it for the mid-tone `focusRing` of aurora and graphite). With a [face] the shade is
+ * drawn at the face's growing scale, so the pixel beside the face's side keeps all its rings instead of sitting under the grown face (REPORT.md §2).
  */
-private fun Modifier.calmTightShade(radius: Dp, wide: Boolean = false): Modifier = drawBehind {
+private fun Modifier.calmTightShade(radius: Dp, strength: Float = 0.64f, face: FocusFace? = null, wide: Boolean = false): Modifier = drawBehind {
     val reach = (if (wide) 22.dp else 12.dp).toPx()
     val steps = 6
-    for (i in steps downTo 1) {
-        val grow = reach * i / steps
-        val a = 0.64f * (1f - (i - 1f) / steps) / 3f
-        drawRoundRect(
-            Color.Black.copy(alpha = a), Offset(-grow, -grow), Size(size.width + 2 * grow, size.height + 2 * grow),
-            CornerRadius(radius.toPx() + grow),
-        )
+    val k = if (face == null) 1f else 1f + (RaviloMotion.CALM_FOCUS_SCALE - 1f) * face.fraction()
+    withTransform({ scale(k, k, Offset(size.width / 2f, size.height / 2f)) }) {
+        for (i in steps downTo 1) {
+            val grow = reach * i / steps
+            val a = strength * (1f - (i - 1f) / steps) / 3f
+            drawRoundRect(
+                Color.Black.copy(alpha = a), Offset(-grow, -grow), Size(size.width + 2 * grow, size.height + 2 * grow),
+                CornerRadius(radius.toPx() + grow),
+            )
+        }
     }
 }
 

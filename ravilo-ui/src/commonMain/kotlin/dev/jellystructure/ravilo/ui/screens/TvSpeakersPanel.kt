@@ -227,7 +227,7 @@ fun TvSpeakersPanelHost() {
 }
 
 /**
- * DEB-11096 (FR-20; DEB-11088 FR-4) — the colours a Speakers row's words take. In the new player the focused row is the white face and its words turn to the face's dark
+ * DEB-11096 (FR-20; DEB-11088 FR-4) — the colours a Speakers row's words take. In the new player the focused row is the theme's `focusRing` face (DEB-11753, FR-24) and its words turn to the face's dark
  * ink ([CalmFaceInk]); everywhere else the theme's own are kept.
  */
 internal fun calmRowColors(colors: RaviloColors, focused: Boolean, calm: Boolean): RaviloColors =
@@ -240,7 +240,7 @@ private fun TvSpeakerRowView(r: TvSpeakerRow, focused: Boolean, multi: Boolean, 
     // R350 — focus is never colour alone: the focused row is lit and ringed.
     Column(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .background(if (focused && calm) CalmFaceWhite else if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
+            .background(if (focused && calm) colors.focusRing else if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
             .then(if (calm) Modifier else Modifier.focusRing(focused, shape, colors.focusRing, 3.dp))   // DEB-11096 (FR-20; FR-4) — the new player's focus is the white face, with no ring
             .padding(horizontal = 18.dp, vertical = 10.dp)
             .testTag("tv-speaker-${if (r.add) "add" else r.castDeviceId ?: "master"}"),
@@ -356,7 +356,7 @@ private fun FilmSoundRowView(r: FilmSoundRow, focused: Boolean, calm: Boolean = 
     val alpha = if (enabled) 1f else 0.5f
     Column(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .background(if (focused && calm) CalmFaceWhite else if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
+            .background(if (focused && calm) colors.focusRing else if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
             .then(if (calm) Modifier else Modifier.focusRing(focused, shape, colors.focusRing, 3.dp))   // DEB-11096 (FR-20; FR-4) — the new player's focus is the white face, with no ring
             .padding(horizontal = 18.dp, vertical = 10.dp)
             .testTag(when (r) {
