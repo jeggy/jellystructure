@@ -716,3 +716,17 @@ The owner picked a new film and series header (DEB-8583, Decisions tab `db13763a
   Metadata & artwork run. *Refresh → Metadata & artwork* stays in the list; the two are one run behind two
   doors, as before.
 - FR-11 applies to the new button as written: a locked or missing match shows it disabled, with its reason.
+
+## Amendment 2026-12-31 — every feature gets its own page (DEB-11476)
+
+The owner's picks on DEB-11476 (2026-12-29) add a page per feature, specified in
+`specs/requirements/a-processing-feature-has-its-own-page.md`. What it changes here:
+
+- **FR-7.2 and FR-7.3.** Each line of the run card and of *Queued work* gains *Open ›*, which goes to that feature's
+  page. Nothing else on Now changes.
+- **FR-8.1.** Each Schedule row gains *Open ›*.
+- **FR-12.2.** Per-item rows are still never broadcast. The one exception is `processing_feature_detail`: a capped
+  detail (up to 20 failed items and 20 waiting groups) pushed **only to a socket that has that feature's page open**,
+  at most once a second. Activity ▸ Now still receives only the per-feature summary.
+- **The ambient dock** no longer follows only *Find new & changed*: it names the feature that is running and opens
+  its page (the new spec's FR-10).
