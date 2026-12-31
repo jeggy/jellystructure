@@ -138,9 +138,10 @@ test.describe.serial("Arrange extras is one table", () => {
     expect(seen.applied[0].key).toContain("title_t00.mkv");
   });
 
-  test("at 412 px each file row is a block of labelled lines and nothing scrolls sideways", async () => {
-    const phone = await page.context().newPage();
-    await phone.setViewportSize({ width: 412, height: 900 });
+  test("at 412 px each file row is a block of labelled lines and nothing scrolls sideways", async ({ browser }) => {
+    // A second context at phone width, signed in with the first one's session (the app's login is rate limited, see the header).
+    const ctx = await browser.newContext({ viewport: { width: 412, height: 900 }, storageState: await page.context().storageState() });
+    const phone = await ctx.newPage();
     await stubServer(phone);
     await phone.goto("/#/dashboard");
     await phone.reload();
@@ -153,6 +154,6 @@ test.describe.serial("Arrange extras is one table", () => {
     expect(label).toContain("Becomes");
     expect(await modal.locator("tr.xa-fr").first().locator("td[data-label='File']").evaluate((e) => getComputedStyle(e, "::before").content)).toMatch(/none|normal/);
     expect(await modal.locator(".card").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-    await phone.close();
+    await ctx.close();
   });
 });
