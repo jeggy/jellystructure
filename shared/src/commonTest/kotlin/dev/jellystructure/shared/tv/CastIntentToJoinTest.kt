@@ -12,12 +12,12 @@ class CastIntentToJoinTest {
     }
 
     // ── routing (acceptance 1): the join URI reaches only the join handler ──
-    @Test fun `the join URI is the join URI, with or without a query`() {
+    @Test fun `the join URI is the join URI whatever its case`() {
         assertTrue(isCastIntentToJoin("dev.jellystructure.ravilo", "cast", "/intent-to-join"))
         assertTrue(isCastIntentToJoin("DEV.jellystructure.RAVILO", "Cast", "/intent-to-join"), "scheme and host are not case-sensitive; the path is read as given")
     }
 
-    @Test fun `the sign-in return, an invite, a TV link and the join URI's neighbours never reach it`() {
+    @Test fun `the sign-in return and an invite and a TV link and the join URI's neighbours never reach it`() {
         assertFalse(isCastIntentToJoin("dev.jellystructure.ravilo", null, "/signin"))
         assertFalse(isCastIntentToJoin("dev.jellystructure.ravilo", null, "/join"))
         assertFalse(isCastIntentToJoin("dev.jellystructure.ravilo", "cast", "/join"))
@@ -61,7 +61,7 @@ class CastIntentToJoinTest {
         assertEquals(CastJoinDecision.DROP_STAY, castJoinDecision("dev-1", viewOnly, 5_100))
     }
 
-    @Test fun `an ended row is no match, and the newest of two live rows decides`() {
+    @Test fun `an ended row is no match and the newest of two live rows decides`() {
         assertEquals(CastJoinDecision.WAIT, castJoinDecision("dev-1", listOf(row("a", "dev-1", controllable = true, state = "ended")), 100))
         val two = listOf(row("old", "dev-1", controllable = true, createdAt = 1), row("new", "dev-1", controllable = false, createdAt = 2))
         assertEquals(CastJoinDecision.DROP_VIEW_ONLY, castJoinDecision("dev-1", two, 100))
