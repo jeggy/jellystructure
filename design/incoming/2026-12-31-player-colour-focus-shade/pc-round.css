@@ -1,0 +1,46 @@
+/* The player's colour focus over white video — the frames' own styles. Geometry and colour come inline from
+   pc-kit.js (pc-data.js); this file holds type and layout only. Scoped to .pc-frames. */
+.pc-frames { background: #e6e7ea; padding: 40px; }
+.pc-frames .pc-frame { position: relative; width: 1920px; height: 1080px; overflow: hidden; margin-bottom: 40px; font-family: 'Sora', sans-serif; color: #fff; }
+.pc-frames .pc-video { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.pc-frames .pc-shade { position: absolute; left: 0; right: 0; bottom: 0; }
+.pc-frames .pc-top { position: absolute; left: 0; right: 0; top: 0; height: 220px; background: linear-gradient(180deg, rgba(0,0,0,.6), rgba(0,0,0,0)); }
+.pc-frames .pc-clock { position: absolute; display: flex; align-items: center; font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 28px; line-height: 36px; }
+.pc-frames .pc-clock svg { width: 28px; height: 28px; margin-right: 12px; color: rgba(255,255,255,.8); }
+.pc-frames .pc-id { position: absolute; }
+.pc-frames .pc-id .lg { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 56px; line-height: 60px; letter-spacing: 6px; }
+.pc-frames .pc-id .ln { font-size: 26px; line-height: 34px; font-weight: 600; margin-top: 8px; }
+.pc-frames .pc-bar { position: absolute; }
+.pc-frames .pc-bar .tr { position: absolute; left: 0; right: 0; top: 50%; overflow: hidden; }
+.pc-frames .pc-bar .bf, .pc-frames .pc-bar .pd { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; }
+.pc-frames .pc-bar .kn { position: absolute; top: 50%; border-radius: 50%; }
+.pc-frames .pc-times { position: absolute; display: flex; align-items: center; font-family: 'JetBrains Mono', monospace; font-weight: 500; font-size: 24px; white-space: pre; }
+.pc-frames .pc-times .sp { flex: 1; }
+.pc-frames .pc-times .lt { color: rgba(255,255,255,.7); }
+.pc-frames .pc-row { position: absolute; }
+.pc-frames .pc-row .grp { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; }
+.pc-frames .pc-row .grp.l { left: 0; }
+.pc-frames .pc-row .grp.r { right: 0; }
+.pc-frames .pc-row .grp > * + * { margin-left: 16px; }
+.pc-frames .pc-pill { display: flex; align-items: center; height: 64px; padding: 0 24px; border-radius: 16px; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 24px; white-space: nowrap; }
+.pc-frames .pc-pill svg { width: 30px; height: 30px; margin-right: 10px; }
+.pc-frames .pc-play { position: absolute; left: 50%; top: 0; width: 88px; height: 88px; margin-left: -44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.pc-frames .pc-play svg { width: 38px; height: 38px; }
+.pc-frames .pc-slot { position: absolute; }
+.pc-frames .pc-grow { position: relative; }
+.pc-frames .ts { position: absolute; display: block; }
+.pc-frames .pc-skip { position: relative; overflow: hidden; }
+.pc-frames .pc-skip .fc { display: flex; align-items: center; height: 100%; padding: 0 28px; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 26px; white-space: nowrap; }
+.pc-frames .pc-skip .fc svg { width: 24px; height: 24px; margin-right: 16px; }
+.pc-frames .pc-card { position: relative; width: 608px; padding: 20px; box-sizing: border-box; }
+.pc-frames .pc-card .top { display: flex; align-items: center; }
+.pc-frames .pc-card .pic { position: relative; flex: none; width: 200px; height: 112px; border-radius: 12px; margin-right: 20px; }
+.pc-frames .pc-card .disc { position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 50%; background: rgba(10,12,19,.78); display: flex; align-items: center; justify-content: center; }
+.pc-frames .pc-card .disc svg { width: 32px; height: 32px; }
+.pc-frames .pc-card .kk { font-size: 18px; font-weight: 600; letter-spacing: 1px; color: #b4b9ce; }
+.pc-frames .pc-card .bg { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 30px; line-height: 36px; margin-top: 4px; }
+.pc-frames .pc-card .un { font-size: 22px; font-weight: 600; color: #b4b9ce; margin-top: 6px; }
+.pc-frames .pc-card .acts { display: flex; margin-top: 20px; }
+.pc-frames .pc-card .acts > * + * { margin-left: 16px; }
+.pc-frames .pc-cbtn { display: flex; align-items: center; padding: 0 28px; border-radius: 16px; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 26px; white-space: nowrap; }
+.pc-frames .pc-cbtn svg { width: 18px; height: 18px; margin-right: 14px; }

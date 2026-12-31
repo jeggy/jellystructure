@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fo">
+<head>
+<meta charset="utf-8">
+<title>The player's colour focus over white video — frames</title>
+<!--
+  frames.html — every still of this round, built from pc-data.js by pc-kit.js. The element's id is the PNG's
+  name (render-design.sh `--all .pc-frame`, prefix player-colour-focus-):
+      row-<theme>-<shade>-<video>         ▶ in focus. shade: today | shelf (the page floor) | deep (the rest floor too)
+      row-aurora-deep-pill-white          Ljóð & undirtekstir in focus
+      bar-<theme>-<shade>[-groove]-<video> the bar in focus, played part and knob in focusRing
+      skip-<theme>-<today|chosen>-<video> Skip Intro in focus, controls hidden
+      card-<theme>-<video>                the Next-up card, Spæl um 8s in focus, controls hidden
+  video: white (plain #ffffff) | picture (the DEB-11474 player frames' stand-in sky)
+
+  LINKED, NOT COPIED: ../../ravilo/ravilo.css for the fonts and the reset. pc-round.css loads last.
+  ?id=<frame id>   one frame
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="pc-round.css">
+</head>
+<body>
+<div class="pc-frames" id="frames"></div>
+<script src="pc-data.js"></script>
+<script src="pc-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = window.PCKit, id = new URLSearchParams(location.search).get('id'), h = '';
+  K.FRAMES.forEach(function (f) { if (!id || f.id === id) h += K.frame(f); });
+  document.getElementById('frames').innerHTML = h;
+})();
+</script>
+</body>
+</html>
