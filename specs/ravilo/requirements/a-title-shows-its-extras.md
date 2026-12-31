@@ -117,6 +117,19 @@ Owner's decisions, 2026-12-29, from the Decisions tab:
 - **Every scan of the title replaces the list with what Jellyfin has now.** That covers the full scan, the sweep, the
   single-item rescan and realtime ingest. An extra removed on disk is gone after the next scan of its title.
 - A failed read keeps the stored list and logs one line. It never empties it.
+- **Amendment, 2026-12-31 (DEB-11755, from QA DEB-11540): "every scan of the title" is not every Library run.** The
+  scheduled scan's freshness filter leaves a title that is not due for a recheck out of the run (months, for an older
+  title), so its `scanItem` never ran and its extras stayed `null`: on prod two days after the deploy, 837 of 1033
+  titles were unread and the three titles Jellyfin reports with special features showed no card.
+  - **Every Library run reads the unread titles.** After the scan step, whatever the freshness filter did, each stored
+    title whose `extras` is `null` (never read) and that Jellyfin still lists is read as FR-1 says and written to its
+    row, at most 300 a run, the longest-unscanned first. A read that fails leaves it `null` for the next run (FR-2's
+    failed-read rule); `[]` is Jellyfin's answer and is not read again here.
+  - A run for one library reads only that library's titles. The run logs how many it read and how many are left.
+  - Reading writes the extras and nothing else: it does not advance the title's freshness clock, and a title the
+    filter did put in the run was already read by `scanItem`.
+  - A title already read keeps its tier: an extra added or removed on disk after the first read appears at that
+    title's next scan, a single-item rescan or realtime ingest, as before.
 - **Rollback:** the field is additive JSON with a default. `MediaStore` decodes with `ignoreUnknownKeys`, so an older
   binary ignores it and keeps the row.
 
@@ -476,6 +489,9 @@ For each title, in order, stopping that title at the first failure and saying wh
    - the rows hold exactly those extras, with kind, runtime, local path and season;
    - a rescan after one is removed drops it;
    - a failed read keeps the stored list.
+   - (`ExtrasBackfillTest`, DEB-11755) a title the scan never read gets its extras from a Library run, one already read
+     is left alone, a failed read stays unread for the next run, the cap and the library scope hold, and the freshness
+     clock does not move.
 2. **Gate** (`ExtrasAccessTest`). An extra's id passes `requireVisible` on a device that sees its title. It is refused
    when the title carries a blocked tag, or lacks an allowed tag the device needs, and when the id is unknown.
 3. **Never a title.** Browse, Search, Home rows, *Continue*, *Recommended* and the counts are unchanged by a title

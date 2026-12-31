@@ -269,6 +269,18 @@ class Scanner(
         return row.copy(extras = extrasReader.read(jItem.id, row.kind, libraryFor(jItem.path)))
     }
 
+    /**
+     * DEB-11755 (a-title-shows-its-extras FR-2, 2026-12-31) — reads a stored title's extras without re-scanning it: what [scanItem] puts on a
+     * row, for a title the freshness filter left out of the run. Null when the read could not be made; the caller keeps the row as it is.
+     */
+    suspend fun readExtras(item: MediaItem): List<dev.jellystructure.model.MediaExtra>? {
+        val jellyfinId = item.jellyfinId ?: return null
+        val config = configStore.current
+        val lib = config.libraries.firstOrNull { it.jellyfinId.isNotBlank() && it.jellyfinId == item.libraryId }
+            ?: config.libraries.filter { !it.skip && it.localPath.isNotBlank() }.firstOrNull { item.path.startsWith(it.localPath) }
+        return extrasReader.read(jellyfinId, item.kind, lib)
+    }
+
     /** The library whose Jellyfin (else local) path prefix holds [jellyfinPath] — the match [scanItemRow] makes. */
     private fun libraryFor(jellyfinPath: String?): LibraryMapping? {
         if (jellyfinPath == null) return null

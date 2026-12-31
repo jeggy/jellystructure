@@ -23,7 +23,9 @@ import dev.jellystructure.server.routes.fireWebhook
 import dev.jellystructure.server.routes.runScan
 import kotlin.concurrent.AtomicInt
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -378,6 +380,9 @@ suspend fun runPipeline(
                     onReadFailed = { scanReadFailed = true },
                 )
             }
+            // DEB-11755 (a-title-shows-its-extras FR-2) — a title the freshness filter left out was never read for extras; read the unread ones now.
+            if (!scanReadFailed) runCatching { ExtrasBackfill.run(store, scanner, target.libraryJellyfinId) { scanTracker.cancelRequested } }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException && !currentCoroutineContext().isActive) throw it; Logger.warn("extras backfill failed: ${it.message}", "scan") }
             sonarrEnrich?.enrichAll()
             result
         }
