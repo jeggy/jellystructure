@@ -389,7 +389,10 @@ caused by an `AudioSink.InitializationException` counts as a retryable failure. 
 **Acceptance (amendment).**
 
 9. On the set above (`sovevaerelse-tv`), with its audio output in the state that refuses DTS, a film whose default
-   track is DTS-HD MA starts from its detail page and plays with sound. Logcat shows one failed first player with an
-   `AudioSink` cause, a second `Init`, and `audio decoder ffmpegLavc…`. With the output in a state that takes DTS, the
+   track is DTS-HD MA starts from its detail page and plays with sound, with no failure screen. Logcat shows one
+   failed first player with an `AudioSink` cause, a second `Init`, and `audio decoder ffmpegLavc…`. The set's CPU is
+   weak (Cortex-A9) and FFmpeg decodes the lossless DTS-HD MA stream, so the film plays at least 10 minutes with no
+   audible stutter and no `AudioTrack` underrun in logcat. If it cannot keep up, this comes back to Bárður before it
+   ships. With the output in a state that takes DTS, the
    same film still plays by passthrough (`audio_decoder` null) with no rebuild. QA DEB-11742 records which exception
    and which audio route the set had. If it is not an `AudioSink` cause, this amendment is re-read before it ships.
