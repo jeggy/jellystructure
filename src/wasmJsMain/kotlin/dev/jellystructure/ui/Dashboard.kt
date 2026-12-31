@@ -524,6 +524,8 @@ private fun ovClick(t: Element?, scope: CoroutineScope) {
             "playback_repair" -> openPlaybackRepair(scope) { scope.launch { loadOverview(scope) } }
             // Phase 316 (FR-316-3/-4) — films with no folder of their own: the overview, then the owner's Apply.
             "loose_films" -> openLooseFilms(scope) { scope.launch { loadOverview(scope) } }
+            // DEB-11750 (a-title-shows-its-extras FR-12) — videos that look like extras where Jellyfin does not look: the overview.
+            "arrange_extras" -> openArrangeExtras(scope) { scope.launch { loadOverview(scope) } }
         }
         return
     }

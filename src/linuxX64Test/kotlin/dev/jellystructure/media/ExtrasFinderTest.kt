@@ -125,6 +125,7 @@ class ExtrasFinderTest {
         val a = assertNotNull(all.firstOrNull { it.mainPath == "$concerts/Some Artist/Concert A.mkv" })
         assertEquals(listOf("Concert A - Soundcheck.mkv"), a.candidates.map { it.rel.substringAfterLast('/') })
         assertEquals("Concert A", a.ownFolder)
+        assertEquals(listOf("Some Artist/Concert B.mkv"), a.others, "the other concert is named, and the nameless soundcheck (a candidate) is not another title (DEB-11750, FR-12)")
         val loose = assertNotNull(all.firstOrNull { it.key.startsWith("unassigned:") })
         assertNull(loose.mainPath)
         assertEquals(listOf("Soundcheck.mkv"), loose.candidates.map { it.rel.substringAfterLast('/') })

@@ -311,6 +311,19 @@ private fun buildExtrasCard(item: MediaItem): String {
         </div>"""
 }
 
+/** DEB-11750 (FR-9) — when the finder has videos beside this title that look like extras, the Extras card says so and opens the overview at it.
+ *  A title with none of its own still gets the card, with only that line. */
+private suspend fun loadExtrasArrangeLine(item: MediaItem, container: Element, scope: CoroutineScope) {
+    val n = extrasArrangeLine(item.id) ?: return
+    val slot = document.getElementById("extras-card-slot") as? HTMLElement ?: return
+    val word = when (item.kind) { MediaKind.TV_SHOW -> "series"; MediaKind.HOME_VIDEO -> "home video"; MediaKind.MUSIC_VIDEO -> "music video"; else -> "film" }
+    val line = extrasArrangeLineHtml(n, word)
+    val head = slot.querySelector("#extras-card hr.dash")
+    if (head != null) head.insertAdjacentHTML("beforebegin", line)
+    else slot.innerHTML = """<div class="card" id="extras-card" style="margin-top:16px;"><div class="row center"><h4 style="margin:0;">Extras</h4></div>$line</div>"""
+    wireExtrasArrangeDoor(slot, scope, item.id) { scope.launch { renderMediaDetail(container, scope, item.id) } }
+}
+
 /** Phase 130: "Trailer" card on the Overview tab — the one official trailer ingested from TMDB's
  *  `videos` section (YouTube/Vimeo). Mirrors design's `#trailer-card`. Empty state when the item has
  *  no trailer (nothing usable on TMDB, or never re-fetched since scan). */
@@ -743,7 +756,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
             $overviewMainHtml
           </div>
           ${if (item.kind == MediaKind.HOME_VIDEO) "" else buildTrailerCard(item)}   <!-- DEB-9350 (DEB-9243 FR-7): a home video has no TMDB trailer -->
-          ${buildExtrasCard(item)}   <!-- DEB-11501 (FR-9): read-only; no card when Jellyfin resolved none -->
+          <div id="extras-card-slot">${buildExtrasCard(item)}</div>   <!-- DEB-11501 (FR-9): read-only; no card when Jellyfin resolved none and the finder found nothing (DEB-11750) -->
           ${buildImdbCard(item)}
           <div class="card" id="checks-card" style="margin-top:16px;"><div class="row center"><h4 style="margin:0;">Checks</h4></div><div class="tiny muted" style="margin-top:8px;">Loading…</div></div>
           ${buildTimestampsCard(item)}"""
@@ -1268,6 +1281,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     scope.launch { loadTrackCoverage(item) }   // Phase 255
     scope.launch { loadAvSync(item) }   // Phase 317
     scope.launch { loadTimeline(item) }   // DEB-3637
+    scope.launch { loadExtrasArrangeLine(item, container, scope) }   // DEB-11750 (FR-9) — the finder's line and its Arrange… door
     scope.launch { loadChecksCard(item, scope) }   // Phase 261
     jcWireTitleLine(item.id, scope)   // DEB-4075 (DEB-4032, FR-6) — the Collections card
     scope.launch { loadSubtitleVerdicts(item, scope) }   // Phase 273
@@ -3131,6 +3145,7 @@ private suspend fun loadHistory(id: String, container: Element? = null, scope: C
         listEl.innerHTML = """<span class="muted tiny">No history yet — write an NFO or change a track default to create entries.</span>$bazarrHtml"""
         return
     }
+    val extrasUndone = extrasHistoryUndoneIds(entries)
     listEl.innerHTML = entries.joinToString("") { entry ->
         val actionLabel = when (entry.action) {
             "nfo_write" -> "NFO written"
@@ -3143,11 +3158,13 @@ private suspend fun loadHistory(id: String, container: Element? = null, scope: C
             "artwork_clear" -> "Artwork removed"         // Phase 174
             "language_override" -> "Language override"
             "revert" -> "Reverted"
+            "moved_into_extras" -> "Moved into extras"          // DEB-11750 (a-title-shows-its-extras FR-13)
+            "moved_into_extras_undone" -> "Moved back"
             else -> entry.action
         }
         val revertBtn = if (entry.revertable) {
             """<button class="btn sm ghost history-revert-btn" data-entry-id="${entry.id.esc()}" style="font-size:.72rem;margin-left:8px;">Revert</button>"""
-        } else ""
+        } else extrasHistoryButtons(entry.id, entry.action, extrasUndone)
         """<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);align-items:center;">
              <span class="muted tiny" style="width:160px;flex-shrink:0;">${formatTimestamp(entry.timestamp.toDouble() * 1000.0)}</span>
              <div class="wrap-any" style="flex:1;">
@@ -3159,6 +3176,7 @@ private suspend fun loadHistory(id: String, container: Element? = null, scope: C
     } + bazarrHtml
     // Wire revert buttons if container + scope are available
     if (container != null && scope != null) {
+        wireExtrasHistory(listEl, scope) { renderMediaDetail(container, scope, id, initialTab = "history") }
         val btns = listEl.querySelectorAll(".history-revert-btn")
         for (i in 0 until btns.length) {
             val btn = btns.item(i) as? HTMLElement ?: continue

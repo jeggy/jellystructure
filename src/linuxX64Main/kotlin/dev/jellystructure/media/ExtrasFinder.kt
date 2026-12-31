@@ -153,12 +153,16 @@ data class ExtrasFinding(
     val folder: String = "",
     /** FR-12 — the folder the main title moves into first, when its own holds other titles' videos; null when it has one. */
     @SerialName("own_folder") val ownFolder: String? = null,
+    /** FR-12 (2026-12-31) — with [ownFolder]: the other titles' videos in that folder, relative to the library, which the move leaves where they are. */
+    val others: List<String> = emptyList(),
     val candidates: List<ExtraCandidate> = emptyList(),
     val choices: List<ExtrasTitleChoice> = emptyList(),
     /** `waiting` · `applying` · `moved` · `partial` · `failed`, with what the last Apply said. */
     val state: String = "waiting",
     val steps: List<LooseStep> = emptyList(),
     val error: String? = null,
+    /** The `moved_into_extras` entry the last Apply wrote, for *Check again* and *Undo*. */
+    @SerialName("history_id") val historyId: Long? = null,
 ) {
     /** FR-11's count rule for one finding: the candidate files, less the one proposed as the main title. */
     val counted: Int get() = candidates.count { !it.proposedMain }
@@ -259,9 +263,10 @@ class ExtrasFinder(
             val dir = main?.dir ?: g.dir
             val mine = cands.map { it.path }.toSet()
             // FR-12 — the main title gets a folder of its own when it has none: loose in the library root, or beside another title's video.
-            val needsOwn = main != null && (main.dir == root || (byDir[dir] ?: emptyList()).any { o ->
+            val beside = if (main == null) emptyList() else (byDir[dir] ?: emptyList()).filter { o ->
                 o.path != main.path && o.path !in mine && !resolvedByName(o) && o.path !in known.extraPaths
-            })
+            }
+            val needsOwn = main != null && (main.dir == root || beside.isNotEmpty())
             ExtrasFinding(
                 key = key, library = lib.name.ifBlank { root.substringAfterLast('/') }, kind = lib.kind.name.lowercase(),
                 title = title.takeIf { main != null }, year = year,
@@ -269,6 +274,7 @@ class ExtrasFinder(
                 mainPath = main?.path, proposed = g.proposed,
                 folder = rel(dir, root),
                 ownFolder = if (needsOwn) looseFilmFolderName(title, year) else null,
+                others = if (needsOwn) beside.filter { it.path !in candidateSet }.map { rel(it.path, root) }.sorted() else emptyList(),
                 candidates = cands.sortedBy { it.path }.map { c ->
                     val signals = picked.getValue(c)
                     val kind = extrasWordIn(c.base)?.second ?: ExtrasVocabulary.JELLYFIN_FOLDERS[nameWords(c.dir.substringAfterLast('/'))] ?: "extra"

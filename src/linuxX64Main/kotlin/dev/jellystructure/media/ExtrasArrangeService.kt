@@ -72,6 +72,8 @@ data class ExtrasProposal(
     val rows: List<ExtrasProposalRow> = emptyList(),
     @SerialName("main_path") val mainPath: String? = null,
     @SerialName("own_folder") val ownFolder: String? = null,
+    /** Where the main title goes, relative to the library, when it moves into a folder of its own; null when it stays. */
+    @SerialName("main_target") val mainTarget: String? = null,
     @SerialName("can_apply") val canApply: Boolean = false,
     /** Why Apply is disabled, or null. */
     val reason: String? = null,
@@ -262,7 +264,8 @@ class ExtrasArrangeService(
             rows.none { it.becomes == "extra" && it.refusal == null } && rows.none { it.becomes == "leave" } -> "Nothing here can move"
             else -> null
         }
-        return ExtrasProposal(f.key, rows, main, ownFolder, reason == null, reason)
+        val mainTarget = ownFolder?.let { "$mainDir/$it/${main.substringAfterLast('/')}".removePrefix("$root/") }
+        return ExtrasProposal(f.key, rows, main, ownFolder, mainTarget, reason == null, reason)
     }
 
     private fun nameError(name: String): String? = when {
@@ -368,7 +371,8 @@ class ExtrasArrangeService(
                 )
             }
             Logger.info("Arrange extras: ${title.title} → $state${out.error?.let { " ($it)" } ?: ""} (DEB-11529)", "media")
-            setFinding(f.key) { it.copy(state = state, steps = steps, error = out.error) }
+            val historyId = db.mediaHistoryQueries.byAction("moved_into_extras").executeAsList().filter { it.media_id == (row?.id ?: "extras:${f.key}") }.maxOfOrNull { it.id }
+            setFinding(f.key) { it.copy(state = state, steps = steps, error = out.error, historyId = historyId ?: it.historyId) }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException && !currentCoroutineContext().isActive) throw e
             Logger.warn("Arrange extras: Apply failed: ${e.message}", "media")

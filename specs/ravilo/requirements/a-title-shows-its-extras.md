@@ -449,6 +449,15 @@ frame, and the other two go to a short pass (DEB-11751).
 
   No new pictures are needed. They reuse `tr.xa-own`'s look.
 
+*Amended 2026-12-31 (DEB-11750, the build of the overview):* what the build settled.
+- **The overview shows the server's state and keeps only what the operator typed.** *Becomes*, *Kind* and *Name* are sent to `POST /api/extras-arrange/proposal` when a field changes; the resulting path, each refusal, the *folder of its own* path and the reason Apply is off all come back from that answer. The page works out none of them.
+- **Three additive fields carry what the table needs** (a client that does not know them ignores them): `others` on a finding (the other titles' videos in a folder the main title leaves, which the *Another title, not touched* lines name), `history_id` on a finding (the `moved_into_extras` entry *Check again* and *Undo* act on) and `main_target` on a proposal (where the main title goes).
+- **Apply is one press, with no confirm.** Undo is the way back, and the intro says nothing changes until a title's Apply. A refused press (the view is stale, or a move is running) redraws the title from a fresh proposal.
+- **The overview opens on the last finding** and offers *Look again* (`POST /scan`). It follows a scan or an Apply by polling `GET /api/extras-arrange` and draws each push. A title that was moved, partly done or stopped shows its result under its header: *Moved*, *Partly done* or *Stopped*, the steps, and *Check again* (partial) and *Undo*.
+- **The title's History tab** lists a `moved_into_extras` entry as *Moved into extras* with *Check again* and *Undo*, until an undo of it is recorded.
+- **FR-9's door:** the Extras card carries *"N videos beside this film look like extras · Arrange…"* for a title with a finding, and the card is drawn for it even with no extras listed. *Arrange…* opens the overview at that title.
+- **Styling:** the round's block is in `wf.css` under `.xa .xa-tbl`, with fences in `check-mobile-css.sh`. `LooseFilmsUi` now emits `.badge` where it emitted `.pill`.
+
 ### FR-13 — Apply puts the files where Jellyfin looks, through the phase-316 mover
 
 For each title, in order, stopping that title at the first failure and saying why. A title is never half-moved.

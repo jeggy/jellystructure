@@ -104,10 +104,10 @@ private fun render(scope: CoroutineScope, r: LfResult?, after: () -> Unit) {
             }
         }
         val state = when (f.state) {
-            "moved" -> """<span class="pill ok">Moved</span>"""
-            "moving" -> """<span class="pill">Moving…</span>"""
-            "partial" -> """<span class="pill warn">In its folder — ${(f.error ?: "something didn’t finish").esc()}</span>"""
-            "failed" -> """<span class="pill bad">Not moved — ${(f.error ?: "failed").esc()}</span>"""
+            "moved" -> """<span class="badge ok">Moved</span>"""
+            "moving" -> """<span class="badge flat">Moving…</span>"""
+            "partial" -> """<span class="badge warn">In its folder — ${(f.error ?: "something didn’t finish").esc()}</span>"""
+            "failed" -> """<span class="badge bad">Not moved — ${(f.error ?: "failed").esc()}</span>"""
             else -> ""
         }
         val tick = if (f.state == "waiting" || f.state == "failed") """<input type="checkbox" data-lfkey="${f.key.esc()}" checked> """ else ""

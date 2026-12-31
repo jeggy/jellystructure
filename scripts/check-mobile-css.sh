@@ -1044,6 +1044,15 @@ check "$WF" "Admin inks at their floor (DEB-11446): a placeholder is --ink-soft"
 check "$WF" "Admin inks at their floor (DEB-11446): the bad badge on the unavailable row, dark" ".lineup tr.removed .badge.bad { color:#ffa29c; }"
 check "$WF" "Admin inks at their floor (DEB-11446): the invalid field's edge, light" "[data-theme=\"light\"] .field .input.rec-bad { border-color: #ad3528; }"
 
+# DEB-11750 (a-title-shows-its-extras FR-12, decision 334abeb8) — Arrange extras is one table, promoted into the served wf.css as one block under `.xa .xa-tbl`.
+# At 640 px each file row is a block and a cell is a line with its column label from data-label; an empty cell takes no line.
+check "$WF" "Arrange extras (DEB-11750): the 640 px label of each cell comes from data-label" \
+  ".xa .xa-tbl tr.xa-fr td:not(.xa-fc)::before { content: attr(data-label)"
+check "$WF" "Arrange extras (DEB-11750): an empty cell takes no line at 640 px" \
+  ".xa .xa-tbl tr.xa-fr td:not(.xa-fc):empty { display: none; }"
+check "$WF" "Arrange extras (DEB-11750): a title's Apply is a dashed disabled button, its reason in full ink" \
+  ".xa .xa-tga .btn:disabled { border-style: dashed; }"
+
 if [ "$fail" -eq 0 ]; then
   echo "OK — every design-sync-fragile CSS rule tracked here is present."
 else
