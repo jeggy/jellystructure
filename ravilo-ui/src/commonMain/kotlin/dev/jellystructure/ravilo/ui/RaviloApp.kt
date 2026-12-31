@@ -6,6 +6,7 @@ import dev.jellystructure.ravilo.ui.music.asPlaylistWrites
 import dev.jellystructure.ravilo.ui.music.asPlaylistChanges
 import dev.jellystructure.ravilo.ui.screens.TvApproveStore
 import dev.jellystructure.ravilo.ui.screens.TvClientApproveApi
+import dev.jellystructure.ravilo.ui.screens.CastJoinInbox
 import dev.jellystructure.ravilo.ui.screens.TvLinkInbox
 import dev.jellystructure.ravilo.ui.screens.TvLinkAction
 import dev.jellystructure.ravilo.ui.screens.isValidTvCode
@@ -1535,6 +1536,16 @@ fun RaviloApp(
                 }
                 TvLinkAction.LeaveIt -> Unit
             }
+        }
+        // DEB-11727 (FR-3, FR-4) — the Cast sheet's Ravilo icon joined (or already held) a cast the server lets this viewer see: its one remote opens over
+        // whatever is showing. Never over the sign-in or the profile picker (the request is spent, not kept), and never twice over the same remote.
+        val castJoin by CastJoinInbox.open.collectAsState()
+        LaunchedEffect(castJoin) {
+            val open = CastJoinInbox.take() ?: return@LaunchedEffect
+            val top = stack.lastOrNull() ?: return@LaunchedEffect
+            if (top is Dest.Login || top is Dest.ProfilePicker) return@LaunchedEffect
+            if (top is Dest.Remote && (open.sessionId == null || top.sessionId == open.sessionId)) return@LaunchedEffect
+            push(Dest.Remote(destDisplayName(top), open.sessionId))
         }
         // DEB-1738 (FR-2, FR-5) — a pasted `#/channel/<id>` over Home: pushed when the list answers, unless the viewer
         // has gone elsewhere by then. After the effect above, so the URL has been written as /home first.

@@ -12,10 +12,14 @@ import dev.jellystructure.ravilo.ui.RaviloAppContext
 import dev.jellystructure.ravilo.ui.RaviloRoot
 import dev.jellystructure.ravilo.ui.screens.ServerInviteInbox
 import dev.jellystructure.ravilo.ui.screens.TvLinkInbox
+import dev.jellystructure.ravilo.ui.screens.isServerInviteLink
+import dev.jellystructure.ravilo.ui.screens.isSsoReturnLink
 import dev.jellystructure.ravilo.ui.screens.ssoReturnFromQuery
 import dev.jellystructure.ravilo.ui.screens.ssoReturnInbox
 import dev.jellystructure.ravilo.ui.screens.tvCodeFromLocation
 import dev.jellystructure.ravilo.ui.seams.RaviloPlayerEngine
+import dev.jellystructure.ravilo.ui.seams.handleCastIntentToJoin
+import dev.jellystructure.ravilo.ui.seams.isCastIntentToJoinIntent
 
 /**
  * R60/R224 — phone entry point, now living in the same module/APK as the TV
@@ -49,6 +53,8 @@ class MainActivity : FragmentActivity() {
         RaviloPlayerEngine.audioDecoderFailureRecorder = PassedOverAudioDecoders::record
         RaviloPlayerEngine.extractorsFactoryProvider = { RaviloExtractorsFactory() }
 
+        // DEB-11727 (FR-2) — a recreation (process death) hands back the intent that first launched this activity: a join it already acted on is not acted on again.
+        if (savedInstanceState != null && isCastIntentToJoinIntent(intent)) setIntent(Intent())
         // DEB-2233 (FR-7) — the App Link that opened this activity; a recreation (rotation, process death) is not a new link.
         if (savedInstanceState == null) offerTvLink(intent)
         // DEB-2233 (FR-11) — single sign-on's return, the same way: only a fresh launch carries one.
@@ -70,9 +76,21 @@ class MainActivity : FragmentActivity() {
         offerServerInvite(intent)
     }
 
+    /**
+     * DEB-11727 (FR-2) — Play services' Cast sheet opened Ravilo through the console's Intent to Join URI (`dev.jellystructure.ravilo://cast/intent-to-join`).
+     * Read here, as Google directs, because a running app gets the intent without a new `onCreate`; consumed once, so a rotation or a return from another
+     * app never acts on it twice. [onCreate] and [onNewIntent] leave it to this: its path reaches none of their inboxes.
+     */
+    override fun onResume() {
+        super.onResume()
+        val join = intent?.takeIf(::isCastIntentToJoinIntent) ?: return
+        setIntent(Intent())
+        handleCastIntentToJoin(this, join)
+    }
+
     /** `dev.jellystructure.ravilo:/signin?attempt=…&h=…` (the manifest's filter has matched the scheme and path) is the hand-off for the attempt the sign-in screen holds. */
     private fun offerSsoReturn(intent: Intent?) {
-        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == "dev.jellystructure.ravilo" && it.path == "/signin" } ?: return
+        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { isSsoReturnLink(it.scheme, it.path) } ?: return
         ssoReturnInbox.offer(ssoReturnFromQuery("?" + uri.encodedQuery.orEmpty(), "attempt"))
     }
 
@@ -87,7 +105,7 @@ class MainActivity : FragmentActivity() {
      * if it is an `https` origin; nothing is saved until the viewer presses Connect.
      */
     private fun offerServerInvite(intent: Intent?) {
-        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.path == "/join" } ?: return
+        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { isServerInviteLink(it.path) } ?: return
         ServerInviteInbox.offer(uri.getQueryParameter("s"))
     }
 }

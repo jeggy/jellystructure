@@ -240,7 +240,7 @@ X-JS-Api-Key: jsk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</pre>
                 <div class="box flat" id="cc-steps" style="padding:14px 15px;">
                   <div class="cc-step"><span class="step-n">1</span><p>Open the <a href="https://cast.google.com/publish" target="_blank" rel="noopener">Google Cast Developer Console</a> (cast.google.com/publish). Google charges a <b>one-time US$5</b> developer fee. Nothing else in Ravilo costs money.</p></div>
                   <div class="cc-step"><span class="step-n">2</span><p>Choose <b>Add New Application</b>, then <b>Custom Receiver</b>.</p></div>
-                  <div class="cc-step"><span class="step-n">3</span><div style="flex:1;min-width:0"><p style="margin:0 0 8px">Fill in two fields. Name it anything; everything else can stay as it is.</p>
+                  <div class="cc-step"><span class="step-n">3</span><div style="flex:1;min-width:0"><p style="margin:0 0 8px">Fill in three fields. Name it anything; everything else can stay as it is.</p>
                     <div class="box" style="padding:0;overflow:hidden">
                       <div style="padding:10px 12px;border-bottom:1px solid var(--line)">
                         <div class="tiny"><b>Receiver Application URL</b> <span class="muted">· your public address + /cast/</span></div>
@@ -254,7 +254,14 @@ X-JS-Api-Key: jsk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</pre>
                         <div class="tiny"><b>Package Name</b> <span class="muted">· the Ravilo app</span></div>
                         <div style="display:flex;gap:8px;align-items:center;margin-top:5px"><code class="mono" id="cc-field-pkg" style="flex:1;min-width:0"></code><button id="cc-copy-pkg" type="button" class="btn sm ghost" style="flex:none">Copy</button></div>
                       </div>
-                    </div></div></div>
+                      <div style="padding:10px 12px;border-top:1px solid var(--line)">
+                        <!-- DEB-11727 (FR-5) — the Cast console's Intent to Join URI: what Play services' Cast sheet opens the phone app through. The value is
+                             :shared's CAST_INTENT_TO_JOIN_URI, the same constant the phone's manifest filter is tested against. -->
+                        <div class="tiny"><b>Intent to Join URI</b> <span class="muted">· lets the Ravilo icon on Android&#39;s Cast controls open the app</span></div>
+                        <div style="display:flex;gap:8px;align-items:center;margin-top:5px"><code class="mono" id="cc-field-join" style="flex:1;min-width:0;overflow-wrap:anywhere"></code><button id="cc-copy-join" type="button" class="btn sm ghost" style="flex:none">Copy</button></div>
+                      </div>
+                    </div>
+                    <p class="cc-note" style="margin:8px 0 0">Works once the receiver is published and listed (steps 7–8).</p></div></div>
                   <div class="cc-step"><span class="step-n">4</span><p><b>Save.</b> The console now shows the <b>Application ID</b> — copy it into the field below.</p></div>
                   <div class="cc-step" style="margin-bottom:0;"><span class="step-n">5</span><div style="flex:1;min-width:0">
                     <p style="margin:0 0 6px">Add each TV as a <b>test device</b>. <b>This is enough for a household</b> — publishing (steps 7–8) is only needed if you want anyone else's Chromecast to be able to use it.</p>
@@ -3213,6 +3220,10 @@ private fun wireChromecast(scope: CoroutineScope) {
     }
     // Phase 237 (FR-237-3) — the Android TV field takes the SAME value as step 3's Package Name. One
     // property (`ravilo.applicationId`) feeds both rows through BuildInfo, so they cannot drift.
+    // DEB-11727 (FR-5) — step 3's Intent to Join URI, from :shared, so the Copy and the phone's manifest filter cannot disagree.
+    document.getElementById("cc-copy-join")?.addEventListener("click") {
+        copyToClipboard(dev.jellystructure.shared.tv.CAST_INTENT_TO_JOIN_URI); flashCopied("cc-copy-join")
+    }
     document.getElementById("cc-copy-tvpkg")?.addEventListener("click") {
         copyToClipboard(dev.jellystructure.BuildInfo.androidApplicationId); flashCopied("cc-copy-tvpkg")
     }
@@ -3301,6 +3312,7 @@ private fun renderPublicAddress() {
     (document.getElementById("cc-copy-url") as? HTMLElement)?.style?.display = if (url != null) "" else "none"
     (document.getElementById("cc-field-pkg") as? HTMLElement)?.textContent = dev.jellystructure.BuildInfo.androidApplicationId
     (document.getElementById("cc-field-tvpkg") as? HTMLElement)?.textContent = dev.jellystructure.BuildInfo.androidApplicationId
+    (document.getElementById("cc-field-join") as? HTMLElement)?.textContent = dev.jellystructure.shared.tv.CAST_INTENT_TO_JOIN_URI
 }
 
 // ── Phase 221 — webhook delivery status + findings ─────────────────────────────

@@ -22,6 +22,21 @@ import com.google.android.gms.cast.framework.media.CastMediaOptions
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.images.WebImage
 import dev.jellystructure.ravilo.ui.music.CastSessionRemote
+import dev.jellystructure.ravilo.ui.screens.CastJoinInbox
+import dev.jellystructure.ravilo.ui.screens.CastJoinOpen
+import dev.jellystructure.ravilo.ui.sessions.PlaybackSessions
+import dev.jellystructure.shared.tv.CAST_JOIN_MATCH_WINDOW_MS
+import dev.jellystructure.shared.tv.CastJoinDecision
+import dev.jellystructure.shared.tv.castJoinDecision
+import dev.jellystructure.shared.tv.castJoinRow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import dev.jellystructure.shared.tv.CAST_NAMESPACE
 import dev.jellystructure.shared.tv.CastLoadData
 import dev.jellystructure.shared.tv.CastReceiverMessage
@@ -218,6 +233,66 @@ class CastSenderAndroid(private val appContext: Context) : CastSender {
         _device.value = castSessionName(sessionName, m)
     }
     private var session: CastSession? = null
+    // ── DEB-11727: Play services' Intent to Join ──
+    /** A joined cast waits for [decideJoin]: the link is held at CONNECTING and the card is not started. Main thread. */
+    private var joinPending = false
+    private var joinJob: Job? = null
+    private val joinScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * DEB-11727 (FR-3) — the Cast sheet's icon opened Ravilo with Play services' [intent]. Joins the cast it names, unless this phone already holds a Cast
+     * link: then nothing is started (ending a cast the phone holds is never a side effect of tapping an icon) and the answer is false, so the caller opens
+     * the remote of the cast it holds. True = a join began; its outcome is [CastJoinInbox]'s. Main thread.
+     */
+    fun joinFrom(intent: android.content.Intent): Boolean {
+        if (_link.value != CastLinkState.NONE || session != null || castContext.sessionManager.currentCastSession != null) return false
+        joinPending = true
+        runCatching { castContext.sessionManager.startSession(intent) }.onFailure {
+            android.util.Log.w("RaviloCast", "DEB-11727: startSession threw ${it.message}")
+            endJoin()
+        }
+        return true
+    }
+
+    private fun endJoin() {
+        joinPending = false
+        joinJob?.cancel(); joinJob = null
+    }
+
+    /**
+     * DEB-11727 (FR-4) — matches the joined Cast device to the server's session and applies [castJoinDecision]: keep the link and open the one remote, or end
+     * it WITHOUT stopping the receiver and (when the server has the session) open the remote view-only. Nothing is controllable meanwhile.
+     */
+    private fun decideJoin(s: CastSession) {
+        val deviceId = runCatching { s.castDevice?.deviceId }.getOrNull()
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        joinJob?.cancel()
+        joinJob = joinScope.launch {
+            val sessions = PlaybackSessions.state
+            fun elapsed() = android.os.SystemClock.elapsedRealtime() - startedAt
+            val first = castJoinDecision(deviceId, sessions.value.sessions, 0)
+            val decision = if (first != CastJoinDecision.WAIT) first
+            else withTimeoutOrNull(CAST_JOIN_MATCH_WINDOW_MS) { sessions.map { castJoinDecision(deviceId, it.sessions, elapsed()) }.first { it != CastJoinDecision.WAIT } }
+                ?: CastJoinDecision.DROP_STAY
+            val row = castJoinRow(deviceId, sessions.value.sessions)
+            android.util.Log.i("RaviloCast", "DEB-11727: joined ${s.castDevice?.friendlyName}: $decision after ${elapsed()} ms")
+            joinPending = false; joinJob = null
+            when (decision) {
+                CastJoinDecision.KEEP -> {
+                    _link.value = CastLinkState.CONNECTED
+                    CastSessionRemote.start(appContext, this@CastSenderAndroid)
+                    rebuildStatus()
+                    CastJoinInbox.offer(CastJoinOpen(row?.id))
+                }
+                CastJoinDecision.DROP_VIEW_ONLY, CastJoinDecision.DROP_STAY -> {
+                    runCatching { castContext.sessionManager.endCurrentSession(false) }   // the receiver keeps playing
+                    if (decision == CastJoinDecision.DROP_VIEW_ONLY && row != null) CastJoinInbox.offer(CastJoinOpen(row.id))
+                }
+                CastJoinDecision.WAIT -> Unit
+            }
+        }
+    }
+
     /** The last message the receiver sent about the item/tracks — merged with the SDK's media status. */
     private var receiverSaid: CastReceiverMessage? = null
     private var pendingLoad: CastLoadData? = null
@@ -382,14 +457,20 @@ class CastSenderAndroid(private val appContext: Context) : CastSender {
         override fun onSessionStarted(s: CastSession, sessionId: String) {
             val rejoined = rejoin != null
             if (rejoined) { endRejoin(); detach() }
-            attach(s); _link.value = CastLinkState.CONNECTED
+            attach(s)
+            // DEB-11727 (FR-4) — a cast joined from Play services' icon is not this phone's to control until the server says so: the link stays CONNECTING
+            // (no mini bar, no card, no control on any surface) until [decideJoin] has the session list's answer.
+            _link.value = if (joinPending) CastLinkState.CONNECTING else CastLinkState.CONNECTED
             val loading = pendingLoad?.also { loadOnMain(it) } != null
             if (rejoined) android.util.Log.i("RaviloCast", "R356: rejoined the running receiver on ${s.castDevice?.friendlyName}")
             // R356 — joined a receiver that is already playing (a rejoin, or a speaker another of the viewer's devices
             // started): the receiver speaks on change only, so ask where it is rather than wait for its next change.
             if (!loading) ask(if (rejoined) "rejoined" else "joined")
+            if (joinPending) decideJoin(s)
         }
         override fun onSessionStartFailed(s: CastSession, error: Int) {
+            // DEB-11727 (FR-3) — the join failed: the cast is untouched and keeps playing; no toast, Ravilo stays where it was.
+            if (joinPending) { android.util.Log.i("RaviloCast", "DEB-11727: the join failed ($error)"); endJoin() }
             if (rejoin != null) { android.util.Log.w("RaviloCast", "R356: the rejoin failed ($error)"); endRejoin(); _status.value = null; receiverSaid = null }
             detach(); _link.value = CastLinkState.NONE
         }
@@ -397,6 +478,7 @@ class CastSenderAndroid(private val appContext: Context) : CastSender {
         override fun onSessionEnded(s: CastSession, error: Int) {
             // R356 — the stale session object a rejoin ended on purpose: only its callbacks go; the receiver plays on.
             if (rejoin != null) { if (session === s) detach(); return }
+            endJoin()
             detach(); _link.value = CastLinkState.NONE; _status.value = null; receiverSaid = null
         }
         // FR-R245-5 — re-connect on app start: the SDK resumes; then ONE of two things happens (see onSessionResumed).
@@ -444,7 +526,8 @@ class CastSenderAndroid(private val appContext: Context) : CastSender {
         session = s
         CastTargetHint.castDeviceId = runCatching { s.castDevice?.deviceId }.getOrNull()   // 309 — the detail page warms its receiver
         sizeLogged = false; askedQueueRev = null
-        CastSessionRemote.start(appContext, this)   // R356 (FR-R356-1) — Ravilo's one media card mirrors this cast
+        // R356 (FR-R356-1) — Ravilo's one media card mirrors this cast. DEB-11727 (FR-4): not while a joined cast waits for the server's word.
+        if (!joinPending) CastSessionRemote.start(appContext, this)
         runCatching { s.addCastListener(castListener) }
         _volume.value = runCatching { s.volume }.getOrNull()
         // Right after a resume the session may not carry its device yet; the route the SDK selected

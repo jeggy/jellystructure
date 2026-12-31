@@ -139,6 +139,15 @@
                 <!-- DEB-5850 (FR-5) — an invite link's address, which only fills the setup field. -->
                 <data android:scheme="dev.jellystructure.ravilo" android:path="/join" />
             </intent-filter>
+            <!-- DEB-11727 (FR-1) — the Cast console's Intent to Join URI: Play services' Cast sheet opens the app through it (its Ravilo icon). Its own filter, never merged
+                 into the one above: a host there would change what /signin and /join match. Phone only, like that one. The literal is CAST_INTENT_TO_JOIN_URI in :shared
+                 (a test reads this file against it). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dev.jellystructure.ravilo" android:host="cast" android:path="/intent-to-join" />
+            </intent-filter>
         </activity>
     </application>
 
