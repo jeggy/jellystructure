@@ -198,11 +198,10 @@ file is left as it is. The action does not rely on it.
 | # | Question | Answer |
 |---|---|---|
 | — | Build the one-click Shift audio? | **Yes, queue it** (decision `8e91ae1a`, 2026-12-31) |
-| Q1 | How far does one click reach? | *Asked 2026-12-31, decision `8d2d90cd`.* Recommended and written above: per file, plus **Shift all** per title. Alternatives: also one *Shift all* across the library on the Dashboard row; or per file only |
-| Q2 | What does Undo keep? | *Asked 2026-12-31, decision `77957954`.* Recommended and written above: nothing; Undo shifts back from the tag (FR-7). Alternative: keep the original beside the file for 7 days and swap it back exactly, at the cost of a second copy of every shifted file for that week |
+| Q1 | How far does one click reach? | **Per file, plus Shift all per title** (decision `8d2d90cd`, 2026-12-31). Not chosen: a library-wide *Shift all* on the Dashboard row; per file only |
+| Q2 | What does Undo keep? | **Nothing; Undo shifts back from the tag** (FR-7; decision `77957954`, 2026-12-31). Not chosen: keeping the original beside the file for 7 days |
 
-If an answer differs from the recommendation, it becomes a dated amendment in this file before the piece it
-touches is built.
+Both answers match what this spec was written to, so nothing above changes.
 
 ## Acceptance
 
@@ -238,7 +237,7 @@ fake shell and a fake sidecar for acceptance 1–5 and 8. The tag read in the ch
 
 - Shifting newly found files by itself, with nobody pressing anything. Ask the owner again once the one-click route
   has a record.
-- A library-wide button on the Dashboard, unless Q1's answer asks for it.
+- A library-wide button on the Dashboard (Q1).
 - Drift, and anything that re-encodes.
 - Seeded files by any route (phase 314's rule), including a sidecar audio track.
 - Ravilo, and any field an installed client reads.
