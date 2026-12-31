@@ -5,6 +5,7 @@ import dev.jellystructure.log.Logger
 import dev.jellystructure.model.MusicTrack
 import dev.jellystructure.nowEpochSec
 import dev.jellystructure.ops.GateClass
+import kotlin.concurrent.AtomicInt
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -80,7 +81,7 @@ class MusicCompareSongsStep(
         }
     }
 
-    suspend fun run(): Summary = withContext(GateClass.BACKGROUND) {
+    suspend fun run(progress: MusicStepProgress? = null): Summary = withContext(GateClass.BACKGROUND) {
         val snap = store.snapshot()
         val candidates = MusicCompareSongs.candidates(snap)
         val measured = snap.soundPairs.associateBy { it.a to it.b }
@@ -88,8 +89,14 @@ class MusicCompareSongsStep(
         val due = candidates.filter { c -> (c.a.id to c.b.id) !in measured || !cache.has(c.a) || !cache.has(c.b) }
         val tracks = due.flatMap { listOf(it.a, it.b) }.distinctBy { it.id }
         val gate = Semaphore(concurrency)
+        // DEB-11746 (FR-5.2) — the count is the files to fingerprint, the long part; a song is named when its turn comes.
+        progress?.begin(tracks.size)
+        val started = AtomicInt(0)
         val fps = coroutineScope {
-            tracks.map { t -> async { t.id to gate.withPermit { runCatching { cache.get(t)?.first }.getOrNull() } } }.awaitAll()
+            tracks.map { t -> async { t.id to gate.withPermit {
+                progress?.at(t.title, started.incrementAndGet())
+                runCatching { cache.get(t)?.first }.getOrNull()
+            } } }.awaitAll()
         }.toMap()
         val now = nowEpochSec()
         var failed = 0

@@ -17,6 +17,7 @@ import dev.jellystructure.log.Logger
 import dev.jellystructure.log.RunContext
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.needsRecommendationSignals
+import dev.jellystructure.music.MusicStepProgress
 import dev.jellystructure.nfo.NfoWriter
 import dev.jellystructure.nowEpochSec
 import dev.jellystructure.server.routes.fireWebhook
@@ -428,6 +429,11 @@ suspend fun runPipeline(
     // of it; a per-item failure (thrown or timed out) records why. The enqueue-only steps record from the queue.
     val stepRuns = mediaJobQueue.stepRuns   // one store, shared with the queue (every PipelineDeps site gets it)
     fun ran(item: MediaItem, step: String, outcome: String = StepRunStore.OK, detail: String? = null) { stepRuns?.record(item.id, step, outcome, detail) }
+    // DEB-11746 (FR-5.2) — a Music part's live count: its real total and the album or artist it is on, at most once a second.
+    fun musicProgress(step: String) = MusicStepProgress(
+        started = { total -> broadcaster.broadcast(JobEvent.StepStarted(jobId, step, total)) },
+        progress = { item, current, total -> broadcaster.broadcast(JobEvent.StepProgress(jobId, step, item, current, total)) },
+    )
     fun failedRun(step: String): (MediaItem, Throwable) -> Unit = { item, e -> stepRuns?.record(item.id, step, StepRunStore.FAILED, e.message ?: "failed") }
     try {
     for (step in stepsToRun) {
@@ -457,7 +463,7 @@ suspend fun runPipeline(
                 scanTracker.setActiveStep(step.step)
                 broadcaster.broadcast(JobEvent.StepStarted(jobId, step.step, 1))
                 val libraryFilter = (target as? RunTarget.Library)?.libraryJellyfinId
-                val scanned = runCatching { music.scanner.scan(libraryFilter) }
+                val scanned = runCatching { music.scanner.scan(libraryFilter, musicProgress(step.step)) }
                     .onFailure { Logger.warn("scan_music failed: ${it.message}", "music") }
                     .getOrNull()?.sentence() ?: "failed — see the log"
                 // Phase 284 (FR-284-13) — macOS leftovers are removed by every scan.
@@ -491,7 +497,7 @@ suspend fun runPipeline(
                     else if (dev.jellystructure.music.MusicScanner.musicLibraries(cfgNow).isEmpty()) "no music library mapped"
                     else {
                         broadcaster.broadcast(JobEvent.StepStarted(jobId, step.step, music.store.health().albums))
-                        runCatching { music.matcher.matchAlbums(null, scopeAll = step.scope == "all").sentence() }
+                        runCatching { music.matcher.matchAlbums(null, scopeAll = step.scope == "all", progress = musicProgress(step.step)).sentence() }
                             .onFailure { Logger.warn("match_musicbrainz failed: ${it.message}", "music") }
                             .getOrDefault("failed — see the log")
                     }
@@ -508,7 +514,7 @@ suspend fun runPipeline(
                 val summary = when {
                     dev.jellystructure.music.MusicScanner.musicLibraries(configStore.current).isEmpty() -> "no music library mapped"
                     cmp == null -> "fpcalc is not available"
-                    else -> runCatching { cmp.run().sentence() }.onFailure { Logger.warn("compare_songs failed: ${it.message}", "music") }.getOrDefault("failed — see the log")
+                    else -> runCatching { cmp.run(musicProgress(step.step)).sentence() }.onFailure { Logger.warn("compare_songs failed: ${it.message}", "music") }.getOrDefault("failed — see the log")
                 }
                 Logger.info("compare_songs: $summary", "pipeline")
                 broadcaster.broadcast(JobEvent.StepFinished(jobId, step.step, summary))
@@ -527,10 +533,7 @@ suspend fun runPipeline(
                     writer == null || !writer.available() -> "this server has no tagger"
                     else -> runCatching {
                         val due = music.store.snapshot().albums.values.filter { it.missingSince == null && it.matchState == dev.jellystructure.model.MusicMatch.MATCHED && (it.matchedAt ?: 0) > (it.tagsWrittenAt ?: 0) }
-                        var written = 0; var seeding = 0; var wma = 0; var failed = 0; var skipped = 0; var unsupported = 0
-                        // DEB-5537 (FR-1, FR-4) — the scheduled pass leaves a file that failed before and has not changed; the one INFO line below carries the count.
-                        for (a in due) { writer.writeAlbum(a.id, scheduled = true)?.let { o -> written += o.written; seeding += o.seeding; wma += o.wma; failed += o.failed.size; skipped += o.skipped; unsupported += o.unsupported } }
-                        if (due.isEmpty()) "nothing new to write" else dev.jellystructure.music.MusicTagWriter.Outcome(written, seeding, List(failed) { "" }, wma, skipped, unsupported).sentence()
+                        if (due.isEmpty()) "nothing new to write" else writer.writeDue(due, musicProgress(step.step)).sentence()
                     }.onFailure { Logger.warn("write_tags failed: ${it.message}", "music") }.getOrDefault("failed — see the log")
                 }
                 Logger.info("write_tags: $summary", "pipeline")
@@ -548,9 +551,9 @@ suspend fun runPipeline(
                     step.step == dev.jellystructure.config.MusicSteps.LYRICS && !cfgNow.music.fetchLyrics -> "lyrics are off in Settings"
                     else -> runCatching {
                         when (step.step) {
-                            dev.jellystructure.config.MusicSteps.ARTWORK -> music.media.fetchArtwork(scopeAll = step.scope == "all", scheduled = true)
-                            dev.jellystructure.config.MusicSteps.LYRICS -> music.media.fetchLyrics(scopeAll = step.scope == "all")
-                            else -> music.media.writeNfos()
+                            dev.jellystructure.config.MusicSteps.ARTWORK -> music.media.fetchArtwork(scopeAll = step.scope == "all", scheduled = true, progress = musicProgress(step.step))
+                            dev.jellystructure.config.MusicSteps.LYRICS -> music.media.fetchLyrics(scopeAll = step.scope == "all", progress = musicProgress(step.step))
+                            else -> music.media.writeNfos(musicProgress(step.step))
                         }.sentence()
                     }.onFailure { Logger.warn("${step.step} failed: ${it.message}", "music") }.getOrDefault("failed — see the log")
                 }

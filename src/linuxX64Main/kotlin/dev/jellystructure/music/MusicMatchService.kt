@@ -169,7 +169,7 @@ class MusicMatchService(
      * a matched one is refreshed from its own ids, never searched again. [ids] given = exactly those, unlocked,
      * whatever their state (the admin asked).
      */
-    suspend fun matchAlbums(ids: Collection<String>?, scopeAll: Boolean, allowSound: Boolean = true): MusicMatchSummary = passLock.withLock {
+    suspend fun matchAlbums(ids: Collection<String>?, scopeAll: Boolean, allowSound: Boolean = true, progress: MusicStepProgress? = null): MusicMatchSummary = passLock.withLock {
         val now = nowEpochSec()
         val albums = store.snapshot().albums.values.filter { it.missingSince == null && !it.matchLocked && !it.notOnMusicBrainz }.filter { a ->
             when {
@@ -179,10 +179,12 @@ class MusicMatchService(
             }
         }.sortedBy { it.sortName ?: it.title }
         statusRef.value = MusicMatchStatus(running = true, done = 0, total = albums.size, startedAt = now)
+        progress?.begin(albums.size)
         var matched = 0; var needs = 0; var unmatched = 0; var failed = 0; var artists = 0; var versions = 0; var editions = 0; var mapped = 0; var works = 0
         try {
             albums.forEachIndexed { i, a ->
                 statusRef.value = statusRef.value.copy(done = i, currentAlbum = a.title)
+                progress?.at(MusicStepProgress.albumLabel(a), i + 1)
                 val tracks = tracksOf(a.id)
                 // FR-276-A2 — Re-pull → From MusicBrainz reads MusicBrainz, not the cache: the admin asked for these albums.
                 if (ids != null && a.matchState == MusicMatch.MATCHED && a.releaseGroupMbid != null) mb.evictReleaseGroup(a.releaseGroupMbid)

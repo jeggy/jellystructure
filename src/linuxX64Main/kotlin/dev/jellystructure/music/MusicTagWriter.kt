@@ -246,6 +246,21 @@ class MusicTagWriter(
 
     // ── write (FR-284-3) ──
 
+    /**
+     * The scheduled `write_tags` pass over [due]: every album's outcome added up. DEB-5537 (FR-1, FR-4) — the scheduled pass leaves a
+     * file that failed before and has not changed; the one INFO line the step writes carries the count. DEB-11746 (FR-5.2) — the count
+     * is the albums due; each is named as its turn comes.
+     */
+    suspend fun writeDue(due: List<MusicAlbum>, progress: MusicStepProgress? = null): Outcome {
+        var written = 0; var seeding = 0; var wma = 0; var failed = 0; var skipped = 0; var unsupported = 0
+        progress?.begin(due.size)
+        for ((i, a) in due.withIndex()) {
+            progress?.at(MusicStepProgress.albumLabel(a), i + 1)
+            writeAlbum(a.id, scheduled = true)?.let { o -> written += o.written; seeding += o.seeding; wma += o.wma; failed += o.failed.size; skipped += o.skipped; unsupported += o.unsupported }
+        }
+        return Outcome(written, seeding, List(failed) { "" }, wma, skipped, unsupported)
+    }
+
     /** Writes the album's songs; [embedCover] null keeps the album's own choice. Returns the outcome or null for an unknown album. */
     suspend fun writeAlbum(albumId: String, embedCover: Boolean? = null, removeJunk: Boolean = false, take: String? = null, onFile: suspend (Int) -> Unit = {}, cancelled: () -> Boolean = { false }, scheduled: Boolean = false): Outcome? {
         var album = store.album(albumId) ?: run { Logger.warn("write_tags: album $albumId is not in the store (${store.snapshot().albums.size} albums, ${store.snapshot().tracks.size} tracks)", "music"); return null }

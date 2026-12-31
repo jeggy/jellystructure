@@ -118,7 +118,7 @@ class MusicMediaService(
     /** Phase 278 — the Library's *Fetch covers* on a selection: those albums and their album artists, re-fetched. */
     suspend fun fetchArtworkFor(albumIds: Set<String>): MusicStepSummary = fetchArtwork(scopeAll = true, albumIds = albumIds)
 
-    suspend fun fetchArtwork(scopeAll: Boolean, albumIds: Set<String>? = null, scheduled: Boolean = false): MusicStepSummary {
+    suspend fun fetchArtwork(scopeAll: Boolean, albumIds: Set<String>? = null, scheduled: Boolean = false, progress: MusicStepProgress? = null): MusicStepSummary {
         // DEB-11030 (FR-8.1) — the `mb-` artists' rows are stored before the run looks at the artists.
         store.syncMusicBrainzArtists(nowEpochSec())
         val snap = store.snapshot()
@@ -140,7 +140,12 @@ class MusicMediaService(
         val notOnDiscogs = knownFailures?.pass(KnownFailures.DISCOGS_ART, "pictures Discogs does not have")
         var fromDiscogs = 0
         discogs.newPass()
-        for (a in snap.albums.values.filter { it.missingSince == null && it.matchState == MusicMatch.MATCHED && it.releaseGroupMbid != null && (albumIds == null || it.id in albumIds) }) {
+        // DEB-11746 (FR-5.2) — the count is the albums looked at, then the artists; each is named as its turn comes.
+        val albumList = snap.albums.values.filter { it.missingSince == null && it.matchState == MusicMatch.MATCHED && it.releaseGroupMbid != null && (albumIds == null || it.id in albumIds) }
+        val artistList = snap.artists.values.filter { it.missingSince == null && it.matchState == MusicMatch.MATCHED && it.mbid != null && (artistIds == null || it.id in artistIds) }
+        progress?.begin(albumList.size + artistList.size)
+        for ((i, a) in albumList.withIndex()) {
+            progress?.at(MusicStepProgress.albumLabel(a), i + 1)
             val dest = coverPath(a) ?: continue
             if (isLocked(dest)) continue
             // FR-277-1c.5 — a cover that came from Discogs counts as missing to the sources before it.
@@ -179,7 +184,8 @@ class MusicMediaService(
         notOnCaa?.log()   // FR-4 — one line for the pass, counts only
         notOnDiscogs?.log()
         val changedArtists = mutableListOf<MusicArtist>()
-        for (stored in snap.artists.values.filter { it.missingSince == null && it.matchState == MusicMatch.MATCHED && it.mbid != null && (artistIds == null || it.id in artistIds) }) {
+        for ((i, stored) in artistList.withIndex()) {
+            progress?.at(stored.name, albumList.size + i + 1)
             val mbOnly = stored.id.startsWith(MusicArtistIdentity.SYNTHETIC)
             // FR-9 — an `mb-` row is made by the scan from a credit, so MusicBrainz's own page of the person is read once for its links.
             var mbFailed = false
@@ -315,7 +321,7 @@ class MusicMediaService(
 
     // ── fetch_lyrics (FR-277-8) ──
 
-    suspend fun fetchLyrics(scopeAll: Boolean, albumIds: Set<String>? = null, force: Boolean = false): MusicStepSummary {
+    suspend fun fetchLyrics(scopeAll: Boolean, albumIds: Set<String>? = null, force: Boolean = false, progress: MusicStepProgress? = null): MusicStepSummary {
         val snap = store.snapshot()
         val now = nowEpochSec()
         var found = 0; var none = 0
@@ -323,7 +329,11 @@ class MusicMediaService(
         val converted = LinkedHashMap<String, Int>()
         val updates = mutableListOf<MusicTrack>()
         var skipped = 0
-        for (t in snap.tracks.values.filter { it.missingSince == null && it.path != null && (albumIds == null || it.albumId in albumIds) }) {
+        // DEB-11746 (FR-5.2) — the count is the songs looked at; each is named with its album as its turn comes.
+        val songs = snap.tracks.values.filter { it.missingSince == null && it.path != null && (albumIds == null || it.albumId in albumIds) }
+        progress?.begin(songs.size)
+        for ((i, t) in songs.withIndex()) {
+            progress?.at(t.albumId?.let { snap.albums[it] }?.let(MusicStepProgress::albumLabel) ?: t.title, i + 1)
             // Phase 292 (dev review 8b/8c) — *Remove the lyrics* is final; a song with no singing is never asked about.
             if (t.lyricsState == MusicLyrics.BLOCKED) continue
             val answer by lazy { snap.versions.of(t) }
@@ -545,20 +555,29 @@ class MusicMediaService(
 
     /** The step: every matched album and every artist with a folder and something to say. Unmatched albums get no
      *  NFO (FR-277-4). Jellyfin re-reads each album (and its tracks) and artist that was written. */
-    suspend fun writeNfos(): MusicStepSummary {
+    suspend fun writeNfos(progress: MusicStepProgress? = null): MusicStepSummary {
         val overwrite = configStore.current.behavior.overwriteNfo
         val snap = store.snapshot()
         val albums = snap.albums.values.filter { it.missingSince == null && it.matchState == MusicMatch.MATCHED && it.path != null }
-        val written = mutableListOf<MusicAlbum>(); var skipped = 0
-        for (a in albums) when (writeAlbumNfo(a, overwrite).outcome) {
-            MusicNfo.Outcome.WRITTEN -> written += a
-            MusicNfo.Outcome.FOREIGN_SKIPPED -> skipped++
-            else -> Unit
-        }
         val artists = snap.artists.values.filter {
             it.id !in snap.identity.retired && it.missingSince == null && it.path != null && (it.matchState == MusicMatch.MATCHED || it.biographyEdited != null)
         }
-        val writtenArtists = artists.filter { writeArtistNfo(it, overwrite).outcome == MusicNfo.Outcome.WRITTEN }
+        // DEB-11746 (FR-5.2) — the count is the albums then the artists whose NFO is looked at; each is named as its turn comes.
+        progress?.begin(albums.size + artists.size)
+        val written = mutableListOf<MusicAlbum>(); var skipped = 0
+        for ((i, a) in albums.withIndex()) {
+            progress?.at(MusicStepProgress.albumLabel(a), i + 1)
+            when (writeAlbumNfo(a, overwrite).outcome) {
+                MusicNfo.Outcome.WRITTEN -> written += a
+                MusicNfo.Outcome.FOREIGN_SKIPPED -> skipped++
+                else -> Unit
+            }
+        }
+        val writtenArtists = mutableListOf<MusicArtist>()
+        for ((i, ar) in artists.withIndex()) {
+            progress?.at(ar.name, albums.size + i + 1)
+            if (writeArtistNfo(ar, overwrite).outcome == MusicNfo.Outcome.WRITTEN) writtenArtists += ar
+        }
         refreshInJellyfin(written, writtenArtists)
         return MusicStepSummary(listOf(
             if (written.isNotEmpty()) "${written.size} album.nfo written" else "",

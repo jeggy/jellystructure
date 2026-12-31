@@ -52,14 +52,17 @@ class MusicScanner(
     var onScanned: (suspend (Set<String>) -> Unit)? = null
 
     /** [onlyLibraryId] — a run scoped to one library scans music only when that library is a music one. */
-    suspend fun scan(onlyLibraryId: String? = null): MusicScanSummary {
+    suspend fun scan(onlyLibraryId: String? = null, progress: MusicStepProgress? = null): MusicScanSummary {
         val cfg = configStore.current
         val libs = musicLibraries(cfg).filter { onlyLibraryId == null || it.jellyfinId == onlyLibraryId }
         if (libs.isEmpty() || cfg.apiKeys.jellyfinUrl.isBlank() || cfg.apiKeys.jellyfinToken.isBlank())
             return MusicScanSummary(0, 0, 0, 0, 0, emptyList())
         val failed = mutableListOf<String>()
         val made = HashSet<String>()
-        for (lib in libs) {
+        // DEB-11746 (FR-5.2) — the scan reads Jellyfin one library at a time (three paged reads each), so the count is the libraries.
+        progress?.begin(libs.size)
+        for ((i, lib) in libs.withIndex()) {
+            progress?.at(lib.name.ifBlank { lib.jellyfinId }, i + 1)
             val jf = jellyfinClient.getMusicLibrary(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, lib.jellyfinId)
             if (jf == null) {
                 // Nothing is marked missing on a failed fetch — the next run tries again.
