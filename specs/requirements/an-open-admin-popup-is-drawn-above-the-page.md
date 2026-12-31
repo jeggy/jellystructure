@@ -79,3 +79,27 @@ the Tags card.
 - **It does not mount every popup on `<body>`.** `LanguagePicker.kt` and `TrackEditor.kt` already do this, with
   `position: fixed`. It escapes clipping as well as stacking, but each popup then has to place itself again on every
   scroll and resize. It stays the tool for a popup that a scroller clips.
+
+## Amendment 2026-12-31 — a late blur does not close a reopened popup (DEB-11740)
+
+> CI, 2026-12-29: the lift case of `screens-admin-popups.spec.ts` failed twice on `main`, once with the tag list hidden
+> right after `#tag-input` was focused, once with the list visible but `#tags-section` at `z-index: auto` a step later.
+
+**Cause.** The tag input's `blur` handler hides the list on a 150 ms `setTimeout`, so that a click on a row lands first.
+That timer is never cancelled and never checks focus. In the spec file the genre case clicks `#genre-add-chip`, which
+blurs `#tag-input` (focused since the first case) and starts the timer; if the genre case ends inside 150 ms, the lift
+case's `focus()` opens the list and the old timer then closes it, either before the visibility check or between it and
+the `z-index` read. A person sees the same thing when they click away from the tag input and back into it quickly: the
+list opens and vanishes while the input still has the caret. FR-5 assumes the opposite (*"with the tag input focused"*
+the list is there), so the fix is in the page, not only in the test.
+
+**FR-6 — A popup that opens on its input's focus stays open while that input has focus.** A hide that an earlier `blur`
+scheduled does nothing if the input has focus again by the time it runs: it is cancelled on `focus`, or it checks
+`document.activeElement` before hiding. While the popup is open it keeps `pop-open` (FR-3), so the card stays lifted. This
+holds for every admin popup that hides on a delayed blur; today that is the title page's tag list (`MediaDetail.kt`).
+The genre suggestions hide on `blur` at once and are not affected.
+
+**FR-5 (amended) — Proof.** The lift case holds the list open across a late blur: blur `#tag-input`, focus it again at
+once, wait longer than the blur delay, and the list is still visible and `#tags-section` still computes `z-index: 30`.
+Escape then hides it and the card drops back to `auto`, as before. A test-side wait alone (sleeping out the old timer)
+is not the fix.
