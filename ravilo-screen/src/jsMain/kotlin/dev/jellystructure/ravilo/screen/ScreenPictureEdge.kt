@@ -77,8 +77,10 @@ internal object ScreenPictureEdge {
         return node as? HTMLElement
     }
 
+    /** Sets the class, and `data-ring-read` on every outcome (deep, kept, refused): the picture's read has finished, which a test waits for before it counts DOM changes. */
     private fun mark(target: HTMLElement, deep: Boolean) {
         if (deep) target.classList.add(CLASS) else target.classList.remove(CLASS)
+        target.setAttribute("data-ring-read", if (deep) "deep" else "ring")
     }
 
     private fun read(img: HTMLElement) {
@@ -87,7 +89,7 @@ internal object ScreenPictureEdge {
         verdicts[url]?.let { mark(target, it); return }
         val probe = document.createElement("img") as HTMLImageElement
         probe.crossOrigin = "anonymous"
-        probe.addEventListener("error", { verdicts[url] = false })
+        probe.addEventListener("error", { verdicts[url] = false; mark(target, false) })
         probe.addEventListener("load", {
             val deep = runCatching { deep(bandLuminance(pixelsOf(probe))) }.getOrDefault(false)   // a tainted canvas throws on the read: the shipped ring
             verdicts[url] = deep

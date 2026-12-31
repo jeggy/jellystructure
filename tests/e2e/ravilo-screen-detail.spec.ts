@@ -500,6 +500,8 @@ test.describe("DEB-5047 FR-31 — a title's page reads its state again", () => {
     const seen = await boot(page, { series: seriesDetail({ logo_url: "/api/tv/image/sr1-logo" }), playstate: held, images: true });
     await openPage(page);
     await expect(page.locator(".detail-title")).toHaveClass(/hidden/);               // the logo loaded
+    // DEB-11707: each episode still is read once when it loads and marks its card (ring-deep, data-ring-read). That is a draw of its own, so it is let finish first.
+    await expect.poll(() => page.locator(".detail-ep:not([data-ring-read]) img").count()).toBe(0);
     await page.evaluate(() => {
       const w = window as any;
       w.__mutations = 0;
