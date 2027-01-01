@@ -68,7 +68,7 @@ picture and this file disagree, this file wins and the picture is a defect.
 3. **The controls are the ones Activity already has for that feature**, with the same behaviour and the same
    reasons (features spec FR-7, FR-8, FR-11):
    - *Run now*, or ***Run anyway* in its place while the feature is holding for a TV** (the existing
-     `POST /api/pipeline/{jobId}/run-anyway`). Never both.
+     `POST /api/pipeline/{jobId}/run-anyway`). Never both. *Run anyway* is the held scan's only (FR-11.5c).
    - *Empty*, on the four features that queue work, with the features spec's confirmation (FR-8.3).
    - ***Cancel run*, only on a feature that runs inside the scan**. Its hint says it stops the whole scan, not only
      this feature. On a feature that queues work, *Cancel run* would not stop the item being read (FR-7.2), so it
@@ -164,6 +164,15 @@ picture and this file disagree, this file wins and the picture is a defect.
    disabled with *Off in Settings*.
 4. **Offline** is the features spec's FR-7.4: every value keeps what it last had and says how old it is, and every
    control is disabled with *Reconnecting…*.
+5. **Amendment, 2027-01-01 (DEB-12008): an Off page disables every action, each with its reason, and a held scan's features read Holding.**
+   (a) On an Off feature *Empty*, every failed row's *Retry* and every waiting group's *Cancel* are drawn disabled with *Off in Settings.*
+   (FR-11.3 already said so; only *Run now* did). *Empty* says that even when nothing waits, not *Nothing is waiting for it.* The detail's
+   `waiting.cancelReason` (additive) carries it for *Cancel*. (b) While the scan holds for a TV (FR-11.1), every feature the run card's
+   line shows as holding has the chip *Holding for a TV*, the TV in the server's words (`holdingText`, from that line) and *Run anyway*,
+   whatever its own summary reads. (c) **A queue-only hold has no *Run anyway*:** *Run anyway* (`POST /api/pipeline/{jobId}/run-anyway`)
+   lifts one scan's hold and names that scan; queued work waiting for playback is not a scan, and no route lifts the queue's hold, so the
+   page draws *Holding for a TV* and *Run now* for it (FR-3.3's *Run anyway in its place* is the held scan's, not the queue's). Building
+   a route that releases the queue is a behaviour change of its own and needs a spec of its own.
 
 ### FR-12 — What the server sends
 

@@ -94,6 +94,8 @@ data class FeatureWaiting(
     val moreText: String? = null,
     /** True for the four features that queue work: each group has *Cancel*. Music's *Next to match* is not a queue and has none (spec FR-7.4). */
     val canCancel: Boolean = false,
+    /** Set when each group's *Cancel* is shown but cannot act (the feature is off, spec FR-11.3); the page draws it disabled with this reason. */
+    val cancelReason: String? = null,
 )
 
 @Serializable

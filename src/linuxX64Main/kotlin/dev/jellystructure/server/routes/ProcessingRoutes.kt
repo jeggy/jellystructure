@@ -177,16 +177,17 @@ class ProcessingActivityService(
             val refs = mediaJobQueue.queuedRefs(types)
             FeatureDetailViews.waiting(featureId, refs, kindsOf(refs), af.waiting, canCancel = true)
         } else FeatureWaiting()
+        val off = af.state == "off"
         return FeatureDetail(
-            id = featureId, name = feature.name, state = FeatureDetailViews.state(af), about = FeatureDetailViews.about(featureId),
+            id = featureId, name = feature.name, state = FeatureDetailViews.state(af, snap.activity.run), about = FeatureDetailViews.about(featureId),
             controls = FeatureDetailViews.controls(af, snap.activity.run),
             now = FeatureDetailViews.now(
                 feature, running, mediaJobQueue::paceSeconds, activeStep?.let { steps[it] },
                 if (activeStep != null) scanTracker.activeItemsSnapshot().map { it.label } else emptyList(),
             ),
-            holdingText = af.holdingText.takeIf { af.state == "holding" },
+            holdingText = FeatureDetailViews.holdingText(af, snap.activity.run),
             parts = FeatureDetailViews.parts(feature, pv, steps, st.stepPlan.toSet(), runActive, snap.inputs.queuedByType),
-            failed = failed, waiting = waiting, log = lines.log,
+            failed = if (off) FeatureDetailViews.failedOff(failed) else failed, waiting = if (off) FeatureDetailViews.waitingOff(waiting) else waiting, log = lines.log,
             lastRan = af.lastRan, next = af.next,
         )
     }

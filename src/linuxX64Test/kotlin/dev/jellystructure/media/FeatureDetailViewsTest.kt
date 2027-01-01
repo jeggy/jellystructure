@@ -196,6 +196,34 @@ class FeatureDetailViewsTest {
     }
 
     @Test
+    fun `an Off feature keeps Empty and Retry and Cancel but disables each with Off in Settings`() {
+        val off = FeatureDetailViews.controls(ActivityFeature(id = "segments", name = "Intro & credits", queuesWork = true, state = "off", waiting = 2, canEmpty = true, emptyTitle = "Empty?"), ActivityRun())
+        assertFalse(off.canEmpty)
+        assertEquals("Off in Settings.", off.emptyReason)
+        assertNull(off.emptyTitle)
+        val idle = FeatureDetailViews.controls(ActivityFeature(id = "segments", name = "Intro & credits", queuesWork = true, state = "off"), ActivityRun())
+        assertEquals("Off in Settings.", idle.emptyReason, "Off, not Nothing is waiting, when nothing waits")
+        val scan = FeatureDetailViews.controls(ActivityFeature(id = "find", name = "Find new & changed", state = "off"), ActivityRun())
+        assertNull(scan.emptyReason, "a feature with no queue has no Empty to explain")
+        val failed = FeatureDetailViews.failedOff(FeatureDetailViews.failedJobs(listOf(job("x")), 1))
+        assertFalse(failed.items.single().canRetry)
+        assertEquals("Off in Settings.", failed.items.single().retryReason)
+        val w = FeatureDetailViews.waitingOff(FeatureDetailViews.waiting(ProcessingFeatures.SEGMENTS, listOf(ref("1", "segments_season", "m", "x")), emptyMap(), 1, canCancel = true))
+        assertEquals("Off in Settings.", w.cancelReason)
+        assertNull(FeatureDetailViews.waiting(ProcessingFeatures.SEGMENTS, emptyList(), emptyMap(), 0, canCancel = true).cancelReason)
+    }
+
+    @Test
+    fun `a feature whose step the held scan waits on is Holding for a TV in the server's words even when its own summary reads running`() {
+        val run = ActivityRun(state = "holding", jobId = "scan-1", canCancel = true, canRunAnyway = true, lines = listOf(ActivityRunLine("find", "Find new & changed", "holding", "Living-room TV is playing", chip = "Holding")))
+        val find = ActivityFeature(id = "find", name = "Find new & changed", state = "running")
+        assertEquals("holding", FeatureDetailViews.state(find, run))
+        assertEquals("Living-room TV is playing", FeatureDetailViews.holdingText(find, run))
+        assertEquals("running", FeatureDetailViews.state(find, ActivityRun(state = "running", jobId = "scan-1")))
+        assertNull(FeatureDetailViews.holdingText(find, ActivityRun()))
+    }
+
+    @Test
     fun `queued work with nothing being read is waiting`() {
         assertEquals("waiting", FeatureDetailViews.state(af("idle", queues = true, id = "health", waiting = 5)))
         assertEquals("idle", FeatureDetailViews.state(af("idle", queues = true, id = "health", waiting = 0)))

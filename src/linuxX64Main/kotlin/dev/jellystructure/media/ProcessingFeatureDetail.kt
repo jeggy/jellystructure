@@ -6,6 +6,7 @@ import dev.jellystructure.jobs.MediaJobSnapshot
 import dev.jellystructure.model.ActivityFeature
 import dev.jellystructure.model.ActivityLogLine
 import dev.jellystructure.model.ActivityRun
+import dev.jellystructure.model.ActivityRunLine
 import dev.jellystructure.model.FeatureControls
 import dev.jellystructure.model.FeatureFailed
 import dev.jellystructure.model.FeatureFailedItem
@@ -152,17 +153,41 @@ object FeatureDetailViews {
         val onRunCard = run.lines.firstOrNull { it.featureId == af.id }
         val holdingRun = run.state == "holding" && onRunCard?.state == "holding"
         val inScan = !af.queuesWork && run.canCancel && (af.state == "running" || af.state == "holding" || onRunCard?.state == "running" || onRunCard?.state == "holding")
+        val off = af.state == "off"
         return FeatureControls(
             canRun = af.canRun, runReason = af.runReason,
             runAnyway = holdingRun && run.canRunAnyway, runAnywayJobId = run.jobId.takeIf { holdingRun && run.canRunAnyway },
-            canEmpty = af.canEmpty, emptyReason = af.emptyReason, emptyTitle = af.emptyTitle, emptyBody = af.emptyBody, emptyKeep = af.emptyKeep,
+            // FR-11.3 — Off disables every action, not only Run now: Empty keeps its button and says why.
+            canEmpty = af.canEmpty && !off, emptyReason = if (off && af.queuesWork) OFF_ACTION else af.emptyReason,
+            emptyTitle = af.emptyTitle.takeIf { !off }, emptyBody = af.emptyBody.takeIf { !off }, emptyKeep = af.emptyKeep.takeIf { !off },
             canCancelRun = inScan, cancelRunHint = if (inScan) "This stops the whole scan, not only ${af.name}." else null,
             settingsLink = af.settingsLink,
         )
     }
 
+    /** FR-11.3 — the reason every disabled action of an Off feature gives (Run now has the longer sentence of Activity). */
+    const val OFF_ACTION = "Off in Settings."
+
+    /** FR-11.3 — an Off feature's failed rows keep their Retry, disabled with [OFF_ACTION]. */
+    fun failedOff(f: FeatureFailed): FeatureFailed = f.copy(items = f.items.map { it.copy(canRetry = false, retryReason = OFF_ACTION) })
+
+    /** FR-11.3 — an Off feature's waiting groups keep their Cancel, disabled with [OFF_ACTION]. */
+    fun waitingOff(w: FeatureWaiting): FeatureWaiting = if (w.canCancel) w.copy(cancelReason = OFF_ACTION) else w
+
     /** FR-11 — the header's chip: *waiting* is queued work with nothing being read. */
-    fun state(af: ActivityFeature): String = if (af.state == "idle" && af.queuesWork && af.waiting > 0) "waiting" else af.state
+    fun state(af: ActivityFeature, run: ActivityRun = ActivityRun()): String = when {
+        af.state != "off" && holdingLine(af, run) != null -> "holding"
+        af.state == "idle" && af.queuesWork && af.waiting > 0 -> "waiting"
+        else -> af.state
+    }
+
+    /** FR-11.1 — the run card's line for this feature while the scan holds for a TV: the feature is holding even when its own summary reads running. */
+    fun holdingLine(af: ActivityFeature, run: ActivityRun): ActivityRunLine? =
+        if (run.state == "holding") run.lines.firstOrNull { it.featureId == af.id && it.state == "holding" } else null
+
+    /** FR-12.7 — which TV is playing, in the server's words: the queue's own hold, or the held scan's line. */
+    fun holdingText(af: ActivityFeature, run: ActivityRun): String? =
+        af.holdingText.takeIf { af.state == "holding" } ?: holdingLine(af, run)?.text?.takeIf { it.isNotBlank() }
 
     // ── Waiting ──────────────────────────────────────────────────────────────────────────────────────────────────────
 

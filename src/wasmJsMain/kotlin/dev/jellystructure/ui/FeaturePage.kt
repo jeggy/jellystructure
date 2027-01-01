@@ -279,7 +279,7 @@ private class FeaturePage(private val container: Element, private val scope: Cor
         val w = d.waiting
         if (w.groups.isEmpty()) return ""
         val rows = w.groups.joinToString("") { g ->
-            val cancel = if (w.canCancel) button("Cancel", "cancel-group", g.key, true, null, "cancel:${g.key}", ghost = true) else ""
+            val cancel = if (w.canCancel) button("Cancel", "cancel-group", g.key, w.cancelReason == null, w.cancelReason, "cancel:${g.key}", ghost = true) else ""
             """<div class="fpg-row${if (w.canCancel) "" else " no-act"}"><div class="fpg-rt"><div class="fpg-it">${g.label.esc()}</div></div><div class="fpg-rn">${g.countText.esc()}</div><div class="fpg-ra">$cancel</div></div>"""
         }
         val total = w.totalText?.let { """<span class="fpg-hn">${it.esc()}</span>""" } ?: ""
