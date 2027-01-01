@@ -104,10 +104,14 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     const calls = await openSpeaker(page);
     await load(page);
     await settle(page);
-    await command(page, { type: "next" }); await settle(page);   // A → B
+    // Each step waits for its song to play (FR-7, FR-12 allow the receiver a second or more) instead of a fixed settle.
+    await command(page, { type: "next" });   // A → B
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B"]);
     await page.evaluate(() => { (window as any).__castTime = 1; });
-    await command(page, { type: "play_at", index: 2 }); await settle(page);   // B → C (a pick)
-    await command(page, { type: "play_at", index: 0 }); await settle(page);   // C → A (a pick)
+    await command(page, { type: "play_at", index: 2 });   // B → C (a pick)
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B", "Song C"]);
+    await command(page, { type: "play_at", index: 0 });   // C → A (a pick)
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B", "Song C", "Song A"]);
     const f = await frames(page);
     expect(new Set(f.map((x) => x.session)).size, "one mediaSessionId throughout").toBe(1);
     expect(f.filter((x) => x.state === "IDLE")).toEqual([]);
@@ -285,7 +289,8 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     await load(page);
     await settle(page);
     await page.evaluate(() => { (window as any).__castQueueChanges = []; });
-    await command(page, { type: "next" }); await settle(page);   // A → B: B is the armed song
+    await command(page, { type: "next" });   // A → B: B is the armed song
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B"]);
     const changes = await page.evaluate(() => (window as any).__castSimState().queueChanges as Array<{ changeType: string; itemIds: number[] }>);
     // The press itself removes nothing and inserts nothing for the song that was armed (the change then arms C).
     expect(changes.filter((c) => c.changeType === "REMOVE"), JSON.stringify(changes)).toEqual([]);
@@ -302,7 +307,8 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     await page.evaluate(() => (window as any).__castSimDropLocal("QUEUE_UPDATE"));
     await load(page);
     await settle(page);
-    await command(page, { type: "next" }); await settle(page);   // A → B, the remote's Next
+    await command(page, { type: "next" });   // A → B, the remote's Next
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B"]);
     const st = await page.evaluate(() => (window as any).__castSimState());
     expect(st.local.map((r: any) => r.type), "one local request, a QUEUE_NEXT").toEqual(["QUEUE_NEXT"]);
     const f = await frames(page);
