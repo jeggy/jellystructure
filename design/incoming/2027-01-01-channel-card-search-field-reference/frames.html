@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TV reference — the channel card and the search field in focus (FR-14)</title>
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<style>
+  /* the canvas: light grey, dark ink; each frame is a 1280-wide slice of the TV stage in one theme */
+  html, body { height: auto; overflow: visible; background: #d9dbe0; }
+  body { padding: 24px; font-family: 'Sora', sans-serif; }
+  .frame { width: 1280px; margin: 0 0 24px; }
+  .frame > h3 { margin: 0 0 8px; color: #12141b; font: 600 15px 'Sora', sans-serif; }
+  .frame > h3 span { color: #262a35; font-weight: 400; }
+  .frame #stage { position: relative; top: auto; left: auto; width: 1280px; height: auto; transform: none; background: var(--bg); color: var(--ink); padding: 28px 0 34px; border-radius: 10px; overflow: hidden; }
+  .frame .searchscreen { padding-top: 0; }
+  .frame .searchbar { margin-bottom: 0; }
+  .frame .note { padding: 14px 64px 0; color: var(--ink-dim); font-size: 15px; }
+</style>
+</head>
+<body>
+<script>
+  /* Stand-ins only. The dark cards are the reference's own rail (ravilo-data.js); the near-white one is a
+     stand-in for a light brand fill, which FR-14 gives the deeper line (ringDeep). */
+  const CARDS = [
+    { wm: 'Disney+', bg: 'linear-gradient(135deg,#1648d0,#091646)' },
+    { wm: 'HBO', bg: 'linear-gradient(135deg,#5b2db8,#1a0f3d)', focused: true },
+    { wm: 'Universal', bg: 'linear-gradient(135deg,#0b3d91,#06203f)' },
+    { wm: 'Light fill', bg: 'linear-gradient(135deg,#ffffff,#ebe7dd)', ink: '#12141b', light: true, focused: true },
+  ];
+  const SKINS = ['aurora', 'midnight', 'noir'];
+  const card = c => `<div class="studio foc${c.focused ? ' focused' : ''}${c.light ? ' ring-deep' : ''}" style="background:${c.bg}">` +
+    `<div class="sheen"></div><div class="wm"${c.ink ? ` style="color:${c.ink}"` : ''}>${c.wm}</div></div>`;
+  let html = '';
+  SKINS.forEach(sk => {
+    html += `<section class="frame" id="channel-${sk}" data-skin="${sk}"><h3>Home · Channels rail · ${sk} <span>— a dark card and a light card, each shown focused</span></h3>` +
+      `<div id="stage"><div class="rail"><div class="rail-head"><h2>Channels</h2><span class="more">Studios &amp; networks</span></div>` +
+      `<div class="track focus-row">${CARDS.map(card).join('')}</div></div></div></section>`;
+    html += `<section class="frame" id="search-${sk}" data-skin="${sk}"><h3>Search · the field · ${sk} <span>— focused typing, focused empty, at rest</span></h3>` +
+      `<div id="stage"><div class="searchscreen">` +
+      `<div class="searchbar foc focused"><span class="sic">⌕</span><span class="sq">star<span class="cursor" style="animation:none"></span></span></div>` +
+      `<div class="note">focused, empty:</div>` +
+      `<div class="searchbar foc focused" style="margin-top:14px"><span class="sic">⌕</span><span class="sq"><i>Search movies &amp; series…</i></span></div>` +
+      `<div class="note">at rest (focus has moved down to the results):</div>` +
+      `<div class="searchbar foc" style="margin-top:14px"><span class="sic">⌕</span><span class="sq">star</span></div>` +
+      `</div></div></section>`;
+  });
+  document.write(html);
+</script>
+</body>
+</html>
