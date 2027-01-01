@@ -15,6 +15,7 @@ import dev.jellystructure.shared.tv.SeriesDetail
 import dev.jellystructure.shared.tv.TileShape
 import dev.jellystructure.shared.tv.TvApiClient
 import dev.jellystructure.shared.tv.TvApiError
+import dev.jellystructure.shared.tv.TvCollection
 import dev.jellystructure.shared.tv.TvExtra
 import dev.jellystructure.shared.tv.TvImdbRating
 import dev.jellystructure.shared.tv.aboutRows
@@ -300,6 +301,10 @@ internal class ScreenDetail(
             "season-open" -> openPopup(POPUP_SEASONS, "$SEASON_ROW_PREFIX$season")
             "season" -> element.getAttribute("data-season")?.toIntOrNull()?.let { season = it; closePopup(SEASON_CONTROL_ID, redraw = false); onChange(this) }
             "related" -> element.getAttribute("data-related")?.toIntOrNull()?.let { index -> related().getOrNull(index)?.let(onTitle) }
+            // DEB-11816 (DEB-11800, FR-5, FR-3) — OK on a collection's member opens its page; on the opened title's own tile it takes focus back to the primary button.
+            "collection" -> element.getAttribute("data-collection")?.toIntOrNull()?.let { index ->
+                collectionTiles(collections()).getOrNull(index)?.let { card -> if (isThisTitle(card, id)) onFocusId(primaryFocusId) else onTitle(card) }
+            }
             // DEB-11676 (DEB-11501, FR-10) — OK on an extra's card plays it in the normal player, from the server's resume point.
             "extra" -> element.getAttribute("data-extra")?.toIntOrNull()?.let { index -> extras().getOrNull(index)?.let { onPlay(extraPlayRequest(it, (movie?.card ?: series?.card)?.title ?: fallbackTitle)) } }
             "person" -> element.getAttribute("data-person")?.toIntOrNull()?.let { index ->
@@ -398,6 +403,17 @@ internal class ScreenDetail(
                 }
                 return true
             }
+            // DEB-11816 (DEB-11800, FR-5, FR-6) — the Collection grid, six across, a collection's heading above its own rows: focus walks it by index, Down never skips a row.
+            "collection" -> {
+                val k = gridKeyOf(key) ?: return false
+                val at = focusId.substringAfterLast('-').toIntOrNull() ?: return false
+                when (val step = collectionStep(collectionSpans(), at, k)) {
+                    is GridStep.To -> onFocusId("$COLLECTION_PREFIX${step.index}")
+                    GridStep.LeaveUp -> open?.let { onFocusId("$TAB_PREFIX${it.id}") }
+                    GridStep.Stay -> {}
+                }
+                return true
+            }
             // DEB-10830 (FR-24) — a grid six across: the page walks it by index, since the spatial move would let Right from a short last row find the row above.
             "related", "cast" -> {
                 val k = gridKeyOf(key) ?: return false
@@ -417,6 +433,7 @@ internal class ScreenDetail(
     private fun contentEntry(open: DetailTab?): String? = when (open) {
         DetailTab.EPISODES -> rowEntry()
         DetailTab.EXTRAS -> "${EXTRA_PREFIX}0".takeIf { extras().isNotEmpty() }
+        DetailTab.COLLECTION -> "${COLLECTION_PREFIX}0".takeIf { collectionSpans().isNotEmpty() }
         DetailTab.RELATED -> "detail-related-0"
         DetailTab.CAST -> "detail-cast-0"
         else -> null
@@ -441,7 +458,7 @@ internal class ScreenDetail(
 
     private fun tabs(): List<DetailTab> = detailTabs(
         series = series != null, hasRelated = related().isNotEmpty() && tiles != null, hasCast = cast().isNotEmpty(), hasDetails = hasDetails(),
-        hasExtras = extras().isNotEmpty(),
+        hasExtras = extras().isNotEmpty(), hasCollection = collections().isNotEmpty() && tiles != null,
     )
 
     private fun openTab(tabs: List<DetailTab> = tabs()): DetailTab? = tabs.firstOrNull { it == tab } ?: tabs.firstOrNull()
@@ -792,7 +809,11 @@ internal class ScreenDetail(
         for (each in tabs) {
             val first = each == DetailTab.EPISODES && series != null
             val seasonTab = first && seasonTabDrawn(seasonCount)
-            val text = if (first) episodesTabWord(seasonCount, season) { key, vars -> t(key, ScreenLanguage.lang, vars) } else t(each.labelKey, ScreenLanguage.lang)
+            val text = when {
+                first -> episodesTabWord(seasonCount, season) { key, vars -> t(key, ScreenLanguage.lang, vars) }
+                each == DetailTab.COLLECTION -> t(collectionTabKey(collections().size), ScreenLanguage.lang)   // DEB-11816 (FR-4): Collections with two or more
+                else -> t(each.labelKey, ScreenLanguage.lang)
+            }
             val word = label("div", "shell-target detail-tab" + (if (each == open) " open" else "") + (if (seasonTab) " season" else ""), text)
             word.id = "$TAB_PREFIX${each.id}"
             word.setAttribute("data-row", "tabs")
@@ -839,6 +860,7 @@ internal class ScreenDetail(
     private fun tabContent(which: DetailTab): HTMLElement? = when (which) {
         DetailTab.EPISODES -> series?.let(::episodes)
         DetailTab.EXTRAS -> extrasTab()
+        DetailTab.COLLECTION -> collectionTab()
         DetailTab.RELATED -> relatedRow()
         DetailTab.CAST -> castRow()
         DetailTab.DETAILS -> detailsTab(series != null, series?.let { finished(it) } == true)
@@ -1360,6 +1382,54 @@ internal class ScreenDetail(
 
     private fun related(): List<MediaCard> = movie?.related ?: series?.related.orEmpty()
 
+    private fun collections(): List<TvCollection> = movie?.collections ?: series?.collections.orEmpty()
+
+    private fun collectionSpans(): List<ExtraRowSpan> = collectionRowSpans(collections())
+
+    /**
+     * DEB-11816 (DEB-11800, FR-5, FR-6) — the Collection tab: each collection's name as a block heading (the name alone, in the page's text ink) and under it its
+     * members as *More Like This* tiles, six across, in the order the wire sent (release order, never re-sorted). A title takes up to two lines here and every row
+     * is as tall as a two-line row; the opened title is in its place with *THIS TITLE* under its name. Each row is its own box and the tiles are inline-blocks
+     * with margins: no CSS grid and no flex `gap` (FR-14). Null with no collection, so there is no tab.
+     */
+    private fun collectionTab(): HTMLElement? {
+        val maker = tiles ?: return null
+        val all = collections()
+        if (all.none { it.items.isNotEmpty() }) return null
+        val say = { key: String, vars: Map<String, String> -> t(key, ScreenLanguage.lang, vars) }
+        val box = node("div", "detail-collection")
+        var index = 0
+        all.forEachIndexed { sectionIndex, collection ->
+            if (collection.items.isEmpty()) return@forEachIndexed
+            val part = node("div", "collection-section")
+            if (sectionIndex == all.lastIndex) part.classList.add("last")
+            part.appendChild(label("h3", "collection-heading", collection.name))
+            var row: HTMLElement? = null
+            collection.items.forEachIndexed { position, card ->
+                if (position % GRID_COLUMNS == 0) {
+                    row = node("div", "detail-grid-row")
+                    row!!.setAttribute("data-grid-row", (position / GRID_COLUMNS).toString())
+                    part.appendChild(row!!)
+                }
+                val tile = maker.tile(card, "$COLLECTION_PREFIX$index", "collection", TileShape.POSTER, showProgress = true)
+                tile.setAttribute("data-action", "collection")
+                tile.setAttribute("data-collection", index.toString())
+                tile.setAttribute("data-xsec", sectionIndex.toString())   // where the page rests for it: a section's first row brings its heading to the top (ScreenFocus)
+                tile.setAttribute("data-xrow", (position / GRID_COLUMNS).toString())
+                if (isThisTitle(card, id)) {
+                    tile.classList.add("this-title")
+                    tile.setAttribute("aria-label", collectionThisTitleSpoken(card, say))
+                    tile.appendChild(label("div", "tile-this", say("detail.collection_this_title", emptyMap())))
+                }
+                markGridItem(tile, position)
+                row!!.appendChild(tile)
+                index++
+            }
+            box.appendChild(part)
+        }
+        return box
+    }
+
     /**
      * DEB-5649 (DEB-5640, FR-51) — Android TV's *More like this* row: [ScreenHome.tile] at `TileShape.POSTER`, headed `section.related`, the
      * page's last row. A rail under FR-4, FR-39 and FR-41 whose tiles count toward FR-42's image slots; null with nothing related, so
@@ -1435,6 +1505,7 @@ internal class ScreenDetail(
         const val MORE_ID = "detail-more"
         /** DEB-11676 (FR-7) — an extra's card is `detail-extra-<index in the tab's flat order>`. */
         const val EXTRA_PREFIX = "detail-extra-"
+        const val COLLECTION_PREFIX = "detail-collection-"
         const val TAB_PREFIX = "detail-tab-"
         /** FR-27 — the season control is the first tab, so closing the season list puts focus there. */
         const val SEASON_CONTROL_ID = TAB_PREFIX + "episodes"

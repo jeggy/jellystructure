@@ -16,15 +16,18 @@ internal enum class DetailTab(val id: String, val labelKey: String) {
     /** DEB-11676 (DEB-11501, FR-7) — a title's extras, after *Details*; drawn only when the title has one. */
     EXTRAS("extras", "xt.tab"),
     CAST("cast", "detail.cast"),
+    /** DEB-11816 (DEB-11800, FR-4) — the Jellyfin collection(s) the title is in, just before *More Like This*; drawn only when the page has one. The word is [collectionTabKey]'s. */
+    COLLECTION("collection", "detail.collection"),
     RELATED("related", "section.related"),
 }
 
-/** FR-5 — a tab with nothing in it is not drawn (DEB-11676: *Extras* only when the title has an extra); *Episodes* is always drawn on a series; a film with no tab at all has no row. */
-internal fun detailTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean, hasExtras: Boolean = false): List<DetailTab> = buildList {
+/** FR-5 — a tab with nothing in it is not drawn (DEB-11676: *Extras* only when the title has an extra; DEB-11816: *Collection* only when the page carries a collection); *Episodes* is always drawn on a series; a film with no tab at all has no row. */
+internal fun detailTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean, hasExtras: Boolean = false, hasCollection: Boolean = false): List<DetailTab> = buildList {
     if (series) add(DetailTab.EPISODES)
     if (hasDetails) add(DetailTab.DETAILS)
     if (hasExtras) add(DetailTab.EXTRAS)   // DEB-11676 (DEB-11501, FR-7): Episodes · Details · Extras · Cast & Crew · More Like This
     if (hasCast) add(DetailTab.CAST)
+    if (hasCollection) add(DetailTab.COLLECTION)   // DEB-11816 (DEB-11800, FR-4): … Cast & Crew · Collection · More Like This
     if (hasRelated) add(DetailTab.RELATED)
 }
 

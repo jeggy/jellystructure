@@ -78,6 +78,9 @@ internal class ScreenFocus(
         } else if (body != null && element.classList.contains("detail-xcard")) {
             // DEB-11676 (DEB-11501, FR-7): the Extras grid rests by its own rule, a section's heading travelling with its first row.
             restExtraCard(element, body)
+        } else if (body != null && element.classList.contains("detail-grid-item") && element.hasAttribute("data-xsec")) {
+            // DEB-11816 (DEB-11800, FR-5): the Collection grid rests as the Extras grid does, a collection's heading travelling with its first row.
+            restCollectionTile(element, body)
         } else if (body != null && element.classList.contains("detail-grid-item")) {
             // DEB-10873 (DEB-10830, FR-24): a title's grid rests by its own rule, the focused row wholly in the window, 24 px clear of the foot going down.
             restGridItem(element, body)
@@ -100,6 +103,23 @@ internal class ScreenFocus(
         val box = element.getBoundingClientRect()
         val tabsBottom = (body.querySelector(".detail-tabs") as? HTMLElement)?.getBoundingClientRect()?.bottom ?: view.top
         body.scrollTop += gridScrollDelta(box.top, box.bottom, maxOf(view.top, tabsBottom), view.bottom)
+    }
+
+    /**
+     * DEB-11816 (DEB-11800, FR-5) — the page's scroll for a focused Collection tile: the tab's very first row rests the page at its top; focus entering a later
+     * collection (its first row) brings that collection's heading to the window's top, so a heading is never left behind its row; any other row rests as a
+     * grid's does, wholly in the window, 24 px clear of the foot going down.
+     */
+    private fun restCollectionTile(element: HTMLElement, body: HTMLElement) {
+        val first = element.getAttribute("data-xrow") == "0"
+        if (first && element.getAttribute("data-xsec") == "0") { body.scrollTop = 0.0; return }
+        val view = body.getBoundingClientRect()
+        val tabsBottom = (body.querySelector(".detail-tabs") as? HTMLElement)?.getBoundingClientRect()?.bottom ?: view.top
+        val windowTop = maxOf(view.top, tabsBottom)
+        val heading = if (first) element.parentElement?.parentElement?.querySelector(".collection-heading") as? HTMLElement else null
+        if (heading != null) { body.scrollTop += heading.getBoundingClientRect().top - windowTop; return }
+        val box = element.getBoundingClientRect()
+        body.scrollTop += gridScrollDelta(box.top, box.bottom, windowTop, view.bottom)
     }
 
     /**

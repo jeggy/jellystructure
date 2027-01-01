@@ -14,8 +14,9 @@ class ScreenDetailTabsTest {
 
     @Test fun aSeriesAlwaysHasEpisodesFirst() {
         assertEquals(listOf(DetailTab.EPISODES), detailTabs(series = true, hasRelated = false, hasCast = false, hasDetails = false))
-        assertEquals(DetailTab.entries - DetailTab.EXTRAS, detailTabs(true, true, true, true))   // DEB-11676: Extras only with extras
-        assertEquals(DetailTab.entries, detailTabs(true, true, true, true, hasExtras = true))
+        assertEquals(DetailTab.entries - DetailTab.EXTRAS - DetailTab.COLLECTION, detailTabs(true, true, true, true))   // DEB-11676: Extras only with extras; DEB-11816: Collection only with one
+        assertEquals(DetailTab.entries - DetailTab.COLLECTION, detailTabs(true, true, true, true, hasExtras = true))
+        assertEquals(DetailTab.entries, detailTabs(true, true, true, true, hasExtras = true, hasCollection = true))
     }
 
     @Test fun aFilmDrawsOnlyTheTabsThatHaveSomething() {

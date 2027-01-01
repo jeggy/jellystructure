@@ -2245,3 +2245,145 @@ test.describe("DEB-11676 FR-7, FR-10 — a title's Extras tab on the Samsung TV"
     await expect(page.locator(".extras-heading")).toHaveCount(0);
   });
 });
+
+// DEB-11816 (DEB-11800, a-title-in-a-collection-shows-the-collection-on-a-tab FR-3 to FR-6) — the Collection tab on the Samsung TV: just before More Like This,
+// six across with no CSS grid, a heading above each collection, titles on two lines, THIS TITLE under the opened title, the focus walk, and the way back.
+test.describe("DEB-11816 FR-4 to FR-6 — a title's Collection tab on the Samsung TV", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const member = (n: number, title = `Film ${n}`, more: object = {}) => ({ ...card(`f${n}`, title), year: 2000 + n, ...more });
+  // Collection A holds the opened film (m1) in its release place, between Film 1 and Film 3.
+  const opened = { ...card("m1", "Paper Moon"), year: 2002 };
+  const longTitle = "Film Four: A Title Long Enough That It Needs Its Second Line In A Card, And Then Some More To Be Cut";
+  const colA = {
+    id: "c-a", name: "Collection A",
+    items: [member(1), opened, member(3, "Film Three", { progress_pct: 0.4 }), member(4, longTitle), member(5), member(6), member(7), member(8, "Film Eight", { watched: true })],
+  };
+  const colB = { id: "c-b", name: "Collection B", items: [member(20), member(21), member(22)] };
+  const related = [card("r1", "Related One")];
+  const withCollections = (collections: object[], more: object = {}) => ({ ...movieDetail, related, collections, ...more });
+  const next = { ...movieDetail, card: card("f1", "Film 1"), cast: [], related: [], collections: [] };
+  const onTab = async (page: Page, collections: object[], opts: Opts = {}) => {
+    const seen = await boot(page, { movie: withCollections(collections), pages: { "/api/tv/movie/f1": next }, ...opts });
+    await openPage(page);
+    await page.keyboard.press("ArrowDown");                       // the open tab: the film's first, Cast & Crew
+    await page.keyboard.press("ArrowRight");                      // Collection
+    await expect(page.locator("#detail-tab-collection")).toHaveClass(/open/);
+    return seen;
+  };
+
+  test("the tab stands just before More Like This, and is not drawn without a collection", async ({ page }) => {
+    await boot(page, { movie: withCollections([colA]) });
+    await openPage(page);
+    await expect(page.locator(".detail-tab")).toHaveText(["Cast & Crew", "Collection", "More Like This"]);
+  });
+
+  test("a film in no collection draws no Collection tab; two collections read Collections", async ({ page }) => {
+    await boot(page, { movie: withCollections([]) });
+    await openPage(page);
+    await expect(page.locator(".detail-tab")).toHaveText(["Cast & Crew", "More Like This"]);
+    await expect(page.locator("#detail-tab-collection")).toHaveCount(0);
+  });
+
+  test("two collections: the tab reads Collections and each is headed by its name alone", async ({ page }) => {
+    await onTab(page, [colA, colB]);
+    await expect(page.locator(".detail-tab")).toHaveText(["Cast & Crew", "Collections", "More Like This"]);
+    await expect(page.locator(".collection-heading")).toHaveText(["Collection A", "Collection B"]);
+    await expect(page.locator(".collection-heading").first()).toHaveCSS("display", "block");
+  });
+
+  test("six across, 278 px tiles 12 px apart, as inline-blocks; the member order is the wire's", async ({ page }) => {
+    await onTab(page, [colA]);
+    await expect(page.locator(".detail-collection .detail-grid-row")).toHaveCount(2);
+    await expect(page.locator(".detail-collection .detail-grid-row").first().locator(".detail-grid-item")).toHaveCount(6);
+    await expect(page.locator(".detail-collection .tile-title")).toHaveText(["Film 1", "Paper Moon", "Film Three", longTitle, "Film 5", "Film 6", "Film 7", "Film Eight"]);
+    const box = (index: number) => page.locator(`#detail-collection-${index}`).evaluate((tile) => ({
+      x: (tile as HTMLElement).offsetLeft, y: (tile as HTMLElement).offsetTop, width: (tile as HTMLElement).offsetWidth, display: getComputedStyle(tile).display,
+    }));
+    const [one, two, seventh] = [await box(0), await box(1), await box(6)];
+    expect([one.width, one.display]).toEqual([278, "inline-block"]);
+    expect(two.x - (one.x + one.width)).toBe(12);
+    expect(seventh.y).toBeGreaterThan(one.y);                      // the seventh starts the second row
+    expect(seventh.x).toBe(one.x);
+  });
+
+  test("a title takes up to two lines and every tile's title box is as tall as two; a started title has its bar and a watched one its ✓", async ({ page }) => {
+    await onTab(page, [colA]);
+    const height = (index: number) => page.locator(`#detail-collection-${index} .tile-title`).evaluate((el) => (el as HTMLElement).offsetHeight);
+    const short = await height(0);
+    const long = await height(3);
+    expect(long).toBe(short);                                      // an even grid: a one-line title sits in a two-line box
+    expect(long).toBeGreaterThanOrEqual(80);
+    await expect(page.locator("#detail-collection-3 .tile-title")).toHaveCSS("-webkit-line-clamp", "2");
+    await expect(page.locator("#detail-collection-0 .tile-title")).toHaveCSS("-webkit-line-clamp", "2");
+    await expect(page.locator("#detail-collection-2 .tile-progress-fill")).toHaveCount(1);
+    await expect(page.locator("#detail-collection-7 .badge-watched")).toHaveText("✓");
+  });
+
+  test("the opened title carries THIS TITLE under its name, and no other tile does", async ({ page }) => {
+    await onTab(page, [colA, colB]);
+    await expect(page.locator(".tile-this")).toHaveCount(1);
+    await expect(page.locator("#detail-collection-1 .tile-this")).toHaveText("This title");
+    await expect(page.locator("#detail-collection-1 .tile-this")).toHaveCSS("text-transform", "uppercase");
+    await expect(page.locator("#detail-collection-1 .tile-this")).toHaveCSS("font-size", "22px");
+    await expect(page.locator("#detail-collection-1")).toHaveAttribute("aria-label", "Paper Moon, This title");
+    await expect(page.locator("#detail-collection-0 .tile-this")).toHaveCount(0);
+    // Directly under a one-line name, and the two together are as tall as any other tile's two-line title box.
+    const under = await page.locator("#detail-collection-1").evaluate((tile) => {
+      const title = tile.querySelector(".tile-title") as HTMLElement, mark = tile.querySelector(".tile-this") as HTMLElement;
+      return { gap: mark.offsetTop - (title.offsetTop + title.offsetHeight), both: title.offsetHeight + mark.offsetHeight };
+    });
+    expect(under.gap).toBe(0);
+    expect(under.both).toBe(await page.locator("#detail-collection-0 .tile-title").evaluate((el) => (el as HTMLElement).offsetHeight));
+  });
+
+  test("Down from the tab enters the first tile; the walk never skips a row and crosses into the next collection; Up from the first row returns to the tab", async ({ page }) => {
+    await onTab(page, [colA, colB]);
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-collection-0")).toHaveClass(/focused/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator("#detail-collection-0")).toHaveClass(/focused/);             // nothing wraps
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-collection-7")).toHaveClass(/focused/);             // A's short second row: its last tile
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-collection-9")).toHaveClass(/focused/);             // B's first row, the same column
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-collection-9")).toHaveClass(/focused/);             // the last row: Down stays
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#detail-collection-7")).toHaveClass(/focused/);
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#detail-tab-collection")).toHaveClass(/focused/);
+  });
+
+  test("the page rests B's heading at the top of the window when focus enters its first row", async ({ page }) => {
+    await onTab(page, [colA, colB]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-collection-8")).toHaveClass(/focused/);
+    const windowTop = async () => {
+      const body = (await page.locator("#shell-body").boundingBox())!;
+      const tabs = (await page.locator(".detail-tabs").boundingBox())!;
+      return Math.max(body.y, tabs.y + tabs.height);
+    };
+    await expect.poll(async () => (await page.locator(".collection-heading").nth(1).boundingBox())!.y - (await windowTop())).toBeGreaterThanOrEqual(-1);
+    await expect.poll(async () => (await page.locator(".collection-heading").nth(1).boundingBox())!.y - (await windowTop())).toBeLessThan(40);
+  });
+
+  test("OK on a member opens its page and Back returns to the Collection tab on the same tile; OK on This title lands on the primary button", async ({ page }) => {
+    await onTab(page, [colA]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");                                                     // Film 1
+    await expect(page.locator(".detail-title")).toHaveText("Film 1");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".detail-title")).toHaveText("Paper Moon");
+    await expect(page.locator("#detail-tab-collection")).toHaveClass(/open/);
+    await expect(page.locator("#detail-collection-0")).toHaveClass(/focused/);
+    await page.keyboard.press("ArrowRight");                                                // Paper Moon, the opened title
+    await expect(page.locator("#detail-collection-1")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#detail-play")).toHaveClass(/focused/);
+    await expect(page.locator(".detail-title")).toHaveText("Paper Moon");
+  });
+});
