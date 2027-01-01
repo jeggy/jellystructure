@@ -148,12 +148,13 @@ test.describe.serial("Arrange extras is one table", () => {
     await phone.locator('[data-opens="arrange_extras"]').click();
     const modal = phone.locator("#xa-modal");
     await expect(modal.locator(".xa-tbl")).toBeVisible();
+    // The page redraws a title's rows when its proposal lands (innerHTML), so a row resolved before that is detached and its computed style is "": every read retries.
     const row = modal.locator("tr.xa-fr").first();
-    expect(await row.evaluate((e) => getComputedStyle(e).display)).toBe("flex");
-    const label = await modal.locator("tr.xa-fr").first().locator("td[data-label='Becomes']").evaluate((e) => getComputedStyle(e, "::before").content);
-    expect(label).toContain("Becomes");
-    expect(await modal.locator("tr.xa-fr").first().locator("td[data-label='File']").evaluate((e) => getComputedStyle(e, "::before").content)).toMatch(/none|normal/);
-    expect(await modal.locator(".card").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await expect(row).toHaveCSS("display", "flex");
+    const before = (cell: string) => modal.locator("tr.xa-fr").first().locator(`td[data-label='${cell}']`).evaluate((e) => getComputedStyle(e, "::before").content);
+    await expect.poll(() => before("Becomes")).toContain("Becomes");
+    await expect.poll(() => before("File")).toMatch(/none|normal/);
+    await expect.poll(() => modal.locator(".card").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
     await ctx.close();
   });
 });
