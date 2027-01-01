@@ -241,7 +241,21 @@ internal class PlayerScreenState(
     // R157 (FR-R157-3.2) — bumping restarts the cursor auto-hide timer, independently of chrome.
     var pointerActivityRevision by mutableLongStateOf(0L)
 
-    var focus by mutableStateOf(PlFocus.PLAY)
+    private var focusState by mutableStateOf(PlFocus.PLAY)
+
+    /**
+     * DEB-11994 (FR-10 and FR-24 of a-calmer-video-player-behind-an-experimental-setting.md) — whether the control in [focus] got there by the mouse (a hover) or by a key.
+     * The desktop's chrome draws a mouse's control as the lifted grey and a key's as the theme's colour face; every write to [focus] is a key's, and only [hoverFocus] is the mouse's.
+     */
+    var focusByPointer by mutableStateOf(false)
+        private set
+
+    var focus: PlFocus
+        get() = focusState
+        set(value) { focusState = value; focusByPointer = false }
+
+    /** The control the mouse has entered: focused, and drawn as a pointer's (the lifted grey), not as a key's face. */
+    fun hoverFocus(value: PlFocus) { focusState = value; focusByPointer = true }
 
     // R258 — a scrub preview belongs to the episode it was started on, so an episode switch (rail / Next / auto-advance)
     // drops a pending preview instead of freezing the elapsed label at the OLD episode's target and drawing its tick on

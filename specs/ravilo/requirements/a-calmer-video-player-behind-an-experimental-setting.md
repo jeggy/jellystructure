@@ -907,6 +907,16 @@ Replaces FR-4's first bullet. FR-4's other lines and FR-12 stand.
     against a resting control of the row is an accepted exception to FR-4's 3 : 1** (2.14–2.46 : 1). The face against the page, the label, and every other
     floor in FR-4 and FR-12 still hold. The face is the row's only coloured control, and it grows 5 %.
 
+- **Amendment 2027-01-01 (DEB-11994, QA's finding on DEB-11763)** — a *key's* focus is the theme's face on the desktop and Ravilo Web too. FR-10's "no focus on a
+  pointer" is about the **mouse**: the desktop chrome drew every focused control as the lifted grey, so Tab and the arrows on Ravilo Web walked a grey face with a
+  white label (`+30` about #3C3B3B, Audio & Subs about #504C4C) where FR-24 says the `focusRing` face with a #0a0c13 label.
+  - **Who put the focus there decides the look.** A control the mouse entered (a hover) is the lifted grey and grows nothing, as FR-10 says. A control a key moved
+    focus to (Tab, the arrows, the keyboard's walk of the row) is FR-24's face on every surface: the theme's `focusRing`, the #0a0c13 label and glyph, grown 5 %, no
+    halo. The play button's accent gradient gives way to the face as it comes in (it does not paint over it) and its glyph takes the dark ink; −10 / +30 grow 5 % too.
+  - **A later hover wins, and a later key wins back.** The last of the two to move focus is the one drawn; the mouse parked on a control does not turn a key's face
+    into a lift, since a hover only fires on entering.
+  - **Unchanged:** the phone draws no focus (its touch), the bar's own focus, and the row's layout: the 10 dp gap between pills already holds a 5 % growth.
+
 ## Amendment 2027-01-01 (DEB-11787) — a tap jumps, a hold glides
 
 Owner, DEB-11787, decisions `c1c57140` and `e4d9a19c`. [`fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md`](fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md) takes over:

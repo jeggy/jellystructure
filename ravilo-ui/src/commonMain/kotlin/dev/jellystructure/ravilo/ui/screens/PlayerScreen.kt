@@ -1083,7 +1083,7 @@ private fun PlayerCalmChromeHost(s: PlayerScreenState) = with(s) {
         volume = volume.level, muted = volume.muted, onVolume = { volume.set(it); wake() }, onMute = { volume.toggleMute(); wake() },   // FR-10
         onMore = { wake(); calmMoreOpen = true },   // FR-9
         onControlClick = { clicked -> controlClicked(clicked) },
-        onControlHover = { hovered -> focus = hovered },
+        onControlHover = { hovered -> hoverFocus(hovered) }, focusByPointer = focusByPointer,   // DEB-11994
         onSeekStart = { ms -> beginScrubAt(ms) }, onSeekDrag = { ms -> scrubPos = ms }, onSeekEnd = { commitScrub() },
         onTransportBandHeight = { transportBandPx = it },
         onDropsIcons = { calmDropsIcons = it },   // DEB-11124 (FR-21) — the key walk drops what the row dropped

@@ -35,6 +35,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -152,6 +154,8 @@ internal fun PlayerCalmChrome(
     onMore: () -> Unit = {},
     onControlClick: (PlFocus) -> Unit,
     onControlHover: (PlFocus) -> Unit,
+    /** DEB-11994 (FR-10, FR-24) — the control in [focus] is the mouse's (a hover): a lifted grey on the desktop. False: a key's, which draws the theme's colour face there as on the TV. */
+    focusByPointer: Boolean = true,
     onSeekStart: (Long) -> Unit,
     onSeekDrag: (Long) -> Unit,
     onSeekEnd: () -> Unit,
@@ -210,6 +214,7 @@ internal fun PlayerCalmChrome(
         scaleX = k; scaleY = k; translationY = clockDropPx * pageT
     }
 
+    CompositionLocalProvider(LocalCalmFocusByPointer provides focusByPointer) {
     Box(Modifier.fillMaxSize().onGloballyPositioned { rootTopPx = it.positionInRoot().y }) {
         Box(Modifier.fillMaxWidth().height(CALM_TOP_SHADE_DP.dp).align(Alignment.TopCenter).background(topScrim))
         Box(Modifier.fillMaxWidth().height(CALM_SHELF_DP.dp).align(Alignment.BottomCenter).background(botScrim))
@@ -321,6 +326,7 @@ internal fun PlayerCalmChrome(
             }
         }
     }
+    }   // CompositionLocalProvider
 }
 
 /** FR-6, FR-9, FR-10 — what differs by [CalmSurface]: the edges, the sizes and the type. The TV's are the design's 1920 stage at half; the phone's and the desktop's are theirs. */
@@ -364,6 +370,11 @@ private val CalmRestPlay = Color.White.copy(alpha = 0.14f)
 private val CalmRestPill = Color.White.copy(alpha = 0.10f)
 /** FR-4 — on a touch screen and under a mouse there is no focus to show: the control a pointer is over is a lifted grey fill. */
 internal val CalmLifted = Color.White.copy(alpha = 0.22f)
+/**
+ * DEB-11994 (FR-10, FR-24) — whether the focused control got its focus from the mouse. A pointer surface (the desktop, Ravilo Web) draws a mouse's control as [CalmLifted]
+ * and a key's (Tab, the arrows) as the theme's colour face, as the TV does. Default true: a chrome that does not say keeps the lift.
+ */
+internal val LocalCalmFocusByPointer = compositionLocalOf { true }
 
 internal const val CALM_CLOCK_TAG = "player-clock"
 internal const val PLAYER_PREVIOUS_TAG = "player-previous"
@@ -608,16 +619,19 @@ private fun CalmFace(
     onClick: () -> Unit, onHover: () -> Unit, pointer: Boolean = false, brush: Brush? = null, content: @Composable (ink: Color) -> Unit,
 ) {
     val reduced = LocalReducedMotion.current
-    val onFace = focused && !pointer
+    // DEB-11994 — a pointer surface's mouse draws the lift; its keys (Tab, the arrows) draw the same face the TV does.
+    val lift = pointer && LocalCalmFocusByPointer.current
+    val onFace = focused && !lift
     val face = rememberFocusFace(onFace, shape, rest, RaviloTheme.colors.focusRing, grow)
     // The pointer's lift is drawn over the brush, as it always was: the play button's gradient sits between the rest fill and the lift.
-    val lifted by animateColorAsState(if (focused && pointer) CalmLifted else Color.Transparent, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmLift")
+    val lifted by animateColorAsState(if (focused && lift) CalmLifted else Color.Transparent, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmLift")
     val ink = rememberCalmInk(onFace)
     Box(
         modifier
             .then(face.modifier)
             .clip(shape)
-            .then(if (brush != null) Modifier.background(brush) else Modifier)
+            // DEB-11994 — the play button's gradient gives way to the face as the face comes in, so the theme's colour is not painted over.
+            .then(if (brush != null) Modifier.drawBehind { drawRect(brush, alpha = 1f - face.fraction()) } else Modifier)
             .background(lifted)
             .pointerInput(onClick) { detectTapGestures(onTap = { onClick() }) }
             .hoverToCall(onHover),
@@ -750,7 +764,7 @@ private fun CalmPlayButton(isPlaying: Boolean, buffering: Boolean, focused: Bool
         modifier.size(size).testTag(PLAYER_PLAY_TAG).semantics { contentDescription = desc },
         onClick, onHover, pointer = pointer, brush = if (pointer) Brush.linearGradient(listOf(accent, accentS)) else null,
     ) { ink ->
-        val glyphInk = if (pointer) Color.White else ink
+        val glyphInk = ink   // White at rest and under the mouse; the face's dark ink once a key has the face (DEB-11994)
         if (buffering) {
             val rotation by androidx.compose.animation.core.rememberInfiniteTransition(label = "calmBuf")
                 .animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "calmBufRot")
@@ -767,7 +781,7 @@ private fun CalmPlayButton(isPlaying: Boolean, buffering: Boolean, focused: Bool
 private fun CalmSkipButton(m: CalmMetrics, back: Boolean, focused: Boolean, onClick: () -> Unit, onHover: () -> Unit) {
     val desc = str(if (back) "player.skip_back_10" else "player.skip_forward_30")
     CalmFace(
-        focused, Color.Transparent, 1f, RoundedCornerShape(12.dp), Modifier.size(m.target + 6.dp).testTag(if (back) PLAYER_SKIP_BACK_TAG else PLAYER_SKIP_FWD_TAG).semantics { contentDescription = desc },
+        focused, Color.Transparent, RaviloMotion.CALM_FOCUS_SCALE, RoundedCornerShape(12.dp), Modifier.size(m.target + 6.dp).testTag(if (back) PLAYER_SKIP_BACK_TAG else PLAYER_SKIP_FWD_TAG).semantics { contentDescription = desc },
         onClick, onHover, pointer = true,
     ) { ink ->
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
