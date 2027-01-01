@@ -19,6 +19,16 @@ class SeekGlideTest {
     private fun up(dir: SeekDir) = g.holdEnd(dir, now)
     private fun target() = g.targetMs(now)
 
+    /** How far a key held [heldMs] has glided once released and settled: the ramp, minus the last 0.2 s of travel. */
+    private fun settled(heldMs: Long, duration: Long = dur) =
+        SeekGlideTuning().distanceMs(heldMs - SeekGlide.HOLD_MS - 200, duration)
+
+    /** How far it has glided while still held (or resting between a remote's pairs). */
+    private fun held(heldMs: Long, duration: Long = dur) = SeekGlideTuning().distanceMs(heldMs - SeekGlide.HOLD_MS, duration)
+
+    private fun assertNear(expected: Long, actual: Long?, tolerance: Long) =
+        assertTrue(actual != null && kotlin.math.abs(actual - expected) <= tolerance, "expected $expected ±$tolerance but was $actual")
+
     @Test fun nothingPending() {
         assertNull(target()); assertFalse(g.isPending); assertFalse(g.landingDue(now + 10_000)); assertEquals(0, g.glideSpeed(now))
     }
@@ -65,50 +75,103 @@ class SeekGlideTest {
         assertEquals(t0 + 800, g.landAtMs())
     }
 
-    @Test fun aOneSecondHoldGlidesSixHundredMsAtTwentyTimes() {
+    @Test fun aOneSecondHoldCoversAboutFiftyThreeSecondsAtFiftyTimes() {
         val t0 = now
         down(SeekDir.FORWARD)
         assertEquals(pos + 30_000, target())
         assertEquals(0, g.glideSpeed(now))
         at(t0 + 399); assertEquals(pos + 30_000, target()); assertEquals(0, g.glideSpeed(now))
-        at(t0 + 400); assertEquals(20, g.glideSpeed(now))
+        at(t0 + 400); assertEquals(30, g.glideSpeed(now))
         at(t0 + 1_000)
-        assertEquals(pos + 30_000 + 600 * 20, target())
+        assertEquals(50, g.glideSpeed(now))
+        assertNear(pos + 53_600, target(), 500)          // the tap's 30 s and about 23.6 s of glide
+        assertEquals(pos + 30_000 + held(1_000), target())
         assertNull(g.landAtMs())                        // nothing lands under a held key
         assertFalse(g.landingDue(now + 60_000))
         up(SeekDir.FORWARD)
-        assertEquals(0, g.glideSpeed(now + 151))
         assertEquals(t0 + 1_800, g.landAtMs())
-        assertEquals(pos + 42_000, target())
+        assertEquals(50, g.glideSpeed(now + 150))
+        assertEquals(0, g.glideSpeed(now + 151))
         at(t0 + 1_799); assertFalse(g.landingDue(now))
         at(t0 + 1_800); assertTrue(g.landingDue(now))
-        assertEquals(pos + 42_000, g.land(now))         // the glide stopped at the release
+        assertEquals(pos + 30_000 + settled(1_000), g.land(now))
     }
 
-    @Test fun aFiveSecondHoldReachesOneHundredEightyTimes() {
+    @Test fun theSpeedDoublesEveryEightHundredMsWithoutSteps() {
+        down(SeekDir.FORWARD)
+        val t0 = now
+        at(t0 + 400); assertEquals(30, g.glideSpeed(now))
+        at(t0 + 1_200); assertEquals(60, g.glideSpeed(now))
+        at(t0 + 2_000); assertEquals(120, g.glideSpeed(now))
+        at(t0 + 3_000); assertEquals(285, g.glideSpeed(now))
+        at(t0 + 1_600); assertEquals(84, g.glideSpeed(now))     // between two doublings, not held at 60
+    }
+
+    @Test fun releaseTakesBackTheLastTwoHundredMsOfTravel() {
         val t0 = now
         down(SeekDir.FORWARD)
         at(t0 + 2_000)
-        assertEquals(60, g.glideSpeed(now))
-        assertEquals(pos + 30_000 + 1_600 * 20, target())
-        at(t0 + 4_000)
-        assertEquals(180, g.glideSpeed(now))
-        assertEquals(pos + 30_000 + 1_600 * 20 + 2_000 * 60, target())
-        at(t0 + 5_000)
-        assertEquals(180, g.glideSpeed(now))
-        assertEquals(pos + 30_000 + 32_000 + 120_000 + 180_000, target())
+        val held = pos + 30_000 + held(2_000)
+        assertEquals(held, target())
         up(SeekDir.FORWARD)
-        at(t0 + 5_800)
-        assertTrue(g.landingDue(now))
-        assertEquals(pos + 362_000, g.land(now))
+        assertEquals(held, target())                    // a next pair may still continue the press
+        at(t0 + 2_000 + 151)
+        val settled = pos + 30_000 + settled(2_000)
+        assertEquals(settled, target())
+        assertNear(held - 22_000, settled, 1_000)         // 0.2 s at 100× to 120×
+        at(t0 + 2_800)
+        assertEquals(settled, g.land(now))
+    }
+
+    @Test fun okOnAReleasedGlideLandsWithTheTakeBack() {
+        val t0 = now
+        down(SeekDir.FORWARD)
+        at(t0 + 2_000); up(SeekDir.FORWARD)
+        assertEquals(pos + 30_000 + settled(2_000), g.land(now))
+    }
+
+    @Test fun aFourSecondHoldOnAFortyFourMinuteEpisodeReachesItsTopSpeed() {
+        val ep = 2_640_000L                              // top speed 2 640 s ÷ 5 s = 528×
+        g.holdStart(SeekDir.FORWARD, now, 0, ep)
+        at(now + 3_000); assertTrue(g.glideSpeed(now) < 528)
+        at(now + 1_000)
+        assertEquals(528, g.glideSpeed(now))
+        assertNear(758_000, g.targetMs(now), 10_000)     // the tap and about 12½ min
+        at(now + 1_000)
+        assertEquals(528, g.glideSpeed(now))             // and no higher
+    }
+
+    @Test fun aFiveSecondHoldOnATwoHourFilmReachesItsTopSpeedAndFourSecondsIsStillRamping() {
+        val t0 = now
+        down(SeekDir.FORWARD)
+        at(t0 + 4_000)
+        assertEquals(678, g.glideSpeed(now))             // the table's 680×
+        assertNear(pos + 30_000 + 13 * 60_000, target(), 60_000)
+        at(t0 + 5_000)
+        assertEquals(1_440, g.glideSpeed(now))           // 7 200 s ÷ 5 s
+        assertNear(pos + 30_000 + 31 * 60_000, target(), 90_000)
+    }
+
+    @Test fun aShortTitleKeepsTheTopSpeedFloorOfTwoHundredFortyTimes() {
+        g.holdStart(SeekDir.FORWARD, now, 0, 600_000)   // 120× by the divisor, so the floor wins
+        at(now + 9_000)
+        assertEquals(240, g.glideSpeed(now))
+    }
+
+    @Test fun theTuningIsOneConstantChange() {
+        val slow = SeekGlide(SeekGlideTuning(startSpeed = 15.0, doublingMs = 1_600L, topFloor = 100.0, takeBackMs = 0))
+        slow.holdStart(SeekDir.FORWARD, now, pos, dur)
+        assertEquals(15, slow.glideSpeed(now + 400))
+        assertEquals(30, slow.glideSpeed(now + 2_000))
+        assertEquals(1_440, slow.glideSpeed(now + 60_000))
     }
 
     @Test fun theSpeedsAreTheSameBackwards() {
         val t0 = now
         down(SeekDir.BACK)
-        at(t0 + 5_000)
-        assertEquals(pos - 10_000 - 332_000, target())
-        assertEquals(180, g.glideSpeed(now))
+        at(t0 + 3_000)
+        assertEquals(pos - 10_000 - held(3_000), target())
+        assertEquals(285, g.glideSpeed(now))
     }
 
     @Test fun aGlideBackToTheStartWaitsAtZero() {
@@ -156,9 +219,9 @@ class SeekGlideTest {
         }
         at(t - 110 + 20)
         val released = now - t0
-        assertEquals(pos + 30_000 + SeekGlide.glideDistanceMs(released), target())
-        assertTrue(target()!! > pos + 30_000 + 90_000)     // one step, then a glide: not a step per pair
-        assertEquals(60, g.glideSpeed(now))
+        assertEquals(pos + 30_000 + held(released), target())
+        assertTrue(target()!! > pos + 30_000 + 200_000)    // one step, then a glide: not a step per pair
+        assertTrue(g.glideSpeed(now) > 200)
         assertFalse(g.landingDue(now))
         assertEquals(now + 800, g.landAtMs())
         at(now + 800)
@@ -186,7 +249,7 @@ class SeekGlideTest {
         down(SeekDir.FORWARD)
         at(t0 + 1_000); up(SeekDir.FORWARD)
         at(t0 + 1_100)
-        assertEquals(20, g.glideSpeed(now))             // not over yet: the next pair may be on its way
+        assertEquals(50, g.glideSpeed(now))             // not over yet: the next pair may be on its way
         assertFalse(g.landingDue(now))
         at(t0 + 1_200)
         assertEquals(0, g.glideSpeed(now))
@@ -196,7 +259,7 @@ class SeekGlideTest {
         val t0 = now
         down(SeekDir.FORWARD)
         at(t0 + 2_000)
-        val reached = pos + 30_000 + 1_600 * 20
+        val reached = pos + 30_000 + held(2_000)
         assertEquals(reached, target())
         down(SeekDir.BACK)
         assertEquals(reached - 10_000, target())
@@ -213,18 +276,18 @@ class SeekGlideTest {
         val t0 = now
         down(SeekDir.FORWARD)
         at(t0 + 1_000); up(SeekDir.FORWARD)
-        val reached = pos + 30_000 + 600 * 20
+        val reached = pos + 30_000 + settled(1_000)
         at(t0 + 1_300); down(SeekDir.BACK)
         at(t0 + 1_300 + 1_400)
-        assertEquals(reached - 10_000 - 1_000 * 20, target())
-        assertEquals(20, g.glideSpeed(now))
+        assertEquals(reached - 10_000 - held(1_400), target())
+        assertEquals(71, g.glideSpeed(now))
     }
 
     @Test fun aTapRightAfterAGlideNudgesAndRestartsTheWait() {
         val t0 = now
         down(SeekDir.FORWARD)
         at(t0 + 1_000); up(SeekDir.FORWARD)
-        val reached = pos + 42_000
+        val reached = pos + 30_000 + settled(1_000)
         at(t0 + 1_600)
         tap(SeekDir.FORWARD)
         assertEquals(reached + 30_000, target())
@@ -238,16 +301,16 @@ class SeekGlideTest {
         down(SeekDir.FORWARD)
         at(t0 + 1_000); up(SeekDir.FORWARD)
         at(t0 + 1_500); down(SeekDir.FORWARD)           // 500 ms after the release: a new press, not the old one
-        assertEquals(pos + 42_000 + 30_000, target())
+        assertEquals(pos + 30_000 + settled(1_000) + 30_000, target())
         at(t0 + 1_500 + 1_000)
-        assertEquals(pos + 42_000 + 30_000 + 600 * 20, target())
+        assertEquals(pos + 30_000 + settled(1_000) + 30_000 + held(1_000), target())
     }
 
     @Test fun okLandsAtOnceWithoutWaitingAndMidGlide() {
         val t0 = now
         down(SeekDir.FORWARD)
         at(t0 + 2_000)
-        assertEquals(pos + 62_000, g.land(now))
+        assertEquals(pos + 30_000 + held(2_000), g.land(now))
         assertFalse(g.isPending)
         assertNull(target())
         assertEquals(0, g.glideSpeed(now))

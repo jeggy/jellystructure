@@ -1,7 +1,42 @@
 package dev.jellystructure.shared.tv
 
+import kotlin.math.ln
+import kotlin.math.log2
+import kotlin.math.pow
+
 /** Which way a seek moves. */
 enum class SeekDir { BACK, FORWARD }
+
+/**
+ * DEB-11787 (FR-1) — the five values of a glide, in one place so a QA tuning is a constant change. A glide starts at [startSpeed]× real
+ * time when the press becomes a hold, doubles every [doublingMs] without steps, and stops rising at the top speed
+ * `max(topFloor, runtime ÷ topDivisorMs)`: at top speed the whole title passes in [topDivisorMs]. On release the target takes back the
+ * last [takeBackMs] of travel.
+ */
+data class SeekGlideTuning(
+    val startSpeed: Double = 30.0,
+    val doublingMs: Long = 800L,
+    val topFloor: Double = 240.0,
+    val topDivisorMs: Long = 5_000L,
+    val takeBackMs: Long = 200L,
+) {
+    fun topSpeed(durationMs: Long): Double = maxOf(topFloor, durationMs.coerceAtLeast(0L).toDouble() / topDivisorMs)
+
+    /** The speed [glideMs] into a glide (0 = the moment the press became a hold). */
+    fun speedAt(glideMs: Long, durationMs: Long): Double =
+        minOf(startSpeed * 2.0.pow(glideMs.coerceAtLeast(0L).toDouble() / doublingMs), topSpeed(durationMs))
+
+    /** How far a glide has travelled [glideMs] after it began: the exponential ramp, then the top speed. */
+    fun distanceMs(glideMs: Long, durationMs: Long): Long {
+        if (glideMs <= 0L) return 0L
+        val top = topSpeed(durationMs)
+        val rampMs = if (top <= startSpeed) 0.0 else doublingMs * log2(top / startSpeed)
+        val t = glideMs.toDouble()
+        val ramp = minOf(t, rampMs)
+        val rampDistance = startSpeed * doublingMs / ln(2.0) * (2.0.pow(ramp / doublingMs) - 1.0)
+        return (rampDistance + top * (t - ramp)).toLong()
+    }
+}
 
 /**
  * DEB-11787 (FR-1) — the one seek model: a tap jumps, a hold glides. It holds the pending target and says when it lands; it knows no
@@ -10,14 +45,14 @@ enum class SeekDir { BACK, FORWARD }
  *
  * - [tap]: one step ([TAP_BACK_MS] / [TAP_FWD_MS]) — a −10 s / +30 s button, a double-tap. Taps add up and land [LAND_MS] after the last.
  * - [holdStart] / [holdEnd]: a key going down and up. Down is a tap step at once; still down [HOLD_MS] later it glides
- *   ([glideSpeed]) and lands [LAND_MS] after the release. The client never sends key repeats (Android `repeatCount > 0`, a desktop
+ *   ([glideSpeed], [SeekGlideTuning]) and lands [LAND_MS] after the release; the release takes back the last 0.2 s of travel. The client never sends key repeats (Android `repeatCount > 0`, a desktop
  *   key-pressed with no release between, Tizen `KeyboardEvent.repeat`).
  * - A press of the same key within [CONTINUE_MS] of its release continues the press (an IR remote sends a hold as down/up pairs). Until
- *   the next press arrives, the target rests at the release; nothing is ever taken back.
+ *   the next press arrives, the target rests at the release, and the take-back waits until no press has come.
  * - The other direction during a glide ends it and is a tap from the target it reached.
  * - [land] is OK / Play (lands at once), [cancel] is Back; [landingDue] is the timer's landing.
  */
-class SeekGlide {
+class SeekGlide(private val tuning: SeekGlideTuning = SeekGlideTuning()) {
     private var pending = false
     private var base = 0L               // the target before the running press's glide, after every tap so far
     private var durationMs = 0L
@@ -60,20 +95,28 @@ class SeekGlide {
     }
 
     /** The target now, or null with nothing pending. Clamped to 0 and the duration; a glide that reaches a bound waits there. */
-    fun targetMs(nowMs: Long): Long? {
+    fun targetMs(nowMs: Long): Long? = target(nowMs, final = false)
+
+    /**
+     * [final] is a release that no next press will continue: the take-back applies. Between a remote's down/up pairs it does not, or the
+     * target would step back and forth on every pair.
+     */
+    private fun target(nowMs: Long, final: Boolean): Long? {
         if (!pending) return null
         val dir = pressDir ?: return base
         // While the key is up the glide rests at the release: a remote's next down/up pair continues it from there.
-        val held = (if (down) nowMs else releasedAtMs) - pressStartMs
-        val d = glideDistanceMs(held)
+        var glideMs = (if (down) nowMs else releasedAtMs) - pressStartMs - HOLD_MS
+        if (!down && (final || nowMs - releasedAtMs > CONTINUE_MS)) glideMs -= tuning.takeBackMs
+        val d = tuning.distanceMs(glideMs, durationMs)
         return (if (dir == SeekDir.FORWARD) base + d else base - d).coerceIn(0L, durationMs.coerceAtLeast(0L))
     }
 
-    /** 20, 60 or 180 while a glide runs (a release is not a stop until [CONTINUE_MS] has passed without a press), else 0. */
+    /** The speed of a running glide in × real time (30 rising to the top speed), or 0 when none runs (a release is not a stop until [CONTINUE_MS] has passed without a press). */
     fun glideSpeed(nowMs: Long): Int {
         if (!pending || pressDir == null) return 0
         if (!down && nowMs - releasedAtMs > CONTINUE_MS) return 0
-        return speedAt(((if (down) nowMs else releasedAtMs) - pressStartMs))
+        val glideMs = (if (down) nowMs else releasedAtMs) - pressStartMs - HOLD_MS
+        return if (glideMs < 0L) 0 else tuning.speedAt(glideMs, durationMs).toInt()
     }
 
     /** When the pending seek lands by itself, or null while a key is held or nothing is pending. */
@@ -84,7 +127,7 @@ class SeekGlide {
 
     /** Lands at once (OK, Play/Pause, or the timer): the target to seek to, and nothing is pending afterwards. Null with nothing pending. */
     fun land(nowMs: Long): Long? {
-        val t = targetMs(nowMs)
+        val t = target(nowMs, final = true)
         reset()
         return t
     }
@@ -104,7 +147,7 @@ class SeekGlide {
 
     /** Ends the running press's glide where it stands; the key that was held is no longer a press. */
     private fun freeze(nowMs: Long) {
-        base = targetMs(nowMs) ?: base
+        base = target(nowMs, final = true) ?: base
         pressDir = null; down = false
     }
 
@@ -123,20 +166,5 @@ class SeekGlide {
         const val LAND_MS = 800L
         const val HOLD_MS = 400L
         const val CONTINUE_MS = 150L
-        private const val STEP2_MS = 2_000L
-        private const val STEP3_MS = 4_000L
-
-        /** How far a key held for [heldMs] has glided: 20× from 0.4 s, 60× from 2 s, 180× from 4 s. */
-        fun glideDistanceMs(heldMs: Long): Long =
-            (minOf(heldMs, STEP2_MS) - HOLD_MS).coerceAtLeast(0L) * 20 +
-                (minOf(heldMs, STEP3_MS) - STEP2_MS).coerceAtLeast(0L) * 60 +
-                (heldMs - STEP3_MS).coerceAtLeast(0L) * 180
-
-        private fun speedAt(heldMs: Long): Int = when {
-            heldMs >= STEP3_MS -> 180
-            heldMs >= STEP2_MS -> 60
-            heldMs >= HOLD_MS -> 20
-            else -> 0
-        }
     }
 }
