@@ -195,6 +195,8 @@ fun Tile(
     growOriginX: Float = 0.5f,
     /** DEB-10870 (FR-24) — the title's size where it is not the layout's own (the grid's 13 sp, 26 stage px). */
     titleSp: androidx.compose.ui.unit.TextUnit? = null,
+    /** DEB-11809 (DEB-11329 FR-7) — the space between the poster's resting foot and its title. A poster grown 1.10 about its centre reaches past its foot, so a grid of posters asks for more than the row's 8 dp. */
+    titleGap: Dp = 8.dp,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -330,7 +332,7 @@ fun Tile(
         // R240 (FR-R240-3) — the mockup's `.jopen .label,.sub{display:none}`: the panel beside this
         // tile already states the title, so the caption underneath it would just repeat it.
         if (!open) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(titleGap))
             if (scrollLongTitle) {
                 ScrollOnceTitle(
                     text = title,

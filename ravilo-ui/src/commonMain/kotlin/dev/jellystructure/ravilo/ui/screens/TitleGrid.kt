@@ -45,6 +45,8 @@ import androidx.compose.ui.zIndex
 import dev.jellystructure.ravilo.ui.components.CastCircle
 import dev.jellystructure.ravilo.ui.components.Tile
 import dev.jellystructure.ravilo.ui.components.posterTileSize
+import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
+import dev.jellystructure.ravilo.ui.focus.PICTURE_EDGE_WIDTH
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.focus.tryRequestFocus
 import dev.jellystructure.ravilo.ui.isWebPlatform
@@ -186,6 +188,13 @@ private fun GridFace(
 internal fun titleGridTileWidth(): Dp =
     if (titlePageIsTenFoot(LocalLayoutFamily.current, isWebPlatform)) TITLE_GRID_TILE_DP.dp else posterTileSize().width + 4.dp
 
+/**
+ * DEB-11809 (DEB-11329 FR-7) — the space a poster grid leaves between a poster's resting foot and its title on the TV. FR-7 grows the poster
+ * [GROW_PICTURE] about its vertical centre, which lowers its foot by half the growth, and draws a [PICTURE_EDGE_WIDTH] line: the title starts below both, so
+ * a focused poster never covers the top of its own label. Never less than the row's own 8 dp.
+ */
+internal fun posterTitleGap(posterHeight: Dp): Dp = maxOf(8.dp, posterHeight * ((GROW_PICTURE - 1f) / 2f) + PICTURE_EDGE_WIDTH)
+
 /** FR-24 — *More Like This*: a poster with its title under it at 26 stage px, cut with an ellipsis. */
 @Composable
 internal fun RelatedGrid(
@@ -200,6 +209,7 @@ internal fun RelatedGrid(
     val fallbackSize = posterTileSize()
     TitleGrid(
         count = related.size, requesters = related.map { requesters.getValue(it.id) }, tileWidth = titleGridTileWidth(), onUp = onUp, window = window,
+        drawsFace = !tenFoot,
         cellTag = { TitleTabsTags.related(related[it].id) },
     ) { cell ->
         val card = related[cell.index]
@@ -207,7 +217,9 @@ internal fun RelatedGrid(
         Tile(
             title = card.title, posterUrl = card.posterUrl, watched = card.watched, upcomingLabel = card.upcomingEpisode,
             upcomingAirUtc = card.upcomingAirUtc, qualityBadge = card.qualityBadge, focusRequester = requesters[card.id],
-            posterSize = poster, titleSp = 13.sp, onFace = true,
+            posterSize = poster, titleSp = 13.sp, onFace = !tenFoot,
+            growOriginX = gridGrowthOriginX(cell.column, cell.columns),
+            titleGap = if (tenFoot) posterTitleGap(poster.height) else 8.dp,
             onFocused = { onFocused(card) }, onSelect = { onSelect(card) },
         )
     }
