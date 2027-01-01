@@ -34,7 +34,8 @@ Task: DEB-11800
 - **Amends:** DEB-11501 FR-7's tab order, here in FR-4, since that is the latest text to state it. DEB-4032's *Not in
   this spec: a collection page in Ravilo* still holds: this tab shows a collection's titles on its members' pages and
   adds no page of its own.
-- **A design round** (Rannvá) draws the tab before any of it is built: FR-5 names what it settles.
+- **A design round** (Rannvá, DEB-11803, `design/incoming/2027-01-02-title-collection-tab/`) drew the tab. The owner
+  picked from its pictures on 2027-01-01 (bundle `855a2208`), and FR-3, FR-4, FR-5 and FR-7 carry the picks.
 - **Constitution:** no change. A viewer never reads the word *Jellyfin* (DEB-4032 FR-9).
 
 ## What is true today (read from the code, 2027-01-01)
@@ -100,8 +101,14 @@ So the tab is **never** in the order titles were added, which is the order of mo
 server sends. An acceptance test pins it (Acceptance 1): the most recently added member still appears in its release
 place.
 
-*To be confirmed by the round (FR-5):* the opened title is drawn in its place in that order and marked as the one being
-viewed. It is still a focus stop, and OK on it takes focus back to the primary button.
+**The opened title is drawn in its place in that order, marked *This title*** (owner, decision `7fbab07c`,
+*In its place, marked This title*, 2027-01-01, from round DEB-11803). So a trilogy reads 1 ✓ · 2 (*This title*) · 3.
+- The mark is a word under the tile's title, in the round's A1: uppercase, Bold, in the page's `text` ink. It is 22 px on
+  the TV stage, 13 sp on the phone and 12 px on the computer (`ink-soft` there). Nothing on the poster changes. It is
+  never a plate on the poster, which collides with NEW, the episode badge and the ✓. It is never a dimmed poster, which
+  reads as watched (R142). It is never an outline, which reads as focus.
+- It is still a focus stop, with FR-7's focus look, and OK on it takes focus back to the primary button.
+- In two collections it carries the mark in both, each in its own release place.
 
 ### FR-4 — The tab and its order
 
@@ -111,37 +118,48 @@ viewed. It is still a focus stop, and OK on it takes focus back to the primary b
   - `detail.collections`: en *Collections*, da *Samlinger*, fo *Søvn*.
 
   The da and fo words are drafts, and a native reader checks them before release.
-- **Lean, to be confirmed by the round:** directly after *Details*. A series: **Episodes · Details · Collection · Extras
-  · Cast & Crew · More Like This**. A film, music video or home video: **Details · Collection · Extras · Cast & Crew ·
-  More Like This**. Other titles of the same story are the nearest thing to *what next*, so they stand before bonus
-  material and the people. This amends DEB-11501 FR-7's order.
+- **Just before *More Like This*** (owner, decision `14015c1d`, *Just before More Like This*, 2027-01-01, from round
+  DEB-11803; the round and the investigator had recommended *after Details*). The two grids of titles sit together:
+  - a series: **Episodes · Details · Extras · Cast & Crew · Collection · More Like This**;
+  - a film, music video or home video: **Details · Extras · Cast & Crew · Collection · More Like This**;
+  - the Samsung app, until its Extras tab ships: **Episodes · Details · Cast & Crew · Collection · More Like This**, and the
+    same without *Episodes* on a film.
+
+  A tab with nothing in it is still not drawn, and the row closes up. This amends DEB-11501 FR-7's order. *Accepted cost,
+  shown beside the pictures:* on a film with extras the tab is three Rights from *Details* (four on a series), and on the
+  phone's tab row it can push *More Like This* past the edge. The row already scrolls sideways (tabs spec FR-18 item 4).
+  *On a series with two or more seasons, the TV's first tab reads Season 2 ▾ (tabs spec FR-27), not Episodes.*
 - It is one more `TitleTab` value in `ravilo-ui` and one more `DetailTab` in `ravilo-screen`. A series still opens on
   *Episodes*, and a film still opens on *Details*.
 - Everything FR-5, FR-6 and FR-25 of the tabs spec say of a tab holds for it: its ink and bar when open, Down from a
   button to the open tab, Left and Right along the row, the 220 ms move, and the return to the same tab with focus on
   the same item after a title it opened.
 
-### FR-5 — The tab's content (the design round settles it)
+### FR-5 — The tab's content
 
-- **Each member is a poster tile, the same tile as *More Like This*** (tabs spec FR-24): the poster with the title under
-  it, the house's watched ✓ and progress bar, a focused tile growing from its edge nearest the gutter.
+The reference is round DEB-11803: `design/incoming/2027-01-02-title-collection-tab/` (`REPORT.md`, commit `60af63cf0`).
+Its frames `*-q1-b-*`, `*-q2-a-*`, `*-q3-a-*`, `*-q4-*` and `*-names-b-two-lines` draw what the owner picked.
+
+- **Each member is a poster tile, the *More Like This* tile** (tabs spec FR-24). It has the poster with the title under
+  it, the house's watched ✓ and progress bar, and the focus look of one-focus-look FR-7 (a 1.10 growth and the
+  theme-coloured line, with no white face). The poster keeps enough room under it that, grown, it never covers its title
+  (DEB-11809, the restore of FR-7 on *More Like This*). A focused tile grows from its edge nearest the gutter.
+- **The title takes up to two lines on this tab** (owner, decision `a36332e7`, *Two lines on the Collection tab*,
+  2027-01-01). Members of one collection often share their first words, and one line cut exactly the part that differs
+  (*Harbour Lights: U…*). A longer title is cut with an ellipsis at the end of its second line. Every row is as tall as a
+  two-line row, so the grid stays even: 34 stage px more per row on the TV. *More Like This* keeps one line.
 - **The layout is FR-24's grid that runs downwards**: six across on the TV and the Samsung app, as many as the column
   holds on Ravilo Web and the desktop, three across on the phone. Down from the tab enters on the first tile. Up from
   the first row returns to the tab. Nothing wraps, and Down never skips a row.
-- **One collection:** its name is a heading above the grid, because the tab's word does not say which collection it is.
+- **The heading is the collection's name alone**, with no count (owner, decision `f1a29590`, *The name alone*,
+  2027-01-01). It is in the page's `text` ink. One collection has one heading above the grid, because the tab's word
+  does not say which collection it is.
 - **More than one collection:** one section per collection in FR-2's order, each headed by its name. A heading travels
   with its row on the TV (DEB-11501 FR-7): when focus enters a section, the window scrolls so that its heading is at the
-  top.
+  top. On the phone the heading of the section in view sits right under the stuck tab row.
 - **OK or a tap on a member** opens that title's page, as on *More Like This*. Back returns to this tab, focus on that
-  tile (tabs spec FR-6).
-- **The round draws and settles:**
-  1. where the tab stands in the row (FR-4's lean, against *just before More Like This*, next to the other grid of
-     titles);
-  2. whether the opened title is in the grid and how it is marked (FR-3's lean), against leaving it out;
-  3. the heading: the name alone, or the name with the count (*{name} · 5 titles*);
-  4. two collections on one page, on the TV and the phone.
-
-  The owner picks each from the round's pictures, shown inline (house rule, DEB-2254). The build follows the pick.
+  tile (tabs spec FR-6). OK on the *This title* tile is FR-3's.
+- **The computer:** a poster has no hover look today (`Tile` has no `moveFocusOnHover`), and this tab adds none.
 
 ### FR-6 — The Samsung app
 
@@ -151,8 +169,13 @@ no flex `gap`), headings as block elements, focus walked by index. Its CSS is ad
 ### FR-7 — Names for a screen reader
 
 The tab speaks its word and *selected* when open (tabs spec FR-17). A heading is read as a heading. A tile speaks as a
-*More Like This* tile does. The opened title's tile, if the round keeps it, adds the state word the round names (en
-draft *This title*), under a new key `detail.collection_this_title`.
+*More Like This* tile does. The opened title's tile adds its state word: *"Harbour Lights: Undertow, This title, 40
+percent watched"*. The reading order is the tab, then each heading (level 3) followed by its tiles, left to right and
+row by row.
+
+New key `detail.collection_this_title`: en *This title*, da *Denne titel*, fo *Hetta heitið*. The da and fo texts are
+drafts, and a native reader checks them before release. The round's count keys (`detail.collection_count`,
+`…_count_a11y`) are not added.
 
 ## Acceptance
 
@@ -165,19 +188,24 @@ draft *This title*), under a new key `detail.collection_this_title`.
 2. **Wire.** An older app's decode of the new detail succeeds. An app decoding an older server's detail gets an empty
    list and draws no tab. The wire-baseline test differs by the one field only.
 3. **Tabs** (`ravilo-ui` common tests, `ScreenDetailTabsTest`). `titleTabs` draws *Collection* only when `collections`
-   is not empty, says *Collections* with two, and puts it where the round settles. The same holds on Samsung.
+   is not empty, says *Collections* with two, and puts it directly before *More Like This* (last when there is no
+   *More Like This*). The same holds on Samsung.
 4. **Focus** (the tabs spec's FR-15 walk, extended). Primary → Down → the open tab → Right to *Collection* → Down → the
-   first tile → OK opens that title → Back → the same tile on the same tab.
-5. **On a device (QA queue).** On prod after the deploy, a film that is in a collection shows the tab on a TV, a phone
+   first tile → OK opens that title → Back → the same tile on the same tab. OK on the *This title* tile lands on the
+   primary button.
+5. **The tile.** On this tab a title that needs two lines takes two, and every row is as tall as a two-line row. On
+   *More Like This* it still takes one line. The opened title carries *This title* under its name, and no other tile
+   does.
+6. **On a device (QA queue).** On prod after the deploy, a film that is in a collection shows the tab on a TV, a phone
    and the lab Samsung, with every member the viewer may see. A film in none shows no tab. A collection made in the
    admin reaches the tab within 5 minutes without an app restart beyond reopening the page.
-6. **No title in the repository.** Tests and fixtures use stand-in names (*Collection A*, *Film One*).
+7. **No title in the repository.** Tests and fixtures use stand-in names (*Collection A*, *Film One*).
 
 ## Build order
 
-For one engineer, each `blocked` by the one before. The design round runs alongside slice 1.
+For one engineer, each `blocked` by the one before.
 
 1. **Backend: the detail carries its collections** (FR-1 to FR-3). No viewer sees a change: no app reads the field yet.
-2. **Compose apps: the tab** (FR-4, FR-5, FR-7), on the TV, Ravilo Web, the desktop and the phone. Blocked by slice 1
-   and by the owner's pick on the round.
+2. **Compose apps: the tab** (FR-3's mark, FR-4, FR-5, FR-7), on the TV, Ravilo Web, the desktop and the phone. Blocked
+   by slice 1 and by DEB-11809, which brings the same poster grid to FR-7's focus look.
 3. **The Samsung app: the tab** (FR-6). Blocked by slice 2.
