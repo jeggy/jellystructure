@@ -548,3 +548,94 @@ must undo them. Never name an album in the report.
    - Then press *Undo*, and the count is back.
 
 **Build.** One piece, backend and admin. No migration, and only the one additive admin field.
+
+## Amendment (2027-01-01) — an album with no match carries nothing a match filled; the scan drops what is left (DEB-11786)
+
+Reported by the same install outside the household, after the FR-276-B1 build (`602e68d02`). Routed by Tróndur. The
+owner offered two fixes, the scan healing the album or *Clear match* staying on it; this takes the first. No owner card.
+
+**What goes wrong.** An album cleared **before** `602e68d02` is unmatched and locked, but still holds everything the old
+match filled: the type and *Compilation*, the first-release date, MusicBrainz's credit, the genre votes, the URLs and
+the Discogs id. FR-276-B1 point 5 healed its year, title, album artists and genres, and nothing heals the rest. The
+causes, against `main` `0825981ac`:
+
+- **The shown artist is the old match's.** DEB-10996's artist view (`MusicArtistIdentity`, `one-person-is-one-artist`
+  FR-2) credits an album from its `mbArtists` whenever they are present, whatever its match state. It credits a song
+  from the song's `mbArtists` in the same way. So the album page, its tile and the artist pages name the wrong match's
+  artist, and an `mb-` artist for that person stays in the library.
+- **That is what raises *Check*.** FR-283's folder flag compares the artist folder with the album's artists as that view
+  reads them (DEB-11714). The stale credit disagrees with the folder, so the flag stays up. FR-283 does not read
+  `mbArtists` itself.
+- **Clear match leaves the songs' side behind, even after the fix.** `MusicMatchService.clear` empties each song's
+  recording ids, but not what the release said of the song (`mbTitle`, `mbLengthMs`, `mbArtists`). The view above reads
+  a song's `mbArtists`, and when Jellyfin names one artist that every song also leads with, it credits the album from
+  its songs. So the album would go on naming the old artist even with its own credit gone.
+- **The menu cannot reach it.** *Clear match* shows only on a matched album (`MusicAlbum.kt:160`).
+
+**What else fills these fields.** Only a match does. On an album, the type, the date, the credit, the votes and the URLs
+are written in one place: the match store, which sets the album `matched` in the same write. A match from the ids in the
+files (`matchSource` `tags`) goes through the same write. The Discogs id is read only for a `releaseMbid`. A *needs you*
+album keeps its candidates in `candidates`, not in these fields. The *Not on MusicBrainz* mark sets its own two fields
+and nothing else. No run un-matches a matched album (the run re-reads it from its own ids). The scan never writes them,
+and neither does phase 284's tag write-back. On a song, `mbTitle`, `mbLengthMs` and `mbArtists` are written only from
+the matched release; a recording chosen by hand (FR-276-5) sets the recording id alone. **So an album that is not
+`matched` and holds any of these fields holds them from an old match,** and dropping them loses nothing.
+
+**FR-276-B3 — an album with no match carries nothing a match filled.**
+
+1. **The rule.** An album whose match state is anything but *matched* (unmatched, *needs you*, or marked *Not on
+   MusicBrainz*), locked or not, holds none of FR-276-B1 point 1's fields. Its songs hold no `mbTitle`, `mbLengthMs` or
+   `mbArtists`.
+2. **The scan applies it.** Every music scan drops any of those fields it finds on such an album and its songs. Point 3
+   of FR-276-B1 still holds: `genresOverride` and the cover stay. The year, title, album artists and genres are
+   untouched by this point; the scan already takes them from Jellyfin (FR-276-B1 point 5). An album that holds none of
+   the fields is not written.
+3. ***Clear match* applies it too.** Besides what FR-276-B1 point 1 lists, *Clear match* empties its songs' `mbTitle`,
+   `mbLengthMs` and `mbArtists`, the album page's and the bulk bar's alike.
+4. **`album.nfo`.** When the scan drops fields from an album, it rewrites our own `album.nfo` exactly as FR-276-B1 point
+   4 does: only a file that is still the one jellystructure last wrote, and never a drifted one. This matters on an
+   install whose admin did not fix the file by hand: our old file still carries the old match's MusicBrainz id, type,
+   compilation flag and credit, and Jellyfin would read them back.
+5. **What follows, without its own code.**
+   - The album's artists are read from the files again (the artist view's rule for an album without a credit), so the
+     page, tiles and artist pages name the files' artist.
+   - The *Check* chip goes when the files' artist agrees with the artist folder. A *Check* the files themselves cause
+     stays, as it should.
+   - The `mb-` artist the old credit made is no longer credited on anything. The next sync marks it missing
+     (`one-person-is-one-artist` FR-8.2).
+   - *Compilation* and the type leave the page and the Library's *Album type* filter.
+6. **A matched album is untouched,** locked or not. A locked, matched album keeps every field (FR-284-4).
+7. **No history line.** The scan writes none today, and this adds none: the fields were already meant to be gone.
+8. **Not in this amendment:** keeping *Clear match* on an unmatched album (the owner's second option). After points 2 and
+   3 there is nothing left for it to clear. The admin of a stuck album runs a scan, or waits for the next one.
+9. **Wire.** None. No migration: the fields live in the album's and the songs' JSON.
+
+**Tests** (`linuxX64Test`, `dev.jellystructure.music`). Synthetic titles and artists only.
+
+1. `MusicIngestTest`, the heal:
+   - an unmatched, locked album holding `primaryType`, `secondaryTypes=[Compilation]`, a first-release date, an
+     `mbArtists` credit to an artist the files do not name, `mbGenres`, `urls` and a Discogs id holds none of them after
+     a scan;
+   - its songs lose `mbTitle`, `mbLengthMs` and `mbArtists`;
+   - `genresOverride` and `coverSource` stay;
+   - the same for an unlocked *needs you* album, and for one marked *Not on MusicBrainz* (the mark stays);
+   - a locked, **matched** album and an unlocked matched one keep every field, and so do their songs.
+2. `MusicArtistIdentityTest` and `MusicFlagsTest`: after that scan, the artist view credits the album to the files'
+   artist, and an album in a folder named for that artist raises no folder flag. Before the scan it raised one.
+3. `MusicMatchTest`: *Clear match* empties the songs' `mbTitle`, `mbLengthMs` and `mbArtists`.
+4. `album.nfo`: a healed album's NFO, still ours, is rewritten without `musicbrainzalbumid`, `releasetype`,
+   `compilation` or the old credit. A drifted one is left byte for byte, and so is an album the scan did not heal.
+
+**Acceptance** (QA; a local backend in a container and a browser; no device, no prod write). Never name an album in the
+report. No album on prod is known to be stuck this way, and making one means writing the store by hand, so QA does it on
+a local backend against a test library:
+
+1. On one album, take a wrong match with *Find match…*. Then, in the store (not with *Clear match*), set the album
+   unmatched and locked and leave the match's fields in place, as a pre-fix *Clear match* did.
+2. Confirm the page shows the wrong artist and the type, and the tile its *check* chip if the folder names the right
+   artist.
+3. Run a music scan. The type and *Compilation* are gone. The artist is the files' artist. The *check* chip is gone
+   unless the files themselves disagree with the folder.
+4. After the deploy, the reporting install confirms its stuck albums on its next scan. QA does not touch prod for this.
+
+**Build.** One small backend piece. No admin change, no migration, no wire change.
