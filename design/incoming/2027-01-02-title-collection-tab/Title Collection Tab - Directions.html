@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A title in a collection — directions</title>
+<!-- The directions doc: what is fixed → the four questions, each with its options → the states the
+     recommended set holds → a finding → new strings. Pictures are the round's own PNGs (png/);
+     REPORT.md has every number. Canvas rule: dark ink on the light backdrop. -->
+<style>
+  body { margin: 0; background: #eceef2; color: #12141b; font-family: 'Sora', system-ui, sans-serif; line-height: 1.55; }
+  main { max-width: 1240px; margin: 0 auto; padding: 40px 28px 80px; }
+  h1 { font-family: 'Space Grotesk', sans-serif; font-size: 34px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-family: 'Space Grotesk', sans-serif; font-size: 22px; margin: 40px 0 10px; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p, li { color: #262a35; font-size: 15px; }
+  .rec { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: #12141b; color: #fff; padding: 2px 8px; border-radius: 6px; margin-left: 8px; vertical-align: middle; }
+  .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 18px; }
+  .g.ph { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  figure { margin: 0; }
+  figure img { width: 100%; display: block; border-radius: 8px; box-shadow: 0 1px 0 rgba(0,0,0,.08), 0 6px 18px rgba(0,0,0,.12); }
+  figcaption { font-size: 13px; color: #262a35; margin-top: 6px; }
+  table { border-collapse: collapse; font-size: 14px; width: 100%; }
+  td, th { border-bottom: 1px solid #c9ccd6; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #262a35; }
+</style>
+</head>
+<body>
+<main>
+<h1>A title in a collection</h1>
+<p>The Collection tab on a film's and a series' page. Stand-ins: <i>Harbour Lights Trilogy</i>, <i>Rainy Sunday Films</i>, <i>Saltwind and Friends</i> — all invented, posters generated.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li>Each member is the More Like This tile (278 stage px, a 258 × 387 poster, the title at 26 px), six across on the TV and Samsung, as many as fit on the computer, three across on the phone.</li>
+  <li>TV focus on a poster is a picture's: it grows 1.10 and takes one 3 dp line in <code>focusRing</code>; the title rests.</li>
+  <li>Down from the tab enters the first tile; Down never skips a row; Up from the first row returns to the tab.</li>
+  <li>The word is <i>Collection</i> with one, <i>Collections</i> with more. A viewer never reads <i>Jellyfin</i>.</li>
+</ul>
+
+<h2>1 · Where the tab stands</h2>
+<h3>A · directly after Details <span class="rec">recommended</span></h3>
+<div class="g">
+  <figure><img src="png/title-collection-tv-q1-a-film-opened.png" alt=""><figcaption>Film, opened: Play focused, Details open</figcaption></figure>
+  <figure><img src="png/title-collection-tv-q1-a-series-tab.png" alt=""><figcaption>Series: the tab focused</figcaption></figure>
+</div>
+<h3>B · just before More Like This</h3>
+<div class="g">
+  <figure><img src="png/title-collection-tv-q1-b-film-opened.png" alt=""><figcaption>Film, opened</figcaption></figure>
+  <figure><img src="png/title-collection-tv-q1-b-series-tab.png" alt=""><figcaption>Series: four Rights from Season 2 ▾</figcaption></figure>
+</div>
+
+<h2>2 · The opened title in its own collection</h2>
+<h3>A · in its place, marked <i>This title</i> under its name <span class="rec">recommended</span></h3>
+<div class="g">
+  <figure><img src="png/title-collection-tv-q2-a-next-to-it.png" alt=""><figcaption>TV, focus on the tile next to it</figcaption></figure>
+  <figure><img src="png/title-collection-tv-q2-marks-sheet.png" alt=""><figcaption>Four ways to mark it: a word (chosen), a plate, a dim, an outline</figcaption></figure>
+</div>
+<h3>B · left out</h3>
+<div class="g">
+  <figure><img src="png/title-collection-tv-q2-b-left-out.png" alt=""><figcaption>TV: a trilogy drawn as two</figcaption></figure>
+</div>
+
+<h2>3 · The heading</h2>
+<h3>A · the name alone <span class="rec">recommended</span></h3>
+<div class="g"><figure><img src="png/title-collection-tv-q3-a-first-tile.png" alt=""><figcaption>Focus on the first tile</figcaption></figure></div>
+<h3>B · the name and a count</h3>
+<div class="g"><figure><img src="png/title-collection-tv-q3-b-first-tile.png" alt=""><figcaption>Harbour Lights Trilogy · 3 titles</figcaption></figure></div>
+
+<h2>4 · Two collections on one page</h2>
+<div class="g">
+  <figure><img src="png/title-collection-tv-q4-01-tab.png" alt=""><figcaption>The Collections tab focused</figcaption></figure>
+  <figure><img src="png/title-collection-tv-q4-02-second-section.png" alt=""><figcaption>Focus in the second section; its heading at the window's top</figcaption></figure>
+</div>
+<div class="g ph">
+  <figure><img src="png/title-collection-phone-aurora-q4-two-second-heading.png" alt=""><figcaption>Phone, aurora</figcaption></figure>
+  <figure><img src="png/title-collection-phone-daylight-q4-two-second-heading.png" alt=""><figcaption>Phone, daylight</figcaption></figure>
+</div>
+
+<h2>The recommended set, every surface</h2>
+<div class="g">
+  <figure><img src="png/title-collection-tv-long-01-third-row.png" alt=""><figcaption>Fourteen members, focus on the third row</figcaption></figure>
+  <figure><img src="png/title-collection-tv-da-01-tab-row.png" alt=""><figcaption>Danish: Samlinger</figcaption></figure>
+  <figure><img src="png/title-collection-tv-noir-01-first-tile.png" alt=""><figcaption>Noir</figcaption></figure>
+  <figure><img src="png/title-collection-samsung-01-one-collection.png" alt=""><figcaption>Samsung: inline-block rows, the whole tile grows</figcaption></figure>
+  <figure><img src="png/title-collection-desk-01-pointer-on-tile.png" alt=""><figcaption>Computer: the pointer on a tile (no hover look ships)</figcaption></figure>
+</div>
+<div class="g ph">
+  <figure><img src="png/title-collection-phone-aurora-q3-a-one-collection.png" alt=""><figcaption>Phone, aurora</figcaption></figure>
+  <figure><img src="png/title-collection-phone-daylight-q3-a-one-collection.png" alt=""><figcaption>Phone, daylight</figcaption></figure>
+</div>
+
+<h2>A finding: the shipped one line cuts the words that differ</h2>
+<div class="g">
+  <figure><img src="png/title-collection-tv-names-b-two-lines.png" alt=""><figcaption>TV, the title on two lines</figcaption></figure>
+</div>
+<div class="g ph"><figure><img src="png/title-collection-phone-aurora-names-b-two-lines.png" alt=""><figcaption>Phone, two lines</figcaption></figure></div>
+
+<h2>New strings</h2>
+<table>
+  <tr><th>Key</th><th>en</th><th>da (draft)</th><th>fo (draft)</th></tr>
+  <tr><td>detail.collection</td><td>Collection</td><td>Samling</td><td>Savn</td></tr>
+  <tr><td>detail.collections</td><td>Collections</td><td>Samlinger</td><td>Søvn</td></tr>
+  <tr><td>detail.collection_this_title</td><td>This title</td><td>Denne titel</td><td>Hetta heitið</td></tr>
+  <tr><td>detail.collection_count (only with 3 B)</td><td>{n} titles</td><td>{n} titler</td><td>{n} heiti</td></tr>
+</table>
+</main>
+</body>
+</html>

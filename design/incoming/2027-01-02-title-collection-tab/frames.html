@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A title in a collection — the Collection tab, frames</title>
+<!--
+  frames.html — ?w=tv | phone | desk picks which frames exist; ?skin=daylight sets the phone's skin
+  on the root, as the app does (ravilo-phone.css keys every skin on html[data-skin]).
+
+      scripts/render-design.sh --html design/incoming/2027-01-02-title-collection-tab/frames.html \
+        --query '?w=tv'    --viewport 1920x1080 --all '.xtr-frame' --prefix title-collection-
+      ... --query '?w=phone'                --viewport 412x915  --scale 2 --all '.xtr-frame' --prefix title-collection-
+      ... --query '?w=phone&skin=daylight'  --viewport 412x915  --scale 2 --all '.xtr-frame' --prefix title-collection-
+      ... --query '?w=desk'                 --viewport 1440x900 --scale 2 --all '.xtr-frame' --prefix title-collection-
+
+  The element id IS the PNG name: <surface>-<question>-<option>-<state>. q1 = where the tab stands,
+  q2 = the opened title in its own collection, q3 = the heading, q4 = two collections.
+  LINKED, NOT COPIED: ../../ravilo/ravilo.css, ../../ravilo/mobile/ravilo-phone.css. The Extras
+  round's xt-data.js, xt-kit.js and xt-round.css are copied here unchanged, so this round keeps
+  rendering after that round is pruned.
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="xt-round.css">
+<link rel="stylesheet" href="cx-round.css">
+</head>
+<body>
+<div class="xtr-strip" id="frames"></div>
+<script src="xt-data.js"></script>
+<script src="xt-kit.js"></script>
+<script src="cx-data.js"></script>
+<script src="cx-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var X = window.XT, K = window.CXKit, C = X.C, P = X.PAGES;
+  var q = new URLSearchParams(location.search), w = q.get('w') || 'tv', skin = q.get('skin') || 'aurora', h = '';
+  if (skin !== 'aurora') document.documentElement.setAttribute('data-skin', skin);
+  var ONE = [C.TRILOGY], TWO = [C.TRILOGY, C.RAINY];
+  if (w === 'tv') {
+    /* Q1 — where the tab stands: A after Details (the lean), B just before More Like This */
+    h += K.tv({ id: 'tv-q1-a-film-opened', page: P.under, colls: ONE, state: 'open', open: 'details', focus: 'play', order: 'a' });
+    h += K.tv({ id: 'tv-q1-b-film-opened', page: P.under, colls: ONE, state: 'open', open: 'details', focus: 'play', order: 'b' });
+    h += K.tv({ id: 'tv-q1-a-series-tab', page: P.salt, colls: [C.SALT], open: 'coll', focus: 'tab:coll', order: 'a' });
+    h += K.tv({ id: 'tv-q1-b-series-tab', page: P.salt, colls: [C.SALT], open: 'coll', focus: 'tab:coll', order: 'b' });
+    /* Q2 — the opened title: A in its place and marked, B left out; focus on the tile next to it */
+    h += K.tv({ id: 'tv-q2-a-next-to-it', page: P.under, colls: ONE, open: 'coll', focus: 't:0:land' });
+    h += K.tv({ id: 'tv-q2-b-left-out', page: P.under, colls: ONE, open: 'coll', focus: 't:0:land', q2: 'b' });
+    h += K.marksSheet('tv-q2-marks-sheet', 'aurora');
+    /* Q3 — the heading: A the name alone, B the name and the count. Focus on the first tile */
+    h += K.tv({ id: 'tv-q3-a-first-tile', page: P.under, colls: ONE, open: 'coll', focus: 't:0:hl' });
+    h += K.tv({ id: 'tv-q3-b-first-tile', page: P.under, colls: ONE, open: 'coll', focus: 't:0:hl', q3: 'b' });
+    /* Q4 — two collections: the tab, then focus in the second section with its heading at the top */
+    h += K.tv({ id: 'tv-q4-01-tab', page: P.under, colls: TWO, open: 'coll', focus: 'tab:coll' });
+    h += K.tv({ id: 'tv-q4-02-second-section', page: P.under, colls: TWO, open: 'coll', focus: 't:1:paper' });
+    h += K.tv({ id: 'tv-q4-03-second-section-count', page: P.under, colls: TWO, open: 'coll', focus: 't:1:paper', q3: 'b' });
+    /* a finding: the shipped one line cuts the words that differ; two lines, for comparison */
+    h += K.tv({ id: 'tv-names-b-two-lines', page: P.under, colls: TWO, open: 'coll', focus: 't:0:land', lines2: true });
+    /* the long case: fourteen members, focus on the third row, the window scrolled */
+    h += K.tv({ id: 'tv-long-01-third-row', page: P.paper, colls: [C.RAINY14], open: 'coll', focus: 't:0:ferry' });
+    /* Danish: Samlinger, the row's words */
+    h += K.tv({ id: 'tv-da-01-tab-row', page: P.under, colls: TWO, open: 'coll', focus: 'tab:coll', lang: 'da' });
+    /* noir */
+    h += K.tv({ id: 'tv-noir-01-first-tile', page: P.under, colls: ONE, open: 'coll', focus: 't:0:hl', skin: 'noir' });
+    h += K.tv({ id: 'tv-noir-02-next-to-it', page: P.under, colls: ONE, open: 'coll', focus: 't:0:land', skin: 'noir' });
+    h += K.marksSheet('tv-noir-q2-marks-sheet', 'noir');
+    /* the Samsung app, in its own CSS (inline-block rows, no grid, no gap) */
+    h += K.tv({ id: 'samsung-01-one-collection', page: P.under, colls: ONE, open: 'coll', focus: 't:0:hl', sam: true });
+    h += K.tv({ id: 'samsung-02-next-to-it', page: P.under, colls: ONE, open: 'coll', focus: 't:0:land', sam: true });
+  } else if (w === 'phone') {
+    var s = 'phone-' + skin + '-';
+    h += K.phone({ id: s + 'q3-a-one-collection', page: P.under, colls: ONE });
+    h += K.phone({ id: s + 'q4-two-second-heading', page: P.under, colls: TWO, anchor: true });
+    if (skin === 'aurora') {
+      h += K.phone({ id: s + 'q2-b-left-out', page: P.under, colls: ONE, q2: 'b' });
+      h += K.phone({ id: s + 'q3-b-count', page: P.under, colls: ONE, q3: 'b' });
+      h += K.phone({ id: s + 'q1-b-one-collection', page: P.under, colls: ONE, order: 'b' });
+      h += K.phone({ id: s + 'names-b-two-lines', page: P.under, colls: ONE, lines2: true });
+      h += K.phone({ id: s + 'series-one-collection', page: P.salt, colls: [C.SALT] });
+    }
+  } else {
+    h += K.desk({ id: 'desk-01-pointer-on-tile', page: P.under, colls: ONE, hover: 'land' });
+    h += K.desk({ id: 'desk-02-two-collections', page: P.under, colls: TWO });
+  }
+  document.getElementById('frames').innerHTML = h;
+  /* a scrolled phone: the second heading sits right under the stuck tab row */
+  [].forEach.call(document.querySelectorAll('[data-anchor]'), function (f) {
+    var a = f.querySelector('.cx-phead.anchor'), col = f.querySelector('.cx-pcol'), tabs = f.querySelector('.cx-pstuck');
+    col.style.transform = 'translateY(' + (-(a.offsetTop - tabs.offsetHeight)) + 'px)';
+  });
+}());
+</script>
+</body>
+</html>

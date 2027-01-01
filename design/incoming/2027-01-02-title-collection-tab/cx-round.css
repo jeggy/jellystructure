@@ -1,0 +1,136 @@
+/* ================================================================================================
+   cx-round.css — a title's Collection tab. Loads AFTER ../../ravilo/ravilo.css,
+   ../../ravilo/mobile/ravilo-phone.css and xt-round.css (the Extras round's, copied unchanged).
+   No new token, family, radius or colour. The TV values are the Kotlin's (xt-data.js THEMES,
+   Colors.kt progress and badge colours); the phone and computer use ravilo-phone.css's tokens.
+
+   PREFIXES  cxr-* canvas furniture (promotes to nothing) · cx-* the proposal.
+   COLLISIONS (grepped, not remembered): `cx-` and `cxr-` occur nowhere in design/ravilo/**,
+   src/wasmJsMain or ravilo-screen/wgt before this round.
+
+   The TV and Samsung rules below use no CSS grid and no flex `gap` (tabs spec FR-14).
+   ================================================================================================ */
+
+/* ==============================================================================================
+   1 · TV — the poster tile (the shipped More Like This tile, FR-24) and the collection heading
+   ============================================================================================== */
+.cx-tv .cx-logo.two i, .cx-tv .cx-logo.two b { display: block; }
+.cx-tv .cx-logo.two b { margin-top: 10px; }
+.cx-thero { top: 250px; }
+.cx-caret { display: inline-block; width: 30px; height: 30px; margin-left: 6px; vertical-align: -5px; }
+.cx-caret svg { width: 30px; height: 30px; }
+
+/* the heading: the collection's name, as the Extras round's section heading (34 px, 72 px band) */
+.cx-thead { white-space: nowrap; }
+.cx-count { font-family: 'Sora', sans-serif; font-size: 28px; font-weight: 500; color: var(--soft); letter-spacing: 0; }
+.cx-dot { color: var(--soft); }
+
+/* the tile: 278 wide, 10 padding; the poster 258 × 387 at the theme's tileRadius */
+.cx-tile { position: absolute; width: 278px; padding: 10px; box-sizing: border-box; }
+.cx-tile .pp { position: relative; width: 258px; height: 387px; border-radius: var(--rad); overflow: hidden; transform-origin: 50% 50%; }
+.cx-tile .pp::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; pointer-events: none; }
+.cx-tile .pt { margin-top: 12px; font-size: 26px; line-height: 34px; font-weight: 500; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Q2 A1: the opened title's word, under its title. Ink at full strength and uppercase, so it is
+   neither the soft title nor the focus colour nor the watched green */
+.cx-tile .pm { font-size: 22px; line-height: 34px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
+
+/* the marks: R142's watched dim, the 4 dp bar flush along the foot, the 24 dp ✓ 8 dp in */
+.cx-dimw { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,.38); }
+.cx-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: var(--ptrack); }
+.cx-bar i { display: block; height: 100%; background: var(--pfill); }
+.cx-wck { position: absolute; right: 16px; top: 16px; width: 48px; height: 48px; border-radius: 50%; background: #2dd49a; color: #06281c; display: flex; align-items: center; justify-content: center; }
+.cx-wck svg { width: 28px; height: 28px; }
+/* the sheet's rejected marks */
+.cx-plate { position: absolute; left: 16px; top: 16px; padding: 4px 14px; border-radius: 10px; background: rgba(var(--bg-rgb), .86); color: var(--ink); font-size: 22px; line-height: 32px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.cx-outl { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; box-shadow: inset 0 0 0 6px var(--ink); }
+
+/* focus: a picture (FR-7). The poster grows 1.10 from its gutter edge and takes one 6 px line in
+   focusRing flush inside its edge; the title rests as it is */
+.cx-tile.f .pp { transition: transform 150ms cubic-bezier(.2,0,0,1); }
+.cx-tile.focused { z-index: 6; }
+.cx-tile.focused .pp { transform: scale(1.10); }
+.cx-tile.focused .pp::after { box-shadow: inset 0 0 0 6px var(--ring); }
+.cx-tile.edge-l .pp { transform-origin: 0 50%; }
+.cx-tile.edge-r .pp { transform-origin: 100% 50%; }
+
+/* ==============================================================================================
+   2 · SAMSUNG — screen.css's detail grid (DEB-10873): rows of inline-blocks with margins, each row
+   its own box; the focused tile grows 1.1 whole with its ring on an ::after. Aurora's literals.
+   ============================================================================================== */
+.cx-sam .xt-twin { overflow: hidden; }
+.cx-swin { position: absolute; left: 96px; right: 96px; top: 24px; }
+.cx-shead { display: block; height: 72px; line-height: 56px; font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 600; color: #f3f4fb; white-space: nowrap; }
+.cx-shead .cx-count { color: #aeb4cb; }
+.cx-srow { white-space: nowrap; font-size: 0; line-height: 0; margin-bottom: 36px; }
+.cx-sam .cx-tile { position: relative; display: inline-block; vertical-align: top; margin: 0 12px 0 0; padding: 0 10px; white-space: normal; line-height: normal; transform-origin: 50% 50%; }
+.cx-sam .cx-tile.grid-last { margin-right: 0; }
+.cx-sam .cx-tile.grid-first { transform-origin: 0 50%; }
+.cx-sam .cx-tile.grid-last { transform-origin: 100% 50%; }
+.cx-sam .cx-tile .pp { border-radius: 24px; }
+.cx-sam .cx-tile .pt { color: #aeb4cb; }
+.cx-sam .cx-tile .pm { color: #f3f4fb; }
+.cx-sam .cx-tile.focused { transform: scale(1.1); }
+.cx-sam .cx-tile.focused .pp { transform: none; }
+.cx-sam .cx-tile.focused .pp::after { box-shadow: inset 0 0 0 6px #8e82ff; }
+
+/* ==============================================================================================
+   3 · THE MARKS SHEET (TV, canvas)
+   ============================================================================================== */
+.cx-sheet { width: 2004px; height: auto; padding: 56px 96px 40px; box-sizing: border-box; font-size: 0; }
+.cxr-sh-h { font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 600; margin-bottom: 40px; }
+.cxr-sh-g { display: inline-block; vertical-align: top; width: 858px; margin: 0 96px 44px 0; }
+.cxr-sh-g:nth-of-type(2n+1) { margin-right: 0; }
+.cxr-sh-t { font-size: 30px; line-height: 38px; font-weight: 700; color: var(--ink); }
+.cxr-sh-s { font-size: 24px; line-height: 32px; color: var(--soft); margin: 6px 0 22px; min-height: 64px; }
+.cxr-sh-row { white-space: nowrap; font-size: 0; }
+.cx-sheet .cx-tile { position: relative; display: inline-block; vertical-align: top; margin-right: 12px; white-space: normal; }
+.cx-sheet .cx-tile .pt, .cx-sheet .cx-tile .pm { font-size: 26px; }
+.cx-sheet .cx-tile .pm { font-size: 22px; }
+
+/* ==============================================================================================
+   4 · PHONE — 412 dp: three across, 116 × 174 dp, the title at 13 sp (FR-24)
+   ============================================================================================== */
+.cx-pcol { position: relative; }
+html[data-skin="daylight"] .xt-plogo { color: var(--ink); }
+html[data-skin="daylight"] .xt-phero .bk::after { background: linear-gradient(180deg, rgba(var(--bg-rgb), .05), rgba(var(--bg-rgb), .7) 60%, var(--bg) 96%); }
+.cx-ptabs { background: var(--bg); }
+.cx-pstuck { position: absolute; z-index: 10; left: 0; right: 0; top: 0; background: var(--bg); }
+.cx-pstuck .cx-ptabs { margin-top: 0; }
+.cx-pbody { padding: 0 20px 24px; }
+.cx-phead { font-family: 'Space Grotesk', sans-serif; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--ink); padding: 18px 0 12px; }
+.cx-phead .cx-count { font-size: 14px; font-weight: 500; color: var(--ink-soft); }
+.cx-phead .cx-dot { color: var(--ink-soft); }
+.cx-pgrid { font-size: 0; }
+.cx-pp { display: inline-block; vertical-align: top; width: 116px; margin: 0 12px 18px 0; }
+.cx-pp.last { margin-right: 0; }
+.cx-pp .pp { position: relative; height: 174px; border-radius: 12px; overflow: hidden; }
+.cx-pp .pt { font-size: 13px; line-height: 18px; color: var(--ink-soft); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-pp .pm { font-size: 13px; line-height: 18px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
+.cx-pp .cx-bar { height: 4px; background: rgba(123,110,240,.2); }
+.cx-pp .cx-bar i { background: var(--accent); }
+.cx-pp .cx-wck { width: 24px; height: 24px; right: 8px; top: 8px; }
+.cx-pp .cx-wck svg { width: 14px; height: 14px; }
+
+/* ==============================================================================================
+   5 · COMPUTER — 1440 px: as many across as the column holds, the title at 13 px text SemiBold
+   (Tile.kt's desk branch). No hover look ships on a poster: the pointer is the hand, and nothing
+   on the tile changes until it is clicked (Tile uses dpadFocusable without moveFocusOnHover).
+   ============================================================================================== */
+.cx-dsec { padding: 0 48px; }
+.cx-dhead { font-family: 'Space Grotesk', sans-serif; font-size: 20px; line-height: 28px; font-weight: 600; color: var(--ink); padding: 22px 0 14px; }
+.cx-dhead .cx-count { font-size: 15px; font-weight: 500; color: var(--ink-soft); }
+.cx-dgrid { font-size: 0; }
+.cx-dp { position: relative; display: inline-block; vertical-align: top; width: 116px; padding: 2px; margin: 0 12px 16px 0; box-sizing: border-box; }
+.cx-dp .pp { position: relative; width: 112px; height: 168px; border-radius: 12px; overflow: hidden; }
+.cx-dp .pt { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-dp .pm { font-size: 12px; line-height: 17px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+.cx-dp .cx-bar { height: 4px; background: rgba(123,110,240,.2); } .cx-dp .cx-bar i { background: var(--accent); }
+.cx-dp .cx-wck { width: 24px; height: 24px; right: 8px; top: 8px; } .cx-dp .cx-wck svg { width: 14px; height: 14px; }
+.cxr-hand { position: absolute; z-index: 30; left: 56px; top: 86px; width: 28px; height: 28px; pointer-events: none; }
+.cxr-hand svg { width: 28px; height: 28px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+
+/* ==============================================================================================
+   6 · A FINDING, drawn for comparison: the title on two lines. Members of one collection often share
+   a name's first words, and FR-24's one line with an ellipsis cuts exactly the part that differs.
+   ============================================================================================== */
+.cx-two .cx-tile .pt, .cx-two .cx-pp .pt { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
