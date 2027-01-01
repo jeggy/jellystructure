@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { paintedAt } from "./helpers/painted-at";
 
 // DEB-6300 (DEB-5852 FR-1) — the rest of the shell's text and boxes at 2 px per dp of Android TV's size. The page is the shipped
 // widget; markup with the shell's own class names is put in it, so the computed style is the stylesheet's alone.
@@ -35,6 +36,28 @@ test("Settings is PageTitle 56, section header 24, chips 28 on a 20 px corner, a
   expect(await px(page, ".set-switch", "font-size")).toBe("30px");
   expect(await box(page, ".set-switch")).toMatchObject({ w: 1600 });
   expect(await box(page, ".set-switch-track")).toEqual({ w: 112, h: 56 });
+});
+
+// DEB-12034 (one-focus-look-on-the-tv-white-face-no-ring FR-4, FR-13, FR-11) — a focused switch row is the #8e82ff face with the switch redrawn in faceInk:
+// On is a filled #0a0c13 track with a white knob, Off an outlined one. The On track used to keep .set-switch.on's #7b6ef0 (same specificity, later rule).
+test("a focused Settings switch is redrawn in faceInk, On filled and Off outlined, on the white face (DEB-12034, FR-4, FR-13)", async ({ page }) => {
+  await mount(page, `<div id="shell-body" style="height:auto;padding:0">
+    <div id="sw-on" class="set-switch on focused"><span>Autoplay</span><span class="set-switch-track"></span></div>
+    <div id="sw-off" class="set-switch focused"><span>Skip</span><span class="set-switch-track"></span></div></div>`);
+  const at = async (selector: string, dx: number, dy: number) => {
+    const r = await page.locator(selector).first().evaluate(e => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top }; });
+    return paintedAt(page, r.x + dx, r.y + dy);
+  };
+  const FACE = [0x8e, 0x82, 0xff], INK = [10, 12, 19], WHITE = [255, 255, 255];
+  expect(await px(page, "#sw-on .set-switch-track", "background-color")).toBe("rgb(10, 12, 19)");
+  expect(await px(page, "#sw-off .set-switch-track", "background-color")).toBe("rgba(0, 0, 0, 0)");
+  expect(await px(page, "#sw-off .set-switch-track", "box-shadow")).toContain("rgb(10, 12, 19)");
+  expect(await at("#sw-on", 10, 10)).toEqual(FACE);                       // the face beside the switch
+  expect(await at("#sw-on .set-switch-track", 10, 28)).toEqual(INK);      // On: the track, left of the knob
+  expect(await at("#sw-on .set-switch-track", 84, 28)).toEqual(WHITE);    // On: the knob, right
+  expect(await at("#sw-off .set-switch-track", 100, 28)).toEqual(FACE);   // Off: the inside of the outline is the face
+  expect(await at("#sw-off .set-switch-track", 2, 28)).toEqual(INK);      // Off: the 4 px outline
+  expect(await at("#sw-off .set-switch-track", 28, 28)).toEqual(INK);     // Off: the dark knob, left
 });
 
 test("About, the language flag and the load failure are Android TV's at 2x (DEB-5852 FR-1; the title page's heading and flag line moved into Details, DEB-9839 FR-9)", async ({ page }) => {
