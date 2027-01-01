@@ -87,7 +87,7 @@ private fun InstallCard(onDismiss: () -> Unit) {
                     fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, modifier = Modifier.weight(1f),
                 )
                 var dismissFocused by rememberFocusVisual()
-                val dismissLook = rememberRowLook(dismissFocused, RoundedCornerShape(8.dp), colors, Color.Transparent, Modifier, grow = GROW_CONTROL)
+                val dismissLook = rememberRowLook(dismissFocused, RoundedCornerShape(8.dp), colors, Color.Transparent, Modifier, grow = GROW_CONTROL, faceColor = colors.text)
                 Box(
                     Modifier
                         .then(dismissLook.surface)
@@ -108,7 +108,7 @@ private fun InstallCard(onDismiss: () -> Unit) {
             } else if (canPromptInstall) {
                 Spacer(Modifier.height(4.dp))
                 var ctaFocused by rememberFocusVisual()
-                val ctaLook = rememberRowLook(ctaFocused, RoundedCornerShape(8.dp), colors, colors.accentDim, Modifier.background(colors.accent, RoundedCornerShape(8.dp)), grow = GROW_CONTROL)
+                val ctaLook = rememberRowLook(ctaFocused, RoundedCornerShape(8.dp), colors, colors.accentDim, Modifier.background(colors.accent, RoundedCornerShape(8.dp)), grow = GROW_CONTROL, faceColor = colors.text)
                 Box(
                     Modifier
                         .then(ctaLook.surface)

@@ -39,7 +39,7 @@ fun UpdateToast(held: Boolean = false) {
     var focused by rememberFocusVisual()
     // DEB-11330 (FR-2) — on the TV the toast is a button like the rest: `accentDim` at rest, the white face in focus, grown 1.05. Elsewhere it is the accent pill.
     val shape = RoundedCornerShape(10.dp)
-    val look = rememberRowLook(focused, shape, colors, colors.accentDim, Modifier.background(colors.accent, shape), grow = GROW_CONTROL)
+    val look = rememberRowLook(focused, shape, colors, colors.accentDim, Modifier.background(colors.accent, shape), grow = GROW_CONTROL, faceColor = colors.text)
     Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.TopCenter) {
         Text(
             str("update.toast"),

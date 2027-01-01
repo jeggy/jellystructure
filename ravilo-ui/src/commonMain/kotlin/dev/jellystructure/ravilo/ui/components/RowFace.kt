@@ -32,7 +32,7 @@ class RowLook internal constructor(
     fun ink(): Modifier = face?.inkedOver(faceInk) ?: Modifier
 }
 
-/** [faceColor] is the face in focus: the theme's `focusRing` everywhere but the Search page's field (DEB-11932, FR-14), which is white in every theme. */
+/** [faceColor] is the face in focus: the theme's `focusRing` on a row, chip or pill; `text` (white) on a button (FR-15, DEB-12066) and on the Search page's field (DEB-11932, FR-14). */
 @Composable
 fun rememberRowLook(
     focused: Boolean,

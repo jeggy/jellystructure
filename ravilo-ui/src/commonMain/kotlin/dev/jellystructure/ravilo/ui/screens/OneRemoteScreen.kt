@@ -782,7 +782,7 @@ internal fun RemotePlayCircle(size: androidx.compose.ui.unit.Dp, glyphDp: Int, p
         return
     }
     var focused by rememberFocusVisual()
-    val face = rememberFocusFace(focused, CircleShape, colors.primaryRest, colors.focusRing, GROW_CONTROL)
+    val face = rememberFocusFace(focused, CircleShape, colors.primaryRest, colors.text, GROW_CONTROL)
     Box(face.modifier.size(size).clip(CircleShape).onFocusChanged { focused = it.isFocused }.then(click).testTag("remote-play-pause"), contentAlignment = Alignment.Center) {
         Box(face.inkedBy(colors.onAccentDim, colors.faceInk), contentAlignment = Alignment.Center) {
             if (buffering && enabled) WaitIndicator(WaitSize.Alone, color = colors.onAccentDim)

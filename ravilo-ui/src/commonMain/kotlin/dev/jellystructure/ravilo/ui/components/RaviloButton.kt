@@ -206,7 +206,7 @@ fun RaviloButton(
 /**
  * DEB-11327 (FR-1, FR-2) — the TV layout's button. At rest the primary is `primaryRest` with `onAccentDim`, a ghost is `text` at [SECONDARY_REST_ALPHA]
  * with no edge, a neutral one `surfaceVariant`, a destructive one [DestructiveRest] with a [DestructiveRestInk] label. In focus every style is the face (the theme's
- * `focusRing`, FR-13; [DestructiveFace] for a destructive one) with a [RaviloColors.faceInk] label, grown [GROW_CONTROL], with nothing outside it. The focusable outer box keeps a constant layout size; the growth runs
+ * `text`, FR-15 — white, and dark in Daylight, where `faceInk` is the page white; [DestructiveFace] for a destructive one) with a [RaviloColors.faceInk] label, grown [GROW_CONTROL], with nothing outside it. The focusable outer box keeps a constant layout size; the growth runs
  * draw-only on the inner one, so the actions row never chases it (R42/R43).
  */
 @Composable
@@ -229,7 +229,7 @@ private fun FaceButton(
         ButtonStyle.GHOST, ButtonStyle.NEUTRAL -> colors.text
         ButtonStyle.DESTRUCTIVE -> DestructiveRestInk
     }
-    val faceColor = if (style == ButtonStyle.DESTRUCTIVE) DestructiveFace else colors.focusRing
+    val faceColor = if (style == ButtonStyle.DESTRUCTIVE) DestructiveFace else colors.text
     val face = rememberFocusFace(focused, shape, rest, faceColor, GROW_CONTROL, growOriginX, if (standsOnPicture) 12.dp else 0.dp)
     Box(
         modifier = modifier.dpadFocusable(

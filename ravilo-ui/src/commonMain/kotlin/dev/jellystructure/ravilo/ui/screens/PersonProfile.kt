@@ -365,7 +365,7 @@ internal fun PersonMoreButton(
     var focused by rememberFocusVisual()
     // DEB-11330 (FR-2) — on the TV the person page's *More* is the secondary button: `text` at 14 % at rest, the white face in focus with the label `faceInk`, grown 1.05.
     val look = rememberRowLook(focused, CircleShape, colors, colors.text.copy(alpha = SECONDARY_REST_ALPHA),
-        Modifier.clip(CircleShape).background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f)), grow = GROW_CONTROL)
+        Modifier.clip(CircleShape).background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f)), grow = GROW_CONTROL, faceColor = colors.text)
     val ink = if (look.tv) colors.text else if (focused) colors.background else colors.text
     Row(
         modifier.testTag(PERSON_MORE_TAG).height((22 * scale).dp).then(look.surface)
@@ -458,7 +458,7 @@ internal fun PersonProfilePanel(name: String, profile: PersonProfile?, carriedUr
                 Spacer(Modifier.height(11.dp))
                 var focused by rememberFocusVisual()
                 val closeLook = rememberRowLook(focused, CircleShape, colors, colors.text.copy(alpha = SECONDARY_REST_ALPHA),
-                    Modifier.clip(CircleShape).background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f)), grow = GROW_CONTROL)
+                    Modifier.clip(CircleShape).background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f)), grow = GROW_CONTROL, faceColor = colors.text)
                 Row(
                     Modifier.testTag(PERSON_PANEL_CLOSE_TAG).height(26.dp).then(closeLook.surface)
                         .dpadFocusable(

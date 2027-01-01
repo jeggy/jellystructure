@@ -2,7 +2,11 @@ package dev.jellystructure.ravilo.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -21,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import dev.jellystructure.ravilo.ui.focus.FocusRingShown
 import dev.jellystructure.ravilo.ui.focus.SECONDARY_REST_ALPHA
 import dev.jellystructure.ravilo.ui.theme.AuroraColors
+import dev.jellystructure.ravilo.ui.theme.DaylightColors
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalRaviloColors
@@ -37,8 +42,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * DEB-11327 (FR-1, FR-2) — a `RaviloButton` on the TV layout: the primary rests on the dim accent, a ghost on `text` at 14 % with no edge; in focus both are the
- * `focusRing` face (FR-13) with a `faceInk` label, and nothing is drawn outside it (no ring, no outset, no glow).
+ * DEB-11327 (FR-1, FR-2) — a `RaviloButton` on the TV layout: the primary rests on the dim accent, a ghost on `text` at 14 % with no edge; in focus every style but
+ * the destructive one is the theme's `text` face (FR-15, DEB-12066; it was `focusRing` under FR-13) with a `faceInk` label, and nothing is drawn outside it
+ * (no ring, no outset, no glow).
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 class RaviloButtonFaceTest {
@@ -92,34 +98,96 @@ class RaviloButtonFaceTest {
         assertTrue(near(pm.at(density, 0f, -26f), AuroraColors.background), "nothing outside it at rest")
     }
 
-    @Test fun `in focus both styles are the theme's focusRing face and nothing is drawn outside it`() = runComposeUiTest {
-        for (colors in listOf(AuroraColors, MidnightColors, NoirColors, GraphiteColors)) for (style in listOf(ButtonStyle.PRIMARY, ButtonStyle.GHOST, ButtonStyle.NEUTRAL)) {
+    private val allThemes = listOf(AuroraColors, MidnightColors, NoirColors, GraphiteColors, DaylightColors)
+
+    /** FR-15 — in every theme, Daylight included (its `text` is dark and its `faceInk` the page white), the face is `text`, and a chip beside it is still `focusRing`. */
+    @Test fun `in focus primary, ghost and neutral are the theme's text face, nothing is drawn outside it, and a chip beside one is still focusRing`() = runComposeUiTest {
+        for (colors in allThemes) for (style in listOf(ButtonStyle.PRIMARY, ButtonStyle.GHOST, ButtonStyle.NEUTRAL)) {
             val fr = FocusRequester()
             mainClock.autoAdvance = true
             stage(style, colors = colors, fr = fr)
             focusIt(fr)
             val pm = pixels(); val density = pm.width / (200f + 2 * pad)
             // The face at the left end, clear of the label.
-            assertTrue(near(pm.at(density, -90f, 0f), colors.focusRing), "$style focused face was ${pm.at(density, -90f, 0f)}, wanted ${colors.focusRing}")
+            assertTrue(near(pm.at(density, -90f, 0f), colors.text), "$style focused face was ${pm.at(density, -90f, 0f)}, wanted ${colors.text}")
+            assertFalse(near(pm.at(density, -90f, 0f), colors.focusRing, 0.02f) && !near(colors.text, colors.focusRing, 0.05f), "$style: the face is not the focusRing")
             // The old outer ring sat 3 to 5 dp outside the bounds, and the glow beyond: the page is what is there now. The face grows 5 %: to 23.1 dp from the centre vertically and 105 dp horizontally.
             for (dy in listOf(-26f, -25f, 25f, 26f)) assertTrue(near(pm.at(density, 0f, dy), colors.background), "$style: $dy dp from the centre is the page, was ${pm.at(density, 0f, dy)}")
             for (dx in listOf(-110f, -107f, 107f, 110f)) assertTrue(near(pm.at(density, dx, 0f), colors.background), "$style: $dx dp from the centre is the page")
         }
+        // The chip in the same test: a filter chip in focus stays on the focusRing face (FR-13).
+        for (colors in allThemes) {
+            setChip(colors)
+            val pm = onNodeWithTag(stageTag).captureToImage().toPixelMap()
+            val c = pm[(pad * pm.width / (200f + 2 * pad)).toInt() + 6, pm.height / 2]
+            assertTrue(near(c, colors.focusRing), "a focused filter chip's face was $c, wanted ${colors.focusRing}")
+        }
     }
 
-    @Test fun `the focused label is faceInk on both styles`() = runComposeUiTest {
-        for (style in listOf(ButtonStyle.PRIMARY, ButtonStyle.GHOST)) {
+    private fun androidx.compose.ui.test.ComposeUiTest.setChip(colors: RaviloColors) {
+        setContent {
+            CompositionLocalProvider(LocalRaviloColors provides colors, LocalLayoutFamily provides LayoutFamily.TV, LocalReducedMotion provides true) {
+                Box(Modifier.testTag(stageTag).background(colors.background).padding(pad.dp)) {
+                    val look = rememberChipLook(true, false, RoundedCornerShape(10.dp), colors, colors.surfaceVariant)
+                    Row(Modifier.width(200.dp).then(look.surface).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        ChipLabel(look, "Drama", colors.textSecondary, FontWeight.Normal, 14.sp)
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(RaviloMotion.CALM_FOCUS_MS + 50L)
+        waitForIdle()
+    }
+
+    @Test fun `the focused label is faceInk on every style, in every theme`() = runComposeUiTest {
+        for (colors in allThemes) for (style in listOf(ButtonStyle.PRIMARY, ButtonStyle.GHOST, ButtonStyle.NEUTRAL)) {
             val fr = FocusRequester()
-            stage(style, fr = fr)
+            mainClock.autoAdvance = true
+            stage(style, colors = colors, fr = fr)
             focusIt(fr)
             val pm = pixels()
-            // The page (#0a0c13) IS faceInk in Aurora, so look inside the face only, clear of its edges.
             val density = pm.width / (200f + 2 * pad)
             var inked = 0
             for (x in (pad * density).toInt() + 20 until ((pad + 200) * density).toInt() - 20) for (y in (pad * density).toInt() + 6 until ((pad + 44) * density).toInt() - 6) {
-                if (near(pm[x, y], AuroraColors.faceInk, 0.04f)) inked++
+                if (near(pm[x, y], colors.faceInk, 0.04f)) inked++
             }
-            assertTrue(inked > 40, "$style: the label is drawn in faceInk (found $inked pixels)")
+            assertTrue(inked > 40, "$style in ${colors.text}: the label is drawn in faceInk (found $inked pixels)")
+        }
+    }
+
+    /**
+     * FR-15 — the title page's hero row, as the TV lays it (`MovieTabsPage`, `SeriesTabsPage`): four buttons standing on a picture, the first growing away from the
+     * gutter. Each in turn is the theme's `text`, and nothing is painted past the grown face. The pages themselves need a detail, a client and a player to mount;
+     * the row is the same `RaviloButton` call with the same `standsOnPicture` and `growOriginX`.
+     */
+    @Test fun `a hero row's buttons are each the theme's text face in focus, in aurora and noir`() = runComposeUiTest {
+        val labels = listOf("Resume", "Another one", "Trailer", "More")
+        for (colors in listOf(AuroraColors, NoirColors)) for (focusedIndex in labels.indices) {
+            val frs = labels.map { FocusRequester() }
+            mainClock.autoAdvance = true
+            setContent {
+                CompositionLocalProvider(LocalRaviloColors provides colors, LocalLayoutFamily provides LayoutFamily.TV, LocalReducedMotion provides true) {
+                    Box(Modifier.testTag(stageTag).background(Color(0xFF555566)).padding(40.dp)) {
+                        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp)) {
+                            labels.forEachIndexed { i, l ->
+                                RaviloButton(
+                                    l, focusRequester = frs[i], style = if (i == 0) ButtonStyle.PRIMARY else ButtonStyle.GHOST,
+                                    modifier = Modifier.width(150.dp).testTag("hero$i"), standsOnPicture = true, growOriginX = if (i == 0) 0f else 0.5f,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            focusIt(frs[focusedIndex])
+            val pm = pixels()
+            val density = pm.width / (4 * 150f + 3 * 24f + 80f)
+            // Button i's left edge is at 40 + i * 174 dp; its face, 10 dp in and on the middle line, clear of the label.
+            val y = (pm.height / 2f).toInt()
+            val x = ((40f + focusedIndex * 174f + 10f) * density).toInt()
+            assertTrue(near(pm[x, y], colors.text), "${labels[focusedIndex]} focused in ${colors.text}: face was ${pm[x, y]}")
+            // The first button grows away from the gutter: nothing is painted left of its resting edge.
+            if (focusedIndex == 0) assertTrue(!near(pm[((40f - 3f) * density).toInt(), y], colors.text), "the first button does not grow past the gutter")
         }
     }
 
@@ -158,7 +226,7 @@ class RaviloButtonFaceTest {
 
     /** FR-13 — the destructive button never takes the theme colour: red at 24 % with a `#ffa29c` label at rest, `#ff6b6b` with a `faceInk` label in focus, in every theme. */
     @Test fun `the destructive button rests on red at 24 percent and fills ff6b6b in focus, in every theme`() = runComposeUiTest {
-        for (colors in listOf(AuroraColors, MidnightColors, NoirColors, GraphiteColors)) {
+        for (colors in allThemes) {
             mainClock.autoAdvance = true
             val fr = FocusRequester()
             stage(ButtonStyle.DESTRUCTIVE, colors = colors, fr = fr)
@@ -174,6 +242,7 @@ class RaviloButtonFaceTest {
             focusIt(fr)
             pm = pixels()
             assertTrue(near(pm.at(density, -90f, 0f), DestructiveFace), "destructive focused face was ${pm.at(density, -90f, 0f)}")
+            assertTrue(!near(pm.at(density, -90f, 0f), colors.text, 0.05f), "focus is red, not the theme's text")
             assertTrue(!near(pm.at(density, -90f, 0f), colors.focusRing, 0.05f), "focus is not the theme colour")
         }
     }

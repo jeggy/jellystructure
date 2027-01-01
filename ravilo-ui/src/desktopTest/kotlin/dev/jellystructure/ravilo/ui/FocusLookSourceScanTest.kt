@@ -42,7 +42,7 @@ class FocusLookSourceScanTest {
     }
 
     /**
-     * FR-13 (DEB-11467) — the face is the theme's `focusRing`, never `text`, and a second line or a placeholder on it is `faceInk` at full strength: 72 % and
+     * FR-13 (DEB-11467) — the face is the theme's `focusRing`, never `text` (but for a button, FR-15), and a second line or a placeholder on it is `faceInk` at full strength: 72 % and
      * 60 % measured under 4.5 : 1 on aurora's and graphite's fill.
      */
     @Test fun `a face is never filled with text, and no ink on it is faded to 60 or 72 percent`() {
@@ -51,9 +51,28 @@ class FocusLookSourceScanTest {
             val rel = f.invariantSeparatorsPath.substringAfter("dev/jellystructure/ravilo/")
             for (line in code(f)) {
                 if (line.contains("rememberFocusFace(") && !line.contains("fun rememberFocusFace")) {
-                    assertTrue(line.contains("focusRing") || line.contains("faceColor"), "$rel fills a face with something other than focusRing: ${line.trim()}")
+                    // FR-15 (DEB-12066) — a button's face is `text`; the remote's play circle is the one button drawn straight through rememberFocusFace.
+                    assertTrue(line.contains("focusRing") || line.contains("faceColor") || (rel.endsWith("screens/OneRemoteScreen.kt") && line.contains("colors.text")), "$rel fills a face with something other than focusRing: ${line.trim()}")
                 }
                 assertTrue(!(line.contains("faceInk") && (line.contains("alpha = 0.6f") || line.contains("alpha = 0.72f"))), "$rel fades faceInk to 60 or 72 %: ${line.trim()}")
+            }
+        }
+    }
+
+    /** FR-15 (DEB-12066) — the buttons drawn outside `RaviloButton` take `text` as their face. The update toast and the install card mount only on the web, so the scan pins them. */
+    @Test fun `every button drawn outside RaviloButton fills its face with text`() {
+        val sites = listOf(
+            "components/UpdateToast.kt", "components/InstallCard.kt", "components/TrailerOverlay.kt", "components/AppsPill.kt",
+            "screens/PersonProfile.kt", "components/RaviloButton.kt", "screens/OneRemoteScreen.kt",
+        )
+        for (rel in sites) {
+            val f = root.walkTopDown().first { it.invariantSeparatorsPath.endsWith("ravilo/ui/$rel") }
+            val text = code(f).joinToString("\n")
+            val looks = Regex("""rememberRowLook\(""").findAll(text).count() - text.lines().count { it.contains("fun rememberRowLook") }
+            val texted = Regex("""faceColor = colors\.text""").findAll(text).count()
+            assertTrue(looks == texted, "$rel: $looks row looks but $texted of them take faceColor = colors.text")
+            for (line in text.lines().filter { it.contains("rememberFocusFace(") && !it.contains("fun rememberFocusFace") }) {
+                assertTrue(line.contains("colors.text, GROW_CONTROL") || line.contains("faceColor, "), "$rel: a button face that is not `text`: ${line.trim()}")
             }
         }
     }

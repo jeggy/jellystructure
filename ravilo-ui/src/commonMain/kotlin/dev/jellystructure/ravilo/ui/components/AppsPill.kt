@@ -63,7 +63,7 @@ fun AppsPill(
         Modifier
             .background(if (focused) colors.text else Color.Transparent, shape)
             .border(1.dp, colors.textSecondary.copy(alpha = if (focused) 0f else 0.4f), shape)
-            .focusRing(focused, shape, colors.focusRing, 2.dp, outset = BAR_RING_OUTSET, over = false), grow = GROW_CONTROL)
+            .focusRing(focused, shape, colors.focusRing, 2.dp, outset = BAR_RING_OUTSET, over = false), grow = GROW_CONTROL, faceColor = colors.text)
     val ink = if (look.tv) colors.text else if (focused) colors.background else colors.text
     Row(
         modifier = modifier

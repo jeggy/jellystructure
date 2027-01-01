@@ -100,7 +100,7 @@ fun TrailerOverlay(trailer: TvTrailer, title: String, onClose: () -> Unit) {
             var closeFocused by rememberFocusVisual()
             // DEB-11330 (FR-2) — the trailer's Close is a TV button drawn outside RaviloButton: the same white face, grown 1.05.
             val closeLook = rememberRowLook(closeFocused, RoundedCornerShape(50), colors, colors.surfaceVariant,
-                Modifier.background(colors.surfaceVariant, RoundedCornerShape(50)).focusRing(closeFocused, RoundedCornerShape(50), colors.focusRing, 2.dp), grow = GROW_CONTROL)
+                Modifier.background(colors.surfaceVariant, RoundedCornerShape(50)).focusRing(closeFocused, RoundedCornerShape(50), colors.focusRing, 2.dp), grow = GROW_CONTROL, faceColor = colors.text)
             Box(
                 modifier = Modifier
                     .dpadFocusable(focusRequester = closeFR, onFocused = { closeFocused = true }, onBlurred = { closeFocused = false }, onSelect = onClose, onBack = onClose)
