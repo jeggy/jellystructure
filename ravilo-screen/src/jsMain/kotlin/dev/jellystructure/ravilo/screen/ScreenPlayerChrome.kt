@@ -1,8 +1,10 @@
 package dev.jellystructure.ravilo.screen
 
+import dev.jellystructure.shared.tv.SeekGlide
+
 /**
  * DEB-5025 (FR-28, FR-29) — the controls Android TV's `PlayerChrome` draws, rebuilt in DOM. This file holds what has no state
- * of its own: the focus order, the scrub step and the hide delay. The key model itself is [Screen]'s, because every key ends in
+ * of its own: the focus order, the landing delay and the hide delay. The key model itself is [Screen]'s, because every key ends in
  * what the player, the picker and the status report already do.
  */
 internal enum class ChromeFocus(val id: String) {
@@ -15,9 +17,6 @@ internal enum class ChromeFocus(val id: String) {
 internal fun chromeOrder(hasNext: Boolean): List<ChromeFocus> =
     listOfNotNull(ChromeFocus.BAR, ChromeFocus.BACK10, ChromeFocus.PLAY, ChromeFocus.FWD30, ChromeFocus.TRACKS, ChromeFocus.NEXT.takeIf { hasNext })
 
-/** FR-29 — one ←/→ on the seek bar: `min(10 s, max(5 s, 1.2 % of the duration))`, Android TV's `scrubStep()`. */
-internal fun scrubStepMs(durationMs: Long): Long = minOf(10_000L, maxOf(5_000L, (durationMs * 0.012).toLong()))
-
 /** FR-29 — the controls hide this long after the last key while playing. */
 internal const val CHROME_HIDE_MS = 3_600L
 
@@ -25,5 +24,8 @@ internal const val CHROME_HIDE_MS = 3_600L
 internal const val SKIP_BACK_MS = 10_000L
 internal const val SKIP_FWD_MS = 30_000L
 
-/** DEB-8849 (FR-3) — a ◀◀/▶▶ scrub lands this long after the last key. */
-internal const val SCRUB_LAND_MS = 1_500L
+/** DEB-11793 (DEB-11787, FR-1, FR-3) — a pending seek lands this long after the last tap, or after a glide's release (was 1.5 s, DEB-8849). */
+internal const val SCRUB_LAND_MS = SeekGlide.LAND_MS
+
+/** How often a pending seek repaints the bar and the tile, and is asked whether it is due. */
+internal const val GLIDE_TICK_MS = 50L

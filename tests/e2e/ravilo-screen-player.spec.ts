@@ -150,6 +150,34 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
   }
   const calls = async (page: Page, name: string, from: number) => (await avplayCalls(page)).slice(from).filter((c) => c[0] === name);
 
+  /**
+   * DEB-11793 (DEB-11787, FR-3) — the events a Tizen remote raises, played in the page's own clock so a hold and a 0.8 s landing are timed
+   * by the page and not by Playwright's round trips. A `read` snapshots the scrub's time text, whether the bar is scrubbing, the ms since
+   * the script began, and every `seekTo` the fake AVPlay has been asked for since [from].
+   */
+  type Step = ["down" | "up" | "repeat", string, number] | ["wait", number] | ["read"];
+  type Seen = { t: number; scrub: string | null; scrubbing: boolean; seeks: number[] };
+  const remote = (page: Page, from: number, steps: Step[]): Promise<Seen[]> =>
+    page.evaluate(async ([from, steps]) => {
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const t0 = performance.now();
+      const seen: Seen[] = [];
+      for (const s of steps as Step[]) {
+        if (s[0] === "wait") await sleep(s[1]);
+        else if (s[0] === "read") seen.push({ t: Math.round(performance.now() - t0), scrub: document.getElementById("ov-scrub")!.textContent, scrubbing: document.getElementById("ov-seek")!.classList.contains("scrub"),
+          seeks: ((window as any).__avplayCalls as any[]).slice(from as number).filter((c) => c[0] === "seekTo").map((c) => c[1] as number) });
+        else window.dispatchEvent(new KeyboardEvent(s[0] === "up" ? "keyup" : "keydown", { key: s[1], keyCode: s[2], repeat: s[0] === "repeat", bubbles: true }));
+      }
+      return seen;
+    }, [from, steps] as const);
+  const FF: [string, number] = ["MediaFastForward", 417];
+  const RW: [string, number] = ["MediaRewind", 412];
+  const RIGHT: [string, number] = ["ArrowRight", 39];
+  /** A press: the key going down and up, as a tap on the remote. */
+  const tap = (k: [string, number]): Step[] => [["down", ...k], ["up", ...k]];
+  /** A film of 2 h playing from 20:00, so no step below meets a bound (the fake's own stream is 60 s). */
+  const twoHourFilm = async (page: Page) => { await page.evaluate(() => { (window as any).__avplay.setDuration(7_200_000); (window as any).__avplay.jump(1_200_000); }); };
+
   // DEB-5849 (FR-7) — the picture of where a scrub lands. The mock media server gives Big Buck Bunny one sheet of six tiles, one every 10 s;
   // Sintel has none. A sheet is counted where the media server answers it, so "no request before" and "once" are read from the source.
   const sheetsAsked = async (request: APIRequestContext) => (await (await request.get(`${JF_URL}/__mock/stats`)).json()).trickplay as number;
@@ -163,8 +191,10 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     await expect(page.locator("#ov-seek")).toHaveClass(/\bfoc\b/);
     await page.waitForTimeout(700);
     expect(await sheetsAsked(request) - asked0, "Play and the controls coming up ask for no sheet").toBe(0);
-    await page.keyboard.press("ArrowRight");
+    // DEB-11793 (FR-3) — a tap lands 0.8 s later by itself, so the tile is read with → held: the target glides on to the 60 s stream's end and waits there.
+    await page.keyboard.down("ArrowRight");
     await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
+    await expect(page.locator("#ov-scrub"), "a held → reaches the end of the stream").toHaveText("1:00", { timeout: 6_000 });
     await expect(page.locator("#ov-trick"), "hidden until its sheet has loaded, then shown").toHaveClass(/\bon\b/, { timeout: 15_000 });
     const where = async () => page.evaluate(() => getComputedStyle(document.getElementById("ov-trick-pic")!).backgroundPosition.replace(/-0px/g, "0px"));
     const tileOf = async () => { const n = Math.min(Math.floor(clock(await page.locator("#ov-scrub").textContent()) / 10_000), 5); return `${-(n % 10) * 320}px ${-Math.floor(n / 10) * 180}px`.replace(/-0px/g, "0px"); };
@@ -172,9 +202,8 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     const box = await page.locator("#ov-trick").boundingBox();
     expect(box!.width).toBeCloseTo(592, 0);
     expect(box!.height).toBeCloseTo(332, 0);
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(where).toBe(await tileOf());
-    expect(await sheetsAsked(request) - asked0, "one sheet, and the second step is inside it").toBe(1);
+    expect(await sheetsAsked(request) - asked0, "one sheet, and the glide is inside it").toBe(1);
+    await page.keyboard.up("ArrowRight");
     await page.keyboard.press("Escape");                     // Back closes the scrub
     await expect(page.locator("#ov-seek")).not.toHaveClass(/\bscrub\b/);
     await expect(page.locator("#ov-trick")).toBeHidden();
@@ -186,12 +215,13 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     await playing(page, request, "e2e-player-phone-5849-b", "Sintel");
     await page.keyboard.press("ArrowUp");
     await expect(page.locator("#ov-seek")).toHaveClass(/\bfoc\b/);
-    await page.keyboard.press("ArrowRight");
+    await page.keyboard.down("ArrowRight");                  // held: a tap would have landed by itself after 0.8 s
     await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
     await expect(page.locator("#ov-scrub")).toHaveText(/\d/);
     await page.waitForTimeout(1_000);
     await expect(page.locator("#ov-trick")).toBeHidden();
     expect(await sheetsAsked(request) - asked0).toBe(0);
+    await page.keyboard.up("ArrowRight");
   });
 
   test("OK on hidden controls pauses and shows them with Play focused; the bar is built once with its seven parts", async ({ page, request }) => {
@@ -215,54 +245,146 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     expect(pageErrors, pageErrors.join("\n")).toEqual([]);
   });
 
-  test("→ then OK on a playing title seeks +30 s: the first → moves focus Play → +30s from hidden controls", async ({ page, request }) => {
+  // DEB-11793 (DEB-11787, FR-3) — ← / → with the controls hidden show them and seek, with focus on the seek bar (replaces R350's walk from the
+  // remembered control in the Samsung player); the −10s / +30s buttons on the row are taps that add up and land once.
+  test("→ with the controls hidden shows them with focus on the bar and seeks +30 s once, 0.8 s later; ↑ and ↓ keep FR-29", async ({ page, request }) => {
     test.setTimeout(150_000);
     await playing(page, request, "e2e-player-phone-5025-b");
+    await twoHourFilm(page);
     const from = (await avplayCalls(page)).length;
-    await page.keyboard.press("ArrowRight");
+    const [pressed] = await remote(page, from, [...tap(RIGHT), ["read"]]);
+    expect(pressed.seeks, "the seek lands after the wait, not with the key").toEqual([]);
+    expect(pressed.scrubbing).toBe(true);
     await expect(page.locator("#overlay")).toHaveClass(/\bon\b/);
-    await expect(page.locator("#ov-f30")).toHaveClass(/\bfoc\b/);
-    expect(await calls(page, "seekTo", from), "→ from hidden moves focus; it does not seek (R350)").toHaveLength(0);
-    await page.keyboard.press("Enter");
+    await expect(page.locator("#ov-seek"), "the first press puts the focus on the seek bar").toHaveClass(/\bfoc\b/);
     const seek = await waitForAvplayCall(page, "seekTo", from);
-    expect(Number(seek.call[1])).toBeGreaterThanOrEqual(30_000);
-    await page.keyboard.press("ArrowLeft");                  // Play
-    await page.keyboard.press("ArrowLeft");                  // −10s
-    await expect(page.locator("#ov-b10")).toHaveClass(/\bfoc\b/);
+    expect(Number(seek.call[1])).toBeGreaterThanOrEqual(1_200_000 + 30_000);
+    expect(Number(seek.call[1])).toBeLessThanOrEqual(1_200_000 + 40_000);
+    await page.waitForTimeout(1_200);
+    expect(await calls(page, "seekTo", from), "one seek").toHaveLength(1);
+    // ↓ on the bar goes to Play, and from Play ← walks the row: −10s, and each OK is a tap.
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#ov-play")).toHaveClass(/\bfoc\b/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator("#ov-b10"), "off the bar ← still walks the row").toHaveClass(/\bfoc\b/);
     const back = (await avplayCalls(page)).length;
     await page.keyboard.press("Enter");
     const rewound = await waitForAvplayCall(page, "seekTo", back);
-    expect(Number(rewound.call[1])).toBeGreaterThanOrEqual(20_000);
+    expect(Number(rewound.call[1])).toBeGreaterThanOrEqual(1_200_000 + 20_000);
+    expect(Number(rewound.call[1])).toBeLessThanOrEqual(1_200_000 + 35_000);
   });
 
-  test("on the seek bar ← and → scrub, OK commits exactly one seek, and Back closes a scrub before it hides the controls", async ({ page, request }) => {
+  test("OK on +30s three times adds up and lands once; −10s the same, ahead of the wait it does not seek", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await playing(page, request, "e2e-player-phone-11793-a");
+    await twoHourFilm(page);
+    await page.keyboard.press("ArrowDown");                  // hidden: ↓ reveals, focus Play
+    await page.keyboard.press("ArrowRight");                 // +30s
+    await expect(page.locator("#ov-f30")).toHaveClass(/\bfoc\b/);
+    const from = (await avplayCalls(page)).length;
+    const seen = await remote(page, from, [...tap(["Enter", 13]), ["wait", 200], ...tap(["Enter", 13]), ["wait", 200], ...tap(["Enter", 13]), ["read"]]);
+    expect(seen[0].seeks, "nothing seeks while the taps are coming").toEqual([]);
+    expect(seen[0].scrubbing).toBe(true);
+    expect(clock(seen[0].scrub), "+90 s from the playhead").toBeGreaterThanOrEqual(1_200_000 + 90_000);
+    expect(clock(seen[0].scrub)).toBeLessThanOrEqual(1_200_000 + 100_000);
+    const seek = await waitForAvplayCall(page, "seekTo", from);
+    expect(Number(seek.call[1])).toBeGreaterThanOrEqual(1_200_000 + 90_000);
+    await page.waitForTimeout(1_500);
+    expect(await calls(page, "seekTo", from), "one seek for three taps").toHaveLength(1);
+  });
+
+  test("on the seek bar ← and → are taps of −10 / +30 that land by themselves 0.8 s after the last; OK lands at once; Back cancels", async ({ page, request }) => {
     test.setTimeout(150_000);
     await playing(page, request, "e2e-player-phone-5025-c");
-    const from = (await avplayCalls(page)).length;
+    await twoHourFilm(page);
+    let from = (await avplayCalls(page)).length;
     await page.keyboard.press("ArrowUp");                    // hidden: acts, focus Play → the seek bar
     await expect(page.locator("#ov-seek")).toHaveClass(/\bfoc\b/);
+    // → and ←, 250 ms apart (a press within 150 ms of the last release would continue it), then OK before the wait is out.
+    let seen = await remote(page, from, [...tap(RIGHT), ["wait", 250], ...tap(["ArrowLeft", 37]), ["wait", 100], ["read"], ...tap(["Enter", 13]), ["read"]]);
+    expect(seen[0].scrubbing).toBe(true);
+    expect(clock(seen[0].scrub), "+30 s then −10 s from the playhead").toBeGreaterThanOrEqual(1_200_000 + 20_000);
+    expect(clock(seen[0].scrub)).toBeLessThanOrEqual(1_200_000 + 30_000);
+    expect(seen[0].seeks, "a scrub seeks nothing until it lands").toEqual([]);
+    expect(seen[1].seeks, "OK lands it at once").toHaveLength(1);
+    expect(seen[1].scrubbing).toBe(false);
+    await page.waitForTimeout(1_500);
+    expect(await calls(page, "seekTo", from), "the timer does not land it a second time").toHaveLength(1);
+    // A tap left alone lands by itself.
+    from = (await avplayCalls(page)).length;
     await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
-    await expect(page.locator("#ov-scrub")).toHaveText(/\d/);
-    expect(await calls(page, "seekTo", from), "a scrub seeks nothing until it is committed").toHaveLength(0);
-    await page.keyboard.press("Enter");
-    const seek = await waitForAvplayCall(page, "seekTo", from);
-    expect(Number(seek.call[1]), "two steps of 5 s from the playhead").toBeGreaterThanOrEqual(10_000);
-    expect(Number(seek.call[1])).toBeLessThanOrEqual(16_000);
+    await waitForAvplayCall(page, "seekTo", from);
     await expect(page.locator("#ov-seek")).not.toHaveClass(/\bscrub\b/);
-    expect(await calls(page, "seekTo", from)).toHaveLength(1);
     // A second scrub, abandoned with Back: the controls stay up and nothing seeks.
-    const next = (await avplayCalls(page)).length;
-    await page.keyboard.press("ArrowLeft");
-    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
-    await page.keyboard.press("Escape");
-    await expect(page.locator("#ov-seek")).not.toHaveClass(/\bscrub\b/);
+    from = (await avplayCalls(page)).length;
+    seen = await remote(page, from, [...tap(["ArrowLeft", 37]), ["read"], ...tap(["Escape", 27]), ["read"], ["wait", 1_400], ["read"]]);
+    expect(seen[0].scrubbing).toBe(true);
+    expect(seen[1].scrubbing, "Back cancels the scrub").toBe(false);
+    expect(seen[2].seeks, "nothing seeks, even after the wait").toEqual([]);
     await expect(page.locator("#overlay")).toHaveClass(/\bon\b/);
-    expect(await calls(page, "seekTo", next)).toHaveLength(0);
     // ↓ from the bar goes to Play.
     await page.keyboard.press("ArrowDown");
     await expect(page.locator("#ov-play")).toHaveClass(/\bfoc\b/);
+  });
+
+  // DEB-11793 (FR-3, FR-1) — a hold glides: 30× from 0.4 s, doubling every 0.8 s, up to runtime ÷ 5 s (1440× on a 2 h film). The keys are played
+  // in the page with the key repeats a held remote sends, which are never steps.
+  test("holding ▶▶ for 5 s glides faster and faster with no steps, and seeks once, 0.8 s after the release, a little short of the time shown", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await playing(page, request, "e2e-player-phone-11793-b");
+    await twoHourFilm(page);
+    const from = (await avplayCalls(page)).length;
+    const held: Step[] = [["down", ...FF]];
+    for (let i = 0; i < 50; i++) { held.push(["wait", 100], ["repeat", ...FF]); if (i === 9) held.push(["read"]); }
+    held.push(["read"], ["up", ...FF], ["read"], ["wait", 500], ["read"]);
+    const seen = await remote(page, from, held);
+    const [at1s, at5s, released, before] = seen;
+    const start = 1_200_000;
+    expect(clock(at1s.scrub) - start, "1 s in: the tap and about 25 s of glide at 30× rising to 50×").toBeGreaterThanOrEqual(45_000);
+    expect(clock(at1s.scrub) - start).toBeLessThanOrEqual(150_000);
+    expect(clock(at5s.scrub) - start, "5 s in: the whole ramp, 20 to 45 min of a 2 h film").toBeGreaterThanOrEqual(15 * 60_000);
+    expect(clock(at5s.scrub) - start).toBeLessThanOrEqual(55 * 60_000);
+    expect(at5s.seeks, "a glide seeks nothing while it runs").toEqual([]);
+    expect(before.seeks, "0.8 s after the release it has not landed yet at +0.5 s").toEqual([]);
+    const seek = await waitForAvplayCall(page, "seekTo", from);
+    expect(Number(seek.call[1])).toBeGreaterThanOrEqual(start + 15 * 60_000);
+    expect(Number(seek.call[1]), "a little before the spot shown at the release (the take-back of 0.2 s at 1440×)").toBeLessThanOrEqual(clock(released.scrub));
+    await page.waitForTimeout(1_500);
+    expect(await calls(page, "seekTo", from), "one seek for the whole hold, and the repeats were never steps").toHaveLength(1);
+  });
+
+  test("Back during a glide cancels it: playback stays where it was, nothing seeks", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await playing(page, request, "e2e-player-phone-11793-c");
+    await twoHourFilm(page);
+    const from = (await avplayCalls(page)).length;
+    const seen = await remote(page, from, [["down", ...FF], ["wait", 1_200], ["read"], ["up", ...FF], ["wait", 200], ...tap(["Escape", 27]), ["read"], ["wait", 1_400], ["read"]]);
+    expect(seen[0].scrubbing).toBe(true);
+    expect(seen[1].scrubbing).toBe(false);
+    expect(seen[2].seeks).toEqual([]);
+  });
+
+  test("→ on the seek bar lands by itself 0.8 s after the key goes up, and ▶▶ three times fast lands once at +90 s", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await playing(page, request, "e2e-player-phone-11793-d");
+    await twoHourFilm(page);
+    let from = (await avplayCalls(page)).length;
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bfoc\b/);
+    const seen = await remote(page, from, [...tap(RIGHT), ["wait", 600], ["read"], ["wait", 500], ["read"]]);
+    expect(seen[0].seeks, "not yet at 0.6 s").toEqual([]);
+    expect(seen[1].seeks, "landed by 1.1 s").toHaveLength(1);
+    // ▶▶ three times, 220 ms apart.
+    await page.waitForTimeout(1_000);
+    from = (await avplayCalls(page)).length;
+    const at = await remote(page, from, [...tap(FF), ["read"], ["wait", 220], ...tap(FF), ["read"], ["wait", 220], ...tap(FF), ["read"], ["wait", 1_500], ["read"]]);
+    const base = clock(at[0].scrub) - 30_000;
+    expect(clock(at[1].scrub) - base, "+60 s after two").toBeGreaterThanOrEqual(60_000);
+    expect(clock(at[2].scrub) - base, "+90 s after three").toBeGreaterThanOrEqual(90_000);
+    expect(clock(at[2].scrub) - base).toBeLessThanOrEqual(92_000);
+    expect(at[2].seeks, "nothing seeks while the keys are coming").toEqual([]);
+    expect(at[3].seeks, "one seek for three presses").toHaveLength(1);
+    expect(at[3].seeks[0]).toBeGreaterThanOrEqual(clock(at[2].scrub) - 1_000);
   });
 
   test("OK on Audio & subtitles opens the picker, and ↓ no longer does", async ({ page, request }) => {
@@ -282,8 +404,14 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
 
   // DEB-5124 (DEB-5025, FR-29) — QA DEB-5076: a Tizen remote's media keys arrive as XF86* names and key codes. Playwright cannot
   // type those names, so the page gets the events a Tizen webview would raise.
+  // DEB-11793 (FR-3) — a press is a key going down and up; a key that never came up would be a hold.
   const tizenKey = (page: Page, key: string, keyCode: number) =>
+    page.evaluate(([k, c]) => { for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { key: k as string, keyCode: c as number, bubbles: true })); }, [key, keyCode]);
+
+  const tizenDown = (page: Page, key: string, keyCode: number) =>
     page.evaluate(([k, c]) => { window.dispatchEvent(new KeyboardEvent("keydown", { key: k as string, keyCode: c as number, bubbles: true })); }, [key, keyCode]);
+  const tizenUp = (page: Page, key: string, keyCode: number) =>
+    page.evaluate(([k, c]) => { window.dispatchEvent(new KeyboardEvent("keyup", { key: k as string, keyCode: c as number, bubbles: true })); }, [key, keyCode]);
 
   test("Tizen's media-key names and key codes act with focus on Audio & subtitles", async ({ page, request }) => {
     test.setTimeout(150_000);
@@ -303,7 +431,7 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     await waitForAvplayCall(page, "pause", from);
     from = (await avplayCalls(page)).length;
     await tizenKey(page, "Unidentified", 417);               // the fast-forward key code, whatever its name
-    // DEB-8849 (FR-3) — it starts a scrub on the bar and lands once, 1.5 s later.
+    // DEB-8849 (FR-3) — it starts a scrub on the bar and lands once, 0.8 s after the press (DEB-11793).
     await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
     await expect(page.locator("#ov-seek"), "◀◀/▶▶ move the focus to the bar").toHaveClass(/\bfoc\b/);
     const seek = await waitForAvplayCall(page, "seekTo", from);
@@ -311,42 +439,44 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     expect(await calls(page, "seekTo", from)).toHaveLength(1);
   });
 
-  // DEB-8859 (DEB-8849, FR-3) — ◀◀/▶▶ scrub with the picture and land once, 1.5 s after the last key. The fake stream is 60 s long, so
-  // three ▶▶ (+90 s) end on the last tile, clamped to the duration.
-  test("three ▶▶ show the tile for +90 s and make one seek 1.5 s after the last; Enter lands at once; Back cancels", async ({ page, request }) => {
+  // DEB-8859 (DEB-8849, FR-3) — ◀◀/▶▶ scrub with the picture and land once (0.8 s after the last key since DEB-11793). The fake stream is 60 s long,
+  // so ▶▶ held runs to the last tile and waits there, clamped to the duration.
+  test("▶▶ held shows the tile at the end of the stream and seeks once on its release; Enter lands a ◀◀ at once; Back cancels", async ({ page, request }) => {
     test.setTimeout(150_000);
     await playing(page, request, "e2e-player-phone-8859-a");
     let from = (await avplayCalls(page)).length;
-    for (let i = 0; i < 3; i++) await tizenKey(page, "MediaFastForward", 417);
+    await tizenDown(page, "MediaFastForward", 417);
     await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
     await expect(page.locator("#ov-seek")).toHaveClass(/\bfoc\b/);
+    await expect(page.locator("#ov-scrub"), "a hold runs to the end of a 60 s stream").toHaveText("1:00", { timeout: 6_000 });
     await expect(page.locator("#ov-trick")).toHaveClass(/\bon\b/, { timeout: 15_000 });
     const where = () => page.evaluate(() => getComputedStyle(document.getElementById("ov-trick-pic")!).backgroundPosition.replace(/-0px/g, "0px"));
-    expect(await page.locator("#ov-scrub").textContent(), "+90 s from the start is past the end of a 60 s stream").toBe("1:00");
     expect(await where(), "the last tile of the sheet, 5 of 0..5").toBe(`${-5 * 320}px 0px`);
-    expect(await calls(page, "seekTo", from), "nothing seeks while the keys are coming").toHaveLength(0);
+    expect(await calls(page, "seekTo", from), "nothing seeks while the key is down").toHaveLength(0);
+    await page.waitForTimeout(1_500);                        // well past the bound, so the release's 0.2 s take-back still ends on it
+    await tizenUp(page, "MediaFastForward", 417);
     const seek = await waitForAvplayCall(page, "seekTo", from);
     expect(Number(seek.call[1])).toBeGreaterThanOrEqual(59_000);
     await page.waitForTimeout(2_000);
-    expect(await calls(page, "seekTo", from), "one seek for three presses").toHaveLength(1);
+    expect(await calls(page, "seekTo", from), "one seek for the hold").toHaveLength(1);
     await expect(page.locator("#ov-seek")).not.toHaveClass(/\bscrub\b/);
 
     // Enter lands at once, ahead of the timer.
     from = (await avplayCalls(page)).length;
-    await tizenKey(page, "MediaRewind", 412);
-    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
-    await page.keyboard.press("Enter");
-    await waitForAvplayCall(page, "seekTo", from);
+    const seen = await remote(page, from, [...tap(RW), ["read"], ...tap(["Enter", 13]), ["read"]]);
+    expect(seen[0].scrubbing).toBe(true);
+    expect(seen[0].seeks).toEqual([]);
+    expect(seen[1].seeks, "OK landed it inside the key's own handler").toHaveLength(1);
     await page.waitForTimeout(2_000);
     expect(await calls(page, "seekTo", from), "the timer does not seek a second time").toHaveLength(1);
 
-    // Back cancels: the scrub ends, nothing seeks, even after the 1.5 s.
+    // Back cancels: the scrub ends, nothing seeks, even after the wait.
     from = (await avplayCalls(page)).length;
     await tizenKey(page, "MediaRewind", 412);
     await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
     await page.keyboard.press("Escape");
     await expect(page.locator("#ov-seek")).not.toHaveClass(/\bscrub\b/);
-    await page.waitForTimeout(2_200);
+    await page.waitForTimeout(1_400);
     expect(await calls(page, "seekTo", from)).toHaveLength(0);
   });
 
@@ -354,12 +484,13 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     test.setTimeout(150_000);
     await playing(page, request, "e2e-player-phone-8859-b", "Sintel");
     const from = (await avplayCalls(page)).length;
-    await tizenKey(page, "MediaFastForward", 417);
-    await tizenKey(page, "MediaFastForward", 417);
+    await tizenDown(page, "MediaFastForward", 417);
     await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
     await expect(page.locator("#ov-scrub")).toHaveText(/\d/);
     await expect(page.locator("#ov-trick")).toBeHidden();
     expect(await calls(page, "seekTo", from)).toHaveLength(0);
+    await page.waitForTimeout(2_500);
+    await tizenUp(page, "MediaFastForward", 417);
     const seek = await waitForAvplayCall(page, "seekTo", from);
     expect(Number(seek.call[1])).toBeGreaterThanOrEqual(59_000);
     await page.waitForTimeout(2_000);
@@ -509,9 +640,8 @@ test.describe("DEB-5394 FR-36 — the next episode's encode starts before the ca
     const seen = await playingFirst(page, null);
     await jump(page, 62_000);
     await expect.poll(() => seen.prewarms).toHaveLength(1);
-    // −10 s on the controls: ArrowRight reveals them on +30 s, two ArrowLefts reach −10 s.
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowLeft");
+    // −10 s on the controls: ArrowDown reveals them on Play (a hidden ← / → is a seek since DEB-11793), one ArrowLeft reaches −10 s.
+    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowLeft");
     await expect(page.locator("#ov-b10")).toHaveClass(/\bfoc\b/);
     await page.keyboard.press("Enter");
@@ -555,9 +685,10 @@ test.describe("DEB-5394 FR-36 — the next episode's encode starts before the ca
     await jump(page, 62_000);
     await expect.poll(() => seen.prewarms).toHaveLength(1);
     await page.evaluate(() => (window as any).__avplay.zeroAfterSeek(3_000));   // AVPlay reads 0 while it re-prepares
+    await page.keyboard.press("ArrowDown");         // hidden: ↓ reveals, focus Play (a hidden → is a seek since DEB-11793)
     await page.keyboard.press("ArrowRight");
     await expect(page.locator("#ov-f30")).toHaveClass(/\bfoc\b/);
-    await page.keyboard.press("Enter");             // +30 s
+    await page.keyboard.press("Enter");             // +30 s, landed 0.8 s later
     await expect.poll(() => page.evaluate(() => (window as any).__avplayCalls.filter((c: any[]) => c[0] === "seekTo").length)).toBe(1);
     await page.waitForTimeout(4_500);               // the zero window and a few ticks after it
     expect(seen.cancels, "a forward seek never cancels").toEqual([]);

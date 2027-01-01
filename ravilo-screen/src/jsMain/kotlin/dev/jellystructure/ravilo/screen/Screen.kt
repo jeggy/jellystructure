@@ -28,6 +28,8 @@ import dev.jellystructure.shared.tv.rememberedSubtitleIndex
 import dev.jellystructure.shared.tv.variantSignatureAt
 import dev.jellystructure.shared.tv.RaviloConfig
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
+import dev.jellystructure.shared.tv.SeekDir
+import dev.jellystructure.shared.tv.SeekGlide
 import dev.jellystructure.shared.tv.ScreenStatus
 import dev.jellystructure.shared.tv.ScreenTrack
 import dev.jellystructure.shared.tv.StreamTicket
@@ -192,10 +194,15 @@ private class Screen(private val serverUrl: String) {
     private var overlayJob: Job? = null
     private var chromeUp = false
     private var chromeFocus = ChromeFocus.PLAY
-    private var scrubMs: Long? = null
-        set(value) { field = value; if (value == null) { landJob?.cancel(); landJob = null } }   // every end of a scrub ends its landing timer too
-    /** DEB-8849 (FR-3) — the pending landing of a ◀◀/▶▶ scrub: [SCRUB_LAND_MS] after the last key, unless Enter, Play or Back came first. */
-    private var landJob: Job? = null
+    /** DEB-11793 (DEB-11787, FR-1, FR-3) — the one seek model, shared with every client: a tap jumps, a hold glides, and it lands [SCRUB_LAND_MS] after the last tap or the release. */
+    private val glide = SeekGlide()
+    /** Where the pending seek will land, or null with nothing pending: the bar's scrub, the tile and the time chip all follow it. */
+    private val scrubMs: Long? get() = glide.targetMs(nowMs())
+    /** The keys of the press feeding [glide] (`rw`, `ff`, `left`, `right`) and its direction: a key-up ends it, a repeat of it is never a step. */
+    private var heldKey: String? = null
+    private var heldDir = SeekDir.FORWARD
+    /** Repaints the running glide and lands the pending seek when it is due. */
+    private var glideJob: Job? = null
     /** DEB-5849 (FR-7) — the preview sheets of the ticket playing; nothing is fetched before the first scrub step. */
     private val scrubPreview = ScreenScrubPreview { previews, sheet -> api.previewSheet(previews.url, sheet) }
         .also { it.onChange = { if (chromeUp && scrubMs != null) paintChrome(full = false) } }
@@ -267,6 +274,7 @@ private class Screen(private val serverUrl: String) {
     fun start() {
         registerTvKeys()
         window.addEventListener("keydown", { e -> onKey(e as KeyboardEvent) })
+        window.addEventListener("keyup", { e -> onKeyUp(e as KeyboardEvent) })   // DEB-11793 (FR-3) — the end of a hold
         document.addEventListener("visibilitychange", { onVisibility(document.asDynamic().hidden == true) })
         backend.setListener(object : MediaBackendListener {
             override fun onBufferingStart() { buffering = true; qoe.bufferingStarted(backend.positionMs()); if (loaded) show("buffering"); sendStatus() }
@@ -326,7 +334,7 @@ private class Screen(private val serverUrl: String) {
         nextWarm.cancel()   // FR-36 — Back, a stop, Home, hiding the app and a refused start all end here: a viewer who leaves leaves nothing running
         qoe.end(endedBy = leaving ?: endedBy, error = error)   // FR-25 — the item's final report, whichever way it ended (Back, stop, the stream's end, hiding the app); DEB-9201 (FR-3) — and how
         leaving = null
-        loaded = false; playing = false; buffering = false; itemId = null; title = null; kicker = null; artUrl = null; ticket = null; scrubPreview.release(); scrubMs = null   // DEB-8849 (FR-3) — a pending landing must not seek an idle player
+        loaded = false; playing = false; buffering = false; itemId = null; title = null; kicker = null; artUrl = null; ticket = null; scrubPreview.release(); dropScrub()   // DEB-8849 (FR-3) — a pending landing must not seek an idle player
         attempt = null; askingAgain = false; recovering = false; recoveredAt = null
         reopen = Reopen.NONE; reopenAsk = null; reopenedAt = null
         startedFromTv = false
@@ -1654,24 +1662,32 @@ private class Screen(private val serverUrl: String) {
     private fun onTransportKey(e: KeyboardEvent): Boolean {
         val hidden = !chromeUp
         when {
-            isKey(e, "MediaPlayPause", "XF86PlayBack", 10252) -> if (scrubMs != null) { commitScrub(); showChrome() } else { togglePlay(); showChrome() }   // DEB-8849 (FR-3) — Play lands a scrub at once
-            isKey(e, "MediaPlay", "XF86AudioPlay", 415) -> if (scrubMs != null) { commitScrub(); showChrome() } else { backend.play(); showChrome() }
+            isKey(e, "MediaPlayPause", "XF86PlayBack", 10252) -> if (glide.isPending) { commitScrub(); showChrome() } else { togglePlay(); showChrome() }   // DEB-8849 (FR-3) — Play lands a scrub at once
+            isKey(e, "MediaPlay", "XF86AudioPlay", 415) -> if (glide.isPending) { commitScrub(); showChrome() } else { backend.play(); showChrome() }
             isKey(e, "MediaPause", "XF86AudioPause", 19) -> { backend.pause(); showChrome() }
             isKey(e, "MediaStop", "XF86AudioStop", 413) -> stopAndIdle(EndedBy.VIEWER)
-            isKey(e, "MediaRewind", "XF86AudioRewind", 412) -> { scrubByKey(-SKIP_BACK_MS); showChrome() }
-            e.key == "MediaFastForward" || e.keyCode == 417 -> { scrubByKey(SKIP_FWD_MS); showChrome() }   // 417 is Tizen's fast-forward, whatever name it arrives under
+            isKey(e, "MediaRewind", "XF86AudioRewind", 412) -> pressSeek(e, "rw", SeekDir.BACK)
+            e.key == "MediaFastForward" || e.keyCode == 417 -> pressSeek(e, "ff", SeekDir.FORWARD)   // 417 is Tizen's fast-forward, whatever name it arrives under
             e.key == "MediaTrackNext" -> if (nextId != null) playNext() else showChrome()
             e.key == "Enter" -> when {
-                hidden -> { chromeFocus = ChromeFocus.PLAY; scrubMs = null; togglePlay(); showChrome() }   // R178, R350: OK acted as Play
+                hidden -> { chromeFocus = ChromeFocus.PLAY; dropScrub(); togglePlay(); showChrome() }   // R178, R350: OK acted as Play
                 chromeFocus == ChromeFocus.NEXT -> playNext()
+                e.repeat && (chromeFocus == ChromeFocus.BACK10 || chromeFocus == ChromeFocus.FWD30) -> {}   // FR-1 — a held OK is one tap, never a run of them
+                // FR-3 — OK lands a pending seek at once, except on −10s / +30s, where each OK is a tap.
+                glide.isPending && chromeFocus != ChromeFocus.BACK10 && chromeFocus != ChromeFocus.FWD30 -> { commitScrub(); showChrome() }
                 else -> { actOnFocus(); showChrome() }
             }
-            e.key == "ArrowLeft" || e.key == "ArrowRight" -> { moveAcross(if (e.key == "ArrowLeft") -1 else 1); showChrome() }
+            // FR-3 — ← / → are ◀◀ / ▶▶ on the bar and with the controls hidden (the first press shows them and seeks); on the row they still walk it.
+            e.key == "ArrowLeft" || e.key == "ArrowRight" -> {
+                val left = e.key == "ArrowLeft"
+                if (hidden || chromeFocus == ChromeFocus.BAR) pressSeek(e, if (left) "left" else "right", if (left) SeekDir.BACK else SeekDir.FORWARD)
+                else { moveAcross(if (left) -1 else 1); showChrome() }
+            }
             e.key == "ArrowUp" -> {
                 if (hidden && skipShown) { chromeFocus = ChromeFocus.SKIP; skipReturn = null }   // R363 FR-3 — Up that wakes the controls inside the intro offers the skip first
                 else when (chromeFocus) {
                     ChromeFocus.BAR, ChromeFocus.TRACKS, ChromeFocus.NEXT -> {
-                        if (skipShown) { skipReturn = chromeFocus; scrubMs = null; chromeFocus = ChromeFocus.SKIP }
+                        if (skipShown) { skipReturn = chromeFocus; dropScrub(); chromeFocus = ChromeFocus.SKIP }
                         else if (chromeFocus != ChromeFocus.BAR) chromeFocus = ChromeFocus.BAR
                     }
                     ChromeFocus.SKIP -> {}
@@ -1689,7 +1705,7 @@ private class Screen(private val serverUrl: String) {
             }
             // R112's steps: Back closes a scrub, then hides the controls, then stops (R180 teardown). The picker's Back is its own.
             isBack(e) -> when {
-                scrubMs != null -> { scrubMs = null; scrubPreview.stats.endScrub(); showChrome() }   // DEB-8858 (FR-7)
+                glide.isPending -> { dropScrub(); scrubPreview.stats.endScrub(); showChrome() }   // DEB-8858 (FR-7); FR-3 — Back cancels, and playback stays where it was
                 chromeUp -> hideChrome()
                 else -> stopAndIdle(EndedBy.VIEWER)
             }
@@ -1702,42 +1718,76 @@ private class Screen(private val serverUrl: String) {
     private fun seekBy(deltaMs: Long) { seekTo((backend.positionMs() + deltaMs).coerceAtLeast(0), forward = deltaMs >= 0) }
 
     /**
-     * DEB-8849 (FR-3) — ◀◀ (−10 s) and ▶▶ (+30 s) start or move the bar's scrub from the playing position instead of seeking: the
-     * focus goes to the bar, `#ov-trick` shows the tile as on a ←/→ step, and the seek lands once, [SCRUB_LAND_MS] after the last key.
-     * An unknown duration has nothing to clamp to or draw, so the key seeks at once as it did.
+     * DEB-11793 (DEB-11787, FR-3) — ◀◀/▶▶ and ← / → on the bar or with the controls hidden are FR-1's back and forward: the key going down
+     * is a tap step at once, and still down 400 ms later it glides; the seek lands [SCRUB_LAND_MS] after the last tap or the release. The
+     * focus goes to the bar and the controls come up. A key repeat is never a step (`KeyboardEvent.repeat`, or the key already being the
+     * press). An unknown duration has nothing to clamp to or draw, so the key seeks at once as it did.
      */
-    private fun scrubByKey(deltaMs: Long) {
+    private fun pressSeek(e: KeyboardEvent, id: String, dir: SeekDir) {
+        if (e.repeat || heldKey == id) return
         val dur = backend.durationMs()
-        if (dur <= 0) { seekBy(deltaMs); return }
+        if (dur <= 0) { seekBy(if (dir == SeekDir.FORWARD) SKIP_FWD_MS else -SKIP_BACK_MS); showChrome(); return }
         chromeFocus = ChromeFocus.BAR
-        scrubMs = ((scrubMs ?: backend.positionMs()) + deltaMs).coerceIn(0, dur)
-        armLanding()
+        heldKey = id; heldDir = dir
+        glide.holdStart(dir, nowMs(), backend.positionMs(), dur)
+        runGlideTicker()
+        showChrome()
     }
 
-    private fun armLanding() {
-        landJob?.cancel()
-        landJob = GlobalScope.launch { delay(SCRUB_LAND_MS); commitScrub() }
+    /** The end of a hold: the glide rests at the release and lands [SCRUB_LAND_MS] later. */
+    private fun onKeyUp(e: KeyboardEvent) {
+        val id = heldKey ?: return
+        if (glideKeyOf(e) != id) return
+        heldKey = null
+        glide.holdEnd(heldDir, nowMs())
+        runGlideTicker()
     }
 
+    private fun glideKeyOf(e: KeyboardEvent): String? = when {
+        isKey(e, "MediaRewind", "XF86AudioRewind", 412) -> "rw"
+        e.key == "MediaFastForward" || e.keyCode == 417 -> "ff"
+        e.key == "ArrowLeft" -> "left"
+        e.key == "ArrowRight" -> "right"
+        else -> null
+    }
+
+    /** One tap of the −10s / +30s buttons on the row: taps add up and land once. */
+    private fun tapStep(dir: SeekDir) {
+        val dur = backend.durationMs()
+        if (dur <= 0) { seekBy(if (dir == SeekDir.FORWARD) SKIP_FWD_MS else -SKIP_BACK_MS); return }
+        glide.tap(dir, nowMs(), backend.positionMs(), dur)
+        runGlideTicker()
+    }
+
+    /** While something is pending: repaint the bar and the tile as the target moves, and land when [SeekGlide.landingDue]. */
+    private fun runGlideTicker() {
+        if (glideJob?.isActive == true) return
+        glideJob = GlobalScope.launch {
+            while (glide.isPending) {
+                delay(GLIDE_TICK_MS)
+                val due = glide.landingDue(nowMs())
+                if (due) commitScrub()
+                if (chromeUp) paintChrome(full = false)
+                if (due) break
+            }
+        }
+    }
+
+    /** Lands the pending seek at once (OK, Play, or the timer). */
     private fun commitScrub() {
-        val target = scrubMs ?: return
-        scrubMs = null
+        val target = glide.land(nowMs()) ?: return
+        heldKey = null
         scrubPreview.stats.endScrub()   // DEB-8858 (FR-7)
         seekTo(target)
     }
 
-    /** ←/→ (dir −1/+1): on the seek bar a scrub step, anywhere else one control along the order; the pill is not in the order. */
+    /** Back, and every other end of a scrub that lands nothing. */
+    private fun dropScrub() { glide.cancel(); heldKey = null }
+
+    /** ←/→ (dir −1/+1) with the focus off the bar: one control along the order; the pill is not in the order. The bar's ←/→ are [pressSeek]'s. */
     private fun moveAcross(dir: Int) {
         when (chromeFocus) {
-            ChromeFocus.BAR -> {
-                val dur = backend.durationMs()
-                if (dur > 0) {
-                    val landing = landJob != null   // a ◀◀/▶▶ scrub is pending: a step moves it and the 1.5 s count starts again (FR-1)
-                    scrubMs = ((scrubMs ?: backend.positionMs()) + dir * scrubStepMs(dur)).coerceIn(0, dur)
-                    if (landing) armLanding()
-                }
-            }
-            ChromeFocus.SKIP -> {}
+            ChromeFocus.BAR, ChromeFocus.SKIP -> {}
             else -> {
                 val order = chromeOrder(nextId != null)
                 val at = order.indexOf(chromeFocus)
@@ -1749,10 +1799,10 @@ private class Screen(private val serverUrl: String) {
     /** OK on the focused control (Next is [onTransportKey]'s: it leaves the player's item). */
     private fun actOnFocus() {
         when (chromeFocus) {
-            ChromeFocus.BAR -> if (scrubMs != null) commitScrub() else scrubMs = backend.positionMs()
-            ChromeFocus.BACK10 -> seekBy(-SKIP_BACK_MS)
+            ChromeFocus.BAR -> commitScrub()   // nothing pending: nothing to land
+            ChromeFocus.BACK10 -> tapStep(SeekDir.BACK)
             ChromeFocus.PLAY -> togglePlay()
-            ChromeFocus.FWD30 -> seekBy(SKIP_FWD_MS)
+            ChromeFocus.FWD30 -> tapStep(SeekDir.FORWARD)
             ChromeFocus.TRACKS -> openPicker()
             ChromeFocus.SKIP -> skipIntro()
             ChromeFocus.NEXT -> {}
@@ -1796,7 +1846,7 @@ private class Screen(private val serverUrl: String) {
     /** Hiding never moves the focus (R178): the next key acts from the control last focused. */
     private fun hideChrome() {
         chromeUp = false
-        scrubMs = null
+        dropScrub()
         scrubPreview.release()   // DEB-5849 (FR-4) — the decoded sheets and their blob URLs go with the controls
         el("ov-trick").classList.remove("on")
         el("overlay").classList.remove("on")
