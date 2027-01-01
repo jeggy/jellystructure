@@ -426,17 +426,44 @@ test.describe("DEB-5024 FR-32 — a position that stops while playing is a stall
     expect(seen.restreams, "a second freeze on the same item does not restream again").toHaveLength(1);
   });
 
-  test("the end of the stream is not a freeze: a position 1 s from the duration, held for 6 s, makes no stall and no restream", async ({ page }) => {
+  test("the end of the stream is not a freeze: a position 1 s from the duration, held for 3 s, makes no stall and no restream", async ({ page }) => {
     test.setTimeout(60_000);
     const seen = await boot(page);                         // the fake's stream is 60 s long
     await openAndPlay(page);
     await page.evaluate(() => { const av = (window as any).__avplay; av.jump(59_000); av.hold(); });
-    await page.waitForTimeout(6_000);
+    await page.waitForTimeout(3_000);
     await page.evaluate(() => (window as any).__avplay.complete());
     await page.waitForTimeout(1_000);
     expect(seen.restreams, "the end is left to onstreamcompleted").toHaveLength(0);
     expect(seen.qoe.flatMap((r) => r.stalls ?? []), "no stall at the end").toHaveLength(0);
     expect(seen.qoe.every((r) => (r.frozen_count ?? 0) === 0 && (r.rebuffer_count ?? 0) === 0)).toBe(true);
+  });
+
+  // DEB-11946 (FR-32, 2027-01-01 amendment) — QA DEB-11823 saw two extras hold at their last frame with no onstreamcompleted.
+  test("a stream held 1 s from its duration for 4 s, and never announced, ends the play: no stall, no restream, the page comes back", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page);
+    await openAndPlay(page);
+    await page.evaluate(() => { const av = (window as any).__avplay; av.jump(59_000); av.hold(); });   // and complete() is never called
+    await expect.poll(() => seen.qoe.some((r) => r.ended_by === "end"), { timeout: 10_000 }).toBe(true);
+    await expect(page.locator("#detail-play")).toHaveClass(/focused/);
+    await page.waitForTimeout(2_000);
+    expect(seen.restreams, "the end is not a freeze").toHaveLength(0);
+    expect(seen.qoe.flatMap((r) => r.stalls ?? []), "no stall at the end").toHaveLength(0);
+    expect(seen.qoe.filter((r) => r.ended_by === "end"), "one end, not one per reading").toHaveLength(1);
+  });
+
+  test("a pause inside the last 3 s never ends the play", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page);
+    await openAndPlay(page);
+    const closes = () => page.evaluate(() => ((window as any).__avplayCalls as Array<[string]>).filter((c) => c[0] === "close").length);
+    const before = await closes();
+    await page.evaluate(() => (window as any).__avplay.jump(59_000));
+    await page.keyboard.press("Enter");                    // pause
+    await page.waitForTimeout(6_000);
+    expect(seen.qoe.some((r) => r.ended_by === "end")).toBe(false);
+    expect(await closes(), "the stream is still open").toBe(before);
   });
 
   test("a hold 10 s from the duration is a freeze: it still restreams at 5 s", async ({ page }) => {

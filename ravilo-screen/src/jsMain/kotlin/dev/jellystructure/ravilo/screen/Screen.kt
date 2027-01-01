@@ -2036,11 +2036,16 @@ private class Screen(private val serverUrl: String) {
     }
 
     /** DEB-5024 (FR-32) — AVPlay's position every 500 ms: a position that stops while it says PLAYING is a stall nobody announced. */
+    private val endHold = EndHold()
+
     private suspend fun positionLoop() {
         while (true) {
             delay(500)
-            if (!loaded || recovering) continue   // FR-63 — an errored stream's frozen position is not a freeze to restream
-            qoe.watchPosition(backend.positionMs(), playing && backend.state() == "PLAYING", backend.durationMs())
+            if (!loaded || recovering) { endHold.reset(); continue }   // FR-63 — an errored stream's frozen position is not a freeze to restream
+            val pos = backend.positionMs(); val dur = backend.durationMs()
+            qoe.watchPosition(pos, playing && backend.state() == "PLAYING", dur)
+            // DEB-11946 (FR-32) — a stream held at its end that AVPlay never announced is the end, as onstreamcompleted would say it.
+            if (endHold.due(nowMs(), pos, dur, playing)) { console.warn("Ravilo screen: no onstreamcompleted at $pos of $dur ms; ending"); onFinished() }
         }
     }
 

@@ -28,7 +28,7 @@ private const val CRAWL_WINDOW_MS = 10_000L
 /** DEB-5024 (FR-34) — a window whose position advanced less than this share (percent) of its wall time is one stall. */
 private const val CRAWL_MIN_ADVANCE_PCT = 70L
 /** DEB-5024 (FR-32) — a position this close to the item's duration is the end of the stream: it is neither watched nor restreamed. */
-private const val END_OF_STREAM_MS = 3_000L
+internal const val END_OF_STREAM_MS = 3_000L
 /** DEB-5621 (FR-25) — a report goes out after this much play since the last post, so a clean play closes 309's 2-minute proof hold (`PROOF_HOLD_SEC`). */
 private const val PROOF_EVERY_MS = 120_000L
 /** DEB-9201 (FR-2) — a player error code the wire may carry; anything else goes as `unknown`. */

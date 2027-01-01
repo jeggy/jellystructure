@@ -2968,3 +2968,24 @@ FR-3 says:
 - **With the controls hidden,** ← / → show them and seek, with focus on the seek bar.
 - **The row's −10s / +30s** add up and land once.
 - ↑, ↓, OK and Back keep FR-29's rules.
+
+## Amendment 2027-01-01 (DEB-11946) — a stream that holds at its end is the end
+
+QA DEB-11823 (`lab-tizen`, Tizen 10.0 emulator, 1.89) played two extras to their last frame. One held at 125 708 ms of
+126 035 ms, went black and stayed black for over 60 s; the other sat on its last frame for over 100 s. Neither closed: no
+`playback stop` arrived until the server's watchdog force-stopped the first, and the page did not come back. Both cases
+wait on AVPlay's `onstreamcompleted`, and FR-32's 2026-11-24 amendment, which stops the freeze watcher at the end, leaves
+nothing else to close the play. Whether the emulator never fires the event or the app misses it was not measured, and no
+physical set exists (lab only, 2026-11-30). The rule below is the same either way.
+
+**FR-32, amended again.** AVPlay playing (not paused), with its position within **3 s of the item's duration** and
+**unchanged for 4 s**, is the end of the stream: the player does what `onstreamcompleted` does, once, through the same
+path (FR-9's next-up countdown when an episode has a next one, otherwise the stop at the length, the *ended* report and the
+return to the page). A real `onstreamcompleted` still wins when it comes: nothing is done twice, and a title that has
+already ended does not end again. A pause, a seek, a duration of 0 (unknown) or a position more than 3 s from the end never
+trigger it, so FR-32's hold at duration − 10 s still restreams at 5 s.
+- **Proof (CI).** `ScreenEndHoldTest` under `:ravilo-screen:jsNodeTest` for the rule's edges. In `ravilo-screen-qoe.spec.ts`
+  the fake AVPlay holds at duration − 1 s and never fires `onstreamcompleted`: the stop at the length reaches the server
+  and the player closes once, with no restream and no stall; a pause inside the last 3 s closes nothing. An extra plays
+  through the same player as a film with no next item, so the film case is its proof.
+- **Not testable in CI.** Whether a real set fires `onstreamcompleted` at all. QA re-runs DEB-11823's leg 5 on `lab-tizen`.
