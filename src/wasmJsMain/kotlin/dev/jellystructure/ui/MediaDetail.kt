@@ -1430,7 +1430,11 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         }
         tagInput.addEventListener("blur") { _ ->
             // Delay so click on suggestion fires first
-            kotlinx.browser.window.setTimeout({ tagDropdown.setPopup(false); null }, 150)
+            // A blur that is followed by a focus inside the delay must not close the list (DEB-11740, FR-6).
+            kotlinx.browser.window.setTimeout({
+                if (kotlinx.browser.document.activeElement != tagInput) tagDropdown.setPopup(false)
+                null
+            }, 150)
         }
         tagInput.addEventListener("keydown") { ev ->
             val ke = ev as? KeyboardEvent ?: return@addEventListener

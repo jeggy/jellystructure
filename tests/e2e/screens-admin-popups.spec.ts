@@ -117,6 +117,11 @@ test.describe.serial("An open admin popup is drawn above the page", () => {
     await page.locator("#tag-input").focus();
     await expect(page.locator("#tag-dropdown")).toBeVisible();
     expect(await z("#tags-section")).toBe("30");
+    // A blur's delayed hide does nothing once the input has focus again (FR-6).
+    await page.locator("#tag-input").evaluate((el: HTMLElement) => { el.blur(); el.focus(); });
+    await page.waitForTimeout(400);
+    await expect(page.locator("#tag-dropdown")).toBeVisible();
+    expect(await z("#tags-section")).toBe("30");
     await page.keyboard.press("Escape");
     await expect(page.locator("#tag-dropdown")).toBeHidden();
     expect(await z("#tags-section")).toBe("auto");
