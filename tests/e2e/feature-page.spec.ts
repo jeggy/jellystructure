@@ -96,7 +96,10 @@ test.describe.serial("a processing feature's own page (DEB-11747)", () => {
   });
 
   test("(server) an unknown feature id shows Now with one line saying so, never an empty page", async () => {
-    await open("/#/activity?feature=no-such-feature", "#act-unknown-feature");
+    // no reload here: the 404 rewrites the URL to /#/activity, so a reload could load plain Now without the note
+    await open("/#/activity");
+    await page.goto("/#/activity?feature=no-such-feature");
+    await expect(page.locator("#act-unknown-feature")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator("#act-unknown-feature")).toContainText("does not exist");
     await expect(page.locator("#view-now")).toBeVisible();
     await expect(page.locator(".fpg-bar")).toHaveCount(0);
