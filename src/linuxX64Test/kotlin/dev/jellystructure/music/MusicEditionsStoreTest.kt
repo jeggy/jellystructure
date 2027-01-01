@@ -109,6 +109,8 @@ class MusicEditionsStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS audio_edition", 0)
         // …and DEB-10843's 115 creates artwork_style.
         raw.execute(null, "DROP TABLE IF EXISTS artwork_style", 0)
+        // …and DEB-11791's 116 adds the three seek-measure columns to playback_qoe, which a replay would add twice.
+        for (c in listOf("seeks", "seek_to_picture_ms_sum", "seek_to_picture_ms_max")) raw.execute(null, "ALTER TABLE playback_qoe DROP COLUMN $c", 0)
         raw.execute(null, "PRAGMA user_version = ${MIGRATION_305}", 0)
         raw.close()
 

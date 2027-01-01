@@ -74,6 +74,9 @@ actual class RaviloPlayer actual constructor() {
     /** DEB-3215 (FR-5) — which of mpv's cache pauses were a stall of a playing picture, and when the player last started or moved on its own. */
     private val stallWatch = dev.jellystructure.ravilo.ui.desktop.MpvStallWatch()
     private var movedAtMs = 0L
+    /** DEB-11791 (DEB-11787 FR-7) — this item's viewer seeks and the time from each seek call to the engine's first frame at the new position. */
+    private val seekMeter = dev.jellystructure.shared.tv.SeekMeter()
+    private var qoeItemKey: String? = null
     /** When the last [load] happened — see [playbackFailed]. */
     private var loadedAtMs = 0L
     /** FR-R329-1 — when the picture started, so the spike's "over five minutes" is read off the player, not a clock. */
@@ -115,6 +118,7 @@ actual class RaviloPlayer actual constructor() {
         cues = emptyList()
         loadedAtMs = System.currentTimeMillis()
         movedAtMs = loadedAtMs
+        synchronized(seekMeter) { seekMeter.cancel() }   // a new stream's first frame is its start, not a seek's picture
         stallWatch.reset()
         firstFrameAtMs = 0L
         dev.jellystructure.ravilo.ui.desktop.DesktopPlayerProbe.attach(this)
@@ -208,7 +212,11 @@ actual class RaviloPlayer actual constructor() {
 
     actual fun play() = engine.play()
     actual fun pause() = engine.pause()
-    actual fun seekTo(positionMs: Long) { held.seek(positionMs); movedAtMs = System.currentTimeMillis(); engine.seekTo(positionMs) }
+    actual fun seekTo(positionMs: Long) {
+        held.seek(positionMs); movedAtMs = System.currentTimeMillis()
+        if (engine.loaded) synchronized(seekMeter) { seekMeter.called(System.nanoTime() / 1_000_000, positionMs) }
+        engine.seekTo(positionMs)
+    }
     /** R354 (FR-R354-6) — the engine's own output level (AVPlayer / mpv). */
     actual fun setVolume(level: Float) = engine.setVolume(level.coerceIn(0f, 1f))
 
@@ -357,13 +365,18 @@ actual class RaviloPlayer actual constructor() {
             restoredAfterRecreate = restoredAfterRecreate,
             variantBandwidthBps = rung?.first,
             variantHeight = rung?.second,
+            seeks = synchronized(seekMeter) { seekMeter.seeks },
+            seekToPictureMsSum = synchronized(seekMeter) { seekMeter.sumMs },
+            seekToPictureMsMax = synchronized(seekMeter) { seekMeter.maxMs },
         )
     }
 
     /** R381 — not yet fed through [QoeCounter] on the desktop (mpv's and AVPlayer's stall counters are per player
      *  instance and may include a load's own start): the report stays `per_item = false`, so the backend never reads
      *  its rebuffer counts (FR-R381-4). */
-    actual fun beginQoeItem(itemKey: String) {}
+    actual fun beginQoeItem(itemKey: String) {
+        if (itemKey != qoeItemKey) { qoeItemKey = itemKey; synchronized(seekMeter) { seekMeter.reset() } }   // DEB-11791 — the seek measure is per item even where the stall counters are not fed
+    }
 
     /** R335 path (b): the engine wants a native window of its own; the surface gives it one and draws no frames. */
     internal val usesWindow: Boolean get() = engine.usesWindow
@@ -372,7 +385,25 @@ actual class RaviloPlayer actual constructor() {
     /** The newest decoded frame for the surface (FR-R329-1 path (b)); [surfaceW]/[surfaceH] in pixels, for a renderer that scales (R335). */
     internal fun takeFrame(surfaceW: Int = 0, surfaceH: Int = 0): org.jetbrains.skia.Image? {
         if (surfaceW > 0 && surfaceH > 0) engine.surfaceHint(surfaceW, surfaceH)
-        return engine.takeFrame()   // the engine's ring owns it (DEB-10156): drawn as it is, never copied into a bitmap of ours
+        val frame = engine.takeFrame()   // the engine's ring owns it (DEB-10156): drawn as it is, never copied into a bitmap of ours
+        if (frame != null) seekPictureDrawn()
+        return frame
+    }
+
+    /**
+     * DEB-11791 (DEB-11787 FR-7) — a new frame reached the surface: when a seek waits, it is that seek's picture once the engine is no longer
+     * seeking and its position is at the new one (a frame drawn just after the call can still be the old position's). Read only while a seek waits.
+     * Path (b), mpv in a window of its own, draws no frame of ours and so measures nothing.
+     */
+    private fun seekPictureDrawn() {
+        val now = System.nanoTime() / 1_000_000
+        synchronized(seekMeter) {
+            if (!seekMeter.pending) return
+            val s = engine.state
+            val target = seekMeter.pendingTargetMs
+            if (s.seeking || (target >= 0 && kotlin.math.abs(s.positionMs - target) > SEEK_LANDED_WITHIN_MS && !s.ended)) return
+            seekMeter.pictureMoved(now)
+        }
     }
 }
 
@@ -451,6 +482,8 @@ actual fun PlayerLifecycleEffect(
 ) {}
 
 private const val FAILURE_VISIBLE_AFTER_MS = 1_000L
+/** DEB-11791 — how near the seek's target the engine's position must be for a frame to be that seek's picture. */
+private const val SEEK_LANDED_WITHIN_MS = 5_000L
 
 /**
  * DEB-7931 (FR-5.1) — the rung a live channel is on, for the heartbeat: its bandwidth and its picture height, each null when

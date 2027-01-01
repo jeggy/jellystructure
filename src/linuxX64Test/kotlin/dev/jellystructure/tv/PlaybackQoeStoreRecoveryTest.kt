@@ -76,4 +76,18 @@ class PlaybackQoeStoreRecoveryTest {
         val rows = store.recentForDevice("dev1").associateBy { it.playSessionId }
         assertEquals(null, rows["ps2"]?.scrubTileFailure); assertEquals(0, rows["ps3"]?.scrubTilesShown)
     }
+
+    // DEB-11791 (DEB-11787 FR-7, acceptance 10) — a report after three landed seeks keeps the count, the sum and the longest, and a later report
+    // of the same play rewrites them; a report from an app before the fields stores 0.
+    @Test
+    fun `the seek measure lands in the row and reads back`() {
+        store.record("dev1", "ps1", PlaybackQoeReport(itemId = "i1", perItem = true, seeks = 3, seekToPictureMsSum = 1_450, seekToPictureMsMax = 900))
+        val row = store.recentForDevice("dev1").single()
+        assertEquals(3, row.seeks); assertEquals(1_450L, row.seekToPictureMsSum); assertEquals(900L, row.seekToPictureMsMax)
+        store.record("dev1", "ps1", PlaybackQoeReport(itemId = "i1", perItem = true, seeks = 4, seekToPictureMsSum = 1_700, seekToPictureMsMax = 900))
+        assertEquals(4, store.recentForDevice("dev1").single().seeks)
+        store.record("dev1", "ps2", PlaybackQoeReport(itemId = "i2"))
+        val old = store.recentForDevice("dev1").first { it.playSessionId == "ps2" }
+        assertEquals(0, old.seeks); assertEquals(0L, old.seekToPictureMsSum); assertEquals(0L, old.seekToPictureMsMax)
+    }
 }

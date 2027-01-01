@@ -43,7 +43,9 @@ actual class RaviloPlayer actual constructor() {
 
     /** R381 (FR-R381-1) — this item's QoE, counted from the same events as R218's facts. */
     private val qoe = QoeCounter()
-    private val events = WebPlaybackEvents(qoe)
+    /** DEB-11791 (DEB-11787 FR-7) — this item's viewer seeks and the time each took to show a picture. */
+    private val seekMeter = dev.jellystructure.shared.tv.SeekMeter()
+    private val events = WebPlaybackEvents(qoe, seekMeter)
 
     /** R376 (FR-R376-2) — what the element reported since the last read, in order; a stall records where it was. */
     private fun sync() {
@@ -215,6 +217,8 @@ actual class RaviloPlayer actual constructor() {
     actual fun pause() { pauseVideo(video) }
     actual fun seekTo(positionMs: Long) {
         if (frameHeld(video)) heldStartMs = positionMs   // DEB-3547 — a seek inside the window moves where the replacement starts
+        sync()   // DEB-11791 — the last seek's picture, if it moved, is closed before this one is timed
+        seekMeter.called(nowMs().toLong(), positionMs)
         video.currentTime = positionMs / 1000.0
     }
     /** R354 (FR-R354-6) — the video element's own volume. */
@@ -349,11 +353,14 @@ actual class RaviloPlayer actual constructor() {
             sessionRebufferCount = qoe.sessionRebufferCount,
             sessionRebufferMs = qoe.sessionRebufferMs,
             waits = qoe.waitCounts(),
+            seeks = seekMeter.seeks,
+            seekToPictureMsSum = seekMeter.sumMs,
+            seekToPictureMsMax = seekMeter.maxMs,
         )
     }
 
     /** R381 (FR-R381-1) — a new item resets its counts; the same item again (an audio restream, R284) keeps them. */
-    actual fun beginQoeItem(itemKey: String) { qoe.beginItem(itemKey) }
+    actual fun beginQoeItem(itemKey: String) { if (qoe.beginItem(itemKey)) seekMeter.reset() }
 }
 
 /**
@@ -567,6 +574,24 @@ private fun wireEvents(video: HTMLVideoElement): Unit = js(
                 video._rvPush(n);
             });
         });
+        // DEB-11791 (DEB-11787 FR-7) — the picture at a seek's new position: `seeked`, then the time advancing (a frame presented where the
+        // browser says so, else the next timeupdate). A paused element draws its frame by `seeked` alone. A new seek drops the one waiting.
+        var armed = 0, base = 0, gen = 0;
+        var done = function () { if (!armed) return; armed = 0; video._rvPush('seekpicture'); };
+        video.addEventListener('seeking', function () { armed = 0; });
+        video.addEventListener('seeked', function () {
+            if (video.paused || video.ended) { armed = 0; video._rvPush('seekpicture'); return; }
+            base = video.currentTime;
+            armed = 1; var mine = ++gen;
+            if (video.requestVideoFrameCallback) {
+                var again = function (now, meta) {
+                    if (!armed || gen !== mine) return;
+                    if (meta.mediaTime > base + 0.02) done(); else video.requestVideoFrameCallback(again);
+                };
+                video.requestVideoFrameCallback(again);
+            }
+        });
+        video.addEventListener('timeupdate', function () { if (armed && video.currentTime > base + 0.02) done(); });
     }"""
 )
 

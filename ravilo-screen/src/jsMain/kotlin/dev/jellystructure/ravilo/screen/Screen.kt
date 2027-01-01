@@ -280,6 +280,8 @@ private class Screen(private val serverUrl: String) {
             override fun onPlayTime(ms: Long) = qoe.playTime(ms)
             override fun onPlayerEvent(type: String, data: String?) = qoe.playerEvent(type, data)
             override fun onViewerAction() = qoe.viewerAction()
+            override fun onViewerSeek(targetMs: Long) = qoe.seekAsked(targetMs)
+            override fun onSeekCompleted() = qoe.seekCompleted()
             override fun onPrepared(openToPreparedMs: Long) = qoe.prepared(openToPreparedMs)
             override fun onStartSeeked(seekMs: Long) = qoe.startSeeked(seekMs)
             override fun onStreamCompleted() { onFinished() }

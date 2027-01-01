@@ -193,6 +193,20 @@ class SessionWireTest {
         assertEquals(4, back.scrubTilesShown); assertEquals("decode", back.scrubTileFailure)
     }
 
+    // DEB-11791 (DEB-11787 FR-7) — the seek measure is additive both ways: an older app's report has none (0), a newer one's round-trips under its snake_case names.
+    @Test fun aQoeReportWithoutTheSeekFieldsDecodesToZero() {
+        val r = lenient.decodeFromString(PlaybackQoeReport.serializer(), """{"item_id":"i","dropped_frames":2}""")
+        assertEquals(0, r.seeks); assertEquals(0L, r.seekToPictureMsSum); assertEquals(0L, r.seekToPictureMsMax)
+    }
+
+    @Test fun aQoeReportWithTheSeekFieldsWritesSnakeCaseAndReadsBack() {
+        val text = Json { encodeDefaults = true }.encodeToString(PlaybackQoeReport.serializer(),
+            PlaybackQoeReport(itemId = "i", seeks = 3, seekToPictureMsSum = 1_450, seekToPictureMsMax = 900))
+        assertTrue("\"seeks\":3" in text && "\"seek_to_picture_ms_sum\":1450" in text && "\"seek_to_picture_ms_max\":900" in text, text)
+        val back = lenient.decodeFromString(PlaybackQoeReport.serializer(), text)
+        assertEquals(3, back.seeks); assertEquals(1_450L, back.seekToPictureMsSum); assertEquals(900L, back.seekToPictureMsMax)
+    }
+
     // DEB-9201 (FR-1) — how a play ended is additive both ways: an older app's report has none, a newer one's round-trips, and a key a future client adds is ignored.
     @Test fun aQoeReportWithoutTheEndFieldsDecodesToNulls() {
         val r = lenient.decodeFromString(PlaybackQoeReport.serializer(), """{"item_id":"i","a_future_field":1}""")

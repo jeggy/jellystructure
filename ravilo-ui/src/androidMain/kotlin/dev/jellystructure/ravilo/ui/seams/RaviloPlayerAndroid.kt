@@ -90,7 +90,7 @@ actual class RaviloPlayer actual constructor() {
         if (releasedForBackground) {
             releasedForBackground = false
             qoeBackgroundReturns++
-            synchronized(qoeLock) { qoeCounter.engineRebuilt() }   // R381 (FR-R381-2) — the rebuilt engine's start is not a stall
+            synchronized(qoeLock) { qoeCounter.engineRebuilt(); seekMeter.cancel() }   // R381 (FR-R381-2) — the rebuilt engine's start is not a stall
         }
     }
 
@@ -266,7 +266,7 @@ actual class RaviloPlayer actual constructor() {
         _isBuffering = false
         _isSeeking = false
         failed.release()
-        synchronized(qoeLock) { qoeCounter.engineRebuilt() }   // R381 (FR-R381-2) — R379's restart is not a stall
+        synchronized(qoeLock) { qoeCounter.engineRebuilt(); seekMeter.cancel() }   // R381 (FR-R381-2) — R379's restart is not a stall
         val p = exo()
         p.trackSelectionParameters = tracks
         p.setMediaItem(item)
@@ -342,6 +342,8 @@ actual class RaviloPlayer actual constructor() {
     // Guarded by [qoeLock]: Media3 calls the listener on its looper, the session store reads the snapshot elsewhere.
     private val qoeLock = Any()
     private val qoeCounter = QoeCounter()
+    /** DEB-11791 (DEB-11787 FR-7) — this item's viewer seeks and the time from each seek call to Media3's next rendered frame; guarded by [qoeLock]. */
+    private val seekMeter = dev.jellystructure.shared.tv.SeekMeter()
     // R381 — Media3's first frame, seeks, playback state and pauses reach [qoeCounter] through this; the rest of the
     // counter's events (variant, track switch, engine rebuild) are told to it where they happen below.
     private val qoeFeed = QoeCounterFeed(
@@ -369,6 +371,8 @@ actual class RaviloPlayer actual constructor() {
     private val qoeListener = object : AnalyticsListener {
         override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
             _hasRenderedFirstFrame = true
+            // Media3 notifies the first frame again after a seek resets the renderer: that is the seek's picture (FR-7).
+            synchronized(qoeLock) { seekMeter.pictureMoved(eventTime.realtimeMs) }
         }
         // DEB-2205 (FR-3) — a decoder going away (a new stream, a re-init) keeps the frames it drew in the item's total.
         override fun onVideoDisabled(eventTime: AnalyticsListener.EventTime, decoderCounters: androidx.media3.exoplayer.DecoderCounters) {
@@ -588,7 +592,7 @@ actual class RaviloPlayer actual constructor() {
         qoeVariantCodec = null
         // R381 — this stream's first wait is its start; 309 — and the item's first load is timed to its first frame
         // (elapsedRealtime: the clock Media3's eventTime.realtimeMs is on).
-        synchronized(qoeLock) { qoeCounter.load(android.os.SystemClock.elapsedRealtime()) }
+        synchronized(qoeLock) { qoeCounter.load(android.os.SystemClock.elapsedRealtime()); seekMeter.cancel() }   // DEB-11791 — a new stream's first frame is its start, not a seek's picture
         // DEB-2205 (FR-6) — NO subtitle is part of the media item: its preparation never waits on a subtitle URL.
         // The ticket's URL-bearing text tracks are kept, in ticket order, for [AppFedSubtitles] to fetch the SHOWN one.
         val base = raviloBaseUrl()
@@ -795,7 +799,12 @@ actual class RaviloPlayer actual constructor() {
     // R292 (FR-R292-4) — no engine, no-op: a released engine's stream was stopped and is never touched again.
     actual fun play() { sound?.play(); engine?.play() }
     actual fun pause() { sound?.pause(); engine?.pause() }
-    actual fun seekTo(positionMs: Long) { sound?.seek(positionMs); engine?.seekTo(positionMs) }
+    actual fun seekTo(positionMs: Long) {
+        sound?.seek(positionMs)
+        val e = engine ?: return
+        synchronized(qoeLock) { seekMeter.called(android.os.SystemClock.elapsedRealtime(), positionMs) }   // DEB-11791 (FR-7) — on Media3's own clock
+        e.seekTo(positionMs)
+    }
     actual fun setVolume(level: Float) { outputVolume = level.coerceIn(0f, 1f); engine?.volume = outputVolume }
 
     // R376 (FR-R376-3) — Media3 selects in place; the answer is always "switched".
@@ -1004,7 +1013,7 @@ actual class RaviloPlayer actual constructor() {
 
     /** R381 (FR-R381-1) — a new item resets every per-item counter; the same item again (a restream) keeps them. */
     actual fun beginQoeItem(itemKey: String) {
-        val fresh = synchronized(qoeLock) { qoeCounter.beginItem(itemKey) }
+        val fresh = synchronized(qoeLock) { qoeCounter.beginItem(itemKey).also { if (it) seekMeter.reset() } }
         if (!fresh) return
         qoeDroppedBase -= decoderDroppedNow()   // the live decoder's drops so far, less the clock's, are the previous item's
         qoeClockBase = qoeClockTotalSeen
@@ -1057,6 +1066,9 @@ actual class RaviloPlayer actual constructor() {
         sessionRebufferCount = qoeCounter.sessionRebufferCount,
         sessionRebufferMs = qoeCounter.sessionRebufferMs,
         waits = qoeCounter.waitCounts(),
+        seeks = seekMeter.seeks,
+        seekToPictureMsSum = seekMeter.sumMs,
+        seekToPictureMsMax = seekMeter.maxMs,
     ) }
     }
 

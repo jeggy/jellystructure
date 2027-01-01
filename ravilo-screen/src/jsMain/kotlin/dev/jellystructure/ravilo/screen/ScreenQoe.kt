@@ -178,6 +178,7 @@ internal class ScreenQoe(
         lastStallEndMs = -1L; askedLowerRung = false
         frozenRestreamed = false; recoveryAtMs = -1L
         playSincePostMs = 0L
+        seekMeter.reset()
         resetLoad()
     }
 
@@ -202,6 +203,7 @@ internal class ScreenQoe(
         if (itemId == null) return
         this.streamBps = streamBps
         if (frozenStartMs >= 0) endFrozen(clock(), count = true, ladder = false, hideView = false)   // a freeze an audio pick or FR-27 replaced
+        seekMeter.cancel()
         resetLoad()
         quietUntilMs = clock() + POSITION_QUIET_MS
     }
@@ -221,6 +223,15 @@ internal class ScreenQoe(
 
     /** A seek, or a play or a pause the viewer made: the wait that follows within moments is theirs, not a stall. */
     fun viewerAction() { viewerActionAtMs = clock(); quietFor(POSITION_QUIET_MS) }
+
+    /** DEB-11791 (DEB-11787 FR-7) — this item's viewer seeks and the time from each seek call to the playhead advancing after AVPlay said it completed it. */
+    private val seekMeter = dev.jellystructure.shared.tv.AvPlaySeekMeter()
+
+    /** The viewer's seek was called. A seek still waiting for its picture is superseded: it counts once, as this one. */
+    fun seekAsked(targetMs: Long) { if (itemId != null) seekMeter.asked(clock(), targetMs) }
+
+    /** AVPlay answered that the seek completed (its success or its error callback). While paused nothing advances: the frame AVPlay drew is the picture. */
+    fun seekCompleted() { seekMeter.completed(clock(), paused) }
 
     fun paused(on: Boolean) { paused = on; quietFor(POSITION_QUIET_MS) }
 
@@ -411,6 +422,7 @@ internal class ScreenQoe(
         val before = lastPlayTimeMs
         lastPlayTimeMs = ms
         if (itemId == null || waitStartMs >= 0) return
+        seekMeter.playTime(clock(), ms)
         val moved = before >= 0 && ms > before
         if (firstFrameAtMs < 0 && moved) {
             firstFrameAtMs = clock()
@@ -507,6 +519,9 @@ internal class ScreenQoe(
             scrubTilesShown = scrubStats?.shown ?: 0,
             scrubTilesMissing = scrubStats?.missing ?: 0,
             scrubTileFailure = scrubStats?.failure,
+            seeks = seekMeter.seeks,
+            seekToPictureMsSum = seekMeter.sumMs,
+            seekToPictureMsMax = seekMeter.maxMs,
             endedBy = final?.first?.wire,
             playError = final?.second?.code,
             playErrorRecoveryTried = final?.second?.recoveryTried,

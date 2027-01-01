@@ -307,6 +307,12 @@ data class PlaybackQoeReport(
     @SerialName("play_error") val playError: String? = null,
     @SerialName("play_error_recovery_tried") val playErrorRecoveryTried: Boolean? = null,
     @SerialName("play_error_position_ms") val playErrorPositionMs: Long? = null,
+    /** DEB-11791 (DEB-11787 FR-7) — the viewer seeks that landed this item, the time from each landing's seek call to the first
+     *  frame the engine reports at the new position (summed, and the longest). A seek superseded before its picture moved counts
+     *  once, as the later one. 0 from an older app. Additive. */
+    val seeks: Int = 0,
+    @SerialName("seek_to_picture_ms_sum") val seekToPictureMsSum: Long = 0,
+    @SerialName("seek_to_picture_ms_max") val seekToPictureMsMax: Long = 0,
 )
 
 /** R381 (FR-R381-3) — one counted stall: a wait after this item's first frame that no seek, track switch, variant

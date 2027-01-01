@@ -920,6 +920,10 @@ class PlayerStore(
                     scrubTilesShown = scrubStats.shown,
                     scrubTilesMissing = scrubStats.missing,
                     scrubTileFailure = scrubStats.failure,
+                    // DEB-11791 (DEB-11787 FR-7) — the play's landed seeks and the time each took to show a picture.
+                    seeks = snapshot.seeks,
+                    seekToPictureMsSum = snapshot.seekToPictureMsSum,
+                    seekToPictureMsMax = snapshot.seekToPictureMsMax,
                 ),
             )
         }

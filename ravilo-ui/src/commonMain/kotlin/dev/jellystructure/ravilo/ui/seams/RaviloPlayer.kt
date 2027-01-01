@@ -237,6 +237,11 @@ data class PlayerQoeSnapshot(
     val clockDroppedFrames: Int = 0,
     /** DEB-10947 — the picture is reaching a speaker's clock right now: the decode watch's window starts when it has. */
     val clockCatchUp: Boolean = false,
+    /** DEB-11791 (DEB-11787 FR-7) — this item's viewer seeks that showed a picture, the time from each seek call to the first frame at the
+     *  new position (summed, and the longest), on the engine's own signal. 0 where the player does not measure it. */
+    val seeks: Int = 0,
+    val seekToPictureMsSum: Long = 0,
+    val seekToPictureMsMax: Long = 0,
 )
 
 // R247 — `languageName()` and its table live in LanguageIdentity.kt (one table, keyed by canonical code).

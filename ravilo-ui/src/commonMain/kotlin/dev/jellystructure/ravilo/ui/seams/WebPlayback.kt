@@ -21,9 +21,11 @@ import dev.jellystructure.shared.tv.AudioTrack
  *   first frame and outside a seek it is a stall, counted for R216 with its length.
  * - `playing` / `canplay` — the buffering is over.
  * - `seeking` / `seeked` — a seek is in flight; its buffering is R218's moment D, not a stall.
+ * - `seekpicture` (DEB-11791, DEB-11787 FR-7) — after `seeked`, the element's time advanced (at once when it is paused): the picture
+ *   at the new position is on screen, and [seekMeter] closes the seek the player called.
  * - `ended`, cleared by `play`. `error` and hls.js's unrecoverable `hlsfatal` — the start failed (R306).
  */
-internal class WebPlaybackEvents(private val qoe: QoeCounter? = null) {
+internal class WebPlaybackEvents(private val qoe: QoeCounter? = null, private val seekMeter: dev.jellystructure.shared.tv.SeekMeter? = null) {
     var firstFrame = false; private set
     var buffering = false; private set
     var seeking = false; private set
@@ -41,7 +43,7 @@ internal class WebPlaybackEvents(private val qoe: QoeCounter? = null) {
     fun on(event: String, atMs: Double, positionMs: Long = 0, bufferedAheadMs: Long = 0, variantBps: Long? = null) {
         val at = atMs.toLong()
         when (event) {
-            "loadstart" -> { endStall(atMs); firstFrame = false; buffering = false; seeking = false; ended = false; failed = false; qoe?.load() }
+            "loadstart" -> { endStall(atMs); firstFrame = false; buffering = false; seeking = false; ended = false; failed = false; qoe?.load(); seekMeter?.cancel() }
             "loadeddata" -> { firstFrame = true; qoe?.firstFrame(at) }
             "playing" -> { firstFrame = true; buffering = false; endStall(atMs); qoe?.firstFrame(at); qoe?.ready(at) }
             "canplay" -> { buffering = false; endStall(atMs); qoe?.ready(at) }
@@ -52,6 +54,7 @@ internal class WebPlaybackEvents(private val qoe: QoeCounter? = null) {
             }
             "seeking" -> { seeking = true; qoe?.seek() }
             "seeked" -> seeking = false
+            "seekpicture" -> seekMeter?.pictureMoved(at)
             "play" -> ended = false
             "pause" -> qoe?.interrupted()
             "soundblocked" -> { soundBlocked = true; qoe?.load() }   // the muted retry is this play's real start, not a stall

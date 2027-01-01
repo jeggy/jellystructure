@@ -73,6 +73,10 @@ interface MediaBackendListener {
     fun onStartSeeked(seekMs: Long) {}
     /** DEB-5024 (FR-25) — the viewer's own seek, pause or resume: the wait right after it is theirs, not a stall. */
     fun onViewerAction() {}
+    /** DEB-11791 (DEB-11787 FR-7) — the viewer's seek was called, to [targetMs] (AVPlay only), and AVPlay answered that it completed it. The picture is the first
+     *  advance of the playhead after the second. */
+    fun onViewerSeek(targetMs: Long) {}
+    fun onSeekCompleted() {}
 }
 
 /**
@@ -139,7 +143,10 @@ class AvPlayBackend(private val serverUrl: String) : MediaBackend {
 
     override fun play() { listener?.onViewerAction(); runCatching { WebApisGlobal.avplay.play() }; listener?.onPlaying() }
     override fun pause() { listener?.onViewerAction(); runCatching { WebApisGlobal.avplay.pause() }; listener?.onPaused() }
-    override fun seekTo(ms: Long) { listener?.onViewerAction(); runCatching { WebApisGlobal.avplay.seekTo(ms.toInt()) } }
+    override fun seekTo(ms: Long) {
+        listener?.onViewerAction(); listener?.onViewerSeek(ms)
+        runCatching { WebApisGlobal.avplay.seekTo(ms.toInt(), { listener?.onSeekCompleted() }, { listener?.onSeekCompleted() }) }
+    }
     override fun stop() { runCatching { WebApisGlobal.avplay.stop() } }
     override fun close() {
         runCatching { WebApisGlobal.avplay.close() }

@@ -81,6 +81,10 @@ data class QoeSummary(
     @SerialName("scrub_tiles_shown") val scrubTilesShown: Int = 0,
     @SerialName("scrub_tiles_missing") val scrubTilesMissing: Int = 0,
     @SerialName("scrub_tile_failure") val scrubTileFailure: String? = null,
+    // DEB-11791 (DEB-11787 FR-7) — viewer seeks that landed, and the time from each landing's seek call to its first frame (summed, longest).
+    val seeks: Int = 0,
+    @SerialName("seek_to_picture_ms_sum") val seekToPictureMsSum: Long = 0,
+    @SerialName("seek_to_picture_ms_max") val seekToPictureMsMax: Long = 0,
 ) {
     // R292 (dev review item 7) — a recovery-ladder firing and a restore after a recreation are worth a second
     // look; a plain return from the background is not (it is what HOME does), so it is carried, not badged.
@@ -190,6 +194,9 @@ class PlaybackQoeStore(
             play_error = playError,
             play_error_recovery_tried = recoveryTried,
             play_error_position_ms = errorPositionMs,
+            seeks = report.seeks.coerceAtLeast(0).toLong(),
+            seek_to_picture_ms_sum = report.seekToPictureMsSum.coerceAtLeast(0L),
+            seek_to_picture_ms_max = report.seekToPictureMsMax.coerceAtLeast(0L),
         )
         if (playError == null || before?.play_error != null) return null
         return "Playback QoE: device=$deviceId item=${report.itemId} ended on a player error code=$playError recovery_tried=${recoveryTried == 1L} " +
@@ -292,4 +299,7 @@ private fun Playback_qoe.toSummary() = QoeSummary(
     playError = play_error,
     playErrorRecoveryTried = play_error_recovery_tried?.let { it == 1L },
     playErrorPositionMs = play_error_position_ms,
+    seeks = seeks.toInt(),
+    seekToPictureMsSum = seek_to_picture_ms_sum,
+    seekToPictureMsMax = seek_to_picture_ms_max,
 )
