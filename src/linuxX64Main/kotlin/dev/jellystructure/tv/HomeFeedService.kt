@@ -211,6 +211,7 @@ class HomeFeedService(
         config: RaviloConfig,
         allItems: List<MediaItem>,
         ctx: FeedCtx,
+        timer: HomeBuildTimer? = null,
     ): List<Channel> {
         val userId = device.jellyfinUserId
         val feedVer = mediaStore.feedVersion
@@ -220,17 +221,33 @@ class HomeFeedService(
         channelRailCache[userId]?.takeIf {
             it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.collVer == ctx.collVer && it.hadPlaystate == (ctx.playstate != null) && (now - it.builtAt) < FEED_TTL_MS
         }?.let { return it.channels }
+        timer?.built = true   // DEB-11827 (FR-2) — a rail rebuilt for a channel page is a build too
         val built = buildChannels(config, device, allItems, ctx)
         channelRailCache[userId] = RailEntry(built, now, feedVer, cfgHash, allowedHash, ctx.collVer, ctx.playstate != null)
         return built
     }
 
+    /** DEB-11827 (DEB-11796, FR-2) — the monotonic clock of a build's stage timer, and where its line goes; tests replace both. */
+    internal var buildClock: () -> Long = HomeBuildTimer.monotonicMs
+    internal var buildLogSink: (String) -> Unit = { dev.jellystructure.log.Logger.infoNow(it, "home", inActivity = false) }
+    /** The wire's own encoder (`Server.kt` installs `Json { ignoreUnknownKeys = true }`), so `bytes` in the line is what the viewer downloads. */
+    private val wireJson = Json { ignoreUnknownKeys = true }
+
+    private fun logBuild(timer: HomeBuildTimer, feed: HomeFeed) {
+        timer.line(feed.rows.size, feed.rows.sumOf { it.items.size }) { wireJson.encodeToString(HomeFeed.serializer(), feed).encodeToByteArray().size }
+            ?.let(buildLogSink)
+    }
+
     suspend fun getHomeFeed(device: DeviceData): HomeFeed = coroutineScope {
         val userId = device.jellyfinUserId
+        val timer = HomeBuildTimer("home", buildClock)   // DEB-11827 (FR-2)
         warmColdViewer(device)   // DEB-10433 (FR-7) — before feedCtx reads the viewer's map
+        timer.lap("warmColdViewer")
         val feedVer = mediaStore.feedVersion
         val config = configService.getConfig(userId)
+        timer.lap("config")
         val ctx = feedCtx(config, userId)
+        timer.lap("feedCtx")
         val cfgHash = config.hashCode()
         val allowedHash = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
         val now = nowMs()
@@ -248,13 +265,22 @@ class HomeFeedService(
         // a PlaystateCache map read (no Jellyfin call at all), but kept as its own async so a future
         // change to it can't accidentally re-serialize onto feedDeferred's path.
         val feedDeferred = async {
-            cachedStructural?.feed ?: buildHomeFeed(device, config, ctx).also {
+            cachedStructural?.feed ?: buildHomeFeed(device, config, ctx, timer).also {
+                timer.built = true
                 feedCache[userId] = FeedEntry(it, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number, ctx.playstate != null)
             }
         }
         val playstateDeferred = async { PlaystateCache.get(userId) }
-        applyPlaystate(feedDeferred.await(), playstateDeferred.await()).withGenreLabels(device.appLanguage ?: config.uiLanguage)  // Phase 271
+        val built = feedDeferred.await()
+        val playstate = playstateDeferred.await()
+        timer.lap("awaitBuild")   // the wait on the build's own end (its stages are laps of their own; this is what the playstate read added)
+        val played = applyPlaystate(built, playstate)
+        timer.lap("applyPlaystate")
+        val answer = played.withGenreLabels(device.appLanguage ?: config.uiLanguage)  // Phase 271
             .let { if (focusFactsReach(device.platform)) it else it.withoutFocusFacts() }  // R314 (FR-R314-3), after the cache
+        timer.lap("genreLabelsAndFacts")
+        logBuild(timer, answer)
+        answer
     }
 
     /** DEB-10433 (FR-7) — one viewer's cold-start refresh in flight; the Home reads that arrive meanwhile await it. */
@@ -353,15 +379,20 @@ class HomeFeedService(
     // it; Continue Watching (the "still needed for buildContinueRow" reason this comment gave) is now a
     // background-refreshed cache read (see canonicalContinueList's doc), so buildHomeFeed makes no
     // Jellyfin call of its own at all.
-    private suspend fun buildHomeFeed(device: DeviceData, config: RaviloConfig, ctx: FeedCtx): HomeFeed {
+    private suspend fun buildHomeFeed(device: DeviceData, config: RaviloConfig, ctx: FeedCtx, timer: HomeBuildTimer? = null): HomeFeed {
+        timer?.lap("preBuild")   // the wait to start (the concurrent playstate read is launched first)
         val all = mediaStore.liveItems(device)
-        val rows = buildRows(config, device, all, channelFilter = null, ctx)
+        timer?.lap("liveItems")
+        val rows = buildRows(config, device, all, channelFilter = null, ctx, timer)
         // Phase 202/R240 — Home content rows only (not heroes, not the channel rail, not channel
         // pages): see FocusDetailFacts' doc and the R240 spec's non-goals.
+        val heroes = buildHeroes(config, all, ctx).also { timer?.lap("heroes") }
+        val channels = channelRail(device, config, all, ctx).also { timer?.lap("channelRail") }
+        val rowsWithFacts = (if (config.focusDetail == "none") rows else attachFocusDetail(rows, all)).also { timer?.lap("focusDetail") }
         return HomeFeed(
-            heroes = buildHeroes(config, all, ctx),
-            channels = channelRail(device, config, all, ctx),
-            rows = if (config.focusDetail == "none") rows else attachFocusDetail(rows, all),
+            heroes = heroes,
+            channels = channels,
+            rows = rowsWithFacts,
             heroHeightPct = config.heroHeightPct,
             autoAdvanceSeconds = config.autoAdvanceSeconds,
             tileShape = config.tileShape,
@@ -416,29 +447,39 @@ class HomeFeedService(
     // Phase 205 (FR-205-1) — no longer fetches a tvToken (same reasoning as buildHomeFeed above); reads
     // PlaystateCache instead of the deleted playstateFor.
     suspend fun getChannelFeed(device: DeviceData, channelId: String): HomeFeed {
+        val timer = HomeBuildTimer("channel", buildClock)   // DEB-11827 (FR-2)
         val config     = configService.getConfig(device.jellyfinUserId)
+        timer.lap("config")
         val channelCfg = config.channels.find { it.id == channelId }
             ?: return HomeFeed(emptyList(), emptyList(), emptyList())
         val allItems = mediaStore.liveItems(device)
+        timer.lap("liveItems")
         val ctx = feedCtx(config, device.jellyfinUserId)
+        timer.lap("feedCtx")
         // Phase 206 (FR-206-2/FR-206-4) — both cached; channelContent builds this channel's heroes/rows
         // at most once per (user, channel, feedVersion, config, scope) instead of buildChannels (below,
         // via channelRail) building it again as a side effect of assembling the rail.
-        val (heroes, builtRows, timeline) = channelContent(device, config, channelCfg, allItems, ctx)
+        val (heroes, builtRows, timeline) = channelContent(device, config, channelCfg, allItems, ctx, timer)
+        timer.lap("channelContent")
         // DEB-11097 (FR-4) — a Timeline collection's band rows, for an app that predates Timeline. Built here and not in the cache: a band's
         // label is in the viewer's language, and the cards are the cached [timeline]'s own, so the playstate overlay below reaches them too.
         val lang = device.appLanguage ?: config.uiLanguage
         val rows = if (timeline == null) builtRows else builtRows + TimelineRows.bandRows(timeline, channelCfg.name, lang) { withChannelSeed(channelCfg, it) }
-        return applyPlaystate(HomeFeed(
+        timer.lap("timelineBands")
+        val channels = channelRail(device, config, allItems, ctx, timer).also { timer.lap("channelRail") }
+        val feed = applyPlaystate(HomeFeed(
             heroes = heroes,
-            channels = channelRail(device, config, allItems, ctx),
+            channels = channels,
             rows = rows,
             heroHeightPct = config.heroHeightPct,
             autoAdvanceSeconds = config.autoAdvanceSeconds,
             tileShape = config.tileShape,
             portraitHeroHeightPct = config.portrait?.heroHeightPct,
             timeline = timeline,
-        ), PlaystateCache.get(device.jellyfinUserId)).withGenreLabels(lang)  // Phase 271
+        ), PlaystateCache.get(device.jellyfinUserId).also { timer.lap("playstate") }).withGenreLabels(lang)  // Phase 271
+        timer.lap("applyPlaystateAndLabels")
+        logBuild(timer, feed)
+        return feed
     }
 
     /** Phase 206 (FR-206-4) — see [channelContentCache]'s own doc. Same shape as [channelRail]. */
@@ -448,6 +489,7 @@ class HomeFeedService(
         channelCfg: ChannelConfig,
         allItems: List<MediaItem>,
         ctx: FeedCtx,
+        timer: HomeBuildTimer? = null,
     ): ChannelContent {
         val userId = device.jellyfinUserId
         val feedVer = mediaStore.feedVersion
@@ -459,7 +501,8 @@ class HomeFeedService(
         channelContentCache[cacheKey]?.takeIf {
             it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && it.dayNumber == ctx.day.number && it.hadPlaystate == (ctx.playstate != null) && (now - it.builtAt) < FEED_TTL_MS
         }?.let { return ChannelContent(it.heroes, it.rows, it.timeline) }
-        val built = buildChannelContent(device, config, channelCfg, allItems, ctx)
+        timer?.built = true
+        val built = buildChannelContent(device, config, channelCfg, allItems, ctx, timer)
         channelContentCache[cacheKey] = ChannelContentEntry(built.heroes, built.rows, built.timeline, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number, ctx.playstate != null)
         return built
     }
@@ -594,15 +637,19 @@ class HomeFeedService(
         channelCfg: ChannelConfig,
         allItems: List<MediaItem>,
         ctx: FeedCtx,
+        timer: HomeBuildTimer? = null,
     ): ChannelContent {
+        timer?.lap("preContent")
         val filtered = allItems.filter { it.matchesChannel(channelCfg, ctx) }
+        timer?.lap("channelFilter")
         if (channelCfg.layout == ChannelLayout.TIMELINE) return buildTimelineContent(device, channelCfg, filtered, ctx)
         val pageHero = channelCfg.pageHero
         val heroes   = if (pageHero?.enabled == true && pageHero.items.isNotEmpty())
             buildHeroesFromList(pageHero.items, allItems)
         else
             emptyList()
-        val rows = buildRows(config, device, filtered, channelFilter = channelCfg, ctx)
+        timer?.lap("channelHeroes")
+        val rows = buildRows(config, device, filtered, channelFilter = channelCfg, ctx, timer)
         return ChannelContent(heroes, rows, null)
     }
 
@@ -748,6 +795,7 @@ class HomeFeedService(
         all: List<MediaItem>,
         channelFilter: ChannelConfig?,
         ctx: FeedCtx,
+        timer: HomeBuildTimer? = null,   // DEB-11827 (FR-2) — one stage per row kind
     ): List<Row> {
         val channelRows = channelFilter?.rows
         val result = mutableListOf<Row>()
@@ -771,11 +819,16 @@ class HomeFeedService(
                         // DEB-1264 (FR-4): tag filter after the channel filter, before the cap; Home's list does not apply here (FR-3).
                         val cont = canonical.filter { it.mediaItem.matchesChannel(channelFilter!!, ctx) && !it.mediaItem.hiddenBy(sys.cont.hideTags) }.capped()
                         if (cont.cards.isNotEmpty()) result.add(Row("continue", "Continue Watching", RowKind.CONTINUE, cont.cards, seedTotalCount = cont.total))
+                        timer?.lap("rows.continue")
                     }
-                    CHANNEL_ORDER_NEWLY -> if (sys.newly.show) addNewlyAddedRows(result, all, merge = sys.newly.merge, titlePrefix = sys.newly.title, hideTags = sys.newly.hideTags)  // DEB-5003 (FR-3), DEB-6513 (FR-3)
+                    CHANNEL_ORDER_NEWLY -> if (sys.newly.show) {
+                        addNewlyAddedRows(result, all, merge = sys.newly.merge, titlePrefix = sys.newly.title, hideTags = sys.newly.hideTags)  // DEB-5003 (FR-3), DEB-6513 (FR-3)
+                        timer?.lap("rows.newly_added")
+                    }
                     else -> for (rowCfg in enabledItems.filter { it.id == token }) {
                         if (rowCfg.kind == RowKind.RECOMMENDED) buildRecommendedRow(rowCfg, device, all, channelFilter)?.let { result.add(it) }
                         else result.addAll(buildFilterRows(rowCfg, all, ctx, channelFilter))
+                        timer?.lap("rows.${rowCfg.kind.name.lowercase()}")
                     }
                 }
             }
@@ -793,7 +846,7 @@ class HomeFeedService(
         // DEB-5003 (FR-3): one Newly Added list per layout, applied to every Newly Added row it produces.
         val newlyHide = newlyHideTagsOf(config)
         for (rowCfg in enabledRows) {
-            when (rowCfg.kind) {
+            try { when (rowCfg.kind) {
                 RowKind.CONTINUE -> {
                     // R233: built from libraryAll (FR-R233-5 — the canonical list itself stays
                     // library-wide and cached per user, never per channel), then filtered to this page's
@@ -840,7 +893,7 @@ class HomeFeedService(
                     }
                 }
                 RowKind.RECOMMENDED -> buildRecommendedRow(rowCfg, device, all, channelFilter)?.let { result.add(it) }
-            }
+            } } finally { timer?.lap("rows.${rowCfg.kind.name.lowercase()}") }   // DEB-11827 (FR-2) — also on the `continue`s above
         }
 
         // Merge on → inject one merged NEWLY_ADDED row at the first configured NEWLY_ADDED position.
@@ -863,6 +916,7 @@ class HomeFeedService(
                 }
                 result.add(insertAt.coerceIn(0, result.size), Row("newly-added", "Newly Added", RowKind.NEWLY_ADDED, mergedCards))
             }
+            timer?.lap("rows.newly_added")
         }
 
         return result
