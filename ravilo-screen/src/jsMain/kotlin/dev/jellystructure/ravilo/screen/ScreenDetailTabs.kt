@@ -13,14 +13,17 @@ import kotlin.math.ceil
 internal enum class DetailTab(val id: String, val labelKey: String) {
     EPISODES("episodes", "detail.episodes"),
     DETAILS("details", "detail.details"),
+    /** DEB-11676 (DEB-11501, FR-7) — a title's extras, after *Details*; drawn only when the title has one. */
+    EXTRAS("extras", "xt.tab"),
     CAST("cast", "detail.cast"),
     RELATED("related", "section.related"),
 }
 
-/** FR-5 — a tab with nothing in it is not drawn; *Episodes* is always drawn on a series; a film with no tab at all has no row. */
-internal fun detailTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean): List<DetailTab> = buildList {
+/** FR-5 — a tab with nothing in it is not drawn (DEB-11676: *Extras* only when the title has an extra); *Episodes* is always drawn on a series; a film with no tab at all has no row. */
+internal fun detailTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean, hasExtras: Boolean = false): List<DetailTab> = buildList {
     if (series) add(DetailTab.EPISODES)
     if (hasDetails) add(DetailTab.DETAILS)
+    if (hasExtras) add(DetailTab.EXTRAS)   // DEB-11676 (DEB-11501, FR-7): Episodes · Details · Extras · Cast & Crew · More Like This
     if (hasCast) add(DetailTab.CAST)
     if (hasRelated) add(DetailTab.RELATED)
 }

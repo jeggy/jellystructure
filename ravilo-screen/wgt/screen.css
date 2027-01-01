@@ -775,3 +775,34 @@
     .detail-grid-item .face-name { padding: 16px 0 0; }
     .detail-grid-item .face-role { padding: 2px 0 0; }
     .detail-grid-item.detail-face::after { left: 59px; width: 160px; height: 160px; }
+
+    /* DEB-11676 (DEB-11501, FR-7 amended, round design/incoming/2026-12-29-title-extras/, decision 13b03d69) — the Extras tab: a grid four across that runs downwards,
+       cards 396 x 223 with 48 px between them (4 x 396 + 3 x 48 = 1728, the page's column). A section's heading sits above its rows (a film has none; a series heads its
+       own extras with its name and each season after it). Each row is its own box and the cards are inline-blocks with margins: no CSS grid, no flex gap (FR-14).
+       The focused card grows 1.10 from the edge nearest the gutter and takes the tile's one 6 px inside line in the ring colour, 150 ms opacity on ::after only; its
+       name keeps its colour and turns SemiBold. The progress bar is inset 12 px so it stays in sight inside the line. The last section has room under it, so the
+       window can rest on a heading even past the end of the content (ScreenFocus.restExtraCard). */
+    .detail-extras { position: relative; z-index: 1; }
+    .extras-heading { margin: 0 0 24px; font-family: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 40px; font-weight: 600; color: #F3F4FB; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .extras-section + .extras-section { margin-top: 24px; }
+    .extras-section.last.headed { min-height: 760px; }
+    .extras-row { white-space: nowrap; font-size: 0; line-height: 0; margin-bottom: 48px; }
+    .detail-xcard { position: relative; display: inline-block; vertical-align: top; box-sizing: border-box; width: 396px; margin: 0 48px 0 0; white-space: normal; font-size: 26px; line-height: normal;
+      transition: transform .15s cubic-bezier(.22,.61,.36,1); transform-origin: 50% 50%; }
+    .detail-xcard.xc-last { margin-right: 0; }
+    .detail-xcard.xc-first { transform-origin: 0 50%; }
+    .detail-xcard.xc-last { transform-origin: 100% 50%; }
+    .detail-xcard.focused { transform: scale(1.1); }
+    .xc-art { position: relative; width: 396px; height: 223px; border-radius: 24px; background: #202431; overflow: hidden; }
+    .xc-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .xc-kind { position: absolute; top: 0; right: 0; bottom: 0; left: 0; padding: 0 24px; line-height: 223px; text-align: center; font-size: 30px; font-weight: 600; color: #AEB4CB; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .xc-art .tile-progress { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 6px; margin-top: 0; border-radius: 3px; }
+    .xc-art .tile-progress-fill { border-radius: 3px; }
+    .xc-art .detail-ep-check { bottom: 24px; right: 24px; }
+    .xc-name { padding: 20px 4px 0; font-size: 30px; line-height: 38px; max-height: 76px; font-weight: 500; color: #AEB4CB; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .detail-xcard.focused .xc-name { font-weight: 650; }
+    .xc-line { padding: 2px 4px 0; font-size: 26px; line-height: 34px; color: #AEB4CB; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .detail-xcard::after { content: ""; position: absolute; top: 0; left: 0; width: 396px; height: 223px; border-radius: 24px; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 6px #8e82ff;
+      transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
+    .detail-xcard.ring-deep::after { box-shadow: inset 0 0 0 6px #6b5cff; }
+    .detail-xcard.focused::after { opacity: 1; }

@@ -15,6 +15,7 @@ import dev.jellystructure.shared.tv.SeriesDetail
 import dev.jellystructure.shared.tv.TileShape
 import dev.jellystructure.shared.tv.TvApiClient
 import dev.jellystructure.shared.tv.TvApiError
+import dev.jellystructure.shared.tv.TvExtra
 import dev.jellystructure.shared.tv.TvImdbRating
 import dev.jellystructure.shared.tv.aboutRows
 import dev.jellystructure.shared.tv.airDateText
@@ -222,7 +223,11 @@ internal class ScreenDetail(
                 readAgain = false
                 val ids = series?.let { s -> (listOf(id) + s.seasons.flatMap { sn -> sn.episodes.map { it.id } }).distinct() } ?: listOf(id)
                 val fresh = runCatching { api.getPlaystate(ids) }.getOrNull()
-                if (!fresh.isNullOrEmpty() && ids.any { fresh[it] != overlay[it] }) { overlay = fresh; onChange(this@ScreenDetail) }
+                var changed = false
+                if (!fresh.isNullOrEmpty() && ids.any { fresh[it] != overlay[it] }) { overlay = fresh; changed = true }
+                // DEB-11676 (DEB-11501, FR-7, FR-10) — an extra's started / played state is on the title's own answer, so a title that has extras reads it again.
+                if (extras().isNotEmpty() && readExtras()) changed = true
+                if (changed) onChange(this@ScreenDetail)
             } while (readAgain)
             reading = false
         }
@@ -295,6 +300,8 @@ internal class ScreenDetail(
             "season-open" -> openPopup(POPUP_SEASONS, "$SEASON_ROW_PREFIX$season")
             "season" -> element.getAttribute("data-season")?.toIntOrNull()?.let { season = it; closePopup(SEASON_CONTROL_ID, redraw = false); onChange(this) }
             "related" -> element.getAttribute("data-related")?.toIntOrNull()?.let { index -> related().getOrNull(index)?.let(onTitle) }
+            // DEB-11676 (DEB-11501, FR-10) — OK on an extra's card plays it in the normal player, from the server's resume point.
+            "extra" -> element.getAttribute("data-extra")?.toIntOrNull()?.let { index -> extras().getOrNull(index)?.let { onPlay(extraPlayRequest(it, (movie?.card ?: series?.card)?.title ?: fallbackTitle)) } }
             "person" -> element.getAttribute("data-person")?.toIntOrNull()?.let { index ->
                 cast().getOrNull(index)?.let { onPerson(it, (movie?.card ?: series?.card)?.title ?: fallbackTitle) }
             }
@@ -380,6 +387,17 @@ internal class ScreenDetail(
             }
             // DEB-10861 (FR-27) — the season control is the first tab now, so Up from a card is the Episodes tab, always.
             "episodes" -> if (key == "ArrowUp") { onFocusId("$TAB_PREFIX${DetailTab.EPISODES.id}"); return true }
+            // DEB-11676 (DEB-11501, FR-7) — the Extras grid, four across, its sections one after the other: Down keeps the column and never skips a row.
+            "extras" -> {
+                val k = gridKeyOf(key) ?: return false
+                val at = focusId.substringAfterLast('-').toIntOrNull() ?: return false
+                when (val step = extraStep(extraSpans(), at, k)) {
+                    is GridStep.To -> onFocusId("$EXTRA_PREFIX${step.index}")
+                    GridStep.LeaveUp -> open?.let { onFocusId("$TAB_PREFIX${it.id}") }
+                    GridStep.Stay -> {}
+                }
+                return true
+            }
             // DEB-10830 (FR-24) — a grid six across: the page walks it by index, since the spatial move would let Right from a short last row find the row above.
             "related", "cast" -> {
                 val k = gridKeyOf(key) ?: return false
@@ -398,6 +416,7 @@ internal class ScreenDetail(
     /** FR-27 — where Down from the Episodes tab goes: the row, on its UP NEXT card. FR-24 — a grid's tab enters it at its first item. */
     private fun contentEntry(open: DetailTab?): String? = when (open) {
         DetailTab.EPISODES -> rowEntry()
+        DetailTab.EXTRAS -> "${EXTRA_PREFIX}0".takeIf { extras().isNotEmpty() }
         DetailTab.RELATED -> "detail-related-0"
         DetailTab.CAST -> "detail-cast-0"
         else -> null
@@ -422,6 +441,7 @@ internal class ScreenDetail(
 
     private fun tabs(): List<DetailTab> = detailTabs(
         series = series != null, hasRelated = related().isNotEmpty() && tiles != null, hasCast = cast().isNotEmpty(), hasDetails = hasDetails(),
+        hasExtras = extras().isNotEmpty(),
     )
 
     private fun openTab(tabs: List<DetailTab> = tabs()): DetailTab? = tabs.firstOrNull { it == tab } ?: tabs.firstOrNull()
@@ -818,6 +838,7 @@ internal class ScreenDetail(
     /** One tab's content, or null when it has none to draw. */
     private fun tabContent(which: DetailTab): HTMLElement? = when (which) {
         DetailTab.EPISODES -> series?.let(::episodes)
+        DetailTab.EXTRAS -> extrasTab()
         DetailTab.RELATED -> relatedRow()
         DetailTab.CAST -> castRow()
         DetailTab.DETAILS -> detailsTab(series != null, series?.let { finished(it) } == true)
@@ -1193,6 +1214,99 @@ internal class ScreenDetail(
         return list
     }
 
+    /** DEB-11676 (DEB-11501, FR-6) — this title's extras as the wire sent them, in the order the tab draws them; an older backend sends none. */
+    private fun extras(): List<TvExtra> = movie?.extras ?: series?.extras.orEmpty()
+
+    /**
+     * DEB-11676 (FR-7) — the tab's sections: a film's one section with no heading; a series' own extras under its name, then each season under the name the
+     * season list gives it (Specials under its own name).
+     */
+    private fun extraSectionList(): List<ExtraSection> {
+        val s = series
+        return extraSections(extras(), s?.card?.title) { n ->
+            s?.seasons?.firstOrNull { it.index == n }?.takeIf { n == 0 }?.name?.takeIf { it.isNotBlank() }
+                ?: t("detail.season_n", ScreenLanguage.lang, mapOf("n" to n.toString()))
+        }
+    }
+
+    private fun extraSpans(): List<ExtraRowSpan> = extraRowSpans(extraSectionList())
+
+    /**
+     * DEB-11676 (DEB-11501, FR-7 amended, round `design/incoming/2026-12-29-title-extras/`) — the Extras tab: a grid four across that runs downwards, cards
+     * 396 × 223 with 48 px between them, the section's heading above its rows (a film has none; a series heads its own extras with its name and then each
+     * season, and only its own extras draw no heading). A card is the picture at 16:9 (or a plain card with the kind's word when there is none), an inset
+     * progress bar when started, the ✓ when played, the name at two lines and *Kind · n min*. It reads the extras' order and state from the wire and derives
+     * nothing. Items are inline-blocks with margins: no CSS grid and no flex `gap` (FR-14).
+     */
+    private fun extrasTab(): HTMLElement? {
+        val sections = extraSectionList()
+        if (sections.isEmpty()) return null
+        val box = node("div", "detail-extras")
+        var index = 0
+        sections.forEachIndexed { sectionIndex, section ->
+            val part = node("div", "extras-section")
+            if (sectionIndex == sections.lastIndex) part.classList.add("last")
+            section.heading?.let { part.classList.add("headed"); part.appendChild(label("h3", "extras-heading", it)) }
+            var from = 0
+            extraRowSpans(listOf(section)).forEachIndexed { rowInSection, span ->
+                val row = node("div", "extras-row")
+                for (column in 0 until span.count) {
+                    row.appendChild(extraCard(section.extras[from + column], index, column, sectionIndex, rowInSection))
+                    index++
+                }
+                from += span.count
+                part.appendChild(row)
+            }
+            box.appendChild(part)
+        }
+        return box
+    }
+
+    private fun extraCard(extra: TvExtra, index: Int, column: Int, sectionIndex: Int, rowInSection: Int): HTMLElement {
+        val say = { key: String, vars: Map<String, String> -> t(key, ScreenLanguage.lang, vars) }
+        val card = node("div", "shell-target detail-xcard")
+        if (column == 0) card.classList.add("xc-first")
+        if (column == EXTRAS_COLUMNS - 1) card.classList.add("xc-last")   // the grid's edges: a card grows from the edge nearest the gutter
+        card.id = "$EXTRA_PREFIX$index"
+        card.setAttribute("data-row", "extras")
+        card.setAttribute("tabindex", "-1")
+        card.setAttribute("data-action", "extra")
+        card.setAttribute("data-extra", index.toString())
+        card.setAttribute("data-xsec", sectionIndex.toString())   // where the page rests for it: a section's first row brings its heading to the top (ScreenFocus)
+        card.setAttribute("data-xrow", rowInSection.toString())
+        card.setAttribute("aria-label", extraSpoken(extra, say))
+        val art = node("div", "xc-art")
+        val picture = extra.imageUrl?.let(::image)
+        if (picture != null) { ScreenPictureEdge.watch(picture); art.appendChild(picture) }
+        else art.appendChild(label("span", "xc-kind", say(extraKindOf(extra.kind).labelKey, emptyMap())))   // no picture: a plain card that says what it is
+        if (extra.played) art.appendChild(label("span", "detail-ep-check", "✓"))
+        else if (extraShowsBar(extra.progress, extra.played)) {
+            val track = node("div", "tile-progress")
+            val fill = node("div", "tile-progress-fill")
+            fill.style.width = "${extra.progress.coerceIn(0f, 1f) * 100f}%"
+            track.appendChild(fill)
+            art.appendChild(track)
+        }
+        card.appendChild(art)
+        card.appendChild(label("div", "xc-name", extra.title))
+        card.appendChild(label("div", "xc-line", extraKindLine(extra, say)))
+        return card
+    }
+
+    /**
+     * DEB-11676 (FR-7, FR-10) — the extras read again from the title's own answer, for their started and played marks after the player. True when they
+     * changed; a failed read, or one that answers with none, keeps what is held (the tab never empties itself).
+     */
+    private suspend fun readExtras(): Boolean {
+        val m = movie
+        val s = series
+        return when {
+            m != null -> runCatching { api.getMovie(id) }.getOrNull()?.extras?.takeIf { it.isNotEmpty() && it != m.extras }?.let { movie = m.copy(extras = it); true } ?: false
+            s != null -> runCatching { api.getSeries(id) }.getOrNull()?.extras?.takeIf { it.isNotEmpty() && it != s.extras }?.let { series = s.copy(extras = it); true } ?: false
+            else -> false
+        }
+    }
+
     private fun cast(): List<Person> = movie?.cast ?: series?.cast.orEmpty()
 
     /**
@@ -1319,6 +1433,8 @@ internal class ScreenDetail(
 
     private companion object {
         const val MORE_ID = "detail-more"
+        /** DEB-11676 (FR-7) — an extra's card is `detail-extra-<index in the tab's flat order>`. */
+        const val EXTRA_PREFIX = "detail-extra-"
         const val TAB_PREFIX = "detail-tab-"
         /** FR-27 — the season control is the first tab, so closing the season list puts focus there. */
         const val SEASON_CONTROL_ID = TAB_PREFIX + "episodes"

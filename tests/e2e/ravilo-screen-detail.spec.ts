@@ -2075,3 +2075,173 @@ test.describe("DEB-10873 — flags, grids, a tab that slides and the season tab 
     await focused(page, "detail-play");
   });
 });
+
+// DEB-11676 (DEB-11501, a-title-shows-its-extras FR-7, FR-10) — the Extras tab on the Samsung TV: four cards across, the kind words, the started and played
+// marks, Down never skipping a row, and an extra playing in the normal player and coming back to its own card.
+test.describe("DEB-11676 FR-7, FR-10 — a title's Extras tab on the Samsung TV", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const extra = (id: string, title: string, more: object = {}) => ({
+    id, title, kind: "featurette", runtime_ms: 12 * 60_000, image_url: `/api/tv/image/${id}-still`, season: null, progress: 0, played: false, ...more,
+  });
+  const extras = [
+    extra("x1", "Making of", { progress: 0.4 }),
+    extra("x2", "Deleted scenes", { kind: "deleted_scene", played: true }),
+    extra("x3", "An interview with the director, whose name is long enough to need its second line in a card", { kind: "interview", image_url: null }),
+    extra("x4", "Teaser", { kind: "trailer", runtime_ms: null }),
+    extra("x5", "Gag reel", { kind: "clip" }),
+  ];
+  const withExtras = { ...movieDetail, extras };
+  const onExtras = async (page: Page, opts: Opts = {}) => {
+    const seen = await boot(page, { movie: withExtras, ...opts });
+    await openPage(page);
+    await down(page, 2);   // the open tab (the film's first: Extras), then its first card
+    await expect(page.locator("#detail-extra-0")).toHaveClass(/focused/);
+    return seen;
+  };
+
+  test("the tab sits before Cast & Crew when the title has an extra, and is not drawn when it has none", async ({ page }) => {
+    await boot(page, { movie: withExtras });
+    await openPage(page);
+    await expect(page.locator(".detail-tab")).toHaveText(["Extras", "Cast & Crew"]);
+  });
+
+  test("a title with no extras draws no Extras tab", async ({ page }) => {
+    await boot(page);
+    await openPage(page);
+    await expect(page.locator(".detail-tab")).toHaveText(["Cast & Crew"]);
+    await expect(page.locator("#detail-tab-extras")).toHaveCount(0);
+  });
+
+  test("the cards are 396 x 223, 48 px apart, four to a row; a fifth starts a second row; each says its kind and its minutes", async ({ page }) => {
+    await onExtras(page);
+    await expect(page.locator(".detail-xcard")).toHaveCount(5);
+    await expect(page.locator(".extras-row")).toHaveCount(2);
+    await expect(page.locator(".extras-row").first().locator(".detail-xcard")).toHaveCount(4);
+    await expect(page.locator(".extras-heading")).toHaveCount(0);   // a film's one section has no heading
+    // Layout sizes, not the drawn box: the page's fold is still moving it by a transform when the cards first show.
+    const box = (id: string) => page.locator(`#${id}`).evaluate((card) => ({
+      x: (card as HTMLElement).offsetLeft, width: (card as HTMLElement).offsetWidth,
+      artWidth: (card.querySelector(".xc-art") as HTMLElement).offsetWidth, artHeight: (card.querySelector(".xc-art") as HTMLElement).offsetHeight,
+    }));
+    const one = await box("detail-extra-1");
+    const two = await box("detail-extra-2");
+    expect([one.width, one.artWidth, one.artHeight]).toEqual([396, 396, 223]);
+    expect(two.x - (one.x + one.width)).toBe(48);
+    await expect(page.locator("#detail-extra-0 .xc-name")).toHaveText("Making of");
+    await expect(page.locator("#detail-extra-0 .xc-line")).toHaveText("Featurette · 12 min");
+    await expect(page.locator("#detail-extra-1 .xc-line")).toHaveText("Deleted scene · 12 min");
+    await expect(page.locator("#detail-extra-3 .xc-line")).toHaveText("Trailer");            // no runtime on the wire: the kind alone
+    await expect(page.locator("#detail-extra-2 img")).toHaveCount(0);                        // no picture: a plain card that says what it is
+    await expect(page.locator("#detail-extra-2 .xc-kind")).toHaveText("Interview");
+    await expect(page.locator("#detail-extra-0")).toHaveAttribute("aria-label", "Making of, Featurette, 12 minutes, 40 percent watched");
+  });
+
+  test("a started extra shows its bar, a played one the ✓, and the name stays two lines at most", async ({ page }) => {
+    await onExtras(page);
+    await expect(page.locator("#detail-extra-0 .tile-progress-fill")).toHaveAttribute("style", /width: 40%/);
+    await expect(page.locator("#detail-extra-0 .detail-ep-check")).toHaveCount(0);
+    await expect(page.locator("#detail-extra-1 .detail-ep-check")).toHaveText("✓");
+    await expect(page.locator("#detail-extra-1 .tile-progress")).toHaveCount(0);
+    const name = (await page.locator("#detail-extra-2 .xc-name").boundingBox())!;
+    expect(name.height).toBe(20 + 2 * 38);   // the 20 px above the name and its two 38 px lines, the rest clamped
+  });
+
+  test("the focused card grows 1.10 and its name turns SemiBold; Right and Left stay in the row", async ({ page }) => {
+    await onExtras(page);
+    await expect(page.locator("#detail-extra-0")).toHaveCSS("transform", /matrix\(1\.1, 0, 0, 1\.1/);
+    await expect(page.locator("#detail-extra-0 .xc-name")).toHaveCSS("font-weight", "650");
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator("#detail-extra-0")).toHaveClass(/focused/);   // nothing wraps
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#detail-extra-1")).toHaveClass(/focused/);
+    await expect(page.locator("#detail-extra-0")).not.toHaveClass(/focused/);
+    await expect(page.locator("#detail-extra-1")).toHaveCSS("transform", /matrix\(1\.1, 0, 0, 1\.1/);
+  });
+
+  test("Down goes to the next row and never skips one, Up returns, and Up from the first row is the tab", async ({ page }) => {
+    await onExtras(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-extra-4")).toHaveClass(/focused/);   // the shorter row's last card
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-extra-4")).toHaveClass(/focused/);   // Down from the last row stays
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#detail-extra-0")).toHaveClass(/focused/);
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#detail-tab-extras")).toHaveClass(/focused/);
+  });
+
+  test("OK plays the extra under its own id with its title as the context line, and Back returns to its card", async ({ page }) => {
+    const seen = await onExtras(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#detail-extra-2")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+    const opened = await waitForAvplayCall(page, "open");
+    expect(String(opened.call[1])).toContain("/hls/x3/");
+    expect(seen.starts.map((s) => s.item_id)).toEqual(["x3"]);
+    expect(seen.starts[0].start_over ?? false).toBe(false);
+    await waitForAvplayCall(page, "play", opened.index);
+    await page.keyboard.press("Enter");                                       // the overlay shows the extra's own lines
+    await expect(page.locator("#ov-kicker")).toHaveText("Paper Moon");
+    await expect(page.locator("#ov-title")).toHaveText(/^An interview with the director/);
+    for (let i = 0; i < 3 && !(await page.locator("#shell").evaluate((e) => e.classList.contains("on"))); i++) await page.keyboard.press("Escape");
+    await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
+    await expect(page.locator("#detail-tab-extras")).toHaveClass(/open/);      // the Extras tab is the open one, and the card that played has focus
+    await expect(page.locator("#detail-extra-2")).toHaveClass(/focused/);
+  });
+
+  test("Back from a play reads the extras again: the card that was watched shows its ✓", async ({ page }) => {
+    const pages: Record<string, object> = { "/api/tv/movie/m1": withExtras };
+    await onExtras(page, { pages });
+    await expect(page.locator("#detail-extra-3 .detail-ep-check")).toHaveCount(0);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await waitForAvplayCall(page, "open");
+    pages["/api/tv/movie/m1"] = { ...movieDetail, extras: extras.map((e) => (e.id === "x4" ? { ...e, played: true } : e)) };
+    for (let i = 0; i < 3 && !(await page.locator("#shell").evaluate((e) => e.classList.contains("on"))); i++) await page.keyboard.press("Escape");
+    await expect(page.locator("#detail-extra-3 .detail-ep-check")).toHaveText("✓");
+    await expect(page.locator("#detail-extra-3")).toHaveClass(/focused/);
+  });
+
+  test("a series heads its own extras with its name, then each season; the page rests on a section's heading", async ({ page }) => {
+    const more = [
+      extra("o1", "Series trailer"),
+      extra("s11", "Season one featurette", { season: 1 }),
+      extra("s12", "Season one cut scene", { season: 1, kind: "deleted_scene" }),
+      extra("s21", "Season two bonus", { season: 2, kind: "extra", image_url: null }),
+    ];
+    await boot(page, { series: seriesDetail({ extras: more }) });
+    await openPage(page);
+    await expect(page.locator(".detail-tab")).toHaveText(["Season 1", "Extras"]);
+    await page.keyboard.press("ArrowDown");   // to the tabs (Episodes)
+    await page.keyboard.press("ArrowRight");  // Extras opens
+    await expect(page.locator("#detail-tab-extras")).toHaveClass(/open/);
+    await expect(page.locator(".extras-heading")).toHaveText(["Paper Series", "Season 1", "Season 2"]);
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-extra-0")).toHaveClass(/focused/);
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-extra-1")).toHaveClass(/focused/);
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-extra-3")).toHaveClass(/focused/);   // Season 2's first card: its heading is at the top of the window
+    // The window's top is the body's, or the tab row's foot while the row is still in view; the heading settles there once the page's fold has landed.
+    const windowTop = async () => {
+      const body = (await page.locator("#shell-body").boundingBox())!;
+      const tabs = (await page.locator(".detail-tabs").boundingBox())!;
+      return Math.max(body.y, tabs.y + tabs.height);
+    };
+    await expect.poll(async () => (await page.locator(".extras-heading").nth(2).boundingBox())!.y - (await windowTop())).toBeGreaterThanOrEqual(-1);
+    await expect.poll(async () => (await page.locator(".extras-heading").nth(2).boundingBox())!.y - (await windowTop())).toBeLessThan(40);
+  });
+
+  test("a series with only its own extras draws no heading", async ({ page }) => {
+    await boot(page, { series: seriesDetail({ extras: [extra("o1", "Series trailer"), extra("o2", "Cast interview")] }) });
+    await openPage(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(".detail-xcard")).toHaveCount(2);
+    await expect(page.locator(".extras-heading")).toHaveCount(0);
+  });
+});
