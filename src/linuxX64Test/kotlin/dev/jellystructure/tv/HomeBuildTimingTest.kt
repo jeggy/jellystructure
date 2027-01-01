@@ -72,17 +72,18 @@ class HomeBuildTimingTest {
     )
 
     /** A cold viewer's warm-up is one of the build's stages; it is where the test makes the build slow. */
-    private fun readWithWarmUpTaking(ms: Long) {
+    private fun readWithWarmUpTaking(ms: Long): dev.jellystructure.shared.tv.HomeFeed {
         home.warmSourceForTest = { clock += ms }
-        runBlocking { home.getHomeFeed(device) }
+        return runBlocking { home.getHomeFeed(device) }
     }
 
     @Test fun `a build over one second logs one line with its stages and size and no title or user`() {
-        readWithWarmUpTaking(1200)
+        val feed = readWithWarmUpTaking(1200)
         val line = assertNotNull(lines.singleOrNull(), "exactly one line: $lines")
         assertTrue(line.startsWith("home built in 1200 ms: "), line)
         for (stage in listOf("warmColdViewer 1200 ms", "config ", "liveItems ", "rows.custom ", "heroes ", "channelRail ", "applyPlaystate ")) assertTrue(stage in line, "$stage in $line")
-        assertTrue(Regex("— 1 rows, 3 cards, \\d+ bytes$").containsMatchIn(line), line)
+        val cards = feed.rows.sumOf { it.items.size }
+        assertTrue(Regex("— ${feed.rows.size} rows, $cards cards, \\d+ bytes$").containsMatchIn(line), "rows and cards as answered (${feed.rows.size}, $cards): $line")
         assertFalse("Secret" in line || "Fresh" in line || "bt-user" in line, "no title, row name or user: $line")
     }
 
