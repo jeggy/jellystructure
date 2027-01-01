@@ -99,18 +99,23 @@ class AutofetchRuntime(
             queued = store.queueOf(f.id).count { it.state != "cleared" },
             waiting = waitingItems(items),
             ignoreRobots = f.ignoreRobots,
-            attention = attentionOf(f),
+            attention = attentionOf(f, items),
         )
     }
 
-    /** DEB-11810 (FR-10.2, FR-12) — what this fetcher needs from the admin, as the server words it: *Can't sign in* now; *Waiting for you* joins it in its own piece. Null when nothing. */
-    private fun attentionOf(f: Fetcher): AttentionView? =
-        if (f.state == AutofetchEngine.STATE_SIGN_IN) AttentionView("sign_in", SignIn.attention(f.stateReason)) else null
+    /**
+     * DEB-11810 (FR-10.2, FR-12) — what this fetcher needs from the admin, as the server words it, in FR-10.2's order: *Site stopped* (its own state, no attention),
+     * *Can't sign in*, *Needs re-investigation* (its own state, no attention), then *Waiting for you*. A paused fetcher still carries it. Null when nothing.
+     */
+    private fun attentionOf(f: Fetcher, items: List<FetchItem>): AttentionView? = when {
+        f.state == AutofetchEngine.STATE_SIGN_IN -> AttentionView("sign_in", SignIn.attention(f.stateReason))
+        f.state != "ok" || store.get(f.site).stopped -> null
+        else -> WaitingItems.of(items).takeIf { it.isNotEmpty() }?.let { AttentionView("waiting", WaitingItems.sentence(it)) }
+    }
 
     /** FR-4.3 — the items on the page now that are not downloaded because they have no number the admin approved, newest first. */
     private fun waitingItems(items: List<FetchItem>): List<WaitingItemView> {
-        val lastRead = items.maxOfOrNull { it.lastSeenAt ?: 0L } ?: return emptyList()
-        return items.filter { it.state == "waiting" && it.placedPath == null && (it.lastSeenAt ?: 0L) == lastRead }
+        return WaitingItems.of(items)
             .sortedWith(compareByDescending<FetchItem> { it.published ?: "" }.thenBy { it.order })
             .map { i ->
                 WaitingItemView(
@@ -148,7 +153,17 @@ class AutofetchRuntime(
                 path = if (tabShown) "AI ▸ Fetchers › ${f.name}" else "Settings ▸ AI › Auto-fetch",
             )
         }
-        return stoppedSites + signedOut
+        // DEB-11810 (FR-10.2) — *Waiting for you*: one row per fetcher whose attention is `waiting`, the same row shape.
+        val waiting = fetchers.mapNotNull { f -> attentionOf(f, store.items(f.id))?.takeIf { it.kind == "waiting" }?.let { f to it } }.map { (f, a) ->
+            DashboardRow(
+                id = "autofetch_fetcher_waiting:${f.id}", domain = "autofetch", severity = "warning", label = "Waiting for you · ${f.name}",
+                sentence = a.sentence, count = 1, unit = "fetcher", fix = "open",
+                action = if (tabShown) "Fetchers" else "Settings",
+                href = if (tabShown) "/ai?tab=fetchers" else "/settings?tab=ai",
+                path = if (tabShown) "AI ▸ Fetchers › ${f.name}" else "Settings ▸ AI › Auto-fetch",
+            )
+        }
+        return stoppedSites + signedOut + waiting
     }
 
     /** FR-9.2 — the rows of *Not on TMDB yet*, newest first. A cleared row is history and is not listed. */
@@ -165,6 +180,27 @@ class AutofetchRuntime(
     }
 
     companion object { const val RUNS_SHOWN = 6 }
+}
+
+/**
+ * DEB-11810 (FR-4.3, FR-10.2) — *waiting for a number*, read from the stored items only: the ones on the page now that are not downloaded and have no approved number.
+ * The view, the Dashboard and the engine's end-of-run transition all count them here.
+ */
+object WaitingItems {
+    fun of(items: List<FetchItem>): List<FetchItem> {
+        val lastRead = items.maxOfOrNull { it.lastSeenAt ?: 0L } ?: return emptyList()
+        return items.filter { it.state == "waiting" && it.placedPath == null && (it.lastSeenAt ?: 0L) == lastRead }
+    }
+
+    /** *`n` items wait for your number, the oldest published `<date>`. Auto-fetch downloads nothing it cannot number.* (*1 item waits …* for one; no date clause when none has a date.) */
+    fun sentence(waiting: List<FetchItem>): String {
+        val n = waiting.size
+        val published = waiting.mapNotNull { it.published?.trim()?.takeIf { p -> p.isNotEmpty() } }
+        val iso = published.mapNotNull { Numbering.isoDate(it) }
+        val oldest = iso.minOrNull() ?: published.minOrNull()
+        val lead = if (n == 1) "1 item waits for your number" else "$n items wait for your number"
+        return "$lead${oldest?.let { ", the oldest published $it" }.orEmpty()}. Auto-fetch downloads nothing it cannot number."
+    }
 }
 
 @Serializable

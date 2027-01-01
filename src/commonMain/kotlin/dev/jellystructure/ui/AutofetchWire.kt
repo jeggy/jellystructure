@@ -71,7 +71,7 @@ data class AfFetcher(
     val attention: AfAttention? = null,
 )
 
-/** DEB-11810 (FR-12) — `sign_in` (*Can't sign in*) or `waiting`; [sentence] is the server's. */
+/** DEB-11810 (FR-12) — `sign_in` (*Can't sign in*) or `waiting` (*Waiting for you*); [sentence] is the server's. */
 @Serializable
 data class AfAttention(val kind: String = "", val sentence: String = "")
 

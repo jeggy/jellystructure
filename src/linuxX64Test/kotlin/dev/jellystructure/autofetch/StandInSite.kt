@@ -285,6 +285,9 @@ class FakeWorld(private val clock: FakeClock, val lib: String) : AutofetchWorld 
     /** DEB-11810 — the webhook's `autofetch_fetcher_sign_in`: (fetcher, site, sentence), once per entry into *Can't sign in*. */
     val signIns = ArrayList<Triple<String, String, String>>()
     override suspend fun notifyFetcherSignIn(fetcher: String, site: String, sentence: String) { signIns += Triple(fetcher, site, sentence) }
+    /** DEB-11810 — the webhook's `autofetch_fetcher_waiting`: (fetcher, site, sentence), once per entry into *Waiting for you*. */
+    val waitings = ArrayList<Triple<String, String, String>>()
+    override suspend fun notifyFetcherWaiting(fetcher: String, site: String, sentence: String) { waitings += Triple(fetcher, site, sentence) }
 }
 
 /** Everything one engine test needs: a real SQLite file, a real temp library, and the fakes. */

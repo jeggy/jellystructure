@@ -263,6 +263,22 @@ class AutofetchHtmlTest {
         assertTrue("af-band" !in afOpenRow(fetcher(), AfDraft("daily@04:00", AfRetention()), clock, false, AfGate(true)))
     }
 
+    // ---- DEB-11818 (DEB-11810, FR-10.2) — Waiting for you ----------------------------------------------------------------------
+
+    private val waitSentence = "2 items wait for your number, the oldest published 2026-04-10. Auto-fetch downloads nothing it cannot number."
+
+    @Test
+    fun `a fetcher with items waiting reads Waiting for you in the server's own sentence and a paused one still does`() {
+        val f = waiting(w1).copy(attention = AfAttention("waiting", waitSentence))
+        val cell = afStatusCell(f, clock)
+        assertTrue("Waiting for you" in cell && "badge warn" in cell && afEsc(waitSentence) in cell, cell)
+        assertTrue("Waiting for you" in afStatusCell(f.copy(enabled = false), clock), "a paused fetcher still shows its state")
+        assertTrue("Waiting for you" in afStatusCell(f.copy(running = true), clock))
+        assertTrue("Site stopped" in afStatusCell(f.copy(siteStopped = true, siteStoppedReason = "403"), clock), "a stopped site comes first")
+        assertTrue("Can't sign in" in afStatusCell(f.copy(attention = AfAttention("sign_in", "x")), clock))
+        assertTrue("Needs re-investigation" in afStatusCell(f.copy(state = "needs_reinvestigation", attention = null), clock))
+    }
+
     @Test
     fun `the open row lists each waiting item with the pages words Season Episode Propose and Accept off until a number is there`() {
         val f = waiting(w1, w1.copy(itemId = "R5", title = null, description = null, published = null, link = "https://varpid.example.fo/sendingar/royndin/5"))

@@ -65,6 +65,7 @@ class AutofetchEngine(
         val activityRun = "autofetch-$runId"
         world.activityStart(activityRun, trigger.id)
         val lines = ArrayList<RunLine>()
+        val waitingBefore = WaitingItems.of(store.items(id)).size
         val result = try { runInner(f, trigger, lines, stop) } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException && !currentCoroutineContext().isActive) {
                 store.finishRun(runId, world.nowSec(), "cancelled", "stopped", lines)
@@ -78,6 +79,7 @@ class AutofetchEngine(
         }
         store.finishRun(runId, world.nowSec(), result.status, result.summary, result.lines)
         if (result.status != "deferred") store.setRan(id, world.nowSec())
+        enterWaiting(f, waitingBefore)
         // FR-11 — one entry on Activity ▸ History, with the run's lines under it (a deletion is one of them, FR-16.6).
         world.activity(if (result.status == "failed") "warn" else "info", "Auto-fetch · ${f.name} · ${result.summary}", activityRun)
         for (l in result.lines) world.activity(if (l.kind == "failed" || l.kind == "stopped") "warn" else "info", l.text, activityRun)
@@ -374,6 +376,20 @@ class AutofetchEngine(
         val sentence = SignIn.attention(reason)
         world.notifyFetcherSignIn(f.name, f.site, sentence)
         if (warn) world.activity("warn", "Auto-fetch · ${f.name} · $sentence")
+    }
+
+    /**
+     * DEB-11810 (FR-4.3, FR-10.2) — *Waiting for you* is entered when a run ends with items waiting and none did when it began: one notification and one Activity warning.
+     * More items waiting on a fetcher already waiting is not entering again, and the state never stops the schedule.
+     */
+    private suspend fun enterWaiting(f: Fetcher, before: Int) {
+        if (before > 0) return
+        val fresh = store.fetcher(f.id) ?: return
+        if (fresh.state != "ok") return
+        val waiting = WaitingItems.of(store.items(f.id)).takeIf { it.isNotEmpty() } ?: return
+        val sentence = WaitingItems.sentence(waiting)
+        world.notifyFetcherWaiting(f.name, f.site, sentence)
+        world.activity("warn", "Auto-fetch · ${f.name} · $sentence")
     }
 
     /** What one run learned beyond its results: that a media read got through (FR-3.6's way out). */

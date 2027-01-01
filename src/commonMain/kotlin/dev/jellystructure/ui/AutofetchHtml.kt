@@ -124,9 +124,11 @@ internal fun afStatusCell(f: AfFetcher, c: AfClock): String {
         f.attention?.kind == "sign_in" -> cell("Can't sign in", "bad", afEsc(f.attention.sentence))
         f.state == "needs_reinvestigation" -> cell("Needs re-investigation", "warn", afEsc("${f.stateReason.ifBlank { "the page changed" }}${at?.let { " · $it" }.orEmpty()}"))
         f.state == "refused" -> cell("Refused", "bad", afEsc(f.stateReason))
+        // DEB-11810 (FR-10.2) — *Waiting for you*: the server's sentence as given, after Site stopped, Can't sign in and Needs re-investigation; a paused or running fetcher still shows it.
+        f.attention?.kind == "waiting" -> cell("Waiting for you", "warn", afEsc(f.attention.sentence))
         f.running -> cell("Running", "info", "downloading now")
         !f.enabled -> cell("Paused", "flat", "the recipe and history are kept")
-        // FR-10.2 — what a viewer of the page has to act on: items the fetcher will not download until they have a number.
+        // FR-10.2 — items the fetcher will not download until they have a number, when the server sent no attention for them (an older server).
         f.waiting.isNotEmpty() -> cell(afWaitingBadge(f.waiting.size), "warn", "not downloaded until ${if (f.waiting.size == 1) "it has" else "they have"} a number you approved")
         last?.status == "failed" -> cell("Last run failed", "warn", afEsc("${last.summary.removePrefix("failed · ")}${at?.let { " · $it" }.orEmpty()}"))
         last == null -> cell("Not run yet", "flat", f.nextRunAt?.let { "first check in ${c.until(it)}" } ?: "waiting for its schedule")
