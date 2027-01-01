@@ -1358,6 +1358,7 @@ class PlaybackService(
             // session that never transcoded or already ended is a success, not an error).
             if (w.jellyfinPlaySessionId != null) releaseEncodes(jellyfinBase, token, identity, w.jellyfinPlaySessionId)
             val written = w.userData?.let { writeStopUserData(jellyfinBase, token, w.device, w.jellyfinId, it, "stop") } ?: false
+            if (written) ExtraHolds.release(w.device.jellyfinUserId, w.jellyfinId)   // DEB-11899 — Jellyfin's own word is the stop's now
             // R343 (FR-R343-11) — a cleared Start over: exactly what the played route refreshes (the clear's own hook),
             // in place of the stop's ordinary refresh below.
             if (w.startOverUnplayed) {
@@ -1552,6 +1553,13 @@ class PlaybackService(
             Logger.info("playback start: device=${device.deviceId} item=$jellyfinId from 0 — played, so Jellyfin's ${ignoredPositionTicks / TICKS_PER_MS}ms is not a resume point (R306)", "tv")
         // R292 — one line per return, so a return that landed at the wrong place is readable from the log.
         if (clientPositionMs != null) Logger.info("playback start: device=${device.deviceId} item=$jellyfinId cut at ${startPositionMs}ms (the client's own position; Jellyfin held ${(itemDetail?.userData?.playbackPositionTicks ?: 0L) / TICKS_PER_MS}ms)", "tv")
+
+        // DEB-11899 (a-title-shows-its-extras FR-10) — Jellyfin marks an extra played the moment this start reaches it; until the stop's write
+        // lands, its card says what the viewer had before the play. Set before the start is sent, so no read sees the mark.
+        mediaStore.resolveExtra(jellyfinId)?.second?.let { extra ->
+            ExtraHolds.hold(device.jellyfinUserId, jellyfinId, played = saved?.played == true,
+                positionMs = (saved?.playbackPositionTicks ?: 0L) / TICKS_PER_MS, durationMs = extra.runtimeMs ?: ((itemDetail?.runTimeTicks ?: 0L) / TICKS_PER_MS))
+        }
 
         // Start a Jellyfin playback session so the server tracks Now Playing + resume
         jellyfinClient.startPlaybackSession(jellyfinBase, token, jellyfinId, startPositionTicks, jellyfinId, identity, playSessionId)
@@ -2105,6 +2113,12 @@ class PlaybackService(
         // back): it folds R347's tick (previously a separate `mark` that sent its own stop at 0 and raced this one),
         // R343's unwatched write-back and R375's date. None for a song or an id outside the library (no plan).
         val userData = plan?.let { stopUserData(positionMs, it, startOverUnplayed) }
+        // DEB-11899 — an extra's card, read the moment the player closes, says what this stop is about to write (its place, or watched when finished),
+        // not the played mark Jellyfin set at the start. The sink releases the hold once the write has landed.
+        ExtraHolds.get(device.jellyfinUserId, jellyfinId)?.let { before ->
+            if (userData == null) ExtraHolds.release(device.jellyfinUserId, jellyfinId)   // nothing will be written: Jellyfin's word stands
+            else ExtraHolds.hold(device.jellyfinUserId, jellyfinId, played = userData.played ?: before.played, positionMs = userData.positionMs, durationMs = plan?.durationMs?.takeIf { it > 0 } ?: before.durationMs)
+        }
         // DEB-5647 (FR-313-21) — a stop that leaves a resume point keeps our encode warm as the device's prewarm; releaseSession's stop then finds nothing to delete.
         // A finished item, and the watchdog's reap (no session id here), are not kept.
         if (jellyfinPlaySessionId != null && stopLeavesResumePoint(positionMs, plan, decision))
@@ -2298,6 +2312,7 @@ class PlaybackService(
         if (userData != null) {
             // Phase 310 (dev review item 7) — the same single write the writer's sink makes.
             val written = writeStopUserData(jellyfinBase, token, device, jellyfinId, userData, "stop")
+            if (written) ExtraHolds.release(device.jellyfinUserId, jellyfinId)   // DEB-11899
             if (startOverUnplayed) afterStartOverWriteBack(device, jellyfinId, written)
             return
         }

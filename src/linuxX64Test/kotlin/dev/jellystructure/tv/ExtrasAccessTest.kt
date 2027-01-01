@@ -193,6 +193,31 @@ class ExtrasAccessTest {
         assertEquals(0f, teaser.progress)
     }
 
+    // ── FR-10 (DEB-11899) — the card while the extra plays and until its stop has landed ─────────────────────────────
+
+    @Test
+    fun `an extra being played never reads watched on its card while Jellyfin's start mark stands`() = runBlocking<Unit> {
+        // The stand-in says x-2 is Played: the mark Jellyfin sets when its play starts. The viewer had not watched it, with no place.
+        ExtraHolds.hold("user1", "x-2", played = false, positionMs = 0L, durationMs = 90_000L)
+        try {
+            val playing = assertNotNull(detail.getMovieDetail(device(), "jf-film-1")).extras.single { it.id == "x-2" }
+            assertFalse(playing.played, "played while it plays is Jellyfin's start mark, not the viewer's")
+            assertEquals(0f, playing.progress)
+            // The stop: a place at a quarter. The card says so at once, before the write has landed.
+            ExtraHolds.hold("user1", "x-2", played = false, positionMs = 22_500L, durationMs = 90_000L)
+            val stopped = assertNotNull(detail.getMovieDetail(device(), "jf-film-1")).extras.single { it.id == "x-2" }
+            assertFalse(stopped.played)
+            assertEquals(0.25f, stopped.progress)
+            // Another extra, and another viewer, are untouched.
+            assertEquals(0.4f, assertNotNull(detail.getMovieDetail(device(), "jf-film-1")).extras.single { it.id == "x-1" }.progress)
+            ExtraHolds.hold("user1", "x-1", played = true, positionMs = 0L, durationMs = 600_000L)
+            assertTrue(assertNotNull(detail.getMovieDetail(device(), "jf-film-1")).extras.single { it.id == "x-1" }.played, "a finished extra reads watched")
+            // Once the write has landed the hold is released and Jellyfin's own word is the card's.
+            ExtraHolds.release("user1", "x-2")
+            assertTrue(assertNotNull(detail.getMovieDetail(device(), "jf-film-1")).extras.single { it.id == "x-2" }.played)
+        } finally { ExtraHolds.clearForTest() }
+    }
+
     @Test
     fun `a series' detail carries its own extras then its seasons'`() = runBlocking<Unit> {
         val extras = assertNotNull(detail.getSeriesDetail(device(), "jf-show-1")).extras

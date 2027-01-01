@@ -197,8 +197,10 @@ class DetailService(
             val base = keys.jellyfinUrl.trimEnd('/')
             fetchPlaystate(jellyfinClient, base, jellyfinClient.tvToken(base, device, keys.jellyfinToken), device.jellyfinUserId, extras.map { it.jellyfinId })
         } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
+        // DEB-11899 — while an extra plays, and until its stop's write has landed, Jellyfin says played: what the server is about to write stands instead.
+        val held = ExtraHolds.overlay(device.jellyfinUserId, states, extras.map { it.jellyfinId })
         return extras.map { e ->
-            val state = states[e.jellyfinId]
+            val state = held[e.jellyfinId]
             TvExtra(
                 id = e.jellyfinId,
                 title = e.name,

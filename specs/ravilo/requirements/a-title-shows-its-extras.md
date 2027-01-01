@@ -305,6 +305,11 @@ list. A concert with no extras still plays on tap.
 - No skip-intro or credits segments. No *Up next*. No *Something to watch when it ends*.
 - When it ends, or the viewer backs out, the app returns to the title page with the Extras tab and that card focused.
 
+*Amended 2027-01-01 (DEB-11899, found by QA DEB-11860 on prod, v1.89):* **an extra's card never reads *Watched* because it is being played or has just been stopped.**
+- **Measured:** Jellyfin marks an extra *played* the moment its play starts (an extra does not keep a resume point of its own from progress reports) and only our stop write (phase 310) turns that into the resume point, about a second after the stop. The title page read on the way back landed in that second, so the card showed the tick and no bar, and the bar appeared only when the title was opened again. `GET /api/tv/series/{id}` while the extra played said `{"progress": null, "played": true}`.
+- **The server holds what it is about to write.** While an extra plays, and from its stop until the stop's user-data write has landed, the extra's `progress` and `played` on `MovieDetail.extras` / `SeriesDetail.extras` (FR-6) are what the viewer had before the play, then what the stop writes (the place it stopped at, or *played* when it finished), never Jellyfin's start mark. `ExtraHolds` does this, as `StartOverHolds` does for a cleared *Start over* episode (R343, FR-R343-13): set at the start, moved at the stop, released when the stop's write has landed or after ten minutes without an update, so a lost stop cannot pin a state.
+- **Nothing on the wire changes and no client changes.** Every client paints the card from FR-6's fields.
+
 ### FR-11 — Finding what looks like an extra
 
 The Library run finds **video files that look like extras but are not where Jellyfin looks**. It covers film,
