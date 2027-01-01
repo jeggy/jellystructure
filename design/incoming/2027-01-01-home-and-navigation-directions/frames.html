@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>Home and the navigation on the TV, three directions — frames</title>
+<!--
+  frames.html — every frame of this round, built from hn-data.js by hn-kit.js.
+
+  The element's id IS the PNG's name (render-design.sh --all .fr, --prefix
+  home-and-navigation-directions-): <today|A|B|C>-<nn>-<state>.
+
+  LINKED, NOT COPIED:
+      ../../ravilo/ravilo.css              the TV family's tokens and skins
+      ../../ravilo/ravilo-data.js          the corpus: hero, Continue Watching, rows, channels, config.livetv
+      ../../ravilo/ravilo-livetv-data.js   the On now row
+  hn-round.css loads last.
+
+  Date.now is pinned to 2027-01-01 20:00 UTC before the corpus loads.
+
+  ?has=<text>   only the frames whose id contains it      ?skip=<text>   drop the frames whose id contains it
+  ?ts=<n>       the root text size multiplier: the Screen scale 85 % frames render with ?has=scale-85&ts=1.088
+                (text 0.925 under the frame's zoom of 0.85)
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="hn-round.css">
+</head>
+<body>
+<div class="hn-frames" id="frames"></div>
+<script>Date.now = function () { return Date.UTC(2027, 0, 1, 20, 0, 0); };</script>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="../../ravilo/ravilo-livetv-data.js"></script>
+<script src="hn-data.js"></script>
+<script src="hn-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = window.HNKit, q = new URLSearchParams(location.search), has = q.get('has'), skip = q.get('skip'), ts = q.get('ts'), h = '';
+  if (ts) document.documentElement.style.fontSize = (10 * parseFloat(ts)) + 'px';
+  K.FRAMES.forEach(function (f) {
+    if (has && f.id.indexOf(has) < 0) return;
+    if (skip && f.id.indexOf(skip) >= 0) return;
+    h += K.frame(f);
+  });
+  document.getElementById('frames').innerHTML = h;
+})();
+</script>
+</body>
+</html>

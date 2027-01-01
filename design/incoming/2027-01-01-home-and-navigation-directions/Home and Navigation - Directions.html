@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home and the navigation on the TV — three directions</title>
+<!--
+  The directions page: what is fixed, the three directions, how they compare, every state each drew, the
+  words. The pictures are the round's own PNGs (png/), rendered from frames.html; the numbers are REPORT.md's,
+  measured by measure.mjs. Canvas rule: dark ink on the light backdrop; light text only inside the frames.
+-->
+<style>
+  body { margin: 0; background: #d9dbe2; color: #12141b; font: 16px/1.5 'Sora', system-ui, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 48px 32px 96px; }
+  h1 { font: 700 40px/1.12 'Space Grotesk', system-ui, sans-serif; letter-spacing: -.01em; margin: 0 0 8px; }
+  h2 { font: 700 28px/1.12 'Space Grotesk', system-ui, sans-serif; margin: 56px 0 12px; }
+  h3 { font: 700 20px/1.2 'Space Grotesk', system-ui, sans-serif; margin: 28px 0 8px; }
+  p, li { color: #262a35; max-width: 860px; }
+  .rec { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; background: #12141b; color: #fff; padding: 3px 10px; border-radius: 6px; margin-left: 10px; vertical-align: 4px; }
+  .grid { display: flex; flex-wrap: wrap; margin: 0 -8px; }
+  figure { width: calc(50% - 16px); margin: 8px; }
+  figure img { width: 100%; display: block; border-radius: 10px; box-shadow: 0 6px 20px rgba(18,20,27,.18); }
+  figcaption { font-size: 14px; color: #262a35; margin-top: 6px; }
+  table { border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid rgba(18,20,27,.15); color: #12141b; }
+  th { font-weight: 700; }
+  code { font-family: 'JetBrains Mono', monospace; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Home and the navigation on the TV</h1>
+<p>Three directions for the TV's shell and Home, drawn against today. The title page's lean hero and the calm
+player are the reference; focus is the decided colour face. Stand-ins are the Ravilo corpus, unchanged.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li>Which rows exist and their order come from the server; a direction redraws how they look.</li>
+  <li>Tiles keep today's shapes at Content size 1.0 — no direction makes a row denser.</li>
+  <li>Focus: the theme's focusRing fills a control (label #0a0c13, ×1.05); a picture takes one 3 dp line inside (×1.10).</li>
+  <li>Nothing needs CSS grid, blur, mask or backdrop-filter, so each direction can stand on the Samsung floor.</li>
+</ul>
+
+<h2>Today</h2>
+<div class="grid">
+  <figure><img src="png/home-and-navigation-directions-today-T1-home-opened.png" alt="Today, Home just opened"><figcaption>T1 · Home just opened, focus on the hero</figcaption></figure>
+  <figure><img src="png/home-and-navigation-directions-today-T2-third-row.png" alt="Today, scrolled to the third row"><figcaption>T2 · the third row, the bar Slim</figcaption></figure>
+</div>
+
+<h2>A · A calmer top bar <span class="rec">recommended</span></h2>
+<p><b>Gives:</b> Search in 3 presses (today 6), My List in 5 (today 9), play the hero in 1; every other path as today; the smallest build. <b>Costs:</b> the least new.</p>
+<div class="grid" id="A"></div>
+
+<h2>B · A side rail</h2>
+<p><b>Gives:</b> A's short paths; the desktop's rail shape. <b>Costs:</b> the navigation's words are hidden while browsing (not picked in the screen-scale round); a new focus map on every TV page; Samsung builds the rail in its own DOM.</p>
+<div class="grid" id="B"></div>
+
+<h2>C · The picture follows focus</h2>
+<p><b>Gives:</b> the calmest Home; a tile says what it is. <b>Costs:</b> about one row on screen; a backdrop load per focus move; the carousel's advance; two wire additions (logo on a tile, focus facts always).</p>
+<div class="grid" id="C"></div>
+
+<h2>How they compare</h2>
+<table>
+  <tr><th>Presses from Home just opened</th><th>Today</th><th>A</th><th>B</th><th>C</th></tr>
+  <tr><td>Search</td><td>6</td><td>3</td><td>3</td><td>3</td></tr>
+  <tr><td>My List</td><td>9</td><td>5</td><td>5</td><td>5</td></tr>
+  <tr><td>Movies</td><td>3</td><td>3</td><td>3</td><td>3</td></tr>
+  <tr><td>Settings</td><td>10</td><td>9</td><td>9</td><td>9</td></tr>
+  <tr><td>The 2nd tile of the 4th row</td><td>5</td><td>5</td><td>5</td><td>5</td></tr>
+  <tr><td>Back to the top</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+  <tr><td>Play the hero</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+  <tr><td>Rows on screen after a scroll</td><td>≈ 1.7</td><td>≈ 1.6</td><td>≈ 1.6</td><td>≈ 1</td></tr>
+</table>
+
+<h2>Words</h2>
+<table>
+  <tr><th>Key</th><th>en</th><th>da</th><th>fo</th></tr>
+  <tr><td><code>home.featured</code> (new, C)</td><td>Featured</td><td>Udvalgt</td><td>Úrval</td></tr>
+  <tr><td><code>nav.my_list</code> (shipped, as a tab)</td><td>My List</td><td>Min liste</td><td>Mín listi</td></tr>
+  <tr><td><code>action.more_info</code> (shipped)</td><td>More Info</td><td>Mere info</td><td>Meira kunning</td></tr>
+</table>
+<p>REPORT.md carries the paths behind every count, Back, motion, the wire, the Samsung floor and the contrast table.</p>
+</main>
+<script>
+(function () {
+  var S = [['01', 'home-opened', 'Home just opened'], ['02', 'continue-second-tile', 'Focus on the 2nd Continue Watching tile'], ['03', 'deep-fourth-row', 'The 2nd tile of the 4th row'],
+    ['04', 'nav-on-movies', 'Focus on Movies'], ['05', 'movies-page', 'The Movies page'], ['06', 'discover-coming-soon', 'Discover · Coming Soon'], ['07', 'profile-open', 'The profile place'],
+    ['08', 'music-playing', 'Music playing'], ['09', 'new-viewer', 'A new viewer'], ['10', 'back-from-fourth-row', 'Back from the 4th row'], ['11', 'noir', 'noir'],
+    ['12', 'samsung-floor', 'The Samsung floor'], ['13', 'scale-85', 'Screen scale 85 %']];
+  ['A', 'B', 'C'].forEach(function (d) {
+    var list = S.slice(); if (d === 'C') list.push(['14', 'backdrop-loading', 'A backdrop still loading']);
+    document.getElementById(d).innerHTML = list.map(function (s) {
+      var f = 'png/home-and-navigation-directions-' + d + '-' + s[0] + '-' + s[1] + '.png';
+      return '<figure><img src="' + f + '" alt="' + d + ', ' + s[2] + '"><figcaption>' + s[0] + ' · ' + s[2] + '</figcaption></figure>';
+    }).join('');
+  });
+})();
+</script>
+</body>
+</html>
