@@ -777,7 +777,7 @@ class MusicMatchService(
     }
 
     /** FR-276-6, FR-276-B1 — forget the ids and the tracks' recordings **and everything the match filled in**: the type, the
-     *  date, the credit, the votes, the links; the year is the songs' earliest. `genresOverride` and the cover stay. The album is
+     *  date, the credit, the votes, the links; the year is the songs' earliest; the songs' `mbTitle`, `mbLengthMs` and `mbArtists` too (FR-276-B3). `genresOverride` and the cover stay. The album is
      *  **locked** as well (174's rule for *Clear TMDB match*): otherwise the next run would find the same wrong album again. */
     suspend fun clear(albumId: String): MusicAlbum? {
         dropPickIfOtherGroup(albumId, null)
@@ -793,7 +793,7 @@ class MusicMatchService(
         )
         store.putAlbum(cleared)
         note(albumId, "music_match", "Match cleared by hand — locked so no run re-matches it")
-        store.putTracks(tracksOf(albumId).map { it.copy(recordingMbid = null, releaseTrackMbid = null, recordingState = null) })
+        store.putTracks(tracksOf(albumId).map { it.copy(recordingMbid = null, releaseTrackMbid = null, recordingState = null, mbTitle = null, mbLengthMs = null, mbArtists = emptyList()) })
         return cleared
     }
 

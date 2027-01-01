@@ -51,6 +51,9 @@ class MusicScanner(
      */
     var onScanned: (suspend (Set<String>) -> Unit)? = null
 
+    /** FR-276-B3 — told with the albums whose leftover match fields a scan dropped: the media service rewrites their own `album.nfo`. */
+    var onHealed: (suspend (Set<String>) -> Unit)? = null
+
     /** [onlyLibraryId] — a run scoped to one library scans music only when that library is a music one. */
     suspend fun scan(onlyLibraryId: String? = null, progress: MusicStepProgress? = null): MusicScanSummary {
         val cfg = configStore.current
@@ -72,6 +75,10 @@ class MusicScanner(
             val prev = store.snapshot()
             val rows = MusicIngest.build(lib, jf, prev.artists, prev.albums, prev.tracks, nowEpochSec(), exists)
             store.replaceLibrary(rows)
+            if (rows.healedAlbums.isNotEmpty()) onHealed?.let { heal -> runCatching { heal(rows.healedAlbums) }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException && !kotlinx.coroutines.currentCoroutineContext().isActive) throw it
+                Logger.warn("scan_music: rewriting the healed albums' album.nfo failed — ${it.message}", "music")
+            } }
             carryVersionChoices(prev, rows)
             carryJsTags(prev, rows)
             rows.albums.filter { it.missingSince == null && it.id !in prev.albums }.mapTo(made) { it.id }

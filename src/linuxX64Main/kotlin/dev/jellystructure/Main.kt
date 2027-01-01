@@ -366,6 +366,7 @@ fun main(): Unit = runBlocking {
     )
     musicTagSync.attach()
     musicPipeline.scanner.onScanned = { made -> musicTagSync.afterScan(made) }
+    musicPipeline.scanner.onHealed = { ids -> ids.forEach { musicPipeline.media.rewriteClearedNfo(it) } }
     rootScope.launch {
         delay(120_000L)
         while (true) {

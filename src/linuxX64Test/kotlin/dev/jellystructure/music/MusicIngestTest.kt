@@ -144,6 +144,64 @@ class MusicIngestTest {
         assertEquals("Held Title", matched.title); assertEquals(1950, matched.year); assertEquals(listOf("Held"), matched.genres)
     }
 
+    // ── DEB-11786 (FR-276-B3): an album with no match carries nothing a match filled ──
+
+    private val stale = dev.jellystructure.model.MusicMbCredit("m-other", "Other Band", "")
+    private fun stuck(a: MusicAlbum) = a.copy(
+        primaryType = "Album", secondaryTypes = listOf("Compilation"), firstReleaseDate = "1999-05-01", mbArtists = listOf(stale),
+        mbGenres = listOf(dev.jellystructure.model.MusicGenreVote("rock", 3)), urls = mapOf("discogs" to "https://example.test/x"),
+        discogsReleaseId = 42L, discogsForRelease = "rel-1", genresOverride = listOf("Folk"), coverSource = "upload",
+    )
+    private fun holdsNoMatchField(a: MusicAlbum) {
+        assertNull(a.primaryType); assertTrue(a.secondaryTypes.isEmpty()); assertNull(a.firstReleaseDate); assertTrue(a.mbArtists.isEmpty())
+        assertTrue(a.mbGenres.isEmpty()); assertTrue(a.urls.isEmpty()); assertNull(a.discogsReleaseId); assertNull(a.discogsForRelease)
+    }
+
+    private fun scanAgain(album: MusicAlbum): MusicLibraryRows {
+        val first = MusicIngest.build(lib, jf(track("t1", 1)), emptyMap(), emptyMap(), emptyMap(), 1000, { true })
+        val song = first.tracks.single().copy(mbTitle = "Other Title", mbLengthMs = 123_000L, mbArtists = listOf(stale))
+        return MusicIngest.build(lib, jf(track("t1", 1)), first.artists.associateBy { it.id }, mapOf(album.id to stuck(album)),
+            mapOf(song.id to song), 2000, { true })
+    }
+
+    @Test
+    fun a_scan_drops_what_an_old_match_left_on_an_album_with_no_match_and_on_its_songs() {
+        val fresh = MusicIngest.build(lib, jf(track("t1", 1)), emptyMap(), emptyMap(), emptyMap(), 1000, { true }).albums.single()
+        for ((state, marked, locked) in listOf(Triple(MusicMatch.UNMATCHED, false, true), Triple(MusicMatch.NEEDS_YOU, false, false), Triple(MusicMatch.UNMATCHED, true, false))) {
+            val rows = scanAgain(fresh.copy(matchState = state, matchLocked = locked, notOnMusicBrainz = marked, notOnMusicBrainzAt = if (marked) 5L else null))
+            val a = rows.albums.single()
+            holdsNoMatchField(a)
+            assertEquals(listOf("Folk"), a.genresOverride); assertEquals("upload", a.coverSource)
+            assertEquals(marked, a.notOnMusicBrainz); assertEquals(state, a.matchState); assertEquals(locked, a.matchLocked)
+            val t = rows.tracks.single()
+            assertNull(t.mbTitle); assertNull(t.mbLengthMs); assertTrue(t.mbArtists.isEmpty())
+            assertEquals(setOf(a.id), rows.healedAlbums)
+        }
+    }
+
+    @Test
+    fun a_matched_album_locked_or_not_keeps_every_field_and_so_do_its_songs() {
+        val fresh = MusicIngest.build(lib, jf(track("t1", 1)), emptyMap(), emptyMap(), emptyMap(), 1000, { true }).albums.single()
+        for (locked in listOf(true, false)) {
+            val rows = scanAgain(fresh.copy(matchState = MusicMatch.MATCHED, matchLocked = locked))
+            val a = rows.albums.single()
+            assertEquals("Album", a.primaryType)
+            assertEquals(listOf("Compilation"), a.secondaryTypes); assertEquals(listOf(stale), a.mbArtists); assertEquals(42L, a.discogsReleaseId)
+            assertEquals("https://example.test/x", a.urls["discogs"]); assertEquals("1999-05-01", a.firstReleaseDate); assertEquals(1, a.mbGenres.size)
+            val t = rows.tracks.single()
+            assertEquals("Other Title", t.mbTitle); assertEquals(123_000L, t.mbLengthMs); assertEquals(listOf(stale), t.mbArtists)
+            assertTrue(rows.healedAlbums.isEmpty())
+        }
+    }
+
+    @Test
+    fun an_album_holding_none_of_the_fields_is_not_written_by_the_scan() {
+        val first = MusicIngest.build(lib, jf(track("t1", 1)), emptyMap(), emptyMap(), emptyMap(), 1000, { true })
+        val again = MusicIngest.build(lib, jf(track("t1", 1)), first.artists.associateBy { it.id }, first.albums.associateBy { it.id }, first.tracks.associateBy { it.id }, 2000, { true })
+        assertEquals(first.albums.single(), again.albums.single())
+        assertTrue(again.healedAlbums.isEmpty())
+    }
+
     @Test
     fun what_jellyfin_no_longer_reports_is_flagged_and_comes_back_clean() {
         val first = MusicIngest.build(lib, jf(track("t1", 1), track("t2", 2)), emptyMap(), emptyMap(), emptyMap(), 1000, { false })

@@ -124,6 +124,24 @@ class MusicFlagsTest {
         assertEquals(1, MusicBrowse.browse(read, MusicBrowse.ALBUMS, emptyMap(), null, emptyMap(), roots = roots, triage = "music_folder_disagrees").rowsTotal, "and the Library's list agrees")
     }
 
+    // DEB-11786 (FR-276-B3): an album left with an old match's credit names that artist and raises the folder flag; after the
+    // scan dropped the credit the view reads the files' artist and the flag is gone.
+    @Test fun an_album_scanned_clear_of_an_old_credit_names_the_files_artist_and_raises_no_folder_flag() {
+        val files = MusicCredit("ar-band", "Harbour Lights")
+        val stuck = MusicAlbum(
+            id = "s", libraryId = "l", title = "First Light", path = "$root/Harbour Lights/First Light (2004)", albumArtists = listOf(files),
+            matchState = dev.jellystructure.model.MusicMatch.UNMATCHED, matchLocked = true, secondaryTypes = listOf("Compilation"),
+            mbArtists = listOf(dev.jellystructure.model.MusicMbCredit("m-other", "Other Band", artistName = "Other Band")),
+        )
+        val band = dev.jellystructure.model.MusicArtist(id = "ar-band", libraryId = "l", name = "Harbour Lights", path = "$root/Harbour Lights")
+        fun read(a: MusicAlbum) = MusicStore.Snapshot(mapOf("ar-band" to band), mapOf("s" to a), emptyMap()).identity.snapshot
+        assertEquals("mb-m-other", read(stuck).albums.getValue("s").albumArtists.single().artistId, "before the scan the old match's artist is credited")
+        assertEquals(MusicFlags.FOLDER, MusicFlags.of(read(stuck).albums.values, roots).getValue("s").single().kind)
+        val healed = stuck.copy(secondaryTypes = emptyList(), mbArtists = emptyList())
+        assertEquals("ar-band", read(healed).albums.getValue("s").albumArtists.single().artistId)
+        assertNull(MusicFlags.of(read(healed).albums.values, roots)["s"])
+    }
+
     private fun many(folder: String, title: String, artists: List<String>, types: List<String> = emptyList()) = MusicAlbum(
         id = "m", title = title, path = "$root/$folder", secondaryTypes = types,
         albumArtists = artists.map { MusicCredit("ar-" + MusicFlags.key(it), it) },

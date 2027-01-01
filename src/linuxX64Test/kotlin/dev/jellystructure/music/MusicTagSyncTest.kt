@@ -351,6 +351,41 @@ class MusicTagSyncTest {
         }
     }
 
+    // ── DEB-11786 (FR-276-B3): a scan that drops an unmatched album's leftover match rewrites our own album.nfo ──
+
+    @Test
+    fun a_scan_that_heals_an_album_rewrites_our_own_album_nfo_and_leaves_a_drifted_one_or_an_unhealed_album() {
+        val dir = folder("heal-own")
+        val drifted = folder("heal-drift")
+        val untouched = folder("heal-none")
+        withJellyfin(Jellyfin(hashMapOf("a1" to mutableListOf(), "a2" to mutableListOf(), "a3" to mutableListOf()))) { cfg ->
+            val matched = { id: String, d: String -> album(id, d).copy(releaseMbid = "rel-1", releaseGroupMbid = "rg-1", primaryType = "Album", secondaryTypes = listOf("Compilation")) }
+            val r = rig(cfg, listOf(matched("a1", dir), matched("a2", drifted), matched("a3", untouched)), emptyList())
+            val media = MusicMediaService(r.store, ArtworkDownloader(TmdbClient(cfg), Screengrabber()), cfg, JellyfinClient(), FanartTvClient { "" })
+            runBlocking { for (id in listOf("a1", "a2", "a3")) media.saveAlbum(id, sync = false) }
+            val foreign = "<album>\n  <title>Someone else's</title>\n</album>\n"
+            FileIo.writeText(Path("$drifted/album.nfo"), foreign)
+            val before = FileIo.readText(Path("$untouched/album.nfo"))
+            // a1 and a2 were cleared by the old code: unmatched and locked, the match's fields still on them; a3 is matched
+            runBlocking { for (id in listOf("a1", "a2")) r.store.putAlbum(r.store.album(id)!!.copy(matchState = MusicMatch.UNMATCHED, matchLocked = true, releaseMbid = null, releaseGroupMbid = null)) }
+            val prev = r.store.snapshot()
+            val lib = dev.jellystructure.config.LibraryMapping(jellyfinId = "l", name = "Music", collectionType = "music")
+            val jfAlbums = listOf("a1" to dir, "a2" to drifted, "a3" to untouched).map { (id, p) ->
+                dev.jellystructure.auth.JellyfinMusicItem(id = id, name = "Kite Weather", type = "MusicAlbum", path = p)
+            }
+            val rows = MusicIngest.build(lib, dev.jellystructure.auth.JellyfinMusicLibrary(emptyList(), jfAlbums, emptyList()), prev.artists, prev.albums, prev.tracks, 2000, { false })
+            runBlocking {
+                r.store.replaceLibrary(rows)
+                assertEquals(setOf("a1", "a2"), rows.healedAlbums)
+                rows.healedAlbums.forEach { media.rewriteClearedNfo(it) }   // what the scanner's onHealed does (Main.kt)
+            }
+            val text = FileIo.readText(Path("$dir/album.nfo"))
+            assertTrue("musicbrainzalbumid" !in text && "releasetype" !in text && "compilation" !in text, text)
+            assertEquals(foreign, FileIo.readText(Path("$drifted/album.nfo")))
+            assertEquals(before, FileIo.readText(Path("$untouched/album.nfo")))
+        }
+    }
+
     // ── Acceptance 3: it survives an upgrade ──
 
     @Test

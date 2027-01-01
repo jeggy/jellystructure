@@ -18,6 +18,8 @@ data class MusicLibraryRows(
     val artists: List<MusicArtist>,
     val albums: List<MusicAlbum>,
     val tracks: List<MusicTrack>,
+    /** FR-276-B3 — albums whose leftover match fields this scan dropped: the caller rewrites their own `album.nfo`. */
+    val healedAlbums: Set<String> = emptySet(),
 ) {
     val missingCount: Int get() =
         artists.count { it.missingSince != null } + albums.count { it.missingSince != null } + tracks.count { it.missingSince != null }
@@ -102,11 +104,14 @@ object MusicIngest {
                 jellyfinProviderIds = t.providerIds.ids(),
                 addedAt = t.dateCreated?.let { isoToEpochSeconds(it) },
             )
-            carry(fresh, prev, now)
+            // FR-276-B3 — a song on an album that holds no match holds nothing a match filled.
+            val albumPrev = (fresh.albumId)?.let { previousAlbums[it] }
+            carry(fresh, prev, now, dropMatch = albumPrev != null && albumPrev.matchState != MusicMatch.MATCHED)
         }
         val tracksByAlbum = tracks.groupBy { it.albumId }
 
         // ── albums ──
+        val healed = LinkedHashSet<String>()
         val albums = jf.albums.map { a ->
             val prev = previousAlbums[a.id]
             val own = tracksByAlbum[a.id].orEmpty()
@@ -133,7 +138,7 @@ object MusicIngest {
                 jellyfinLocked = (if (a.lockData == true) listOf("All") else emptyList()) + a.lockedFields.orEmpty(),
                 addedAt = a.dateCreated?.let { isoToEpochSeconds(it) },
             )
-            carry(fresh, prev, now)
+            carry(fresh, prev, now).also { if (prev != null && it.matchFieldsDropped(prev)) healed += it.id }
         }
 
         // ── artists: folder-backed, then every credit that names someone else ──
@@ -173,7 +178,7 @@ object MusicIngest {
         // DEB-11030 (FR-8.2) — a stored `mb-` row is not Jellyfin's to report; the sync after the scan decides whether it is still made.
         val goneArtists = gone(previousArtists.filterKeys { !it.startsWith(MusicArtistIdentity.SYNTHETIC) }, artistIds, { it.libraryId }) { it.copy(missingSince = it.missingSince ?: now) }
 
-        return MusicLibraryRows(libId, artists + goneArtists, albums + goneAlbums, tracks + goneTracks)
+        return MusicLibraryRows(libId, artists + goneArtists, albums + goneAlbums, tracks + goneTracks, healed)
     }
 
     private fun Map<String, String?>.ids(): Map<String, String> =
@@ -189,7 +194,7 @@ object MusicIngest {
     //    keep) is what makes a field a later phase adds — a match candidate, a lock, a biography — survive every
     //    scan without this file having to learn about it.
 
-    private fun carry(fresh: MusicTrack, prev: MusicTrack?, now: Long): MusicTrack {
+    private fun carry(fresh: MusicTrack, prev: MusicTrack?, now: Long, dropMatch: Boolean = false): MusicTrack {
         if (prev == null) return fresh.copy(createdAt = now, updatedAt = now)
         val merged = prev.copy(
             albumId = fresh.albumId, libraryId = fresh.libraryId, title = fresh.title, sortName = fresh.sortName,
@@ -198,7 +203,7 @@ object MusicIngest {
             sampleRate = fresh.sampleRate, bitDepth = fresh.bitDepth, channels = fresh.channels, artists = fresh.artists, genres = fresh.genres,
             trackGainDb = fresh.trackGainDb, albumGainDb = fresh.albumGainDb, hasLyrics = fresh.hasLyrics,
             jellyfinProviderIds = fresh.jellyfinProviderIds, addedAt = fresh.addedAt, missingSince = null,
-        )
+        ).let { if (dropMatch) it.copy(mbTitle = null, mbLengthMs = null, mbArtists = emptyList()) else it }
         return if (merged == prev) prev else merged.copy(updatedAt = now)
     }
 
@@ -216,9 +221,22 @@ object MusicIngest {
             coverSource = if (fresh.coverState == MusicArt.NONE) null else prev.coverSource,
             jellyfinProviderIds = fresh.jellyfinProviderIds, jellyfinLocked = fresh.jellyfinLocked,
             addedAt = fresh.addedAt, missingSince = null,
-        )
+        ).let {
+            // FR-276-B3 — an album that holds no match (unmatched, needs you, Not on MusicBrainz; locked or not) carries nothing
+            // a match filled: a pre-FR-276-B1 Clear match left them behind. genresOverride and the cover stay.
+            if (prev.matchState == MusicMatch.MATCHED) it else it.copy(
+                primaryType = null, secondaryTypes = emptyList(), firstReleaseDate = null, mbArtists = emptyList(), mbGenres = emptyList(),
+                urls = emptyMap(), discogsReleaseId = null, discogsForRelease = null,
+            )
+        }
         return if (merged == prev) prev else merged.copy(updatedAt = now)
     }
+
+    /** FR-276-B3 — did [carry] drop match fields that [prev] held? */
+    private fun MusicAlbum.matchFieldsDropped(prev: MusicAlbum): Boolean =
+        prev.primaryType != primaryType || prev.secondaryTypes != secondaryTypes || prev.firstReleaseDate != firstReleaseDate ||
+            prev.mbArtists != mbArtists || prev.mbGenres != mbGenres || prev.urls != urls ||
+            prev.discogsReleaseId != discogsReleaseId || prev.discogsForRelease != discogsForRelease
 
     private fun carry(fresh: MusicArtist, prev: MusicArtist?, now: Long, lib: LibraryMapping, outside: Boolean): MusicArtist {
         if (prev == null) return fresh.copy(createdAt = now, updatedAt = now)

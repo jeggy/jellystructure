@@ -328,6 +328,15 @@ class MusicMatchTest {
     }
 
     @Test
+    fun clear_empties_the_songs_musicbrainz_title_length_and_credit() = runBlocking {
+        store.putTracks(listOf(track("t1", 1, 200).copy(mbTitle = "Other Title", mbLengthMs = 200_000L, mbArtists = listOf(MusicMbCredit("mb-a", "Other Band", "")))))
+        store.putAlbum(store.album("alb")!!.copy(matchState = MusicMatch.MATCHED))
+        service(FakeMb(emptyList(), emptyMap())).clear("alb")!!
+        val t = store.track("t1")!!
+        assertNull(t.mbTitle); assertNull(t.mbLengthMs); assertTrue(t.mbArtists.isEmpty())
+    }
+
+    @Test
     fun a_second_folder_is_not_given_an_album_another_folder_has() = runBlocking {
         // Phase 283 (FR-283-2) — two folders whose tags name the same album: the first takes it, the second waits.
         store.putAlbum(store.album("alb")!!.copy(path = "/music/HL/Salt"))
