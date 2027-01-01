@@ -917,6 +917,11 @@ Replaces FR-4's first bullet. FR-4's other lines and FR-12 stand.
     into a lift, since a hover only fires on entering.
   - **Unchanged:** the phone draws no focus (its touch), the bar's own focus, and the row's layout: the 10 dp gap between pills already holds a 5 % growth.
 
+- **Amendment 2027-01-01 (DEB-12011, QA's finding on DEB-12005)** — the same rule holds for **Skip Intro**. The pill lives in the slot, outside the chrome, so DEB-11994's
+  flag never reached it: on the desktop a key's focus (Up from the bar inside the intro) drew the lifted grey (#4F434D in graphite) with a white label. A key's focus on
+  Skip Intro is the theme's `focusRing` face, the #0a0c13 label and glyph, grown 5 %, on every surface; only the mouse's focus is the lifted grey. The phone draws no focus.
+  **Not yet measured:** the Audio & Subs sheet's rows and the Next-up card's buttons keep their lift on a pointer surface, unmeasured after a key. A finding on either is a new row.
+
 ## Amendment 2027-01-01 (DEB-11787) — a tap jumps, a hold glides
 
 Owner, DEB-11787, decisions `c1c57140` and `e4d9a19c`. [`fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md`](fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md) takes over:

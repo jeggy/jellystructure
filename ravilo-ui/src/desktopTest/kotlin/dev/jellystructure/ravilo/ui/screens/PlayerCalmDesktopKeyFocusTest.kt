@@ -85,4 +85,32 @@ class PlayerCalmDesktopKeyFocusTest {
         val face = px[(px.width * 0.12f).toInt(), px.height / 2]
         assertTrue(dist(face, theme.colors().focusRing) > 0.1f, "a hovered ▶ is the gradient, not the focus face ($face)")
     }
+
+    // DEB-12011 — Skip Intro lives in the slot, outside the chrome, so it takes the same flag by argument.
+    private fun androidx.compose.ui.test.ComposeUiTest.skipPill(theme: ThemeId, byPointer: Boolean) = setContent {
+        CompositionLocalProvider(LocalRaviloColors provides theme.colors(), LocalRaviloTheme provides theme) {
+            CalmSkipIntro(countdown = 5, totalSecs = 5, focused = true, showRing = false, surface = CalmSurface.DESKTOP, focusByPointer = byPointer)
+        }
+    }
+
+    @Test fun `a key on the desktop's Skip Intro draws the theme's face and a 0a0c13 label, in aurora and graphite`() = runComposeUiTest {
+        for (theme in listOf(ThemeId.AURORA, ThemeId.GRAPHITE)) {
+            skipPill(theme, byPointer = false)
+            mainClock.advanceTimeBy(600)
+            val px = onNodeWithTag(CALM_SKIP_INTRO_TAG).captureToImage().toPixelMap()
+            val face = px[2, px.height / 2]
+            assertTrue(dist(face, theme.colors().focusRing) < 0.03f, "$theme: Skip Intro's face is ${theme.colors().focusRing}, was $face")
+            var dark = 0
+            for (x in 0 until px.width) for (y in 0 until px.height) if (dist(px[x, y], Color(0xFF0A0C13)) < 0.05f) dark++
+            assertTrue(dark > 10, "$theme: Skip Intro's glyph and label are #0a0c13 ($dark dark pixels)")
+        }
+    }
+
+    @Test fun `the mouse's focus on the desktop's Skip Intro is the lifted grey, not the theme's face`() = runComposeUiTest {
+        val theme = ThemeId.GRAPHITE
+        skipPill(theme, byPointer = true)
+        mainClock.advanceTimeBy(600)
+        val px = onNodeWithTag(CALM_SKIP_INTRO_TAG).captureToImage().toPixelMap()
+        assertTrue(dist(px[2, px.height / 2], theme.colors().focusRing) > 0.3f, "a pointer's Skip Intro is not the focus face")
+    }
 }

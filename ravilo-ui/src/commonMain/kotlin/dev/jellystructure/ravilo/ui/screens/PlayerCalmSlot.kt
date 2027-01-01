@@ -213,6 +213,7 @@ internal fun calmCardNextLine(label: String?, title: String?): String? =
 internal fun BoxScope.CalmSkipIntroSlot(
     visible: Boolean, countdown: Int, totalSecs: Int, focused: Boolean, showRing: Boolean,
     surface: CalmSurface = CalmSurface.TV, onTap: (() -> Unit)? = null, controlsUp: Boolean = true, onHeight: ((Int) -> Unit)? = null,
+    focusByPointer: Boolean = true,
 ) {
     val reduced = LocalReducedMotion.current
     val risePx = with(LocalDensity.current) { RaviloMotion.CALM_RISE_DP.dp.roundToPx() }
@@ -223,7 +224,7 @@ internal fun BoxScope.CalmSkipIntroSlot(
         exit = if (reduced) ExitTransition.None else fadeOut(tween(RaviloMotion.CALM_SKIP_OUT_MS, easing = RaviloMotion.EASE)),
         modifier = calmSlotModifier(surface, controlsUp),
     ) {
-        CalmSlotMeasured(onHeight) { CalmSkipIntro(countdown, totalSecs, focused, showRing, surface, onTap) }
+        CalmSlotMeasured(onHeight) { CalmSkipIntro(countdown, totalSecs, focused, showRing, surface, onTap, focusByPointer) }
     }
 }
 
@@ -232,13 +233,15 @@ internal fun BoxScope.CalmSkipIntroSlot(
  * shows only where the viewer's setting skips by itself ([showRing]); where it asks there is none, and a skip glyph stands there instead.
  */
 @Composable
-internal fun CalmSkipIntro(countdown: Int, totalSecs: Int, focused: Boolean, showRing: Boolean, surface: CalmSurface = CalmSurface.TV, onTap: (() -> Unit)? = null) {
+internal fun CalmSkipIntro(countdown: Int, totalSecs: Int, focused: Boolean, showRing: Boolean, surface: CalmSurface = CalmSurface.TV, onTap: (() -> Unit)? = null, focusByPointer: Boolean = true) {
     val shape = RoundedCornerShape(8.dp)
     val touch = surface != CalmSurface.TV   // a touch screen has no focus to show, and a mouse's click is its press (R298)
     val reduced = LocalReducedMotion.current
-    val onFace = focused && !touch
+    // DEB-12011 — a pointer surface's key takes the theme's face, as the TV does; only the mouse's focus is the lifted grey ([focusByPointer], the chrome's DEB-11994 rule).
+    val lift = touch && focusByPointer
+    val onFace = focused && !lift
     // FR-24 — one surface: the slot's dark ground with the quiet 16 % lift over it, which the face in the theme's `focusRing` replaces in focus (or the lifted grey under a pointer).
-    val rest by animateColorAsState(if (focused && touch) CalmTouchLifted else CalmSkipOnGround, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmSkipRest")
+    val rest by animateColorAsState(if (focused && lift) CalmTouchLifted else CalmSkipOnGround, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmSkipRest")
     val face = rememberFocusFace(onFace, shape, rest, RaviloTheme.colors.focusRing, RaviloMotion.CALM_FOCUS_SCALE)
     val theme = LocalRaviloTheme.current
     Row(

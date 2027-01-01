@@ -980,6 +980,7 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
         focused = focus == PlFocus.SKIP_INTRO, showRing = skipIntroShowsRing(bk.skipIntroMode),
         surface = calmSurface ?: CalmSurface.TV, onTap = { skipIntro() },   // DEB-10072 — a touch and a click press it; the TV's OK is the key
         controlsUp = calmControlsUp, onHeight = { calmSlotHeightPx = it },   // DEB-11169 (FR-23)
+        focusByPointer = focusByPointer,   // DEB-12011 — a key's focus on the pill is the theme's face, the mouse's the lift
     ) else AnimatedVisibility(
         visible = skipIntroPillVisible,
         enter = fadeIn(tween(200)),
