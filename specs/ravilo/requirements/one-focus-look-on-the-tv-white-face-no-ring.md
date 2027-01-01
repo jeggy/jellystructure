@@ -43,6 +43,9 @@ rule for every kind of TV focus stop. This spec adopts that rule, with one chang
   `4107261e`): the face fills with the theme's `focusRing` colour, and the ink stays dark. FR-13 says which lines of
   FR-1 to FR-11 change. Where an FR below says *white face* or *white*, read *the face* as FR-13 defines it. The rest of
   the rule (no outline at rest, nothing outside the face, the growth, the motion, the pictures' line) is unchanged.
+- **Two kinds leave the colour face (amended 2027-01-01, DEB-11932, FR-14).** The owner, from photos of Android TV:
+  Home's channel card keeps its own colours in focus and takes a picture's line, grown 1.10; the Search page's field is
+  white in focus in every theme. FR-14 says exactly what changes. Every other kind keeps FR-13's face.
 
 ## Requirements
 
@@ -391,6 +394,80 @@ holds. Both are written in the player's own spec, `a-calmer-video-player-behind-
 **Design side:** Rannvá promotes B-flat into the TV reference (the *ONE FOCUS LOOK ON THE TV* block of
 `design/ravilo/ravilo.css`) and into `design/SKILL-house.md`'s focus paragraph, and prunes the round per
 `design/PROCESS.md`.
+
+### FR-14 — Amended 2027-01-01 (DEB-11932): the channel card keeps its colours, and the search field is white
+
+*The owner, on DEB-11932 (2027-01-01), with photos of Android TV: "In search, i would the input field to be white in all
+themes. And for collections, i dont like this effect when its in focus. Rather just have a border and maybe (if you think
+it would be good) that it grows 1.1 upon focus etc."* His "collections" are Home's first rail: the channel cards
+(`ChannelCard.kt`), drawn from `feed.channels`. In his photo the focused card has lost its brand colour to aurora's
+`focusRing` face, and its logo is re-inked dark. His search photo shows the field filled with aurora's `focusRing`
+while he types.
+
+**The channel card is a picture in focus (replaces FR-5's *Channel card* line, FR-13's face on it, and FR-5's
+DEB-11472 amendment for the card).**
+
+- **At rest it is unchanged:** its brand fill (or `accent` at 28 % over `card` when it has no `brandColor`), its logo in
+  its own colours, its watermark and its name.
+- **In focus it takes FR-7's look, not a face.** It keeps its brand fill, its logo and its name exactly as they rest: no
+  face fill and no re-inking. It draws **one 3 dp line** flush inside its own edge, on its 13 dp corner radius, with no
+  gap, no glow and nothing outside the card. The line is permanent and only its alpha moves.
+- **It grows 1.10.** The owner offered 1.1 as a suggestion. We take it, because 1.10 is what every picture in a row
+  grows (FR-1), so the rail and the rows under it grow alike. The first card grows away from the gutter (FR-1). The
+  motion is 150 ms on `EASE` with no spring, and under `LocalReducedMotion` it jumps.
+- **The line's shade follows FR-7's amended rule, read from the card's own fill instead of a bitmap.** The fill is known
+  from `brandColor` before the card can take focus, so the choice is made once per card and never per frame or per
+  focus move. The band is the fill's relative luminance: the mean of its stops' luminance, or of the `accent` wash over
+  `card` when there is no `brandColor`. If `focusRing` is under 3 : 1 against it and `ringDeep` contrasts more, the line
+  is `ringDeep`. Otherwise it is `focusRing`. The logo is not read, because the line lies on the fill at the card's
+  edge.
+- **Under a floor, accepted as FR-7 accepts it:** a mid-tone brand fill (luminance about 0.2–0.45) reaches 3 : 1 in
+  neither shade. It takes whichever contrasts more, and the 1.10 growth carries the focus.
+- **The guide's channel cell is unchanged.** It keeps FR-5's face and the DEB-11472 logo probe. The probe stays where it
+  lives. The channel card no longer calls it.
+- **The phone and the desktop are unchanged.** FR-9's count still holds, at two looks: the channel card moves from the
+  face to the picture answer.
+- **Samsung (FR-11).** `.home-channel.focused` loses its `#8e82ff` background and its logo's `brightness(0)` filter.
+  It keeps its inline brand colour, takes the tiles' `::after` line (`box-shadow: inset 0 0 0 6px #8e82ff` on the card's
+  26 px radius, opacity 0 → 1 over 0.15 s) and grows by `transform: scale(1.1)`. The shade rule is the same, computed
+  from the inline brand colour: on a light fill the card takes the existing `.ring-deep` class, `#6b5cff`. It uses
+  aurora's literals only, with nothing beyond the Chromium 49 floor.
+
+**The Search page's field is white in focus (replaces FR-4's *search field* and FR-13's *Fields* for that field only).**
+
+- **In focus its face is `#FFFFFF` in every theme,** not the theme's `focusRing`. The field keeps focus while the
+  keyboard is up, so this is what the viewer sees the whole time they type. The text, the glyph and the caret are
+  `faceInk`. The placeholder is `faceInk` at 60 %, which is 5.2 : 1 on white. The 150 ms ease, the ink's one step at
+  the midpoint (FR-13), no growth and nothing outside the face all stay as they are.
+- **At rest it is unchanged:** `surfaceVariant`, the text in `text`, the placeholder in `textSecondary`. When focus
+  moves down to the results, the field turns back to grey. That is how the viewer sees that the remote has left it.
+- **Every other text field** (sign-in, server address) keeps FR-13's `focusRing` face, because the owner named search
+  only. *Clear* beside the field keeps its face (FR-3).
+- **Samsung (FR-11).** `.search-field.focused` becomes `background: #fff; color: #0a0c13; caret-color: #0a0c13`, with
+  its placeholder at `rgba(10,12,19,.6)`.
+
+**Verification (adds to § Verification):**
+- `:ravilo-ui:desktopTest`, the channel card on the TV layout:
+  - Focused, the pixel at its centre is its brand fill, the same as at rest, and its logo is not tinted.
+  - A 3 dp line is inside its edge, its scale is 1.10, and nothing is drawn outside its grown bounds.
+  - The shade decision, as a unit test in every theme: a `#FFFFFF` fill takes `ringDeep` in midnight and noir, and a
+    near-black fill takes `focusRing`. It is decided once per card.
+- `:ravilo-ui:desktopTest`, the search field on the TV layout, one case per theme: focused, it fills `#FFFFFF` with
+  `faceInk` text. At rest it is `surfaceVariant`. The sign-in field in focus is still `focusRing`.
+- FR-9's source scan stays green.
+- A Playwright case on the screen app checks four things. A focused `.home-channel` keeps its inline background, its
+  `img` has no filter, its `::after` is at opacity 1 and it is scaled 1.1. A focused `.search-field` is
+  `rgb(255, 255, 255)`.
+- **QA** photographs two things:
+  - Home's rail with a card focused, one dark brand card and one light one, in aurora and midnight.
+  - Search with the keyboard up, in every theme the TV offers.
+
+  Both go on a `TV`-type Android TV device (any free one per the board), on Ravilo Web in a wide window after one arrow
+  key, and on the lab Tizen emulator.
+
+**Design side:** no round, because the owner said what he wants and both looks already exist (FR-7's line, a white face).
+Rannvá brings the TV reference's channel card and search field in line with this FR in the *ONE FOCUS LOOK ON THE TV*
+block of `design/ravilo/ravilo.css`.
 
 ## Build order
 
