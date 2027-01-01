@@ -167,7 +167,12 @@ internal fun GridFace(
         modifier.width(width)
             .zIndex(if (focused) 1f else 0f)
             .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(growsFrom, 0.5f) }
-            .clip(RoundedCornerShape(12.dp)).background(if (focused && drawsFace) colors.text else androidx.compose.ui.graphics.Color.Transparent)
+            .then(
+                // A cell with no face of its own paints nothing and must not clip either: its picture grows past the cell toward the middle of the grid
+                // (first and last column) and draws its line there (DEB-12049, FR-7 of one-focus-look-on-the-tv-white-face-no-ring).
+                if (drawsFace) Modifier.clip(RoundedCornerShape(12.dp)).background(if (focused) colors.text else androidx.compose.ui.graphics.Color.Transparent)
+                else Modifier,
+            )
             .onFocusChanged { focused = it.hasFocus }
             .onKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false

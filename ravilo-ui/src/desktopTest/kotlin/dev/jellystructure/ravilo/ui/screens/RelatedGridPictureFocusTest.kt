@@ -103,6 +103,44 @@ class RelatedGridPictureFocusTest {
         assertTrue(gap + 0.5f >= need, "gap $gap px must be at least the growth plus the line, $need px")
     }
 
+    /** DEB-12049 — the row's cards, focused one at a time: a first-column poster grows right and an edge-column one is not cut by its cell. */
+    private fun androidx.compose.ui.test.ComposeUiTest.focusOf(count: Int, id: String): Triple<androidx.compose.ui.geometry.Rect, androidx.compose.ui.graphics.PixelMap, Float> {
+        val many = (1..count).map { MediaCard(id = "r$it", title = "Related title $it", year = null, genre = null, rating = null, posterUrl = null, backdropUrl = null) }
+        val requesters = many.associate { it.id to FocusRequester() }
+        setContent {
+            CompositionLocalProvider(LocalRaviloColors provides colors, LocalLayoutFamily provides LayoutFamily.TV, LocalReducedMotion provides true) {
+                androidx.compose.foundation.layout.Box(Modifier.testTag("stage").background(colors.background)) {
+                    RelatedGrid(related = many, requesters = requesters, onUp = {}, window = null, onFocused = {}, onSelect = {})
+                }
+            }
+        }
+        runOnIdle { requesters.getValue(id).requestFocus() }
+        mainClock.advanceTimeBy(RaviloMotion.CALM_FOCUS_MS + 50L)
+        waitForIdle()
+        val cell = onNodeWithTag(TitleTabsTags.related(id)).fetchSemanticsNode().boundsInRoot
+        val stage = onNodeWithTag("stage").captureToImage().toPixelMap()
+        val root = onNodeWithTag("stage").fetchSemanticsNode().boundsInRoot
+        return Triple(cell, stage, stage.width / root.width)
+    }
+
+    @Test fun `on the TV a first-column poster draws its line on the side that grows toward the middle`() = runComposeUiTest {
+        val (cell, stage, d) = focusOf(12, "r1")
+        val pad = 5f * density.density; val w = cell.width - pad * 2; val h = w * 1.5f
+        val midY = cell.top + pad + h / 2f
+        val grownRight = cell.left + pad + w * GROW_PICTURE
+        assertTrue(near(stage[((grownRight - 1.5f * density.density) * d).toInt(), (midY * d).toInt()], colors.focusRing, 0.05f), "the line sits on the grown right edge, past the cell")
+        val grownTop = cell.top + pad + h / 2f - h * GROW_PICTURE / 2f
+        assertTrue(near(stage[((cell.left + pad + w / 2f) * d).toInt(), ((grownTop + 1.5f * density.density) * d).toInt()], colors.focusRing, 0.05f), "the line sits on the grown top edge, above the cell")
+    }
+
+    @Test fun `on the TV a last-column poster draws its line on the side that grows toward the middle`() = runComposeUiTest {
+        val (cell, stage, d) = focusOf(12, "r6")
+        val pad = 5f * density.density; val w = cell.width - pad * 2; val h = w * 1.5f
+        val midY = cell.top + pad + h / 2f
+        val grownLeft = cell.right - pad - w * GROW_PICTURE
+        assertTrue(near(stage[((grownLeft + 1.5f * density.density) * d).toInt(), (midY * d).toInt()], colors.focusRing, 0.05f), "the line sits on the grown left edge, past the cell")
+    }
+
     @Test fun `the gap is the poster's growth about its centre plus the line`() {
         assertTrue(posterTitleGap(193.5.dp) >= 193.5.dp * 0.05f + PICTURE_EDGE_WIDTH)
         assertTrue(posterTitleGap(0.dp) >= 8.dp, "never tighter than a row's 8 dp")
