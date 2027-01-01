@@ -332,6 +332,28 @@ page itself can carry it. That is the case he rules out. This replaces DEB-9751'
 - A paste stays wherever it can work: every site with no reader, or whose reader names no sign-in host, is unchanged.
 - Not an owner card: the owner decided it. *Acceptance* 30 replaces 29.
 
+**Amended 2027-01-01 (DEB-11810, owner on DEB-11806):** *"Please fix the auto fetcher setup for `<fetcher>`. It's stuck I
+think"* … *"Also file a bug report, so it won't get stuck like this in the future."* A `mapped` DR fetcher placed
+nothing for a month while its row read **ok** and its runs read *no new episodes*. It was stopped twice, and neither
+stop showed as a problem. First, a new item waited 29 days for a number (FR-4.3). Its listed title was exactly TMDB's
+name for the next free episode, yet the only sign was the row's small *1 item waiting for a number*. Second, once the
+number was approved, the download met DR's sign-in wall. The repair ended at the reader with FR-3.6's sentence, at
+$0, but that sentence reached only Activity and the repair's record. The fetcher stayed `ok`, enabled and on its
+schedule. A second DR fetcher has failed every 6 hours since about 4 December and still reads `ok`.
+- FR-3.6 *A sign-in auto-fetch cannot take*: a fetcher that meets such a wall **stops its own schedule**. It stays
+  stopped until the admin presses *Try again* or the page is re-investigated. It spends no strike. This reverses the
+  clause *does not stop the site* for the fetcher only: the site itself is still not stopped.
+- FR-4.3: a `mapped` item whose listed title is **exactly one** TMDB episode's name is approved on the run, with no
+  admin, when that number is free. The run line says so. Anything less certain still waits.
+- FR-10.2 and FR-12: two new row states, **Can't sign in** and **Waiting for you**. Each shows its one sentence on the
+  row. Each also gives one Dashboard row and one notification on entry, as *Site stopped* does. The wire gains an added
+  field, `attention`.
+- FR-17.8 and FR-17.16: a repair's reader try, which costs nothing, no longer waits for AI to be on or for the month's
+  limit. The limit still gates every model call.
+- Not an owner card. The owner asked that nothing get stuck like this again, and each change follows from that. The
+  one rule that needs judgement, the title match, fails closed on anything but one exact match to a real name on a
+  free number (Tróndur, DEB-11810). *Acceptance* 31.
+
 ### What the household does by hand today
 
 The household fetches broadcaster series with hand-run scripts kept outside this repository, one per title, plus an
@@ -678,6 +700,29 @@ one lane.
      - **A run that meets the sign-in.** On such a site, a run's request that FR-3.6's *When the session runs out*
        would read as a run-out session fails that run with this FR's sentence and does **not** stop the site. Its
        other fetchers may read pages that play to anyone.
+     - **The fetcher stops its own schedule (amended 2027-01-01, DEB-11810).** The site still does not stop, but the
+       fetcher that met the wall does. Before this, that fetcher went on failing every 6 hours and spending its items'
+       strikes, and its row read `ok` (DEB-11806).
+       - **When.** A fetcher on such a site enters **Can't sign in** when either of these happens:
+         - one of its runs meets the sign-in as the bullet above says;
+         - a repair of it ends *Needs a sign-in* (FR-17.16). That includes the reader's exit 3, which is the usual way
+           in: DR's refusal reaches a run as a plain yt-dlp failure, and only the reader names it.
+       - **What it does.** The fetcher's `state` becomes `needs_sign_in`, and its `stateReason` is this FR's sentence
+         without *It didn't work:*. For example: *`<site>` lists `<n>` episodes but plays them only to someone signed
+         in, and auto-fetch can't sign in to `<site>`.* A fetcher in that state is not due, so its schedule runs
+         nothing. It starts no repair. FR-10.2 shows the state on the fetcher's row, and FR-10.2 gives the Dashboard
+         row and the one notification. Its `enabled` is unchanged: the stop is the state's, not a pause.
+       - **No strikes.** Meeting the wall is the site's refusal, not the item's fault, so it counts toward none of
+         FR-6.5's three failures. The run whose repair finds the wall takes back the strike it gave each item. An item
+         that has already reached *failed* stays failed (FR-6.5).
+       - **The way out.** The row's *Try again* is *Run now* (`POST /api/autofetch/{id}/run`). It runs the fetcher
+         once, with no repair if the run fails. A run that places an item, or whose media read on a new item succeeds,
+         sets the state back to `ok`, and the schedule resumes. A run that fails leaves the state and its sentence as
+         they are, spends no strike, and its run line says what failed. Saving a re-investigated recipe also sets
+         `ok`, as it already does. Nothing retries by itself: if the site drops its wall, the admin finds out by
+         pressing *Try again*.
+       - **Other sites.** This applies only to sites whose reader names a sign-in host. Elsewhere, a run that meets a
+         sign-in still stops the site as *When the session runs out* says, because a new paste can fix it.
      - **What it does not cover.** A site with no reader can still need a sign-in from another host. Nothing knows
        that before a paste, so the paste is offered there as before. The first such site that shows it gets a reader
        that names its sign-in host, as `dr.dk` did.
@@ -918,6 +963,29 @@ one lane.
      *Amended 2026-12-14 (DEB-8645):* a proposal naming an episode TMDB lacks is **kept**, as at save. A proposal naming a number
      another item has is still refused (`422`). The request tells the model it may answer such an episode under the same condition as
      *The proposal*.
+   - **A title TMDB names exactly (amended 2027-01-01, DEB-11810).** The admin's tick is no longer the only approval.
+     On a run, before a `mapped` item with no approved number is marked waiting, the engine approves it by itself
+     when **all** of these hold:
+     - **One exact name.** The item's title as listed equals the name of exactly one episode of the fetcher's TMDB
+       series, in any season. Both sides are compared after Unicode NFC, case folding, and collapsing each run of
+       whitespace to one space, with the ends trimmed. Nothing else is changed: no punctuation is dropped and no
+       words are reordered. The names are the ones this fetcher's proposals already read (`tmdb_series`).
+     - **Not a placeholder.** A TMDB name made only of a number, or of one word and a number of one to three digits,
+       never counts (*Episode 16*, *Afsnit 3*, *Part 2*). Those names hold an order, and a `mapped` source's order is
+       not an identity (Q2). A four-digit year is not that kind of number (*Year in Review 2026* counts).
+     - **A free number.** `…/number` would not answer `409` for it: no other item of the fetcher holds that number,
+       and the series folder holds no file under it.
+     - **TMDB answered.** The check uses TMDB's episode list as read on this run. When TMDB cannot be reached, the
+       item waits, as today.
+
+     It is then approved exactly as `…/number` approves it. The run line reads `<title>: numbered SxxEyy by its TMDB
+     name`, and the item is downloaded on the same run. Anything less certain waits for the admin as before: a title
+     that matches nothing, two episodes with that name, a placeholder, or a taken number. A waiting item's proposal
+     (`…/propose`) is not approved this way, and there is still no model call on a run. The check applies to `mapped`
+     only. A `source` fetcher's waiting item is one whose number TMDB lacks, so it has no TMDB name to match. What
+     this costs: a source that reuses a TMDB name for another episode is numbered wrongly without asking. The
+     placeholder rule and the one-name rule are what guard against that, and FR-16.3's retention still sees the file
+     as placed.
 4. **Stored, versioned, readable.** The recipe is stored with the fetcher, with its schema version, the model and the
    date it was written. The fetcher's open row shows it read-only, as drawn. Its header names the model and that date
    (`written by claude-sonnet-5 on 2026-11-03`; amended 2026-11-03, DEB-3460), so a saved re-investigation shows as a new
@@ -1486,6 +1554,35 @@ As drawn in round 2, with these changes:
 2. **The fetchers list** gains two states per row: **Site stopped** (FR-2.5, with *Resume site*) and **n items waiting
    for a number** (FR-4.3). *n items live now* (FR-4.1's `live`, 2026-11-04, DEB-3573) is a note on the row in the same
    place, not a state. *Needs re-investigation* is the drawn third row.
+
+   *Amended 2027-01-01 (DEB-11810):* a fetcher that cannot place what its listing offers no longer reads as fine. The
+   count above was the only sign that an item had waited 29 days. Two row states are added, and each one carries its
+   sentence **on the row**, where *Site stopped* carries its reason. Neither is only in Activity or in a repair's
+   record.
+   - **Can't sign in** (FR-3.6, `state: needs_sign_in`). The sentence is the fetcher's `stateReason`, followed by
+     *Auto-fetch stopped this fetcher's schedule.* The row offers **Try again** (FR-3.6's way out), and its other
+     controls are unchanged. The last run's line stays under it as before.
+   - **Waiting for you** (FR-4.3). The fetcher has items on the page now that wait for a number: those FR-4.3's
+     *Waiting for a number* counts, after *A title TMDB names exactly* has had its try. The sentence is *`n` items
+     wait for your number, the oldest published `<date>`. Auto-fetch downloads nothing it cannot number.* (*1 item
+     waits …* for one).
+     The date is the earliest published date among them, and the clause is left out when none of them has one. It
+     is read from the items' stored dates, so no column is added. The row's existing controls for typing a number and
+     for *Propose* stay where they are. This state does not stop the schedule: runs go on placing what they can
+     number and picking up numbers as they are given. The row leaves the state when no item waits.
+   - **Which shows.** *Site stopped* wins over both, then *Can't sign in*, then *Needs re-investigation*, then
+     *Waiting for you*. A paused fetcher (`enabled: false`) still shows its state, so a paused fetcher that waits
+     for the admin says so.
+   - **Told once, like *Site stopped*.** Each fetcher in either state is one Dashboard row, under *Auto-fetch*, beside
+     the stopped sites' rows. The row has the state's name, the fetcher's name and the sentence, and its action opens
+     the fetcher on AI ▸ Fetchers, or Settings ▸ AI while the tab is hidden (FR-1.3). On entering either state, the
+     server sends one notification through the owner's existing webhook (`autofetch_fetcher_sign_in` or
+     `autofetch_fetcher_waiting`, with the fetcher's name, site and sentence). It also writes one Activity warning
+     with the same sentence. Neither is sent again until the fetcher has left that state and come back to it. More
+     items waiting on a fetcher that is already waiting does not count as entering again.
+   - **No new CSS class.** Both states reuse the look of the *Site stopped* row state and its button. The Dashboard
+     rows reuse the stopped site's row. If the build finds it needs a class, a design round with Rannvá comes first
+     (`design/PROCESS.md`).
 3. **The still copy** reads *Three frames picked from the video* instead of *the model picked* (Q4).
 4. **The bug-report link** (*File a bug report on GitHub*) is kept on the failed state, and a stopped investigation
    still has none. *Amended 2026-11-04 (DEB-3569).* Until then it was pre-filled with the URL's host, the TMDB id and
@@ -1719,6 +1816,16 @@ All admin-only, behind the admin's existing auth, not on the Ravilo wire:
   It now means the site's sign-in is one auto-fetch cannot take, and the admin offers no session where it is set. The
   `422` above for a missing sign-in cookie goes. `PUT …/session` on such a site answers `422` with *Auto-fetch can't
   sign in to `<site>`, so it takes no session for it.*;
+- *Added 2027-01-01 (DEB-11810, FR-10.2):* each fetcher in `GET /api/autofetch` carries `attention`. It is null when
+  the row needs nothing from the admin. Otherwise it is `{kind, sentence}`:
+  - `kind` is `"sign_in"` or `"waiting"`;
+  - `sentence` is FR-10.2's sentence, written by the server. The admin draws it as given and derives nothing.
+
+  No migration is needed: `state` is an existing text column. The server fills `attention` in the order FR-10.2's *Which shows* gives. `"sign_in"` follows `state:
+  "needs_sign_in"`, which is a new value of the existing `state` field. `"waiting"` follows the waiting items already
+  on the view. `state`, `stateReason`, `waiting` and every other field keep their names, types and meanings. This is
+  an added field, admin-only, and not on the Ravilo wire. *Try again* is the existing `POST /api/autofetch/{id}/run`,
+  so there is no new route. The Dashboard rows come from the existing dashboard route;
 - `POST /api/autofetch/{id}/items/{itemId}/number` `{season, episode}` and `…/propose`;
 - `GET /api/autofetch/queue/{episodeId}/still/{n}`, `POST /api/autofetch/queue/{episodeId}/submitted`.
 - *Added 2026-11-01 (DEB-2477):* `POST /api/autofetch/queue/{episodeId}/still/{n}` `{at}` cuts still `n` again at `at` seconds
@@ -1992,6 +2099,13 @@ let the AI work the site out with real tools.
    item, or when a script part exits non-zero.
    - **Not for these.** A site stopped for being blocked (FR-2.5), a session that has run out (FR-3.6), DRM, Sonarr
      taking the series (FR-3.4), or the job's spending limit (phase 270). Each of these still stops as it does today.
+     *(Amended 2027-01-01, DEB-11810: on a site with a reader the team wrote (FR-17.15), the repair's reader try costs
+     nothing and runs first. It runs whether or not AI is on and whether or not the month's limit is spent. The AI
+     switch, the key and the limit gate only the model's part, which starts after the reader fails, exactly as
+     today. `[ai.autofetch] repair`, the once-a-day guard and the free investigation slot still gate the whole
+     repair. Today, `Investigations.failed` returns before the reader when the month is spent, and the investigation
+     fails at `ai.settings()` before the reader when AI is off. So a DR fetcher in a spent month never learns it
+     needs a sign-in, and it never reaches FR-3.6's* Can't sign in.*)*
    - **At most once a day.** There is one repair per fetcher in 24 hours, on the job's model. It counts against the
      job's limit like any investigation. `[ai.autofetch] repair` (on by default) turns it off for every fetcher.
    - **Saved without asking only when nothing moves.** If the repaired recipe proves, and every item this fetcher
@@ -2286,6 +2400,12 @@ let the AI work the site out with real tools.
         *Auto-fetch could not repair `<fetcher>`: `<site>` plays it only to someone signed in, and auto-fetch can't
         sign in to `<site>`.* It is written once, and again only after a repair of that fetcher has ended some other
         way. If the site drops its sign-in, the reader says so and the repair goes on as FR-17.8 says.
+      - *(Amended 2027-01-01, DEB-11810.)* Such a repair now also puts the fetcher into FR-3.6's *Can't sign in*: its
+        schedule stops, the strikes of the run that started the repair are given back, and the row, the Dashboard and
+        one notification say so (FR-10.2). The Activity warning above is the state's one Activity line, so it is
+        not written twice. A fetcher in that state has no scheduled runs and starts no repair, so the daily try
+        above does not recur. *Try again* is the check for whether the site has dropped its wall. The reader's try
+        runs whatever the month's limit (FR-17.8's amendment of this date).
     - **What it costs.** A model that gives up too early can now end *Needs a sign-in* on a site whose session was
       good, and the admin then pastes a session that was not needed. That is cheaper than an investigation that
       cannot end, and the log line says what the model had tried.
@@ -2858,6 +2978,50 @@ Added 2026-11-04 (DEB-3591):
       *forgot* line once. The DR series page from DEB-8850's screenshot ends at once with this sentence, the run line shows
       no model call, and the panel shows *Dismiss* only. The DR news fetcher's next failed run leaves FR-17.16's warning
       for such a site, once.
+31. **A stalled fetcher says so (FR-3.6, FR-4.3, FR-10.2, FR-12, FR-17.8, FR-17.16; DEB-11810).** Stand-ins only, in
+    `linuxX64Test` with a stub TMDB, a test reader and a stub webhook.
+    - **Can't sign in, from a repair.** A fetcher on a test site whose reader names `login.<site>` has a run whose
+      media read fails on its one new item, with a plain yt-dlp error. The repair's reader exits 3 after three listed
+      items. Afterwards:
+      - the fetcher's `state` is `needs_sign_in`, its `stateReason` is *`<site>` lists 3 episodes but plays them only
+        to someone signed in, and auto-fetch can't sign in to `<site>`.*, and `enabled` is unchanged;
+      - the item's strike count is what it was before the run;
+      - `GET /api/autofetch` gives it `attention: {kind: "sign_in", sentence: …}` ending *Auto-fetch stopped this
+        fetcher's schedule.*;
+      - the Dashboard has one row for it, the stub webhook got one `autofetch_fetcher_sign_in`, and Activity has
+        FR-17.16's warning once;
+      - the site is not stopped, and a second fetcher on the site is still due on its schedule;
+      - moving the clock a week on, the fetcher is not run and no repair starts.
+    - **Can't sign in, from a run.** The same fetcher whose run's media read answers `403` on that site enters the
+      same state without a repair, and the site is not stopped.
+    - **Try again.** `POST …/run` on that fetcher:
+      - with the media still refused, it keeps the state and sentence, gives no strike and starts no repair, and no
+        second notification is sent;
+      - with the stub serving the media, it places the item, `state` is `ok`, `attention` is null, and the schedule
+        makes it due again.
+    - **The reader runs in a spent month.** With the job's month spent, and again with AI switched off, a failed run
+      on that site still reaches the reader and enters *Can't sign in*. No model request is sent, and `$0` is
+      recorded.
+    - **A title TMDB names exactly.** A `mapped` fetcher has S01E01–E03 placed, and the stub TMDB names S01E04 *The
+      Stand-in Returns*. A new item listed as ` the  stand-in RETURNS ` (extra spaces, other case) is approved as
+      S01E04 on the run and downloaded there. The run line reads `the  stand-in RETURNS: numbered S01E04 by its TMDB
+      name`. Each of these waits instead, with `<title>: waiting for a number`:
+      - a title that two TMDB episodes share;
+      - *Episode 5* against a TMDB *Episode 5*;
+      - *The Stand-in Returns!* (one character off);
+      - a match on a number another item holds, or a number with a file already in the folder;
+      - any match while the stub TMDB is unreachable.
+      *Stand-in Review 2026* against a TMDB *Stand-in Review 2026* is approved.
+    - **Waiting for you.** After one waiting item, the fetcher's `attention` is `{kind: "waiting"}` with *1 item waits
+      for your number, the oldest published `<date>`. …* It has one
+      Dashboard row, one `autofetch_fetcher_waiting` and one Activity warning. A second waiting item on the next run
+      sends nothing more. Approving both clears `attention`, and a later waiting item notifies again. The fetcher
+      stays due throughout. A paused fetcher with a waiting item still carries `attention`.
+    - **Nothing else moves.** A fetcher with no waiting item and `state: ok` carries `attention: null`. Every
+      existing field of `GET /api/autofetch` is unchanged, and *Acceptance* 21, 27 and 30 still pass.
+    - On prod, after the deploy (a browser check of AI ▸ Fetchers and the Dashboard, no device): the DR fetcher that
+      was still enabled reads *Can't sign in* after its next failed run, and stops failing every 6 hours.
+      The paused one shows its state when it is next run.
 
 ## Non-goals
 
@@ -3041,6 +3205,29 @@ the one before. None of them is junior work: a new container, a security boundar
     *Dismiss* only and no *Replace session* where `signInHost` is set (`ui/AutofetchInvestigationHtml.kt`,
     `ui/FetchersTab.kt`); `drtv.py`'s media step and its tests. *Acceptance* 30. No new route, DTO field, migration or
     CSS class.
+
+**Where the 2027-01-01 amendment lands (DEB-11810).** Three pieces, each its own task. None needs a migration, a new
+route or a CSS class. Piece 1 comes first, because a DR fetcher is failing every 6 hours on prod today. Piece 3 touches
+no code the other two touch, so it may run beside them on another seat.
+
+1. **Backend + admin: Can't sign in** (FR-3.6, FR-17.8, FR-17.16, FR-10.2's *Can't sign in*, FR-12's `attention` with
+   `"sign_in"`).
+   - The state and its sentence, set by the run's sign-in refusal on such a site and by a repair that ends *Needs a
+     sign-in* there (`autofetch/Engine.kt`, `autofetch/Investigations.kt` `settleRepair`).
+   - The strikes given back, and *Try again*'s way out (`Engine.kt`'s failure count and its `ok` on a placed item).
+   - The reader's try ahead of the AI and limit gates (`Investigations.failed`, and `Investigation.kt`, where
+     `ai.settings()` is read before `trySeed`).
+   - The view, the Dashboard row and the webhook (`autofetch/Runtime.kt` `view` and `dashboardRows`,
+     `ProductionPorts.kt` beside `notifySiteStopped`, `ui/AutofetchWire.kt`).
+   - The row state and *Try again* (`src/wasmJsMain/.../ui/FetchersTab.kt`, `ui/AutofetchHtml.kt`).
+   - *Acceptance* 31's first four bullets. Admin QA is a browser check, and no device is needed.
+2. **Backend + admin: Waiting for you** (FR-10.2's *Waiting for you*, FR-12's `attention` with `"waiting"`). Built on
+   piece 1's `attention`, Dashboard row and webhook. What it adds is the state's sentence from the waiting items, and
+   the enter-once notification worked out at the end of a run. *Acceptance* 31's *Waiting for you*.
+3. **Backend: a title TMDB names exactly** (FR-4.3). The check sits in `Engine.kt`'s `mapped` branch, before
+   `waiting(f, item, "no number approved yet")`, and uses the TMDB episode names the run already reads. It reuses
+   `…/number`'s `409` test for a free number. *Acceptance* 31's *A title TMDB names exactly*. It is one rule with a
+   `linuxX64Test` as its proof and no wire change, so it is small enough for a junior brief.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
