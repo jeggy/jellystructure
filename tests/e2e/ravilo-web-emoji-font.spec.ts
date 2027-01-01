@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { getIdempotent } from "./helpers/idempotent-request";
 
 // DEB-6527 (R315, FR-R315-6/7/8) — Ravilo web draws emoji from a bundled Noto Color Emoji (COLRv1, 5 MB), registered
 // as a second fallback font after the first frame. Two things are asserted here, neither of which looks at a pixel
@@ -21,7 +22,7 @@ for (const target of [
     for (const font of ["web_fallback.ttf", "noto_color_emoji.ttf"]) {
       test(`${font}: compressed, then revalidated to a 304`, async ({ request }) => {
         const url = `${target.base()}/${FONTS}/${font}`;
-        const res = await request.get(url, { headers: { "Accept-Encoding": "br, gzip" } });
+        const res = await getIdempotent(request, url, { headers: { "Accept-Encoding": "br, gzip" } });
         expect(res.status()).toBe(200);
         const headers = res.headers();
         expect(["br", "gzip"]).toContain(headers["content-encoding"]);
@@ -31,13 +32,13 @@ for (const target of [
         const etag = headers["etag"];
         expect(etag).toBeTruthy();
 
-        const again = await request.get(url, { headers: { "Accept-Encoding": "br, gzip", "If-None-Match": etag } });
+        const again = await getIdempotent(request, url, { headers: { "Accept-Encoding": "br, gzip", "If-None-Match": etag } });
         expect(again.status()).toBe(304);
       });
     }
 
     test("the emoji font is the compressed one — well under its 5 MB", async ({ request }) => {
-      const res = await request.get(`${target.base()}/${FONTS}/noto_color_emoji.ttf`, {
+      const res = await getIdempotent(request, `${target.base()}/${FONTS}/noto_color_emoji.ttf`, {
         headers: { "Accept-Encoding": "br, gzip" },
       });
       // 2.9 MB gzipped, less under brotli. content-length, because the request client decompresses the body.

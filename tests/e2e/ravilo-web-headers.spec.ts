@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { getIdempotent, headIdempotent } from "./helpers/idempotent-request";
 
 // Phase 235 — the static server behind ravilo.example.net shipped no Content-Security-Policy, no
 // compression, an hourly-revalidating cache on content-hashed assets, and a SPA fallback that answered
@@ -17,7 +18,7 @@ const WEB = process.env.RAVILO_WEB_URL ?? "http://localhost:8082";
 // dynamically by ravilo.js, never referenced in index.html), so this pulls it from ravilo.js's own
 // source instead, which does reference it directly.
 async function findHashedWasmPath(request: import("@playwright/test").APIRequestContext, base: string) {
-  const js = await (await request.get(`${base}/ravilo.js`)).text();
+  const js = await (await getIdempotent(request, `${base}/ravilo.js`)).text();
   const match = js.match(/[0-9a-f]{16,}\.wasm/);
   if (!match) throw new Error(`No hashed .wasm reference found in ${base}/ravilo.js`);
   return `/${match[0]}`;
@@ -34,7 +35,7 @@ for (const target of [
       const base = target.base();
       const wasmPath = await findHashedWasmPath(request, base);
 
-      const res = await request.get(`${base}${wasmPath}`, {
+      const res = await getIdempotent(request, `${base}${wasmPath}`, {
         headers: { "Accept-Encoding": "br, gzip" },
       });
       expect(res.status()).toBe(200);
@@ -53,25 +54,25 @@ for (const target of [
 
     test("GET / is 200; an asset-shaped 404 is a real 404; an extension-less path falls back to the app", async ({ request }) => {
       const base = target.base();
-      const root = await request.get(`${base}/`);
+      const root = await getIdempotent(request, `${base}/`);
       expect(root.status()).toBe(200);
 
       // FR-235-3 — a missing manifest/service-worker/icon must 404, never silently become the SPA
       // page. R263 hasn't shipped manifest.webmanifest yet (phase 235's own Non-goals), so this
       // exercises the same rule against a path that will never exist rather than one that should.
-      const missingAsset = await request.get(`${base}/nope.png`);
+      const missingAsset = await getIdempotent(request, `${base}/nope.png`);
       expect(missingAsset.status()).toBe(404);
 
       // Ravilo routes on the URL hash, which never reaches the server — an extension-less deep link
       // is "the app itself, at a deep link", not a missing route.
-      const deepLink = await request.get(`${base}/some/route`);
+      const deepLink = await getIdempotent(request, `${base}/some/route`);
       expect(deepLink.status()).toBe(200);
       expect(deepLink.headers()["content-type"]).toContain("text/html");
     });
 
     test("HEAD matches GET's headers with no body", async ({ request }) => {
       const base = target.base();
-      const [get, head] = await Promise.all([request.get(`${base}/`), request.head(`${base}/`)]);
+      const [get, head] = await Promise.all([getIdempotent(request, `${base}/`), headIdempotent(request, `${base}/`)]);
       expect(head.status()).toBe(get.status());
       expect(head.headers()["content-length"]).toBe(get.headers()["content-length"]);
       expect((await head.body()).length).toBe(0);
@@ -79,7 +80,7 @@ for (const target of [
 
     test("security headers, incl. manifest-src/worker-src", async ({ request }) => {
       const base = target.base();
-      const res = await request.get(`${base}/`);
+      const res = await getIdempotent(request, `${base}/`);
       const headers = res.headers();
       expect(headers["x-content-type-options"]).toBe("nosniff");
       expect(headers["x-frame-options"]).toBe("DENY");
@@ -95,17 +96,17 @@ for (const target of [
     // R313 (FR-R313-4) — a tab icon on every path the web app is served from.
     test("the web app has a tab icon", async ({ request }) => {
       const base = target.base();
-      const html = await (await request.get(`${base}/`)).text();
+      const html = await (await getIdempotent(request, `${base}/`)).text();
       expect(html).toContain('<link rel="icon" href="favicon.svg" type="image/svg+xml">');
-      const svg = await request.get(`${base}/favicon.svg`);
+      const svg = await getIdempotent(request, `${base}/favicon.svg`);
       expect(svg.status()).toBe(200);
       expect(svg.headers()["content-type"]).toContain("image/svg+xml");
-      expect((await request.get(`${base}/favicon.ico`)).status()).toBe(200);
+      expect((await getIdempotent(request, `${base}/favicon.ico`)).status()).toBe(200);
     });
 
     test("index.html carries no injected inline script (FR-235-8)", async ({ request }) => {
       const base = target.base();
-      const html = await (await request.get(`${base}/`)).text();
+      const html = await (await getIdempotent(request, `${base}/`)).text();
       expect(html).not.toContain("<script>window.__RAVILO");
       expect(html).toContain('<script src="runtime-config.js">');
     });
@@ -116,8 +117,8 @@ for (const target of [
 // enforced by the e2e spec running the same assertions against both").
 test("web-static-server and the backend's /tv/** agree on the security policy", async ({ request }) => {
   const [standalone, embedded] = await Promise.all([
-    request.get(`${WEB}/`),
-    request.get(`/tv/`),
+    getIdempotent(request, `${WEB}/`),
+    getIdempotent(request, `/tv/`),
   ]);
   expect(standalone.headers()["content-security-policy"]).toBe(embedded.headers()["content-security-policy"]);
   expect(standalone.headers()["x-content-type-options"]).toBe(embedded.headers()["x-content-type-options"]);
