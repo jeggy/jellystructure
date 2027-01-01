@@ -55,6 +55,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -141,8 +142,30 @@ class ProcessingFeatureDetailRoutesTest {
         assertEquals(9, ProcessingFeatureNames.ids.count { detail(this, it).id == it })
     }
 
+    /** Intro & credits is off in a default config; FR-11.3 disables every action of an off page, so a test of the actions switches it on. */
+    private suspend fun segmentsOn(on: Boolean) {
+        val p = dev.jellystructure.config.ProcessingConfig().let { it.copy(segments = it.segments.copy(enabled = on)) }
+        configStore.update(configStore.current.copy(processing = p))
+    }
+
+    @Test
+    fun `an off feature's page keeps Retry and Cancel and Empty and disables each with Off in Settings`() = app {
+        queue.enqueueSegments("segments_movie", "f1", "Film 1", MediaJobParams(), 1, "seg:movie:f1")
+        val failedId = queue.enqueueSegments("segments_movie", "f2", "Film 2", MediaJobParams(), 1, "seg:movie:f2").snapshot.id
+        fail(failedId)
+        val d = detail(this, "segments")
+        assertEquals("off", d.state)
+        assertFalse(d.controls.canEmpty)
+        assertEquals("Off in Settings.", d.controls.emptyReason)
+        assertTrue(d.failed.items.isNotEmpty() && d.failed.items.none { it.canRetry })
+        assertEquals("Off in Settings.", d.failed.items.first().retryReason)
+        assertTrue(d.waiting.canCancel)
+        assertEquals("Off in Settings.", d.waiting.cancelReason)
+    }
+
     @Test
     fun `twenty one failed jobs are twenty and and 1 more and and a job a later row replaced is not a failure`() = app {
+        segmentsOn(true)
         val ids = (1..21).map { n -> queue.enqueueSegments("segments_movie", "f$n", "Film $n", MediaJobParams(), 1, "seg:movie:f$n").snapshot.id }
         ids.forEach { fail(it) }
         val failed = detail(this, "segments").failed
