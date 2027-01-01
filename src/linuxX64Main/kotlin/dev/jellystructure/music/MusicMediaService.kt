@@ -313,6 +313,8 @@ class MusicMediaService(
         }
         val first = answer.images.first()
         discogs.pace()
+        // one-person-is-one-artist FR-8.3 — an `mb-` artist's folder is made when its first picture is written, and Discogs can be the first.
+        ensureFolderOf(dest)
         val fetched = fetchCover(first.url, dest)
         if (fetched == ArtworkFetch.OK) { knownFailures?.forget(KnownFailures.DISCOGS_ART, input); return true }
         if (fetched == ArtworkFetch.NOT_FOUND) knownFailures?.record(KnownFailures.DISCOGS_ART, input, 0, 0, "HTTP 404")

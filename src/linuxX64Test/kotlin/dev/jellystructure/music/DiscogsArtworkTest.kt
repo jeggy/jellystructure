@@ -231,6 +231,17 @@ class DiscogsArtworkTest {
         assertTrue("1 from Discogs" in summary.sentence(), summary.sentence())
     }
 
+    @Test fun `a Discogs picture is the first thing written for an artist whose folder does not exist yet`() = runBlocking {
+        val a = artist("r2", urls = mapOf("discogs" to "https://www.discogs.com/artist/777-Made-Up"))
+        val folder = a.path!!
+        platform.posix.system("rm -rf '$folder'")
+        seed(artists = listOf(a))
+        answers["https://api.discogs.com/artists/777"] = page("primary" to "https://img.test/artist.jpg")
+        service(emptyFanart()).fetchArtwork(scopeAll = false)
+        assertEquals("image:https://img.test/artist.jpg", FileIo.readText(Path("$folder/folder.jpg")))
+        assertEquals(MusicArt.FILE, store.artist("r2")!!.imageState)
+    }
+
     @Test fun `a thumb from fanart or Commons keeps Discogs out`() = runBlocking {
         seed(artists = listOf(artist("r1", urls = mapOf("image" to "https://commons.test/wiki/File:X.jpg", "discogs" to "https://www.discogs.com/artist/12345"))))
         val svc = service(emptyFanart())
