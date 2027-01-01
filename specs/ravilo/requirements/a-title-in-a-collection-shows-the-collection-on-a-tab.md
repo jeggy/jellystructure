@@ -156,7 +156,7 @@ Its frames `*-q1-b-*`, `*-q2-a-*`, `*-q3-a-*`, `*-q4-*` and `*-names-b-two-lines
   does not say which collection it is.
 - **More than one collection:** one section per collection in FR-2's order, each headed by its name. A heading travels
   with its row on the TV (DEB-11501 FR-7): when focus enters a section, the window scrolls so that its heading is at the
-  top. On the phone the heading of the section in view sits right under the stuck tab row.
+  top. On the phone a heading scrolls with its section (see the 2027-01-01 amendment).
 - **OK or a tap on a member** opens that title's page, as on *More Like This*. Back returns to this tab, focus on that
   tile (tabs spec FR-6). OK on the *This title* tile is FR-3's.
 - **The computer:** a poster has no hover look today (`Tile` has no `moveFocusOnHover`), and this tab adds none.
@@ -209,3 +209,17 @@ For one engineer, each `blocked` by the one before.
 2. **Compose apps: the tab** (FR-3's mark, FR-4, FR-5, FR-7), on the TV, Ravilo Web, the desktop and the phone. Blocked
    by slice 1 and by DEB-11809, which brings the same poster grid to FR-7's focus look.
 3. **The Samsung app: the tab** (FR-6). Blocked by slice 2.
+
+## Amendment 2027-01-01: the phone's heading and its *This title* tap (DEB-11815)
+
+Sjúrður built the phone (`9f779acd7`) and raised two places where FR-3 and FR-5 read as more than the round drew. Both
+are settled as built:
+
+- **A heading scrolls with its section.** It does not stick under the tab row. FR-5 had said the heading of the section in
+  view *"sits right under the stuck tab row"*, but the round's phone frame (`phone-*-q4-two-second-heading`) draws one
+  scrolled position, not a sticky header, and no pick was made on it (the owner's Q4 was drawn once, with nothing to
+  pick). A second sticky line under the stuck tab row would also cost the phone's first screen a line on every scroll.
+- **A tap on *This title* takes the page back up to the primary line**, where Play is. FR-3's *"OK on it takes focus back
+  to the primary button"* is written for a D-pad: a touch screen has no focus to return, so the scroll is its equal.
+
+Nothing changes on the TV, Ravilo Web, the desktop or the Samsung app.
