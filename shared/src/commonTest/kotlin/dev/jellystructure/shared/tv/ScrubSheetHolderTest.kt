@@ -86,7 +86,7 @@ class ScrubSheetHolderTest {
             inFlight++; maxInFlight = maxOf(maxInFlight, inFlight)
             try { return gates.getOrPut(n) { CompletableDeferred() }.await().also { live++; maxLive = maxOf(maxLive, live) } } finally { inFlight-- }
         }
-        fun answerAll() { gates.values.forEach { it.complete("s") } }
+        fun answerAll() { gates.values.toList().forEach { it.complete("s") } }   // a snapshot: completing one resumes the loader at once (Unconfined), which asks for the next sheet and adds to gates
         fun disposed() { live-- }
     }
 
