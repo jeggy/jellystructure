@@ -20,8 +20,11 @@ import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.MediaKind
 import dev.jellystructure.shared.tv.MovieDetail
+import dev.jellystructure.ravilo.i18n.t
+import dev.jellystructure.shared.tv.LANGUAGE_TABLE
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 /**
  * DEB-11437 (FR-9) — *Details* → *Audio* and *Subtitles* name each language in the viewer's language (`langname.<code>`), the English
@@ -68,8 +71,19 @@ class TitleDetailsLanguageNamesTest {
         assertEquals(0, entries("Engelsk"))
     }
 
-    @Test fun `a language the viewer's file has no name for shows its English name and an unknown code shows the code`() = names("da", film(listOf("af"), listOf("xx"))) {
+    @Test fun `Afrikaans reads Afrikaans in Danish and an unknown code shows the code`() = names("da", film(listOf("af"), listOf("xx"))) {
         assertEquals(1, entries("Afrikaans"))
         assertEquals(1, entries("XX"))
+    }
+
+    @Test fun `in Danish Croatian audio reads Kroatisk and not Croatian`() = names("da", film(listOf("hr"), listOf("da"))) {
+        assertEquals(1, entries("Kroatisk"))
+        assertEquals(0, entries("Croatian"))
+    }
+
+    @Test fun `every language the English table knows has a name in en, da and fo`() {
+        for (code in LANGUAGE_TABLE.keys) for (lang in listOf("en", "da", "fo")) {
+            assertNotEquals("langname.$code", t("langname.$code", lang), "langname.$code in $lang")
+        }
     }
 }
