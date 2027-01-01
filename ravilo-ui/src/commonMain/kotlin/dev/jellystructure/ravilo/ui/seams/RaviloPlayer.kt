@@ -242,6 +242,10 @@ data class PlayerQoeSnapshot(
     val seeks: Int = 0,
     val seekToPictureMsSum: Long = 0,
     val seekToPictureMsMax: Long = 0,
+    /** DEB-11766 (FR-9) — the engine's token for the fatal error it raised (Android: Media3's code name and the cause's class); null = none. */
+    val playError: String? = null,
+    /** DEB-11766 (FR-10) — R379 rebuilt this item's engine after a failure. */
+    val engineRebuiltForError: Boolean = false,
 )
 
 // R247 — `languageName()` and its table live in LanguageIdentity.kt (one table, keyed by canonical code).

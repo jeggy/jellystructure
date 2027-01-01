@@ -335,6 +335,10 @@ class PlayerStore(
     // teardown paths order-independent: whichever runs first does the real stop, the other no-ops.
     private var positionProvider: (() -> Long)? = null
     private var isPausedProvider: (() -> Boolean)? = null   // 313 — the stuck watch reads it
+    /** DEB-11766 (FR-10) — the item the app already tried to save after a failure (an ask-again, a restream, a moved start, a freeze restream). */
+    private var recoveryTriedFor: String? = null
+    /** DEB-11766 (FR-8) — what the play's final report says about an error end; set by [endOnError], read by the report it makes. */
+    private var errorEnd: ErrorEnd? = null
     /** 313 (found live 2026-10-09) — the item whose stuck stream from our encoder was already restreamed (once). */
     private var stuckRestreamedFor: String? = null
     /** 313 — the audio the last restream of this item asked for (a rendition pick is not in the session's ticket). */
@@ -433,6 +437,7 @@ class PlayerStore(
         DetailPrewarm.playStarted(itemId)   // 309 — the detail page was left for this play: its early encode is ours now
         if (currentItemId != itemId) {
             stuckRestreamedFor = null; oursAskedAgainFor = null; lastRestreamAudio = null; notOursFor = null; directOffFor = null
+            recoveryTriedFor = null
             freeze = FreezeRecovery(); frozenCount = 0; frozenMs = 0L; reportedFrozen = 0
             extraStalls.clear(); itemFirstFrameWallMs = -1L; pendingRecovery = null
             decodeMonitor.reset(); handoverRule = null; handoverRuleFor = null; pendingHandover = null
@@ -764,6 +769,7 @@ class PlayerStore(
         failureWatchJob = null
         val itemId = currentItemId ?: return
         currentItemId = null
+        val error = errorEnd.also { errorEnd = null }   // DEB-11766 — whatever ends the session consumes it
         // DEB-4072 (FR-15) — a play from a download ends in the outbox: where it reached, and its finish by the same rule as online.
         if (local != null) {
             local.recordProgress(positionMs)
@@ -774,7 +780,8 @@ class PlayerStore(
         }
         // R216 (FR-R216-4) — "posted once at session end". Reads the snapshot before the provider is
         // cleared below, same ordering as positionProvider/durationProvider's own final-read use in close().
-        postQoeNow(itemId)
+        // DEB-11766 (FR-11) — the error report takes the stop's bounded retry and lands before the stop.
+        val qoePost = postQoeNow(itemId, error)
         qoeSnapshotProvider = null
         // Phase 185/R222 (FR-185-4 client half) — read before the provider is cleared, same ordering as
         // qoeSnapshotProvider's own final-read above; null is a legitimate, honest answer (see the field's
@@ -799,6 +806,7 @@ class PlayerStore(
             // never blocks a user action" invariant) — just no longer a single roll of the dice on one
             // transient network hiccup (this TV has documented WiFi flakiness).
             var delayMs = 1_000L
+            if (error != null) runCatching { qoePost?.join() }
             if (!sentOnUnload) for (attempt in 0 until 3) {
                 if (runCatching { apiClient.stopPlayback(itemId, positionMs, startupMs) }.isSuccess) break
                 if (attempt < 2) { delay(delayMs); delayMs *= 2 }
@@ -848,34 +856,57 @@ class PlayerStore(
      * whole point), and requiring one would drop exactly the reports that matter most. Fire-and-forget
      * on [exitScope], same as every other QoE write — a failed report must never affect playback.
      */
-    private fun reportStartFailure(itemId: String, status: Int?) {
+    private fun reportStartFailure(itemId: String, status: Int?, error: ErrorEnd? = null) {
         if (local != null) return
+        val report = PlaybackQoeReport(
+            itemId = itemId,
+            directPlay = false,
+            linkKind = qoeLinkKind,
+            linkMbps = qoeLinkMbps,
+            startFailureStatus = status ?: 0, // 0 = failed with no HTTP response at all
+            endedBy = error?.let { "error" },
+            playError = error?.token,
+            playErrorRecoveryTried = error?.recoveryTried,
+            playErrorPositionMs = error?.positionMs,
+        )
         exitScope.launch {
-            runCatching {
-                apiClient.postPlaybackQoe(
-                    PlaybackQoeReport(
-                        itemId = itemId,
-                        directPlay = false,
-                        linkKind = qoeLinkKind,
-                        linkMbps = qoeLinkMbps,
-                        startFailureStatus = status ?: 0, // 0 = failed with no HTTP response at all
-                    ),
-                )
+            if (error == null) { runCatching { apiClient.postPlaybackQoe(report) }; return@launch }
+            // DEB-11766 (FR-11) — an error end's row takes the stop's bounded retry.
+            var delayMs = 1_000L
+            for (attempt in 0 until 3) {
+                if (apiClient.postPlaybackQoeStatus(report) in 200..299) break
+                if (attempt < 2) { delay(delayMs); delayMs *= 2 }
             }
         }
     }
 
     /** Posts this play's QoE now; the returned job ends when the post has (309: a ladder switch waits for it). */
-    private fun postQoeNow(itemId: String): Job? {
+    private fun postQoeNow(itemId: String, error: ErrorEnd? = null): Job? {
         if (local != null) return null   // DEB-4072 — a play from the phone's own storage is not a server play: no QoE row
         val snapshot = qoeSnapshotProvider?.invoke() ?: return null
         // DEB-2205 (FR-3, FR-4) — said once, with the post that precedes the hand-over: the server writes it to the device's record.
         val decodeFailed = decodeFailedToReport.also { decodeFailedToReport = null }
         val stalledBps = stalledBpsToReport.also { stalledBpsToReport = null }
+        // DEB-11766 (FR-8/-9/-10) — an error end's four fields; the engine's own code wins over the store's fallback for an engine error.
+        val ended = error?.let { it.copy(token = playErrorToken(if (it.engineError) snapshot.playError ?: it.token else it.token),
+            recoveryTried = it.recoveryTried || snapshot.engineRebuiltForError) }
         return exitScope.launch {
-            apiClient.postPlaybackQoe(
-                PlaybackQoeReport(
+            var delayMs = 1_000L
+            for (attempt in 0 until (if (ended != null) 3 else 1)) {
+                if (attempt > 0) { delay(delayMs); delayMs *= 2 }
+                if (ended == null) { apiClient.postPlaybackQoe(qoeReport(itemId, snapshot, decodeFailed, stalledBps, null)); break }
+                if (apiClient.postPlaybackQoeStatus(qoeReport(itemId, snapshot, decodeFailed, stalledBps, ended)) in 200..299) break
+            }
+        }
+    }
+
+    private fun qoeReport(itemId: String, snapshot: PlayerQoeSnapshot, decodeFailed: Pair<String, Long?>?, stalledBps: Long?, ended: ErrorEnd?): PlaybackQoeReport {
+        return PlaybackQoeReport(
                     itemId = itemId,
+                    endedBy = ended?.let { "error" },
+                    playError = ended?.token,
+                    playErrorRecoveryTried = ended?.recoveryTried,
+                    playErrorPositionMs = ended?.positionMs,
                     droppedFrames = snapshot.droppedFrames,
                     rebufferCount = snapshot.rebufferCount,
                     rebufferMs = snapshot.rebufferMs,
@@ -924,9 +955,7 @@ class PlayerStore(
                     seeks = snapshot.seeks,
                     seekToPictureMsSum = snapshot.seekToPictureMsSum,
                     seekToPictureMsMax = snapshot.seekToPictureMsMax,
-                ),
-            )
-        }
+        )
     }
 
     /** 308 (FR-308-5) — the variant last reported; a different one is reported at the next tick, not in ten minutes. */
@@ -1054,19 +1083,19 @@ class PlayerStore(
                 when (streamRecovery(ours, oursAskedAgainFor == item, stuckRestreamedFor == item, failedNow)) {
                     StreamRecovery.RESTREAM_OURS_AGAIN -> {
                         // DEB-3103 (DEB-3093 FR-6) — a failed encoder stream is asked for again first (FR-2 restarts the job); Jellyfin's is the second try.
-                        oursAskedAgainFor = item
+                        oursAskedAgainFor = item; recoveryTriedFor = item
                         println("[player] DEB-3103 FR-6: our encoder's stream ${if (failedNow) "failed" else "has not moved for ${OUR_STREAM_STUCK_MS / 1000} s"} — asking for it again at ${pos ?: 0}ms")
                         replaceUnseen(item!!, t!!, pos ?: 0L, watch, if (failedNow) ReplacementReason.ENCODER_FAILED else ReplacementReason.ENCODER_STUCK, "ours", snapshot = qoeSnapshotProvider?.invoke(), oldStreamDead = true)
                     }
                     StreamRecovery.RESTREAM_FROM_JELLYFIN -> {
-                        stuckRestreamedFor = item
+                        stuckRestreamedFor = item; recoveryTriedFor = item
                         notOursFor = item
                         println("[player] 313: our encoder's stream ${if (failedNow) "failed" else "has not moved for ${OUR_STREAM_STUCK_MS / 1000} s"} again — restreaming once from Jellyfin at ${pos ?: 0}ms")
                         replaceUnseen(item!!, t!!, pos ?: 0L, watch, if (failedNow) ReplacementReason.ENCODER_FAILED else ReplacementReason.ENCODER_STUCK, "Jellyfin", snapshot = qoeSnapshotProvider?.invoke(), oldStreamDead = true)
                     }
                     StreamRecovery.FAILED -> endOnError(PlayerSessionState.Error("The player failed after the stream started",
                         if (PlaybackAvailability.unavailable) LoadErrorKind.PLAYBACK_UNAVAILABLE else LoadErrorKind.GENERIC), pos)
-                    StreamRecovery.NOT_STARTED -> endOnError(PlayerSessionState.Error("The stream did not start", LoadErrorKind.GENERIC), pos)
+                    StreamRecovery.NOT_STARTED -> endOnError(PlayerSessionState.Error("The stream did not start", LoadErrorKind.GENERIC), pos, RAVILO_STREAM_STUCK)
                 }
                 break
             }
@@ -1081,6 +1110,7 @@ class PlayerStore(
      */
     private fun moveStart(item: String, t: StreamTicket, pos: Long, waitedMs: Long) {
         startMoved = true
+        recoveryTriedFor = item
         val route = if (t.directPlay) "direct play → a transcode" else "our encoder → Jellyfin"
         if (t.directPlay) {
             directOffFor = item
@@ -1102,8 +1132,9 @@ class PlayerStore(
     private fun endStart(item: String, waitedMs: Long, pos: Long?) {
         println("[player] DEB-3630 FR-R218-7: no first frame ${waitedMs / 1000.0} s after the stream was handed over, on the last route — ending on the error")
         startBoundHit = true
-        if (qoeSnapshotProvider == null) reportStartFailure(item, START_BOUND_STATUS)   // the stop below posts the row when there is a snapshot
-        endOnError(PlayerSessionState.Error("The stream did not start", LoadErrorKind.GENERIC), pos)
+        if (qoeSnapshotProvider == null) reportStartFailure(item, START_BOUND_STATUS,
+            ErrorEnd(RAVILO_NO_FIRST_FRAME, false, recoveryTriedFor == item, pos ?: 0L))   // the stop below posts the row when there is a snapshot
+        endOnError(PlayerSessionState.Error("The stream did not start", LoadErrorKind.GENERIC), pos, RAVILO_NO_FIRST_FRAME)
     }
 
     /** Marks the current leg as having hit a bound and posts its row now; the returned job ends when the post has. */
@@ -1179,12 +1210,13 @@ class PlayerStore(
         when (action) {
             is FreezeAction.RestreamOurs -> {
                 lastCapabilities = if (action.leaveHevc) caps.copy(hlsHevc = false, hlsHevcCapable = false) else caps
+                recoveryTriedFor = item
                 postQoeNow(item)   // the server hears of the stop before the new stream starts
                 restreamWithSub(item, t.burnedSubtitleIndex ?: -1, pos, lastRestreamAudio ?: t.audioStreamIndex, belowBandwidthBps = action.belowBandwidthBps,
                     replacement = recovery("ours"), oldStreamDead = true)
             }
             is FreezeAction.RestreamJellyfin -> {
-                notOursFor = item
+                notOursFor = item; recoveryTriedFor = item
                 val cap = action.maxVideoBps?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
                 lastCapabilities = caps.copy(
                     maxVideoBitrate = if (cap == null) caps.maxVideoBitrate else steppedMaxVideo(caps.maxVideoBitrate, cap.toLong()),
@@ -1195,7 +1227,7 @@ class PlayerStore(
             }
             FreezeAction.Fail -> {
                 println(recoveryLine(snap?.variantHeight, snap?.variantBandwidthBps, snap?.variantCodec, bufferAheadMs, "error (the third freeze)"))
-                endOnError(PlayerSessionState.Error("The picture froze and could not be recovered", LoadErrorKind.GENERIC), pos)
+                endOnError(PlayerSessionState.Error("The picture froze and could not be recovered", LoadErrorKind.GENERIC), pos, RAVILO_FROZEN)
             }
             FreezeAction.CapInPlace -> return false   // the buffer-empty kind is the player's own (FR-5.1)
         }
@@ -1362,7 +1394,10 @@ class PlayerStore(
      * screen stood for minutes with the session *paused · 0:00* in every *Playing everywhere*, and a failure the
      * watchdog reaped stayed 24 h. The row goes 15 s later; *Retry* starts a new session; leaving sends nothing more.
      */
-    private fun endOnError(error: PlayerSessionState.Error, positionMs: Long?) {
+    private fun endOnError(error: PlayerSessionState.Error, positionMs: Long?, storeToken: String? = null) {
+        // DEB-11766 (FR-8/-9) — null storeToken = the engine raised it: Android's code comes with the snapshot, the others say unknown.
+        val item = currentItemId
+        errorEnd = if (item == null) null else ErrorEnd(storeToken ?: "unknown", storeToken == null, recoveryTriedFor == item, positionMs ?: 0L)
         stopSession(positionMs ?: 0L)
         _state.value = error
     }
@@ -1513,3 +1548,22 @@ internal fun viewerDeviceToken(viewer: LocalSession?, held: List<LocalSession>, 
 internal fun pinnedViewerApi(
     api: TvApiClient, viewer: LocalSession?, noViewerToken: () -> String?, held: () -> List<LocalSession> = { MultiTokenStore.getAll() },
 ): TvApiClient = api.withDeviceToken { viewerDeviceToken(viewer, held(), noViewerToken()) }
+
+/** DEB-11766 (FR-8) — the four fields an error end puts on the play's final report. [engineError] = the token is the engine's to give. */
+internal data class ErrorEnd(val token: String, val engineError: Boolean, val recoveryTried: Boolean, val positionMs: Long)
+
+internal const val RAVILO_NO_FIRST_FRAME = "RAVILO_NO_FIRST_FRAME"
+internal const val RAVILO_STREAM_STUCK = "RAVILO_STREAM_STUCK"
+internal const val RAVILO_FROZEN = "RAVILO_FROZEN"
+
+private val PLAY_ERROR_PATTERN = Regex("^[A-Za-z0-9_]{1,64}$")
+
+/**
+ * DEB-11766 (FR-9) — FR-2's pattern is the whole check; anything that fails it (absent, over 64 characters, a `.` or `/`) is `unknown`.
+ * Acceptance 1 says a 70-character result gives `unknown`, so the over-long token is not cut to a prefix that would pass. Never a message.
+ */
+internal fun playErrorToken(raw: String?): String = if (raw != null && PLAY_ERROR_PATTERN.matches(raw)) raw else "unknown"
+
+/** DEB-11766 (FR-9) — Media3's error code name, then `_` and the simple class name of the cause when there is one. */
+internal fun engineErrorToken(codeName: String, causeSimpleName: String?): String =
+    playErrorToken(if (causeSimpleName.isNullOrEmpty()) codeName else codeName + "_" + causeSimpleName)

@@ -256,6 +256,10 @@ carry none of the fields.
   engines need no change to compile.
 - The token is built by one pure function in `commonMain`, so it is tested without a device.
 
+*Clarification 2027-01-01 (DEB-11766).* FR-9's *cut to 64, then the pattern* and Acceptance 1's *a 70-character result gives
+`unknown`* disagree: a cut prefix of a valid token would pass. The build follows the acceptance: the pattern is the whole
+check, and a token over 64 characters is `unknown`.
+
 **FR-10 — `play_error_recovery_tried`.** It is true when, for this item and before `endOnError`, the app did any of
 these because of a failure:
 

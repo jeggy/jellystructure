@@ -266,6 +266,7 @@ actual class RaviloPlayer actual constructor() {
         _isBuffering = false
         _isSeeking = false
         failed.release()
+        _engineRebuiltForError = true
         synchronized(qoeLock) { qoeCounter.engineRebuilt(); seekMeter.cancel() }   // R381 (FR-R381-2) — R379's restart is not a stall
         val p = exo()
         p.trackSelectionParameters = tracks
@@ -365,6 +366,10 @@ actual class RaviloPlayer actual constructor() {
     @Volatile private var _isBuffering = false
     // R306 (FR-R306-3) — a fatal engine error on THIS load; reset by every load and engine release.
     @Volatile private var _playbackFailed = false
+    /** DEB-11766 (FR-9) — the code of the fatal error that set [_playbackFailed]; cleared on load. */
+    @Volatile private var _playErrorToken: String? = null
+    /** DEB-11766 (FR-10) — R379 rebuilt the engine for this item after a failure; cleared on load. */
+    @Volatile private var _engineRebuiltForError = false
     @Volatile private var _isSeeking = false
     @Volatile private var _seekCount = 0L
 
@@ -414,6 +419,7 @@ actual class RaviloPlayer actual constructor() {
                 android.os.Handler(failed.applicationLooper).post { restartPreferringExtensions(failed) }
                 return
             }
+            _playErrorToken = dev.jellystructure.ravilo.ui.screens.engineErrorToken(error.errorCodeName, error.cause?.javaClass?.simpleName)
             _playbackFailed = true
         }
         /** DEB-9198 (FR-R379-2) — when the platform decoder that failed was an audio one, remember it for its track's own mime. */
@@ -585,6 +591,7 @@ actual class RaviloPlayer actual constructor() {
         _isBuffering = false
         _playbackFailed = false
         _isSeeking = false
+        _playErrorToken = null; _engineRebuiltForError = false
         // 308 — a new stream's first variant is not a switch.
         qoeVariantBps = null
         qoeVariantHeight = null
@@ -1069,6 +1076,8 @@ actual class RaviloPlayer actual constructor() {
         seeks = seekMeter.seeks,
         seekToPictureMsSum = seekMeter.sumMs,
         seekToPictureMsMax = seekMeter.maxMs,
+        playError = _playErrorToken,
+        engineRebuiltForError = _engineRebuiltForError,
     ) }
     }
 
