@@ -1623,7 +1623,7 @@ body.fd-line #chrome { bottom: 122px; }
 #stage .spill.focused, #stage .rs-chip.focused, #stage .ep-done.focused, #stage .dtab.focused, #stage .dpill.focused, #stage .ep-tog.focused,
 #stage .gchip.focused, #stage .bhmore.focused, #stage .ppview-close.focused, #stage .facet.focused, #stage .fsort.focused,
 #stage .key.focused, #stage .srcchip.focused, #stage .upchip.focused, #stage .up-missjump.focused, #stage .up-day.focused,
-#stage .studio.focused, #stage .tl-chip.focused, #stage .tile.seeall.focused .art {
+#stage .tl-chip.focused, #stage .tile.seeall.focused .art {
   background: var(--face); color: var(--face-ink); border-color: transparent; box-shadow: none; transform: scale(1.05); }
 /* rows, cells and fields fill a column or a grid: the face, and no growth (a settings row grown 5 % would move 32 dp) */
 #stage .dprow.focused, #stage .fpop .opt.focused, #stage .dgi.focused, #stage .rv-lang-opt.focused, #stage .tl-pick .tl-pick-row.focused,
@@ -1664,10 +1664,30 @@ body.fd-line #chrome { bottom: 122px; }
 #stage .tile.focused .label, #stage .rtile.focused .label, #stage .ep-play.focused .ep-t, #stage .prof.focused .nm { color: var(--ink-soft); }
 /* See all is not a picture: the colour face, grown with its row (above) */
 #stage .tile.seeall.focused .art { outline: none; }
+/* Home's channel card is a picture, not a face (FR-14, the owner on DEB-11932): it keeps its brand fill, logo and name
+   exactly as they rest, draws the one 3 dp line flush inside its own edge and grows 1.10 with the rows under it. On a
+   light brand fill the line is the theme's ringDeep; the build decides that once per card from the fill, so the
+   reference marks such a card .ring-deep (Samsung's class name). */
+#stage { --ring-deep: #6b5cff; }
+[data-skin="midnight"] #stage { --ring-deep: #0f847a; }
+[data-skin="noir"] #stage { --ring-deep: #9e6b00; }
+#stage .studio { outline: 6px solid transparent; outline-offset: -6px; }  /* the line is always there; only its colour's alpha moves */
+#stage .studio.focused { border-color: transparent; box-shadow: none; outline-color: var(--ring); transform: scale(1.10); }
+#stage .studio.ring-deep.focused { outline-color: var(--ring-deep); }
+/* the Search page's field is white in focus in every theme, never the theme colour (FR-14): the viewer types into it
+   with the keyboard up. Text, glyph and caret faceInk, the placeholder faceInk at 60 % (5.2 : 1). No growth, nothing
+   outside it. At rest it is unchanged, so focus leaving for the results turns it back to grey. */
+#stage .searchbar.focused { background: #fff; border-color: transparent; box-shadow: none; transform: none; }
+#stage .searchbar.focused .sic, #stage .searchbar.focused .sq { color: var(--face-ink); }
+#stage .searchbar.focused .sq i { color: rgba(10,12,19,.6); }
+#stage .searchbar.focused .cursor { background: var(--face-ink); }
 
 /* motion: 150 ms on the arrive curve, fill and scale together; no spring. The label does not fade: it switches in
    one step at the 75 ms midpoint, because a fading label passes through the fill's lightness and disappears for
    about a frame (the colour-fill round's finding 1). Reduced: everything jumps to its end value. */
 #stage .btn, #stage .gchip, #stage .facet, #stage .spill, #stage .key, #stage .srcchip, #stage .dtab, #stage .dpill, #stage .navitem, #stage .dseg {
   transition: background-color .15s var(--ease), color 0s linear 75ms, box-shadow .15s var(--ease), transform .15s var(--ease); }
+#stage .studio { transition: outline-color .15s var(--ease), transform .15s var(--ease); }
+#stage .searchbar { transition: background-color .15s var(--ease), border-color .15s var(--ease), box-shadow .15s var(--ease); }
+#stage .searchbar .sic, #stage .searchbar .sq, #stage .searchbar .sq i { transition: color 0s linear 75ms; }
 @media (prefers-reduced-motion: reduce) { #stage .focused { transition: none; } }
