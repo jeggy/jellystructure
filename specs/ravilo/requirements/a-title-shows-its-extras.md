@@ -447,6 +447,12 @@ frame, and the other two go to a short pass (DEB-11751).
     - Everything is scoped under `.xa .xa-tbl`.
     - `check-mobile-css.sh` fences `.xa .xa-tbl tr.xa-fr td:not(.xa-fc)::before` (the label) and
       `.xa .xa-tbl tr.xa-fr td:not(.xa-fc):empty { display: none }`.
+- **Amendment, 2027-01-01 (DEB-11925, from QA DEB-11921): the block layout starts at 1024 px, not 640 px.** On prod the
+  table's three fixed columns (160 + 178 + 262 px) left the *File* column 0 px wide from 641 to about 950 px and 94 px at
+  1024 px, so the header drew over *Becomes* and a path wrapped one letter per line. What is true now:
+  - The block layout above applies at **1024 px and below**; the card's padding step stays at 640 px.
+  - Above 1024 px the table is the one table, with *Becomes*, *Kind* and *Name* at 140, 168 and 240 px and *Goes to* at
+    24 %, so *File* is at least 150 px wide at every width and reads a path in one to three lines.
 - *Amended 2026-12-31 (Bárður, the pass's two open points):* two of the card layout's lines stay, as sub-rows in the
   folder line's style, both under the title's header row.
   - ***These belong to*** with a `<select class="input">` of the titles in that folder. It appears only when the folder

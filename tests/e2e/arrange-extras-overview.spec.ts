@@ -157,4 +157,27 @@ test.describe.serial("Arrange extras is one table", () => {
     await expect.poll(() => modal.locator(".card").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
     await ctx.close();
   });
+
+  // DEB-11925: the fixed columns left File 0 px wide from 641 px up. Below 1025 px the rows are blocks, above it File reads a path.
+  for (const width of [641, 700, 800, 1024, 1025, 1280, 1440]) {
+    test(`at ${width} px the File column is readable and nothing draws over another`, async ({ browser }) => {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, storageState: await page.context().storageState() });
+      const wide = await ctx.newPage();
+      await stubServer(wide);
+      await wide.goto("/#/dashboard");
+      await wide.reload();
+      await wide.locator('[data-opens="arrange_extras"]').click();
+      const modal = wide.locator("#xa-modal");
+      await expect(modal.locator(".xa-tbl")).toBeVisible();
+      if (width <= 1024) {
+        await expect(modal.locator("tr.xa-fr").first()).toHaveCSS("display", "flex");
+      } else {
+        await expect(modal.locator("thead th").first()).toHaveText("File");
+        await expect.poll(() => modal.locator("thead th").first().evaluate((e) => e.getBoundingClientRect().width)).toBeGreaterThanOrEqual(150);
+        await expect.poll(() => modal.locator("thead th").evaluateAll((hs) => hs.every((h, i) => i === 0 || h.getBoundingClientRect().left >= hs[i - 1].getBoundingClientRect().right - 0.5))).toBe(true);
+      }
+      await expect.poll(() => modal.locator(".card").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+      await ctx.close();
+    });
+  }
 });

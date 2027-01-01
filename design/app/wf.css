@@ -2409,10 +2409,10 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 .xa .xa-gap.xa-gapbad { border-color: var(--bad); color: #ff8a7e; font-style: normal; }
 [data-theme="light"] .xa .xa-gap.xa-gapbad { color: #ad3528; }
 .xa .xa-tbl { font-size: .84rem; margin-top: 12px; table-layout: fixed; }
-.xa .xa-tbl .xa-c2 { width: 160px; }
-.xa .xa-tbl .xa-c3 { width: 178px; }
-.xa .xa-tbl .xa-c4 { width: 262px; }
-.xa .xa-tbl .xa-c5 { width: 27%; }
+.xa .xa-tbl .xa-c2 { width: 140px; }
+.xa .xa-tbl .xa-c3 { width: 168px; }
+.xa .xa-tbl .xa-c4 { width: 240px; }
+.xa .xa-tbl .xa-c5 { width: 24%; }
 .xa .xa-tbl th, .xa .xa-tbl td { padding: 9px 8px; vertical-align: top; }
 .xa .xa-tbl tr:hover td { background: transparent; }
 .xa .xa-tbl .input { min-height: 32px; padding: 4px 9px; font-size: .84rem; width: 100%; }
@@ -2450,6 +2450,9 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 [data-theme="light"] .xa .xa-q { color: #8a5e05; }
 @media (max-width: 640px) {
   .mu-modal.xa-modal .card { padding: 16px 14px; }
+}
+/* DEB-11925: the three fixed columns leave File 0 px wide below ~950 px, so the table is blocks at 1024 px and below. */
+@media (max-width: 1024px) {
   .xa .xa-tbl, .xa .xa-tbl tbody, .xa .xa-tbl tr, .xa .xa-tbl td { display: block; width: auto; }
   .xa .xa-tbl colgroup, .xa .xa-tbl thead { display: none; }
   .xa .xa-tbl td { padding: 0; border: 0; }
