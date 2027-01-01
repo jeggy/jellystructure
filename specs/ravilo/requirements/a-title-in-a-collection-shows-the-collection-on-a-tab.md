@@ -93,6 +93,13 @@ FR-6.2), which is year, then release date (a series' first air date), then sort 
 last. A collection is usually a story in parts, and release order is the order most of them are watched in. Jellyfin's
 own per-collection display order is not read.
 
+> Owner, DEB-11800, 2027-01-01: *"This tab should be sorted by release date and not by added date"*
+
+So the tab is **never** in the order titles were added, which is the order of most other lists in the app
+(`recencyKey`, *More Like This*, *Newly added*). No setting changes this order and the app does not re-sort what the
+server sends. An acceptance test pins it (Acceptance 1): the most recently added member still appears in its release
+place.
+
 *To be confirmed by the round (FR-5):* the opened title is drawn in its place in that order and marked as the one being
 viewed. It is still a focus stop, and OK on it takes focus back to the primary button.
 
@@ -150,7 +157,8 @@ draft *This title*), under a new key `detail.collection_this_title`.
 ## Acceptance
 
 1. **Server** (`linuxX64Test`, a stand-in collections snapshot). A film in collection *Collection A* (three films) gets
-   `collections` with *Collection A* and its three films in release order, itself included. A film in *Collection A*
+   `collections` with *Collection A* and its three films in release order, itself included, even when the oldest film
+   was added to the library last. A film in *Collection A*
    and the larger *Collection B* gets both, *A* first. A collection whose other members all carry a tag the device
    may not see is absent from that device's detail, and present on a device that sees them. A film in no collection
    gets an empty list. A series in a collection gets the same.
