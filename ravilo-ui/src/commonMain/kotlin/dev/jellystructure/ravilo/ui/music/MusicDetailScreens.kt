@@ -506,6 +506,8 @@ fun MusicArtistScreen(
     onOpenVideo: (MusicVideoCard) -> Unit = onPlayVideo,
     onTrackMore: (MusicTrackItem) -> Unit,
     playAll: PlayAll,
+    /** DEB-11971 (DEB-11501 FR-8) — kept by the app with the loader, so Back from a concert's small page or its player lands on the same scroll place. */
+    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
 ) {
     val colors = RaviloTheme.colors
     val state by loader.state.collectAsState()
@@ -524,7 +526,7 @@ fun MusicArtistScreen(
                 // the kind and the years above a 36 sp name, the biography, then Play all and Shuffle; the artist's backdrop,
                 // when there is one, lies faint behind it. The page has the desktop's toolbar.
                 val deskWide = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
-                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                     if (deskWide) item(key = "head") {
                         Box(Modifier.fillMaxWidth()) {
                             if (d.backgroundUrl != null) {

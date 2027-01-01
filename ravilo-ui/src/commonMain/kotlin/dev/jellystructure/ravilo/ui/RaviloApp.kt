@@ -1070,6 +1070,8 @@ fun RaviloApp(
             stack.lastOrNull().let { avatarReturn.pushedFrom(it); searchReturn.pushedFrom(it) }
             navDir = NavDir.Forward
             forwardStack = emptyList()
+            // DEB-11971 — an artist page opened anew starts at the top; only Back to it (from a small page or a player) keeps its place.
+            if (dest is Dest.ArtistDetail) storeRegistry.keys.removeAll { it.startsWith("martistlist:${dest.id}:") }
             stack = stack + dest
             if (!fromHistory.flag) pushRoute(dest.toRoute())
         }
@@ -3874,6 +3876,7 @@ fun RaviloApp(
                     onOpenVideo = { v -> push(Dest.MusicVideoPage(v, artistName = (loader.state.value as? dev.jellystructure.ravilo.ui.music.Load.Ready)?.value?.artist?.name.orEmpty(), displayName = dest.displayName)) },   // DEB-11677 (FR-8)
                     onTrackMore = { trackSheet = dev.jellystructure.ravilo.ui.music.TrackSheetRequest(it) },
                     playAll = keptStore("martistplay:${dest.id}") { dev.jellystructure.ravilo.ui.music.PlayAll(apiClient) },
+                    listState = keptStore("martistlist:${dest.id}:$lang") { androidx.compose.foundation.lazy.LazyListState() },   // DEB-11971
                 )
             }
             // DEB-11677 (DEB-11501 FR-8) — the small page of a concert with extras. Play is the row's own play (the film player, which stops the music,

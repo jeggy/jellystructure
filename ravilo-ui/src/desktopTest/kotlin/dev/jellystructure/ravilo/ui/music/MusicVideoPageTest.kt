@@ -1,6 +1,14 @@
 package dev.jellystructure.ravilo.ui.music
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import dev.jellystructure.shared.tv.MusicTrackItem
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
@@ -55,6 +63,32 @@ class MusicVideoPageTest {
         val handset = family == LayoutFamily.PHONE
         CompositionLocalProvider(LocalLayoutFamily provides family, LocalCompact provides handset, LocalHandset provides handset, LocalReducedMotion provides true) {
             WithLocale("en") { content() }
+        }
+    }
+
+    // ── Back lands where the artist page was (DEB-11971) ──
+
+    @Test fun `the artist page comes back scrolled to its Videos row after the concert's page is left`() {
+        runSkikoComposeUiTest(size = Size(412f, 420f), density = Density(1f)) {
+            val tracks = (1..5).map { MusicTrackItem(id = "t$it", title = "Song $it", album = "Harbour Album") }
+            val artist = MusicArtistDetail(artist = MusicArtistCard("a1", "Harbour Lights"), topTracks = tracks, videos = listOf(withExtras, plain))
+            val kept = LazyListState()   // what the app keeps beside the artist's loader
+            var onArtistPage by mutableStateOf(true)
+            var scope: CoroutineScope? = null
+            show(LayoutFamily.PHONE) {
+                scope = rememberCoroutineScope()
+                if (onArtistPage) MusicArtistScreen(MusicLoader(seed = artist) { artist }, onBack = {}, onOpenAlbum = {}, onPlayVideo = {}, onOpenVideo = {},
+                    onTrackMore = {}, playAll = PlayAll(fetch = { _, _ -> error("not called") }), listState = kept)
+            }
+            waitForIdle()
+            runOnIdle { scope!!.launch { kept.scrollToItem(kept.layoutInfo.totalItemsCount - 1) } }
+            waitForIdle()
+            val at = kept.firstVisibleItemIndex
+            assertTrue(at > 0 && has("video-extras-v1"), "the page is scrolled down to the Videos row")
+            onArtistPage = false; waitForIdle()   // the small page (or the player) takes the screen
+            onArtistPage = true; waitForIdle()    // Back
+            assertEquals(at, kept.firstVisibleItemIndex, "Back shows the artist page where it was, not at the top")
+            assertTrue(has("video-extras-v1"), "the concert's card is on screen")
         }
     }
 
