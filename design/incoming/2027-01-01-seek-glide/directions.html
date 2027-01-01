@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<!-- THE SEEK GLIDE'S SPEED MARK, THE PHONE SWIPE'S PICTURE, A DOUBLE-TAP RUN — the directions doc.
+     What is fixed → the three questions, their options and the recommendation → every state the recommendation holds.
+     The pictures are the round's own PNGs beside this file; fonts are the repo's own; no network reference of any kind. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The seek glide — directions</title>
+<style>
+@font-face { font-family: 'Sora'; font-weight: 300 700; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 500 700; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500 700; font-display: block; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #e9eaee; color: #12141b; font-family: 'Sora', sans-serif; font-size: 14.5px; line-height: 1.6; padding: 36px 32px 90px; }
+.w { max-width: 1200px; margin: 0 auto; }
+h1 { font-family: 'Space Grotesk', sans-serif; font-size: 30px; letter-spacing: -.012em; margin-bottom: 6px; }
+h2 { font-family: 'Space Grotesk', sans-serif; font-size: 21px; margin: 38px 0 10px; padding-top: 16px; border-top: 1px solid #c9ccd6; }
+h3 { font-family: 'Space Grotesk', sans-serif; font-size: 16px; margin: 20px 0 6px; }
+p, li { color: #262a35; } p { margin-bottom: 10px; } ul { margin: 0 0 12px 20px; } li { margin-bottom: 5px; }
+code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; background: #dcdfe7; padding: 1px 5px; border-radius: 4px; }
+.pick { display: inline-block; font: 700 11px 'JetBrains Mono', monospace; letter-spacing: .08em; text-transform: uppercase; background: #12141b; color: #f3f4fb; border-radius: 6px; padding: 2px 8px; margin-left: 8px; vertical-align: 2px; }
+.pics { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 10px 0 18px; }
+.pics.three { grid-template-columns: 1fr 1fr 1fr; }
+.pics.four { grid-template-columns: repeat(4, 1fr); }
+.pics img { width: 100%; display: block; border-radius: 8px; border: 1px solid #c9ccd6; background: #e6e8ee; }
+.pics figcaption { font-size: 12.5px; color: #262a35; margin-top: 4px; }
+</style>
+</head>
+<body><div class="w">
+<h1>The seek glide: the speed mark, the phone swipe's picture, a double-tap run</h1>
+<p>Stand-in <i>Northbound</i> S2 · E5 <i>The Long Crossing</i>, 44:12, playing at 18:04. Every picture renders from <code>sg-data.js</code>; every ratio is <code>measure.mjs</code>'s. The full reasoning is <code>REPORT.md</code>.</p>
+
+<h2>What is fixed</h2>
+<ul>
+<li>FR-1's model: a tap steps −10 s / +30 s, a hold glides at 20×, 60×, 180× and lands 0.8 s after release; playback does not pause.</li>
+<li>The tile is the shipped one: 160 × 90 dp on the TV's new player, the time under it (19 sp). The phone's tile is the 2026-12-17 round's <code>.mp-trick</code> with the dark <code>.mp-bub</code>.</li>
+<li>During a glide the bar holds focus: played part and knob in the theme's focusRing over the groove (FR-24, as shipped). Nothing covers ▶.</li>
+<li>No strings. The mark is a glyph and the times are numbers.</li>
+</ul>
+
+<h2>1 · The speed mark on the TV</h2>
+<h3>A · Chevrons <span class="pick">recommended</span></h3>
+<p>▶▶ at 20×, ▶▶▶ at 60×, ▶▶▶▶ at 180×, beside the time on the side of travel, white. One more than the step, because a lone ▶ reads as Play. A tap shows no mark.</p>
+<div class="pics"><figure><img src="png/seek-glide-tv-compare-chevrons.png" alt=""><figcaption>The four glides at stage size</figcaption></figure>
+<figure><img src="png/seek-glide-tv-chevrons-aurora-tap.png" alt=""><figcaption>A tap: no glide, no mark</figcaption></figure></div>
+<div class="pics four">
+<figure><img src="png/seek-glide-tv-chevrons-aurora-fwd-60x.png" alt=""><figcaption>aurora · 60×</figcaption></figure>
+<figure><img src="png/seek-glide-tv-chevrons-midnight-fwd-180x.png" alt=""><figcaption>midnight · 180×</figcaption></figure>
+<figure><img src="png/seek-glide-tv-chevrons-noir-back-60x.png" alt=""><figcaption>noir · back 60×</figcaption></figure>
+<figure><img src="png/seek-glide-tv-chevrons-graphite-fwd-20x.png" alt=""><figcaption>graphite · 20×</figcaption></figure></div>
+<div class="pics three">
+<figure><img src="png/seek-glide-tv-chevrons-aurora-fwd-180x-white.png" alt=""><figcaption>White video, aurora: 8.08 : 1 at worst</figcaption></figure>
+<figure><img src="png/seek-glide-tv-chevrons-midnight-fwd-180x-white.png" alt=""><figcaption>White video, midnight: 4.27</figcaption></figure>
+<figure><img src="png/seek-glide-tv-chevrons-noir-fwd-180x-white.png" alt=""><figcaption>White video, noir: 3.99</figcaption></figure></div>
+<h3>B · Meter</h3>
+<p>One chevron and three rising bars. The bars a glide has not reached fall to 2.50 : 1 against a lit one in noir, so the step does not read at 3 m on the lighter shelves.</p>
+<div class="pics"><figure><img src="png/seek-glide-tv-compare-meter.png" alt=""></figure></div>
+<h3>C · Number</h3>
+<p>▶▶ and "60×". Its width changes at every step, it reads as a specification, and backward it continues the episode line.</p>
+<div class="pics"><figure><img src="png/seek-glide-tv-compare-number.png" alt=""></figure><figure><img src="png/seek-glide-tv-number-aurora-back-60x.png" alt=""></figure></div>
+
+<h2>1b · The speed mark on the Samsung</h2>
+<h3>A · In the chip <span class="pick">recommended</span></h3>
+<div class="pics"><figure><img src="png/seek-glide-samsung-in-chip-fwd-60x.png" alt=""><figcaption>19.54 : 1 on any video</figcaption></figure><figure><img src="png/seek-glide-samsung-in-chip-back-60x.png" alt=""></figure></div>
+<h3>B · Beside the chip</h3>
+<div class="pics"><figure><img src="png/seek-glide-samsung-beside-chip-fwd-180x.png" alt=""><figcaption>3.59 : 1 over white video</figcaption></figure></div>
+
+<h2>2 · The phone swipe's tile and time</h2>
+<h3>B · Centred, above the finger <span class="pick">recommended</span></h3>
+<p>A fixed place out of the thumb's reach: the top middle sideways, the black above the picture upright. The bar still shows the knob at the target.</p>
+<div class="pics"><figure><img src="png/seek-glide-swipe-centred-high-side-back.png" alt=""></figure><figure><img src="png/seek-glide-swipe-centred-high-up-back.png" alt=""></figure></div>
+<div class="pics four"><figure><img src="png/seek-glide-swipe-centred-high-side-fwd-daylight.png" alt=""><figcaption>daylight</figcaption></figure><figure><img src="png/seek-glide-swipe-centred-high-side-fwd-noir.png" alt=""><figcaption>noir</figcaption></figure><figure><img src="png/seek-glide-swipe-centred-high-up-fwd-daylight.png" alt=""></figure><figure><img src="png/seek-glide-swipe-centred-high-up-fwd-noir.png" alt=""></figure></div>
+<h3>A · Over the bar</h3>
+<p>Sideways the tile stands where the thumb swipes: on the backward swipe the fingertip lands on it.</p>
+<div class="pics"><figure><img src="png/seek-glide-swipe-over-bar-side-back.png" alt=""></figure><figure><img src="png/seek-glide-swipe-over-bar-up-fwd.png" alt=""></figure></div>
+<h3>C · Near the finger</h3>
+<p>Never under the finger, but it moves with every movement, and near the right edge it runs into the clock.</p>
+<div class="pics"><figure><img src="png/seek-glide-swipe-near-finger-side-fwd.png" alt=""></figure><figure><img src="png/seek-glide-swipe-near-finger-up-fwd.png" alt=""></figure></div>
+
+<h2>3 · A double-tap run, +90 s pending</h2>
+<h3>B · The ripple and a thin bar <span class="pick">recommended</span></h3>
+<div class="pics"><figure><img src="png/seek-glide-run-ripple-bar-side.png" alt=""></figure><figure><img src="png/seek-glide-run-ripple-bar-up.png" alt=""></figure></div>
+<h3>A · The ripple alone</h3>
+<div class="pics"><figure><img src="png/seek-glide-run-ripple-side.png" alt=""></figure><figure><img src="png/seek-glide-run-ripple-up.png" alt=""></figure></div>
+<h3>C · The ripple and the tile (sideways only)</h3>
+<div class="pics"><figure><img src="png/seek-glide-run-ripple-tile-side.png" alt=""></figure></div>
+
+<h2>New strings</h2>
+<p>None.</p>
+</div></body>
+</html>

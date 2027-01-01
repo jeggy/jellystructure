@@ -1,0 +1,170 @@
+/* The seek glide round — what this round adds on top of the linked stylesheets. Loaded LAST, after
+   ../../ravilo/mobile/ravilo-phone.css and ../../ravilo/mobile/ravilo-mobile-player.css (the upright player's .mp-*).
+   Geometry and colour come inline from sg-kit.js (sg-data.js); this file holds type, layout and the canvas. Fenced:
+     1. CANVAS     the light-grey page, the captions, the bezels. Mockup only.
+     2. STAND-IN   the generated still (the 2026-12-17 round's, copied). Mockup only.
+     3. TV         the new player on the 1920 stage, and the speed mark.
+     4. PHONE      .mp-trick (the 2026-12-17 round's, copied), the sideways new player, the finger, the thin bar. */
+
+@font-face { font-family: 'Sora'; font-weight: 300 700; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 300 700; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500 700; font-display: block; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+
+/* ============================== 1. CANVAS ============================== */
+html, body { height: auto; overflow: visible; background: #e6e8ee; margin: 0; }
+.sg-frames { display: flex; flex-wrap: wrap; gap: 40px; padding: 30px; align-items: flex-start; }
+.sg-frame { background: #e6e8ee; padding: 22px 26px 30px; display: flex; flex-direction: column; gap: 16px; }
+.sg-frame.tv { padding: 20px 0 0; gap: 14px; }
+.sg-cap { max-width: 560px; color: #12141b; font-family: 'Sora', sans-serif; }
+.sg-frame.tv .sg-cap { max-width: 1880px; padding: 0 20px; }
+.sg-frame.wide .sg-cap { max-width: 940px; }
+.sg-cap .tag { display: inline-block; font: 700 11px 'JetBrains Mono', monospace; letter-spacing: .08em; text-transform: uppercase;
+  color: #12141b; background: #cfd3de; border-radius: 6px; padding: 3px 8px; margin-right: 8px; vertical-align: 2px; }
+.sg-frame.tv .sg-cap .tag { font-size: 16px; padding: 5px 10px; vertical-align: 4px; }
+.sg-cap .tag.pick { background: #12141b; color: #f3f4fb; }
+.sg-cap h3 { display: inline; font: 700 19px 'Space Grotesk', sans-serif; letter-spacing: -.01em; color: #12141b; }
+.sg-frame.tv .sg-cap h3 { font-size: 28px; }
+.sg-cap p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.5; color: #262a35; }
+.sk-row { display: flex; gap: 40px; align-items: flex-start; }
+
+.sk-dev { position: relative; width: 412px; height: 915px; border-radius: 44px; overflow: hidden; background: #000; flex: none;
+  box-shadow: 0 0 0 10px #15171d, 0 0 0 12px #2a2d36, 0 22px 50px rgba(18,20,27,.35); margin: 12px; }
+.sk-dev.land { width: 915px; height: 412px; }
+.sk-dev .pnch { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 11px; height: 11px; border-radius: 50%; background: #000; z-index: 99; }
+.sk-dev.land .pnch { top: 50%; left: 12px; transform: translateY(-50%); }
+.sk-dev .home { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: 108px; height: 4px; border-radius: 3px; background: rgba(255,255,255,.55); z-index: 99; }
+
+/* ============================== 2. STAND-IN ============================== */
+.scn { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(180deg, var(--s0), var(--s1) 55%, var(--s2)); }
+.scn .orb { position: absolute; width: 9%; aspect-ratio: 1; border-radius: 50%; background: var(--orb); transform: translate(-50%,-50%);
+  box-shadow: 0 0 18px 6px color-mix(in srgb, var(--orb) 45%, transparent); }
+.scn .rg { position: absolute; inset: 0 0 -2px 0; }
+.scn .rg.k0 { background: color-mix(in srgb, var(--s1) 55%, #05070d); }
+.scn .rg.k1 { background: color-mix(in srgb, var(--s1) 30%, #05070d); }
+.scn .rg.k2 { background: color-mix(in srgb, var(--s1) 14%, #070910); }
+.scn .wt { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: linear-gradient(180deg, color-mix(in srgb, var(--s2) 40%, #05070d), #04060b); }
+.scn .wt::after { content: ''; position: absolute; left: var(--ox); top: 0; width: 18%; height: 70%; transform: translateX(-50%);
+  background: radial-gradient(50% 60% at 50% 0%, color-mix(in srgb, var(--orb) 50%, transparent), transparent); }
+
+/* ============================== 3. TV ============================== */
+.sg-stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: 'Sora', sans-serif; color: #fff; flex: none; }
+.sg-video { position: absolute; inset: 0; }
+.sg-topshade { position: absolute; left: 0; right: 0; top: 0; height: 220px; background: linear-gradient(180deg, rgba(0,0,0,.6), rgba(0,0,0,0)); }
+.sg-shade { position: absolute; left: 0; right: 0; bottom: 0; }
+.sg-clock { position: absolute; display: flex; align-items: center; font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 28px; line-height: 36px; }
+.sg-clock svg { width: 28px; height: 28px; margin-right: 12px; color: rgba(255,255,255,.8); }
+.sg-id { position: absolute; }
+.sg-id .lg { font-family: 'Space Grotesk', sans-serif; font-size: 56px; line-height: 60px; letter-spacing: 6px; }
+.sg-id .lg i { font-style: normal; font-weight: 300; } .sg-id .lg b { font-weight: 700; }
+.sg-id .ln { font-size: 26px; line-height: 34px; font-weight: 600; margin-top: 8px; }
+.sg-bar { position: absolute; }
+.sg-bar .tr { position: absolute; left: 0; right: 0; top: 50%; overflow: hidden; }
+.sg-bar .bf, .sg-bar .pd { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; }
+.sg-bar .gh { position: absolute; top: 50%; width: 4px; height: 28px; margin: -14px 0 0 -2px; background: rgba(255,255,255,.55); }
+.sg-bar .kn { position: absolute; top: 50%; border-radius: 50%; }
+.sg-times { position: absolute; display: flex; align-items: center; font-family: 'JetBrains Mono', monospace; font-weight: 500; font-size: 24px; white-space: pre; }
+.sg-times .sp { flex: 1; }
+.sg-times .lt { color: rgba(255,255,255,.7); }
+.sg-times span:last-child { font-family: 'Sora', sans-serif; font-weight: 600; }
+.sg-row { position: absolute; }
+.sg-row .grp { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; }
+.sg-row .grp.l { left: 0; } .sg-row .grp.r { right: 0; }
+.sg-row .grp > * + * { margin-left: 16px; }
+.sg-pill { display: flex; align-items: center; height: 64px; padding: 0 24px; border-radius: 16px; background: rgba(255,255,255,.10); font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 24px; white-space: nowrap; }
+.sg-pill svg { width: 30px; height: 30px; margin-right: 10px; }
+.sg-play { position: absolute; left: 50%; top: 0; width: 88px; height: 88px; margin-left: -44px; border-radius: 50%; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; }
+.sg-play svg { width: 38px; height: 38px; }
+/* the tile: ScrubPreviewTileOverlay at the new player's size — 160 × 90 dp, radius 8, a 2 dp white edge at 55 %, #0a0c13 ground */
+.sg-tile { position: absolute; display: flex; flex-direction: column; align-items: center; }
+.sg-tile .shot { position: relative; overflow: hidden; box-sizing: border-box; border: 4px solid rgba(255,255,255,.55); background: #0a0c13; flex: none; }
+.sg-tile .tl { display: flex; align-items: center; justify-content: center; }
+.sg-tile .tc { position: relative; font-family: 'JetBrains Mono', monospace; font-weight: 700; color: #fff; line-height: 1; }
+/* the speed mark: beside the time, on the side of travel, vertically on the time's cap height; it never reaches the tile */
+.sg-mhold { position: absolute; top: 50%; transform: translateY(-50%); color: #fff; }
+.sg-mark { display: flex; align-items: center; }
+.sg-mark.meter { align-items: flex-end; }
+.sg-mark.meter i { display: block; flex: none; border-radius: 2px; }
+.sg-mark.number { white-space: nowrap; }
+.sg-mark.number .cc { display: flex; }
+.sg-mark.number b { font-family: 'JetBrains Mono', monospace; font-weight: 700; line-height: 1; }
+/* the side-by-side windows */
+.sg-wins { display: flex; width: 1920px; }
+.sg-win { position: relative; width: 480px; height: 330px; overflow: hidden; }
+.sg-win .sg-stage { position: absolute; }
+.sg-win + .sg-win { box-shadow: inset 2px 0 0 #e6e8ee; }
+.sg-win .lbl { position: absolute; left: 14px; top: 12px; z-index: 5; font: 700 18px 'Sora', sans-serif; color: #12141b; background: #e6e8ee; padding: 4px 10px; border-radius: 6px; }
+
+/* ============================== 4. PHONE ============================== */
+/* canvas: .mp-b's backdrop-filter is production mockup CSS, and it breaks the screenshot render — a flat fill instead */
+.mp-b { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.mp-vid { overflow: hidden; }
+.sk-dev:not(.land) .mp-top { padding-top: 34px; }
+.sk-dev:not(.land) .mp-bot { padding-bottom: 28px; }
+/* the 2026-12-17 round's step-aside: while the finger is down and a tile shows, the rail and the centre transport are not pressable
+   and fade with the chrome's 0.2 s */
+.mp.drag .mp-rail, .mp.drag .mp-mid { opacity: 0; }
+.skw { position: relative; }
+.skw .gh { position: absolute; top: 50%; width: 2px; height: 18px; margin: -9px 0 0 -1px; border-radius: 1px; background: rgba(255,255,255,.7); }
+.mp-bar.drag i { z-index: 1; } .mp-bar.drag u { z-index: 2; }
+/* .mp-trick — the 2026-12-17 round's tile (DEB-8862 as built): 160 × 90, radius 10, 2 px white edge at 55 %, the dark bubble under it */
+.mp-trick { position: absolute; z-index: 8; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.mp-trick .shot { position: relative; width: var(--tw); height: var(--th); border-radius: 10px; overflow: hidden; box-sizing: border-box;
+  border: 2px solid rgba(255,255,255,.55); box-shadow: 0 12px 32px rgba(0,0,0,.7); background: #0a0c13; flex: none; }
+.mp-trick .mp-bub { position: static; display: block; transform: none; color: #f3f4fb; border-color: rgba(255,255,255,.12); box-sizing: border-box; height: 32px; line-height: 16px; }
+.sg-col { position: absolute; z-index: 8; }
+.sg-col .mp-trick { position: static; }
+/* the double-tap ripple, frozen for the picture (the shipped one fades) */
+.mp-rip.on { animation: none; opacity: 1; }
+.mp-rip .mp-trick { position: static; }
+.mp-rip .tbw { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.mp.hid .mp-rail { opacity: 0; }
+
+/* the sideways new player — calmMetrics(PHONE), read off the calm round's phone frames */
+.sg-side { font-family: 'Sora', sans-serif; color: #fff; }
+.sg-pvid { position: absolute; inset: 0; overflow: hidden; }
+.sg-ptop { position: absolute; left: 0; right: 0; top: 0; height: 90px; background: linear-gradient(180deg, rgba(0,0,0,.62), rgba(0,0,0,0)); }
+.sg-pbot { position: absolute; left: 0; right: 0; bottom: 0; height: 230px; background: linear-gradient(0deg, rgba(0,0,0,.82), rgba(0,0,0,.55) 45%, rgba(0,0,0,0)); }
+.sg-pstrip { position: absolute; display: flex; align-items: center; }
+.sg-pstrip .sp { flex: 1; }
+.sg-pstrip .ic { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
+.sg-pstrip .ic svg { width: 24px; height: 24px; }
+.sg-pstrip .ck { display: flex; align-items: center; margin-right: 8px; font: 700 15px 'JetBrains Mono', monospace; }
+.sg-pstrip .ck svg { width: 16px; height: 16px; margin-right: 8px; color: rgba(255,255,255,.8); }
+.sg-pid { position: absolute; }
+.sg-pid .lg { font-family: 'Space Grotesk', sans-serif; font-size: 24px; line-height: 26px; letter-spacing: 3px; }
+.sg-pid .lg i { font-style: normal; font-weight: 300; } .sg-pid .lg b { font-weight: 700; }
+.sg-pid .ln { font-size: 15px; font-weight: 600; margin-top: 5px; }
+.sg-pbar { position: absolute; height: 24px; }
+.sg-pbar .tr { position: absolute; left: 0; right: 0; top: 10px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.24); overflow: hidden; }
+.sg-pbar .bf, .sg-pbar .pd { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; }
+.sg-pbar .bf { background: rgba(255,255,255,.30); }
+.sg-pbar .gh { position: absolute; top: 5px; width: 2px; height: 14px; margin-left: -1px; background: rgba(255,255,255,.55); }
+.sg-pbar .kn { position: absolute; top: 12px; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; }
+.sg-pbar .kn.big { width: 20px; height: 20px; margin: -10px 0 0 -10px; }
+.sg-ptimes { position: absolute; display: flex; align-items: center; height: 20px; font: 500 13px 'JetBrains Mono', monospace; white-space: pre; }
+.sg-ptimes .sp { flex: 1; } .sg-ptimes .lt { color: rgba(255,255,255,.7); } .sg-ptimes .en { font: 600 13px 'Sora', sans-serif; }
+.sg-prow { position: absolute; height: 56px; }
+.sg-prow .c { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: flex; align-items: center; }
+.sg-prow .c > * + * { margin-left: 24px; }
+.sg-prow .sk { width: 48px; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.sg-prow .sk svg { width: 22px; height: 22px; }
+.sg-prow .sk em { font: 700 12px 'JetBrains Mono', monospace; font-style: normal; margin-top: 2px; }
+.sg-prow .pp { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.sg-prow .pp svg { width: 26px; height: 26px; }
+.sg-prow .r { position: absolute; right: 0; top: 4px; display: flex; align-items: center; }
+.sg-prow .pill { height: 48px; padding: 0 18px; border-radius: 12px; background: rgba(255,255,255,.10); display: flex; align-items: center; font: 600 14px 'Space Grotesk', sans-serif; }
+.sg-prow .pill svg { width: 18px; height: 18px; margin-right: 8px; }
+.sg-prow .more { width: 48px; height: 48px; margin-left: 8px; border-radius: 50%; background: rgba(255,255,255,.10); display: flex; align-items: center; justify-content: center; }
+.sg-prow .more svg { width: 20px; height: 20px; }
+
+/* the finger: a right thumb on the glass — the contact disc, the body running off toward the hand, the swipe's trail */
+.sg-thumb { position: absolute; z-index: 20; transform-origin: 50% 0; border-radius: 24px 24px 0 0; background: rgba(214,206,198,.78); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55); pointer-events: none; }
+.sg-tip { position: absolute; z-index: 21; border-radius: 50%; background: rgba(236,230,224,.9); box-shadow: 0 0 0 1.5px rgba(255,255,255,.8), 0 4px 14px rgba(0,0,0,.35); }
+.sg-trail { position: absolute; z-index: 7; height: 0; border-top: 2px dashed rgba(255,255,255,.55); }
+.sg-start { position: absolute; z-index: 7; width: 14px; height: 14px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); }
+.sg-tap { position: absolute; z-index: 20; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(236,230,224,.35); box-shadow: 0 0 0 1.5px rgba(255,255,255,.7); }
+/* the double-tap run's thin bar: 3 dp, at the picture's foot, the knob at the target */
+.sg-thin { position: absolute; z-index: 5; border-radius: 2px; background: rgba(255,255,255,.24); }
+.sg-thin i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: inherit; display: block; }
+/* the knob keeps a dark 1.5 dp edge (#0a0c13 70 %) so it holds over white video, where the track and the pending stretch cannot */
+.sg-thin b { position: absolute; top: 50%; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(10,12,19,.7), 0 1px 4px rgba(0,0,0,.5); }

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The seek glide's speed mark on the Samsung — frames</title>
+<!--
+  samsung.html — the speed mark on the Samsung's player (ravilo-screen), one 1920 × 1080 frame per page:
+      ?f=samsung-<option>-<shot>     option in-chip | beside-chip; shot tap | fwd-20x | fwd-60x | fwd-180x | back-60x
+  render-design.sh --all '#shot' once per frame (the page is the app's own fixed layout, so frames cannot stack).
+
+  LINKED, NOT COPIED: ../../../ravilo-screen/wgt/screen.css, the app's shipped stylesheet, and the overlay markup of
+  ravilo-screen/wgt/index.html (lines 55–61) as Screen.kt fills it during a scrub: the elapsed time and the fill stay at the
+  playing position, the thumb, the time chip and the tile go to the target (Screen.kt paintChrome / paintScrubTile).
+  The round's own rules are the <style> below: the stand-in video, and the mark.
+-->
+<link rel="stylesheet" href="../../../ravilo-screen/wgt/screen.css">
+<link rel="stylesheet" href="sg-round.css">
+<style>
+  /* the canvas rules of sg-round.css are for frames.html; here the page is the app's */
+  html, body { height: 100%; overflow: hidden; background: #000; }
+  #shot { position: fixed; inset: 0; }
+  #stand-in { position: fixed; inset: 0; z-index: 0; }
+  #ov-trick .scn { border-radius: 0; }
+  /* THE ROUND — the speed mark. Margins, never flex gap (the Samsung's FR-13: an eleven-year-old engine). */
+  .ss-mk { display: inline-block; vertical-align: middle; margin-top: -4px; white-space: nowrap; font-size: 0; }
+  .ss-mk svg { display: inline-block !important; vertical-align: middle; }
+  #ov-scrub.in .ss-mk { margin-left: 10px; color: #0a0c13; }
+  #ov-scrub.in .ss-mk.bk { margin-left: 0; margin-right: 10px; }
+  #ov-scrub.out .ss-mk { position: absolute; top: 50%; margin-top: -10px; color: #fff; }
+  #ov-scrub.out .ss-mk.fw { left: 100%; margin-left: 12px; }
+  #ov-scrub.out .ss-mk.bk { right: 100%; margin-right: 12px; }
+  .ss-tag { position: fixed; left: 50%; transform: translateX(-50%); top: 20px; z-index: 9; font: 700 22px 'Sora', sans-serif; color: #12141b; background: #e6e8ee; padding: 6px 14px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<div id="shot">
+  <div id="stand-in"></div>
+  <div id="overlay" class="on">
+    <div id="ov-top"><div id="ov-back"></div><div id="ov-ident"><img id="ov-logo" alt=""><div id="ov-showname"></div></div></div>
+    <div id="ov-bottom">
+      <div id="ov-kicker"></div>
+      <div id="ov-title"></div>
+      <div id="ov-seek" class="oc foc scrub"><div id="ov-times"><span id="ov-elapsed"></span><span id="ov-total"></span></div><div id="ov-track"><i id="ov-buf"></i><i id="ov-fill"></i><b id="ov-thumb"></b><div id="ov-trick" class="on"><div id="ov-trick-pic"></div></div><em id="ov-scrub"></em></div></div>
+      <div id="ov-row"><div id="ov-b10" class="oc ov-skipbtn"></div><div id="ov-play" class="oc"></div><div id="ov-f30" class="oc ov-skipbtn"></div><div id="ov-gap"></div><div id="ov-tracks" class="oc ov-trackbtn"></div><div id="ov-next" class="oc ov-trackbtn"></div></div>
+    </div>
+  </div>
+  <div class="ss-tag" id="tag"></div>
+</div>
+<script src="sg-data.js"></script>
+<script src="sg-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.SG, K = window.SGKit, SS = D.SAMSUNG;
+  var f = new URLSearchParams(location.search).get('f') || 'samsung-in-chip-fwd-60x';
+  var m = /^samsung-(in-chip|beside-chip)-(.+)$/.exec(f), opt = m[1];
+  var shot = Object.keys(D.TV).map(function (k) { return D.TV[k]; }).filter(function (s) { return s.id === m[2]; })[0];
+  var $ = function (id) { return document.getElementById(id); };
+  var pct = function (s) { return (D.frac(s) * 100) + '%'; };
+  $('stand-in').innerHTML = K.scene(D.playingS);
+  $('ov-back').textContent = '◀ Back';
+  $('ov-kicker').textContent = D.series + ' · ' + D.se;
+  $('ov-title').textContent = D.episode;
+  $('ov-b10').textContent = '−10s'; $('ov-f30').textContent = '+30s'; $('ov-play').textContent = '❚❚';
+  $('ov-tracks').textContent = 'Audio & Subs'; $('ov-next').textContent = '>> Next';
+  $('ov-elapsed').textContent = D.hms(D.playingS); $('ov-total').textContent = D.hms(D.durationS);
+  $('ov-fill').style.width = pct(D.playingS); $('ov-buf').style.width = pct(D.bufferedS);
+  $('ov-thumb').style.left = pct(shot.to);
+  /* the time chip, with the mark in it (in-chip) or beside it (beside-chip) */
+  var chip = $('ov-scrub'), mk = '';
+  for (var i = 0; shot.step && i < shot.step + 1; i++) mk += K.chev(shot.dir, SS.chev.w, SS.chev.h, 1);
+  var mkH = shot.step ? '<span class="ss-mk ' + (shot.dir > 0 ? 'fw' : 'bk') + '">' + mk + '</span>' : '';
+  chip.className = opt === 'in-chip' ? 'in' : 'out';
+  chip.style.left = pct(shot.to);
+  chip.innerHTML = opt === 'in-chip' && shot.dir < 0 ? mkH + D.hms(shot.to) : D.hms(shot.to) + mkH;
+  /* the tile: centred on the target, kept inside the track's ends (paintScrubTile) */
+  var tw = $('ov-track').offsetWidth, x = Math.min(Math.max(tw * D.frac(shot.to) - 592 / 2, 0), tw - 592);
+  $('ov-trick').style.left = x + 'px';
+  $('ov-trick-pic').outerHTML = K.scene(shot.to);
+  $('tag').textContent = (opt === 'in-chip' ? 'A · In the chip' : 'B · Beside the chip') + ' — ' + (shot.step ? (shot.dir > 0 ? 'forward ' : 'back ') + D.GLIDE[shot.step - 1].x + '×' : 'one tap, no mark') + ' · ' + D.hms(shot.to);
+})();
+</script>
+</body>
+</html>

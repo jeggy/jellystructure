@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-skin="aurora" data-appearance="dark">
+<head>
+<meta charset="utf-8">
+<title>The seek glide's speed mark, the phone swipe's picture, a double-tap run — frames</title>
+<!--
+  frames.html — every TV and phone frame of this round, built from sg-data.js by sg-kit.js. The element's id is the PNG's name
+  (render-design.sh `--all .sg-frame`, prefix seek-glide-):
+      tv-<mark>-<theme>-<shot>[-white]     question 1: the speed mark. mark chevrons | meter | number; shot tap | fwd-20x | fwd-60x |
+                                           fwd-180x | back-60x; -white: plain white video behind the shelf
+      tv-compare-<mark>                    the four glides side by side at stage size
+      swipe-<option>-<side|up>-<fwd|back>[-<skin>]   question 2: option over-bar | centred-high | near-finger
+      run-<option>-<side|up>[-<skin>]      question 3: option ripple | ripple-bar | ripple-tile
+  ?set=tv | phone           which half (default: phone)
+  ?skin=daylight|noir|aurora  with set=phone: only the recommended options, in that skin (the player stays dark: ravilo-phone.css
+                            pins .mp dark in a light theme; the accent is the skin's)
+  ?id=<frame id>            one frame
+  The Samsung's frames are samsung.html.
+
+  LINKED, NOT COPIED: ../../ravilo/mobile/ravilo-phone.css and ravilo-mobile-player.css (the upright player). sg-round.css loads last.
+-->
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-mobile-player.css">
+<link rel="stylesheet" href="sg-round.css">
+</head>
+<body>
+<div class="sg-frames" id="frames"></div>
+<script src="sg-data.js"></script>
+<script src="sg-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = window.SGKit, q = new URLSearchParams(location.search), set = q.get('set') || 'phone', skin = q.get('skin'), id = q.get('id');
+  if (skin) {
+    document.documentElement.setAttribute('data-skin', skin);
+    document.documentElement.setAttribute('data-appearance', skin === 'daylight' ? 'light' : 'dark');
+  }
+  var root = document.getElementById('frames');
+  root.innerHTML = set === 'tv' ? K.tvFrames() : K.phoneFrames(skin);
+  if (id) Array.prototype.forEach.call(root.querySelectorAll('.sg-frame'), function (f) { if (f.id !== id) f.remove(); });
+  K.place(root);
+})();
+</script>
+</body>
+</html>
