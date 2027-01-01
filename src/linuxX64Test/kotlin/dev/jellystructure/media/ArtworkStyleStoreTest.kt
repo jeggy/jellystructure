@@ -30,6 +30,8 @@ class ArtworkStyleStoreTest {
             extendedConfig = DatabaseConfiguration.Extended(basePath = path.substringBeforeLast('/')),
         ))
         raw.execute(null, "DROP TABLE artwork_style", 0)
+        // …and DEB-11791's 116 adds three playback_qoe columns, which the replay from 115 would add twice.
+        for (c in listOf("seeks", "seek_to_picture_ms_sum", "seek_to_picture_ms_max")) raw.execute(null, "ALTER TABLE playback_qoe DROP COLUMN $c", 0)
         raw.execute(null, "PRAGMA user_version = $MIGRATION_ARTWORK_STYLE", 0)
         raw.close()
 
