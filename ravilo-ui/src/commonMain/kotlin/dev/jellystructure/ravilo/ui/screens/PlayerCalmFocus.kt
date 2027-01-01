@@ -74,9 +74,12 @@ internal fun calmShelfAlphaAt(theme: ThemeId, h: Float): Float {
     return a0 + (a1 - a0) * ((h0 - h) / (h0 - h1))
 }
 
-/** FR-24 — the bottom shade as a brush for a box [CALM_SHELF_DP] tall standing on the foot. */
+/**
+ * FR-24 — the bottom shade as a brush for a box [CALM_SHELF_DP] tall standing on the foot. [calmShelfStops] already runs 300 dp down to the foot, so its fractions
+ * ascend as they are; reversing them (DEB-11753) made every stop land at 1.0 and drew a flat 82 % slab (DEB-11934).
+ */
 internal fun calmShelfBrush(theme: ThemeId): Brush =
-    Brush.verticalGradient(colorStops = calmShelfStops(theme).reversed().map { (h, a) -> (CALM_SHELF_DP - h) / CALM_SHELF_DP to Color.Black.copy(alpha = a) }.toTypedArray())
+    Brush.verticalGradient(colorStops = calmShelfStops(theme).map { (h, a) -> (CALM_SHELF_DP - h) / CALM_SHELF_DP to Color.Black.copy(alpha = a) }.toTypedArray())
 
 /**
  * FR-24 — Skip Intro's tight shade strength. Today's 0.64 holds in midnight and noir; aurora and graphite's mid-tone face needs 1.00 and 1.02 to stand 3 : 1 off
