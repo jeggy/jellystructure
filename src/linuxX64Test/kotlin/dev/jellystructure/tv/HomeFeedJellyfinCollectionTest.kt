@@ -103,6 +103,7 @@ class HomeFeedJellyfinCollectionTest {
         )
         val scope = one(Condition(facet = "tag", op = "is_any_of", values = listOf("inr")))
         configService.save(GLOBAL_USER_ID, RaviloConfig(channels = listOf(ChannelConfig(id = "r", query = scope, rows = rows))))
+        home.getChannelFeed(device, "r"); home.awaitRebuildsForTest()   // DEB-11828: a page stale by the collections version is answered at once, then rebuilt
         return home.getChannelFeed(device, "r").rows.firstOrNull { it.id == "row-a" }
     }
 
@@ -141,6 +142,7 @@ class HomeFeedJellyfinCollectionTest {
         fake.collection("box-b", "Collection B", "jf-f2")   // a new collection nobody's row names is still a membership change
         assertTrue(collections.refresh())
         assertNotEquals(version, collections.current().membershipVersion)
+        home.getChannelFeed(device, "r"); home.awaitRebuildsForTest()
         val afterNew = home.getChannelFeed(device, "r")
         assertNotSame(first.rows, afterNew.rows, "the cached build was dropped")
 
@@ -152,6 +154,7 @@ class HomeFeedJellyfinCollectionTest {
 
         fake.setMembers("box-a", "jf-f1", "jf-f2", "jf-f3", "jf-s1")   // added in Jellyfin's dashboard
         assertTrue(collections.refresh())
+        home.getChannelFeed(device, "r"); home.awaitRebuildsForTest()
         assertEquals(listOf("jf-f1", "jf-f2"), home.getChannelFeed(device, "r").rows.single { it.id == "row-a" }.items.map { it.id }.sorted())
     }
 

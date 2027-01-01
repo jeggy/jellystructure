@@ -110,6 +110,7 @@ class HomeFeedPlayedTest {
         configure()
         assertEquals(emptyList(), rowIds(), "the cold window serves nothing, not every title")
         PlaystateCache.replaceForTest("pl-user", emptyMap())
+        runBlocking { home.getHomeFeed(device); home.awaitRebuildsForTest() }   // DEB-11828: the cold feed is answered once more, and rebuilt behind the answer
         assertEquals(5, runBlocking { home.getHomeFeed(device).rows.first { it.id == "fresh" }.items.size }, "a feed cached cold is not served once the map exists")
     }
 

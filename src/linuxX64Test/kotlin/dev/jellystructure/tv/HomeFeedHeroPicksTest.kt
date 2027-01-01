@@ -167,6 +167,7 @@ class HomeFeedHeroPicksTest {
         configure(3)
         assertEquals(5, heroIds(pday(0)).size, "no curated heroes and no map: the auto mode")
         PlaystateCache.replaceForTest("hp-u1", emptyMap())
+        runBlocking { home.getHomeFeed(device); home.awaitRebuildsForTest() }   // DEB-11828: the cold feed is answered once more, and rebuilt behind the answer
         assertEquals(3, runBlocking { home.getHomeFeed(device).heroes.size }, "a feed cached cold is not served once the map exists")
     }
 

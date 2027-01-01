@@ -65,6 +65,7 @@ class HomeFeedRecommendedRowTest {
         assertTrue(home.getHomeFeed(device).rows.none { it.recommendations })
 
         recs.buildAll()
+        home.getHomeFeed(device); home.awaitRebuildsForTest()   // DEB-11828: the stale Home is answered at once and rebuilt behind the answer
         val row = assertNotNull(home.getHomeFeed(device).rows.singleOrNull { it.id == "rec" }, "a rebuilt list replaces the cached feed")
         assertEquals(RowKind.CUSTOM, row.kind, "an installed app decodes RowKind strictly")
         assertTrue(row.recommendations)

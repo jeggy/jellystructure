@@ -130,9 +130,13 @@ class HomeFeedRotationTest {
             val a = home.getHomeFeed(device).rows.map { it.id }
             home.dayClockMs = { at(pday(0), 23) }
             assertEquals(a, home.getHomeFeed(device).rows.map { it.id })
+            home.awaitRebuildsForTest()   // DEB-11828: a later day inside the period is answered at once and rebuilt behind the answer
             home.dayClockMs = { at(pday(1), 3, 59) }
             assertEquals(a, home.getHomeFeed(device).rows.map { it.id }, "still the last morning of the period at 03:59")
+            home.awaitRebuildsForTest()
             home.dayClockMs = { at(pday(1), 4, 0) }
+            assertEquals(a, home.getHomeFeed(device).rows.map { it.id }, "04:00 answers the last period's feed at once (DEB-11828)")
+            home.awaitRebuildsForTest()
             assertNotEquals(a, home.getHomeFeed(device).rows.map { it.id }, "04:00 rebuilds without anyone dropping the cache")
         }
     }

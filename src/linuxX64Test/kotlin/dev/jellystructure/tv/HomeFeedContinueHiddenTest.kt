@@ -203,6 +203,7 @@ class HomeFeedContinueHiddenTest {
         activity["b"] = 1_001L   // a real play
         rebuild(item("b"), item("a"))
         assertEquals(listOf("b", "a"), seeAll(), "back at its true place, first")
+        homeIds(); service.awaitRebuildsForTest()   // DEB-11828: the stale Home is answered at once and rebuilt behind the answer
         assertEquals(listOf("b", "a"), homeIds())
         assertEquals(0, db.continueHiddenQueries.forUser("user1").executeAsList().size, "FR-3: the rebuild deletes the row")
     }

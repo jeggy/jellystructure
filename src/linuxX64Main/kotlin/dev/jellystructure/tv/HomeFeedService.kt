@@ -96,6 +96,9 @@ private const val REFRESH_STAGGER_MS = 500L
 private const val COLD_WARM_WAIT_MS = 12_000L
 private const val COLD_WARM_RETRY_MS = 30_000L
 
+/** DEB-11828 (DEB-11796, FR-1) — after a failed background rebuild, the next read may start another no sooner than this. */
+private const val REBUILD_RETRY_MS = 30_000L
+
 /** Phase 269 (FR-269-1) — a *Recommended* row with no limit set shows this many (the list holds 50). */
 private const val RECOMMENDED_ROW_DEFAULT = 20
 
@@ -217,13 +220,14 @@ class HomeFeedService(
         val feedVer = mediaStore.feedVersion
         val cfgHash = config.hashCode()
         val allowedHash = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
-        val now = nowMs()
+        val now = clockMs()
         channelRailCache[userId]?.takeIf {
             it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.collVer == ctx.collVer && it.hadPlaystate == (ctx.playstate != null) && (now - it.builtAt) < FEED_TTL_MS
         }?.let { return it.channels }
         timer?.built = true   // DEB-11827 (FR-2) — a rail rebuilt for a channel page is a build too
+        val gen = dropGenOf(userId)
         val built = buildChannels(config, device, allItems, ctx)
-        channelRailCache[userId] = RailEntry(built, now, feedVer, cfgHash, allowedHash, ctx.collVer, ctx.playstate != null)
+        channelRailCache.putUnlessDropped(userId, gen, userId, RailEntry(built, now, feedVer, cfgHash, allowedHash, ctx.collVer, ctx.playstate != null))   // DEB-11828
         return built
     }
 
@@ -238,11 +242,17 @@ class HomeFeedService(
             ?.let(buildLogSink)
     }
 
+    /**
+     * DEB-11828 (DEB-11796, FR-1) — a cached feed that is stale only by age, library version, collections version, Continue/recommendations stamp, day or the
+     * play-state map having appeared since is answered at once and rebuilt behind the answer ([startRebuild]); a feed built under other access or config is
+     * never served, and a feed an explicit drop removed is built before answering — so R248's "a re-pull sees the post-stop answer" stands.
+     */
     suspend fun getHomeFeed(device: DeviceData): HomeFeed = coroutineScope {
         val userId = device.jellyfinUserId
         val timer = HomeBuildTimer("home", buildClock)   // DEB-11827 (FR-2)
         warmColdViewer(device)   // DEB-10433 (FR-7) — before feedCtx reads the viewer's map
         timer.lap("warmColdViewer")
+        val gen = dropGenOf(userId)
         val feedVer = mediaStore.feedVersion
         val config = configService.getConfig(userId)
         timer.lap("config")
@@ -250,12 +260,21 @@ class HomeFeedService(
         timer.lap("feedCtx")
         val cfgHash = config.hashCode()
         val allowedHash = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
-        val now = nowMs()
+        val now = clockMs()
 
         // Phase 229 — read BEFORE the build: a list that lands mid-build leaves this entry already stale.
         val contStamp = rowStamp(userId)
-        val cachedStructural = feedCache[userId]?.takeIf {
-            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && it.dayNumber == ctx.day.number && it.hadPlaystate == (ctx.playstate != null) && (now - it.builtAt) < FEED_TTL_MS   // DEB-9684 (FR-2)
+        val cached = feedCache[userId]?.takeIf { it.cfgHash == cfgHash && it.allowedHash == allowedHash }   // DEB-11828: access and config are never stale, only absent
+        val fresh = cached?.takeIf {
+            it.feedVer == feedVer && it.continueStamp == contStamp && it.collVer == ctx.collVer && it.dayNumber == ctx.day.number && it.hadPlaystate == (ctx.playstate != null) && (now - it.builtAt) < FEED_TTL_MS   // DEB-9684 (FR-2)
+        }
+        val entryOf = { feed: HomeFeed, at: Long -> FeedEntry(feed, at, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number, ctx.playstate != null) }
+        if (cached != null && fresh == null) startRebuild("home:$userId", userId) { g ->
+            val at = clockMs()
+            val rebuildTimer = HomeBuildTimer("home", buildClock).also { it.built = true }   // DEB-11827 (FR-2): a rebuild behind the answer is a build too
+            val built = buildHomeFeed(device, config, ctx, rebuildTimer)
+            logBuild(rebuildTimer, built)
+            if (feedCache.putUnlessDropped(userId, g, userId, entryOf(built, at)) && built != cached.feed) homeChangedSink(userId)
         }
 
         // Bug fix: these two used to run sequentially (build the whole feed — including its own live
@@ -265,9 +284,9 @@ class HomeFeedService(
         // a PlaystateCache map read (no Jellyfin call at all), but kept as its own async so a future
         // change to it can't accidentally re-serialize onto feedDeferred's path.
         val feedDeferred = async {
-            cachedStructural?.feed ?: buildHomeFeed(device, config, ctx, timer).also {
+            cached?.feed ?: buildHomeFeed(device, config, ctx, timer).also {
                 timer.built = true
-                feedCache[userId] = FeedEntry(it, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number, ctx.playstate != null)
+                feedCache.putUnlessDropped(userId, gen, userId, entryOf(it, now))
             }
         }
         val playstateDeferred = async { PlaystateCache.get(userId) }
@@ -281,6 +300,54 @@ class HomeFeedService(
         timer.lap("genreLabelsAndFacts")
         logBuild(timer, answer)
         answer
+    }
+
+    // DEB-11828 (FR-1) — one rebuild per key (a viewer's Home, or a viewer's collection) at a time, off the request path.
+    private val rebuilding = dev.jellystructure.ops.LockedMap<String, kotlinx.coroutines.Job>()
+    private val rebuildFailedAt = dev.jellystructure.ops.LockedMap<String, Long>()
+    /** DEB-11828 — bumped by every explicit drop of a viewer's caches; a rebuild that began before a drop does not store over it. */
+    private val dropGen = dev.jellystructure.ops.LockedMap<String, Long>()
+    private fun dropGenOf(userId: String): Long = dropGen[userId] ?: 0L
+    private fun bumpDropGen(userId: String) { dropGen.update(userId) { (it ?: 0L) + 1 } }
+    /** DEB-11828 — the clock the age rule reads; a test seam, like [dayClockMs]. */
+    internal var clockMs: () -> Long = { nowMs() }
+    /** DEB-11828 — test seam only: runs at the start of every background rebuild (a slow or failing one). */
+    internal var rebuildHookForTest: (suspend (String) -> Unit)? = null
+    /** DEB-11828 — test seam only: where a rebuild's `home_changed` goes. */
+    internal var homeChangedSink: (String) -> Unit = { tvEventBus.notifyHomeChanged(it) }
+    internal suspend fun awaitRebuildsForTest() { while (rebuilding.size > 0) delay(10) }
+
+    /** Stores [value] under [key] unless an explicit drop of [userId]'s caches has landed since [gen] was read; answers whether it stayed. */
+    private fun <K : Any, V : Any> dev.jellystructure.ops.LockedMap<K, V>.putUnlessDropped(userId: String, gen: Long, key: K, value: V): Boolean {
+        if (dropGenOf(userId) != gen) return false
+        this[key] = value
+        if (dropGenOf(userId) == gen) return true
+        update(key) { if (it === value) null else it }   // a drop landed between the check and the store
+        return false
+    }
+
+    /**
+     * DEB-11828 (FR-1) — starts [work] behind the request that found a stale cache, unless one is already running for [key] or the last one failed under
+     * [REBUILD_RETRY_MS] ago. [work] gets the drop generation read now. A failure leaves the cached answer standing and is logged.
+     */
+    private fun startRebuild(key: String, userId: String, work: suspend (Long) -> Unit) {
+        if (rebuildFailedAt[key]?.let { nowMs() - it < REBUILD_RETRY_MS } == true) return
+        val gen = dropGenOf(userId)
+        var mine: kotlinx.coroutines.Job? = null
+        rebuilding.getOrPut(key) {
+            warmScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                try {
+                    rebuildHookForTest?.invoke(key)
+                    work(gen)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    rebuildFailedAt[key] = nowMs()
+                    Logger.warn("Home rebuild behind a stale answer failed: ${e.message}", "tv")
+                } finally { rebuilding.remove(key) }
+            }.also { mine = it }
+        }
+        mine?.start()
     }
 
     /** DEB-10433 (FR-7) — one viewer's cold-start refresh in flight; the Home reads that arrive meanwhile await it. */
@@ -348,6 +415,7 @@ class HomeFeedService(
         // whole 9 000-id catalog: this used to put 94 Jellyfin requests (3.4 s) ahead of the rebuild below.
         runCatching { PlaystateCache.refreshOne(device, mediaStore, jellyfinClient, configStore, tvEventBus, scope = PlaystateCache.RefreshScope.Touched(stoppedJellyfinId)) }
         runCatching { refreshContinueListFor(device) }
+        bumpDropGen(userId)   // DEB-11828 — a background rebuild that began before this stop must not store its pre-stop feed over the drop
         feedCache.remove(userId)
         channelRailCache.remove(userId)
         // Phase 206 (FR-206-4) — same reasoning as the caches above: a channel whose Continue row just
@@ -456,17 +524,20 @@ class HomeFeedService(
         timer.lap("liveItems")
         val ctx = feedCtx(config, device.jellyfinUserId)
         timer.lap("feedCtx")
+        // DEB-11828 (DEB-11796, FR-1) — a page stale only by age, version, stamp, day or map is answered from what is cached and rebuilt behind the
+        // answer, the same rule as [getHomeFeed]: access or config that changed, or a drop, leaves nothing to serve and builds first (below).
+        val served = servedForChannel(device, config, channelCfg, allItems, ctx)
         // Phase 206 (FR-206-2/FR-206-4) — both cached; channelContent builds this channel's heroes/rows
         // at most once per (user, channel, feedVersion, config, scope) instead of buildChannels (below,
         // via channelRail) building it again as a side effect of assembling the rail.
-        val (heroes, builtRows, timeline) = channelContent(device, config, channelCfg, allItems, ctx, timer)
+        val (heroes, builtRows, timeline) = served.content ?: channelContent(device, config, channelCfg, allItems, ctx, timer)
         timer.lap("channelContent")
         // DEB-11097 (FR-4) — a Timeline collection's band rows, for an app that predates Timeline. Built here and not in the cache: a band's
         // label is in the viewer's language, and the cards are the cached [timeline]'s own, so the playstate overlay below reaches them too.
         val lang = device.appLanguage ?: config.uiLanguage
         val rows = if (timeline == null) builtRows else builtRows + TimelineRows.bandRows(timeline, channelCfg.name, lang) { withChannelSeed(channelCfg, it) }
         timer.lap("timelineBands")
-        val channels = channelRail(device, config, allItems, ctx, timer).also { timer.lap("channelRail") }
+        val channels = (served.rail ?: channelRail(device, config, allItems, ctx, timer)).also { timer.lap("channelRail") }
         val feed = applyPlaystate(HomeFeed(
             heroes = heroes,
             channels = channels,
@@ -482,6 +553,45 @@ class HomeFeedService(
         return feed
     }
 
+    /** DEB-11828 (FR-1) — what [getChannelFeed] answers from the cache: the page's content and the rail, each null when there is nothing to serve (absent, or built under other access or config). */
+    private class ServedChannelPage(val content: ChannelContent?, val rail: List<Channel>?)
+
+    /**
+     * DEB-11828 (FR-1) — the cached content and rail of one collection page, and, when either is stale only by age, version, stamp, day or map, ONE rebuild
+     * of the stale parts behind the answer (per viewer and collection); `home_changed` follows if either came out different.
+     */
+    private fun servedForChannel(device: DeviceData, config: RaviloConfig, channelCfg: ChannelConfig, allItems: List<MediaItem>, ctx: FeedCtx): ServedChannelPage {
+        val userId = device.jellyfinUserId
+        val feedVer = mediaStore.feedVersion
+        val cfgHash = config.hashCode()
+        val allowedHash = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
+        val now = clockMs()
+        val cacheKey = userId to channelCfg.id
+        val contStamp = rowStamp(userId)
+        val content = channelContentCache[cacheKey]?.takeIf { it.cfgHash == cfgHash && it.allowedHash == allowedHash }
+        val rail = channelRailCache[userId]?.takeIf { it.cfgHash == cfgHash && it.allowedHash == allowedHash }
+        val contentStale = content != null && !(content.feedVer == feedVer && content.continueStamp == contStamp && content.collVer == ctx.collVer && content.dayNumber == ctx.day.number && content.hadPlaystate == (ctx.playstate != null) && (now - content.builtAt) < FEED_TTL_MS)
+        val railStale = rail != null && !(rail.feedVer == feedVer && rail.collVer == ctx.collVer && rail.hadPlaystate == (ctx.playstate != null) && (now - rail.builtAt) < FEED_TTL_MS)
+        if (contentStale || railStale) startRebuild("channel:$userId:${channelCfg.id}", userId) { g ->
+            val at = clockMs()
+            var changed = false
+            if (contentStale) {
+                val rebuildTimer = HomeBuildTimer("channel", buildClock).also { it.built = true }   // DEB-11827 (FR-2): a rebuild behind the answer is a build too
+                val built = buildChannelContent(device, config, channelCfg, allItems, ctx, rebuildTimer)
+                rebuildTimer.lap("channelContent")
+                logBuild(rebuildTimer, HomeFeed(built.heroes, emptyList(), built.rows))
+                val entry = ChannelContentEntry(built.heroes, built.rows, built.timeline, at, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number, ctx.playstate != null)
+                if (channelContentCache.putUnlessDropped(userId, g, cacheKey, entry) && built != ChannelContent(content!!.heroes, content.rows, content.timeline)) changed = true
+            }
+            if (railStale) {
+                val built = buildChannels(config, device, allItems, ctx)
+                if (channelRailCache.putUnlessDropped(userId, g, userId, RailEntry(built, at, feedVer, cfgHash, allowedHash, ctx.collVer, ctx.playstate != null)) && built != rail!!.channels) changed = true
+            }
+            if (changed) homeChangedSink(userId)
+        }
+        return ServedChannelPage(content?.let { ChannelContent(it.heroes, it.rows, it.timeline) }, rail?.channels)
+    }
+
     /** Phase 206 (FR-206-4) — see [channelContentCache]'s own doc. Same shape as [channelRail]. */
     private fun channelContent(
         device: DeviceData,
@@ -495,15 +605,16 @@ class HomeFeedService(
         val feedVer = mediaStore.feedVersion
         val cfgHash = config.hashCode()
         val allowedHash = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
-        val now = nowMs()
+        val now = clockMs()
         val cacheKey = userId to channelCfg.id
         val contStamp = rowStamp(userId)  // Phase 229 (FR-229-3), Phase 269
         channelContentCache[cacheKey]?.takeIf {
             it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && it.dayNumber == ctx.day.number && it.hadPlaystate == (ctx.playstate != null) && (now - it.builtAt) < FEED_TTL_MS
         }?.let { return ChannelContent(it.heroes, it.rows, it.timeline) }
         timer?.built = true
+        val gen = dropGenOf(userId)
         val built = buildChannelContent(device, config, channelCfg, allItems, ctx, timer)
-        channelContentCache[cacheKey] = ChannelContentEntry(built.heroes, built.rows, built.timeline, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number, ctx.playstate != null)
+        channelContentCache.putUnlessDropped(userId, gen, cacheKey, ChannelContentEntry(built.heroes, built.rows, built.timeline, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number, ctx.playstate != null))   // DEB-11828
         return built
     }
 
@@ -1207,6 +1318,7 @@ class HomeFeedService(
     /** DEB-5840 (FR-4) — drops what was built from the list this user's hidden set filters: their feed, channel rail and channel pages.
      *  DEB-10433 — also called by `PUT /tv/played` and `POST /tv/mark` before they respond, once the play-state map is patched. */
     fun dropFeedCaches(userId: String) {
+        bumpDropGen(userId)   // DEB-11828
         feedCache.remove(userId)
         channelRailCache.remove(userId)
         channelContentCache.removeIf { key, _ -> key.first == userId }

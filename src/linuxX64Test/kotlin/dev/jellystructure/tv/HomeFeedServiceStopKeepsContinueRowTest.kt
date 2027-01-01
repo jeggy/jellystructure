@@ -106,6 +106,7 @@ class HomeFeedServiceStopKeepsContinueRowTest {
         assertEquals(listOf("m1"), continueIds())
         service.continueSourceForTest = { listOf(entry("m2", ts = 2L), entry("m1")) }
         service.refreshContinueListFor(device)
+        continueIds(); service.awaitRebuildsForTest()   // DEB-11828: answered from the cache at once, rebuilt behind the answer
         assertEquals(listOf("m2", "m1"), continueIds())
     }
 
@@ -118,6 +119,7 @@ class HomeFeedServiceStopKeepsContinueRowTest {
         assertSame(first, service.getHomeFeed(device), "same content ⇒ same stamp ⇒ cache hit")
         service.continueSourceForTest = { listOf(entry("m1", pct = 55f)) }
         service.refreshContinueListFor(device)
+        service.getHomeFeed(device); service.awaitRebuildsForTest()   // DEB-11828
         assertNotSame(first, service.getHomeFeed(device))
     }
 }
