@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { paintedAt } from "./helpers/painted-at";
 
 // DEB-4662 (FR-8) — Search on the full Tizen app: a real <input>, results from `search` 400 ms after the last keystroke,
 // Down into the results, Back to the field with the text kept. The backend is stood in for by page.route; what only the
@@ -209,10 +210,14 @@ test("the focused search field is white with dark text and a 60 % placeholder; i
     return { background: s.backgroundColor, color: s.color, caret: s.caretColor, placeholder: p.color }; });
   await page.waitForTimeout(350);
   expect(await look()).toMatchObject({ background: "rgb(255, 255, 255)", color: "rgb(10, 12, 19)" });
+  const box = (await field.boundingBox())!;
+  const painted = await paintedAt(page, box.x + 20, box.y + box.height / 2);   // the pixels the page draws, not only the style it asks for
+  expect(painted, "the focused field paints white").toEqual([255, 255, 255]);
   await page.keyboard.type("a");
   await expect(page.locator("#search-tile-0")).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await expect(page.locator("#search-tile-0.focused")).toBeVisible();
   await page.waitForTimeout(350);
   expect((await look()).background).not.toBe("rgb(255, 255, 255)");
+  expect(await paintedAt(page, box.x + 20, box.y + box.height / 2), "the field has greyed again").not.toEqual([255, 255, 255]);
 });

@@ -1,8 +1,11 @@
 import { test, expect, Page } from "@playwright/test";
 import { deflateSync } from "node:zlib";
 import { fakeAvPlayInitScript } from "./helpers/screen-cast";
+import { paintedAt } from "./helpers/painted-at";
 
 const SCREEN_URL = process.env.RAVILO_SCREEN_CAST_URL ?? "http://localhost:8092";
+
+const near = (got: number[], want: number[], by = 3) => got.every((v, i) => Math.abs(v - want[i]) <= by);
 
 const card = (id: string, title: string) => ({
   id, kind: "MOVIE", title, year: 2024, genre: null, rating: null,
@@ -652,6 +655,19 @@ test.describe("Tizen the focus ring is Android TV's and moves by opacity only (D
     const line = (l: typeof cards[0]) => l.evaluate(e => getComputedStyle(e, "::after").boxShadow);
     expect(await line(cards[2])).toContain("rgb(107, 92, 255)");
     expect(await line(cards[1])).toContain("rgb(142, 130, 255)");
+    // The pixels: 3 px in from the card's left edge is the line, 20 px in is its own fill (the dark card is focused-by-neighbour at rest, so read it by focusing it).
+    const at = async (l: typeof cards[0], dx: number) => { const b = (await l.boundingBox())!; return paintedAt(page, b.x + dx, b.y + b.height / 2); };
+    expect(near(await at(cards[3], 3), [142, 130, 255]), "the plain card's line").toBe(true);   // focused last: cards[3]
+    await page.keyboard.press("ArrowLeft");
+    await expect(cards[2]).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    expect(near(await at(cards[2], 3), [107, 92, 255]), "the light card's line is #6b5cff").toBe(true);
+    expect(near(await at(cards[2], 22), [240, 240, 240]), "the light card's fill").toBe(true);
+    await page.keyboard.press("ArrowLeft");
+    await expect(cards[1]).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    expect(near(await at(cards[1], 3), [142, 130, 255]), "the dark card's line is #8e82ff").toBe(true);
+    expect(near(await at(cards[1], 22), [18, 52, 86]), "the dark card's fill").toBe(true);
   });
 });
 
