@@ -497,14 +497,10 @@ object FfmpegRunner {
         if (durationSec <= 0) return null
         val windowSec = if (durationSec < CREDITS_WINDOW_THRESHOLD_SEC) CREDITS_WINDOW_TV_SEC else CREDITS_WINDOW_MOVIE_SEC
         val windowStartSec = (durationSec - windowSec).coerceAtLeast(0.0)
-        val escaped = filePath.replace("'", "'\\''")
-        // Bug fix: blackdetect/silencedetect decode every frame in the window and ffmpeg defaults to
-        // using as many threads as it finds useful — unlike runRemuxTracked's nice/ionice treatment,
-        // this call ran at normal priority with no thread cap, so ProcessGate's 16 concurrent slots
-        // could each spin up several decode threads and saturate the whole host, starving the API
-        // server (same fix shape as runRemuxTracked's "protects API/playback from a big remux").
-        val cmd = "nice -n 19 ionice -c3 ffmpeg -ss $windowStartSec -i '$escaped' -t ${durationSec - windowStartSec} " +
-            "-threads 2 -vf blackdetect=d=0.5:pic_th=0.98:pix_th=0.10 -af silencedetect=noise=-60dB:d=0.5 -f null - 2>&1"
+        // Bug fix: blackdetect/silencedetect decode every frame in the window, and ffmpeg defaults to
+        // as many decoder threads as it finds useful. The `-threads 2` must come before `-i` to cap the
+        // decoder (after it, it is an output option the HEVC decoder ignores), FR-164-4.
+        val cmd = creditsHeuristicCommand(filePath, windowStartSec, durationSec - windowStartSec)
         val output = captureCommandSegments(cmd) ?: return null
 
         val blackStarts = Regex("""black_start:([\d.]+)""").findAll(output)
@@ -722,4 +718,11 @@ internal class EnvelopeAccumulator(private val samplesPerBucket: Int) {
         if (inBucket > 0) closeBucket()
         return out.toByteArray()
     }
+}
+
+/** The credits heuristic's shell command: thread caps before `-i` so they bind the decoder (FR-164-4). */
+internal fun creditsHeuristicCommand(filePath: String, windowStartSec: Double, lengthSec: Double): String {
+    val escaped = filePath.replace("'", "'\\''")
+    return "nice -n 19 ionice -c3 ffmpeg -threads 2 -filter_threads 1 -ss $windowStartSec -i '$escaped' -t $lengthSec " +
+        "-vf blackdetect=d=0.5:pic_th=0.98:pix_th=0.10 -af silencedetect=noise=-60dB:d=0.5 -f null - 2>&1"
 }
