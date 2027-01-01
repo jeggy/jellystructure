@@ -161,8 +161,25 @@ class TitlePageMotionTest {
         assertEquals(-30f, gridWindowScrollDistance(offset = -30f, size = 250f, containerSize = 540f, clearPx = clear), 0.001f)
         // a row that fits with its clearance exactly stays
         assertEquals(0f, gridWindowScrollDistance(offset = 540f - clear - 250f, size = 250f, containerSize = 540f, clearPx = clear), 0.001f)
+        // DEB-12063: going up with room for a focused picture's growth and line: the top comes to headClear below the window's top
+        assertEquals(-30f - 14f, gridWindowScrollDistance(offset = -30f, size = 250f, containerSize = 540f, clearPx = clear, headClearPx = 14f), 0.001f)
+        assertEquals(-4f, gridWindowScrollDistance(offset = 10f, size = 250f, containerSize = 540f, clearPx = clear, headClearPx = 14f), 0.001f)
+        assertEquals(0f, gridWindowScrollDistance(offset = 15f, size = 250f, containerSize = 540f, clearPx = clear, headClearPx = 14f), 0.001f)
         // a row taller than the window rests with its top at the window's
         assertEquals(40f, gridWindowScrollDistance(offset = 40f, size = 600f, containerSize = 540f, clearPx = clear), 0.001f)
+    }
+
+    @Test fun `going back up to the first row leaves room for the poster's growth and its line`() {
+        // DEB-12063 — a 193.5 dp poster grows 1.10 about its centre (9.7 dp above its resting top) and draws a 3 dp line outside that.
+        val needDp = 193.5f * (dev.jellystructure.ravilo.ui.focus.GROW_PICTURE - 1f) / 2f + dev.jellystructure.ravilo.ui.focus.PICTURE_EDGE_WIDTH.value
+        val headClear = TITLE_GRID_HEAD_CLEAR_DP
+        assertTrue(headClear >= needDp, "the head clearance $headClear dp covers the growth and the line, $needDp dp")
+        // Scrolled 200 dp down, the first row's poster rests 15 dp below the content's top (10 dp padding, the cell's 5 dp): coming back it ends headClear below the window's top.
+        val offset = 15f - 200f
+        val after = offset - gridWindowScrollDistance(offset, 193.5f + 10f, 300f, 12f, headClear)
+        assertEquals(headClear, after, 0.001f)
+        // At rest (scroll 0) the poster is 15 dp down: no scroll is asked for.
+        assertEquals(0f, gridWindowScrollDistance(15f, 203.5f, 300f, 12f, headClear))
     }
 
     @Test fun `the first of a row grows from its left edge, the last from its right, the rest from the middle`() {

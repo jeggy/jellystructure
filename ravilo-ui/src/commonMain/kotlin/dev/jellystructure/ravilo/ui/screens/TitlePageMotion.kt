@@ -142,6 +142,12 @@ internal const val TITLE_GRID_FACE_DP = 80f
 /** FR-24 — the row the focused item comes wholly into the window with 24 stage px (12 dp) clear of the foot. */
 internal const val TITLE_GRID_FOOT_CLEAR_DP = 12f
 
+/**
+ * DEB-12063 (DEB-11329 FR-7) — the room a focused poster keeps above its resting top going up: its 1.10 growth about the centre lifts a 193.5 dp poster 9.7 dp, and the
+ * 3 dp line sits outside that, so 12.7 dp; 14 dp clears both. A grid at rest already has 15 dp there (10 dp of padding, the cell's 5 dp), so the first row rests at the top.
+ */
+internal const val TITLE_GRID_HEAD_CLEAR_DP = 14f
+
 internal enum class GridKey { LEFT, RIGHT, UP, DOWN }
 
 /** What a key does in a grid: move to an item, stay put (the key is consumed), or leave upward for the tab row. */
@@ -181,11 +187,11 @@ internal fun gridColumnsFor(availablePx: Float, tilePx: Float, gapPx: Float): In
 
 /**
  * FR-24 — the window's scroll for the item at [offset] (its top in the window, in px) and [size] tall: none while it is wholly inside, going
- * down just far enough that its foot is [clearPx] above the window's foot, going up just far enough that its top is the window's top. Positive scrolls
+ * down just far enough that its foot is [clearPx] above the window's foot, going up just far enough that its top is [headClearPx] below the window's top (room for the growth and the line of a focused picture; the scroll stops at 0, so the first row rests at the top). Positive scrolls
  * the content up. An item taller than the window rests with its top at the window's.
  */
-internal fun gridWindowScrollDistance(offset: Float, size: Float, containerSize: Float, clearPx: Float): Float = when {
-    offset < 0f -> offset
+internal fun gridWindowScrollDistance(offset: Float, size: Float, containerSize: Float, clearPx: Float, headClearPx: Float = 0f): Float = when {
+    offset < headClearPx -> offset - headClearPx
     size + clearPx > containerSize -> offset
     offset + size > containerSize - clearPx -> offset + size - (containerSize - clearPx)
     else -> 0f
