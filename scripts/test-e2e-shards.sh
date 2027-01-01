@@ -15,11 +15,11 @@ def job(name):
 shard, summary, ff = job('e2e-shard'), job('e2e'), job('fail-fast-e2e')
 compose = open('docker-compose.test.yml').read()
 checks = {
-    'shard job is named e2e (n/N)': "name: e2e (${{ matrix.shard }}/${{ inputs.e2e_shards == '4' && 4 || 1 }})" in shard,
-    'shard matrix is 1..4 when e2e_shards is 4, else 1, and does not cancel its siblings': "inputs.e2e_shards == '4' && '[1, 2, 3, 4]' || '[1]'" in shard and 'fail-fast: false' in shard,
-    'the dispatch input e2e_shards is 1 or 4 and defaults to 1': re.search(r'e2e_shards:\n(?:        .*\n)*?        default: "1"', text) is not None and 'options: ["1", "4"]' in text,
+    'shard job is named e2e (n/N)': "name: e2e (${{ matrix.shard }}/${{ inputs.e2e_shards == '1' && 1 || 4 }})" in shard,
+    'shard matrix is 1..4 unless e2e_shards is 1, and does not cancel its siblings': "inputs.e2e_shards == '1' && '[1]' || '[1, 2, 3, 4]'" in shard and 'fail-fast: false' in shard,
+    'the dispatch input e2e_shards is 4 or 1 and defaults to 4': re.search(r'e2e_shards:\n(?:        .*\n)*?        default: "4"', text) is not None and 'options: ["4", "1"]' in text,
     'shard waits for the images and builds none': 'needs: image' in shard and 'docker build' not in shard and 'up --no-build' in shard,
-    'PW_ARGS carries the shard and the blob reporter': '--shard=${{ matrix.shard }}/${{ inputs.e2e_shards == \'4\' && 4 || 1 }}' in shard and '--reporter=list,blob' in shard,
+    'PW_ARGS carries the shard and the blob reporter': '--shard=${{ matrix.shard }}/${{ inputs.e2e_shards == \'1\' && 1 || 4 }}' in shard and '--reporter=list,blob' in shard,
     'compose passes PW_ARGS to playwright test': 'npx playwright test ${PW_ARGS:-}' in compose,
     'the checks of the images run on shard 1 only': 'if [ "$SHARD" = 1 ]' in shard and 'check-graceful-stop.sh' in shard,
     'every shard uploads its blob': 'name: playwright-blob-${{ matrix.shard }}' in shard,

@@ -17,11 +17,14 @@ command takes its arguments from `PW_ARGS`), `scripts/test-e2e-fixtures-in-image
 
 ## Requirements
 
-**FR-1 — Up to four shards, each with its own full stack.** Job `e2e-shard` is a matrix over `shard` with `fail-fast: false`, named
-`e2e (<n>/<N>)`, `needs: image`. `N` is the `workflow_dispatch` input `e2e_shards` (`1` or `4`, default `1`): `4` is `[1, 2, 3, 4]`, and
-`1` (also what a `workflow_call` from `publish.yml` gets, having no input) is `[1]` and runs `--shard=1/1`, the whole suite in its old
-sequence on one stack. The split is tried by dispatching `ci.yml` on `main` with `e2e_shards=4` (owner's rule, DEB-1173: no other branch is
-pushed); the default moves to `4` once two such runs are green and a following `main` run finishes `ci / e2e` under 20 min after its images exist. Each shard downloads and loads the amd64 images, builds the fixtures, and runs
+**FR-1 — Four shards, each with its own full stack.** Job `e2e-shard` is a matrix over `shard` with `fail-fast: false`, named
+`e2e (<n>/<N>)`, `needs: image`. `N` is the `workflow_dispatch` input `e2e_shards` (`4` or `1`, default `4`): `4` is `[1, 2, 3, 4]`, and `1` is
+`[1]` and runs `--shard=1/1`, the whole suite in its old sequence on one stack, for a dispatch that wants it. A push, a pull request and the
+`workflow_call` from `publish.yml` carry no input and run `4`. Until 2027-01-01 the default was `1`, so the split could be tried by dispatching `ci.yml`
+on `main` with `e2e_shards=4` without pushing another branch (owner's rule, DEB-1173); it moved to `4` once two such runs were clean: run
+53104478601 (`df88847a4`: 1096 tests, 0 flaky, the three expected skips, `ci / e2e` 14.8 min after its images; its one failure was another row's) and run
+53111339280 (`a4c682955`: 1096 tests, 1093 passed, 0 failed, 0 flaky, 3 skipped, 11.9 min). The first push run after the flip is the third check.
+Each shard downloads and loads the amd64 images, builds the fixtures, and runs
 `docker compose -f docker-compose.test.yml up --no-build` on its own runner: backend, SQLite, mocks, Ravilo web and screen. The Playwright
 container runs `npx playwright test --shard=<n>/<N> --reporter=list,blob` (`PW_ARGS`), still with one worker. The steps keep the names
 the deploy kit reads ("Wait for the housekeeping").
@@ -39,7 +42,7 @@ on failure, its `test-results/` (`playwright-traces-<n>`). The summary downloads
 (`expected + unexpected + flaky + skipped`) so a drop in the number of tests is visible without a log. The `github` reporter makes each failed
 test an annotation (DEB-11114 parity with `ci / unit`). Each shard writes a notice with its own Playwright time.
 
-**FR-5 — Test.** `scripts/test-e2e-shards.sh`, listed in `scripts/checks.list`, fails if the matrix is not four shards named `e2e (n/4)` for `e2e_shards=4` and one for the default `1`, if
+**FR-5 — Test.** `scripts/test-e2e-shards.sh`, listed in `scripts/checks.list`, fails if the matrix is not four shards named `e2e (n/4)` by default and one for `e2e_shards=1`, if
 `PW_ARGS` does not carry `--shard=<n>/<N>` and the blob reporter, if the compose command does not read `PW_ARGS`, if `e2e` does not `need`
 `e2e-shard` with `!cancelled()` and a failing step, if `fail-fast-e2e` does not wait for `e2e`, or if the merge does not use the `github`
 reporter. Cannot be covered before it runs: whether any spec file leaned on an earlier file's state. That is what the dispatch runs and the

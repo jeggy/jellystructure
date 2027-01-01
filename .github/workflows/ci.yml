@@ -9,10 +9,10 @@ on:
   workflow_dispatch:
     inputs:
       e2e_shards:
-        description: "How many runners ci / e2e splits Playwright over (DEB-11604): 1 = one sequence on one stack (what every push runs), 4 = four shards"
+        description: "How many runners ci / e2e splits Playwright over (DEB-11604): 4 = four shards (what every push and pull request runs), 1 = one sequence on one stack"
         type: choice
-        options: ["1", "4"]
-        default: "1"
+        options: ["4", "1"]
+        default: "4"
   workflow_call:
     inputs:
       ref:
@@ -404,12 +404,11 @@ jobs:
 
   # ── The full stack against mocks + Playwright (unchanged by 231, only renamed from `test`). ──
   # DEB-11604 — up to four shards, each on a runner of its own with its own full stack (backend, SQLite, mocks), so the one-backend-per-worker
-  #    rule of tests/playwright.config.ts holds inside every shard. How many is the dispatch input `e2e_shards` (default 1: one shard,
-  #    `--shard=1/1`, the whole suite in today's sequence; a `workflow_call` from publish.yml has no input and so runs 1). Dispatching
-  #    `ci.yml` on main with `e2e_shards=4` is the trial of the split; the default moves to 4 once two such runs are green. `e2e` below is the summary and keeps the name `ci / e2e` the deploy
+  #    rule of tests/playwright.config.ts holds inside every shard. How many is the dispatch input `e2e_shards` (default 4; `1` is one shard,
+  #    `--shard=1/1`, the whole suite in the old sequence, for a dispatch that wants it; a `workflow_call` from publish.yml has no input and so runs 4). `e2e` below is the summary and keeps the name `ci / e2e` the deploy
   #    kit and the CI watch read; the shards are `ci / e2e (n/4)`, matched by the prefix `ci / e2e`.
   e2e-shard:
-    name: e2e (${{ matrix.shard }}/${{ inputs.e2e_shards == '4' && 4 || 1 }})
+    name: e2e (${{ matrix.shard }}/${{ inputs.e2e_shards == '1' && 1 || 4 }})
     needs: image   # DEB-11600: the three amd64 images, built at t=0 beside unit and android-release
     runs-on: ubuntu-24.04   # pinned (DEB-3837): ubuntu-latest became 26.04, whose ffmpeg 8 / mkvtoolnix 97 fail two tests; prod runs ffmpeg 5.1
     # DEB-11600: this job no longer builds anything, so its time is the stack's start and its share of the Playwright run (DEB-11645: no apt install either).
@@ -417,10 +416,10 @@ jobs:
     strategy:
       fail-fast: false   # each shard reports its own result; the summary and fail-fast-e2e read them once all four are done
       matrix:
-        shard: ${{ fromJSON(inputs.e2e_shards == '4' && '[1, 2, 3, 4]' || '[1]') }}
+        shard: ${{ fromJSON(inputs.e2e_shards == '1' && '[1]' || '[1, 2, 3, 4]') }}
     env:
       SHARD: ${{ matrix.shard }}
-      SHARDS: ${{ inputs.e2e_shards == '4' && 4 || 1 }}
+      SHARDS: ${{ inputs.e2e_shards == '1' && 1 || 4 }}
 
     steps:
       - uses: actions/checkout@v4
@@ -510,7 +509,7 @@ jobs:
           RAVILO_WEB_IMAGE: jellystructure-ci/ravilo-web:amd64
           RAVILO_SCREEN_IMAGE: jellystructure-ci/ravilo-screen:amd64
           # DEB-11604 FR-1 — this shard's share of the suite, written as a blob the summary merges.
-          PW_ARGS: --shard=${{ matrix.shard }}/${{ inputs.e2e_shards == '4' && 4 || 1 }} --reporter=list,blob
+          PW_ARGS: --shard=${{ matrix.shard }}/${{ inputs.e2e_shards == '1' && 1 || 4 }} --reporter=list,blob
 
       - name: Upload the blob report
         if: always()
