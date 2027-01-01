@@ -257,6 +257,25 @@ recorded here on 2026-12-29, after piece 3 had been built as written:
   - QA photographs a light poster and a dark one, focused, in midnight and noir, on Android TV and the lab Tizen
     emulator.
 
+**Amended 2027-01-01 (DEB-11986, found by QA row DEB-11738): the probe reads on Android.** On Android TV (`1.89-67`, the
+lab Google TV) a white-edged poster kept `focusRing` in midnight and noir, while Ravilo Web drew `ringDeep` as this FR
+says. Coil's default bitmap on Android is hardware-backed, a software canvas refuses to draw one, and the probe's
+`runCatching` turned the refusal into *no reading*, which is `focusRing`. The rule above is unchanged; what changes is
+the reading's input:
+
+- **The probe never reads a hardware bitmap.** Where the loaded image is a hardware-backed bitmap, the probe reads a
+  software copy of it, made once at load beside the read itself (`readablePainter`). What the tile draws is the loaded
+  bitmap as before, and nothing is copied for a picture that asks for no reading. Desktop and Web decode into software
+  bitmaps and are unchanged.
+- **The logo probe (FR-5's amendment, DEB-11472) shares that input**, so a wordmark on Android is judged by its real
+  transparency and is re-inked as FR-5 says; until now the same refusal made every logo read *not a mark*.
+- **Verification:** an Android unit test (`ReadablePainterTest`, Robolectric native graphics) reads the band of a
+  near-white and a near-black bitmap and the logo kind of a clear and an opaque one through `readablePainter`, and
+  asserts a software bitmap keeps its own painter. **It cannot reproduce the refusal:** Robolectric answers
+  `copy(HARDWARE)` with an ARGB_8888 bitmap, so the hardware path itself is proved on the device. QA's DEB-11738
+  Android TV leg reads the line's pixels on a white-edged poster and a dark one in midnight and noir; a real TV panel
+  is the check the emulator's software GPU could not make.
+
 ### FR-8 — No control is white at rest on the TV
 
 White means *the remote is here*. On the TV layout nothing is `text`-filled or near-white at rest. That is why R308's

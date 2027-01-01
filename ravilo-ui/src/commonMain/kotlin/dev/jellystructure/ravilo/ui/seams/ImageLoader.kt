@@ -134,8 +134,12 @@ fun RemoteImage(
             },
             onSuccess = { s ->
                 failures = 0; retryNudged = false; showFailed = false
-                onLogoKind?.invoke(LogoInk.isMark(s.painter))
-                onLoaded?.invoke(s.painter)
+                if (onLogoKind != null || onLoaded != null) {
+                    // DEB-11986 — both reads draw the painter into a software bitmap: a hardware-backed one (Android's default) is swapped for a copy first.
+                    val readable = readablePainter(s.result.image, s.painter)
+                    onLogoKind?.invoke(LogoInk.isMark(readable))
+                    onLoaded?.invoke(readable)
+                }
             },
         )
     }
