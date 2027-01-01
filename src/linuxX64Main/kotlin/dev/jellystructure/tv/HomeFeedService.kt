@@ -93,7 +93,7 @@ private const val RECENTLY_SEEN_WINDOW_MS = 30L * 24 * 3_600_000L
 private const val REFRESH_STAGGER_MS = 500L
 
 /** DEB-10433 — see [HomeFeedService.warmColdViewer]. */
-private const val COLD_WARM_WAIT_MS = 12_000L
+private const val COLD_WARM_WAIT_MS = 3_000L
 private const val COLD_WARM_RETRY_MS = 30_000L
 
 /** DEB-11828 (DEB-11796, FR-1) — after a failed background rebuild, the next read may start another no sooner than this. */
@@ -352,6 +352,7 @@ class HomeFeedService(
 
     /** DEB-10433 (FR-7) — one viewer's cold-start refresh in flight; the Home reads that arrive meanwhile await it. */
     private val warming = dev.jellystructure.ops.LockedMap<String, Deferred<Unit>>()
+    private val lateHooked = dev.jellystructure.ops.LockedMap<String, Deferred<Unit>>()
     private val warmFailedAt = dev.jellystructure.ops.LockedMap<String, Long>()
     private val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** DEB-10433 (FR-7) — how long a Home read waits for a viewer's first play-state map and Continue Watching list. */
@@ -385,6 +386,16 @@ class HomeFeedService(
             }
         }
         val done = dev.jellystructure.ops.boundedOrNull(coldWaitMs, "cold-viewer warm-up") { job.await(); true } ?: false  // phase 310
+        if (!done) {
+            // DEB-11830 (FR-3) — the warm-up outlasted the wait: push once when it lands, whoever is waiting.
+            var attach = false
+            lateHooked.update(userId) { if (it === job) it else { attach = true; job } }
+            if (attach) job.invokeOnCompletion {
+                lateHooked.remove(userId)
+                feedCache.remove(userId)
+                homeChangedSink(userId)
+            }
+        }
         if (!done || PlaystateCache.getOrNull(userId) == null || continueListCache[userId] == null) warmFailedAt[userId] = nowMs()
     }
 

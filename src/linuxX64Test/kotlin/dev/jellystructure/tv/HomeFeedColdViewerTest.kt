@@ -25,6 +25,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import platform.posix.getpid
 import kotlin.test.AfterTest
@@ -86,6 +87,28 @@ class HomeFeedColdViewerTest {
         assertEquals(null, fresh(), "the wait ended with no map: FR-7's cold rule stands")
         assertEquals(null, fresh())
         assertEquals(1, starts, "the second read neither started nor awaited another refresh")
+    }
+
+    @Test fun `the default wait is 3000 ms`() { assertEquals(3_000L, home.coldWaitMs) }
+
+    @Test fun `a warm-up inside the wait sends no push`() {
+        val pushes = mutableListOf<String>()
+        home.homeChangedSink = { pushes += it }
+        home.warmSourceForTest = { d -> delay(50); PlaystateCache.replaceForTest("cv-user", emptyMap()); home.refreshContinueListFor(d) }
+        fresh()
+        runBlocking { delay(200) }
+        assertEquals(emptyList<String>(), pushes)
+    }
+
+    @Test fun `a warm-up that outlasts the wait pushes home_changed once even with three reads waiting`() {
+        val pushes = mutableListOf<String>()
+        home.homeChangedSink = { pushes += it }
+        home.coldWaitMs = 100
+        home.warmSourceForTest = { delay(600) }
+        runBlocking { coroutineScope { repeat(3) { launch { home.getHomeFeed(device) } } } }
+        assertEquals(emptyList<String>(), pushes, "no push before the warm-up lands")
+        runBlocking { delay(900) }
+        assertEquals(listOf("cv-user"), pushes)
     }
 
     @Test fun `reads that arrive together share one refresh`() {
