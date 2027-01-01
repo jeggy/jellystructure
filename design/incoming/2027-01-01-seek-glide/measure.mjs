@@ -31,8 +31,8 @@ row('white time / chevron mark vs the shade over white video (line middle)', TH.
 row('… at the line\'s top, the worst pixel', TH.map(t => cr(WHITE, bgWhite(t, G.timeBottom + G.timeLine))));
 row('… over the stand-in picture', TH.map(t => cr(WHITE, bgDark(t, G.timeMid))));
 row('white mark vs the tile\'s ground #0a0c13 (were it to touch the tile)', TH.map(() => cr(WHITE, INK)));
-row('B · meter: an unreached bar (white ' + D.MARK.meter.dim * 100 + ' %) vs the shade over white video', TH.map(t => cr(over(WHITE, D.MARK.meter.dim, bgWhite(t, G.timeMid)), bgWhite(t, G.timeMid))));
-row('B · meter: an unreached bar vs a reached one', TH.map(t => cr(WHITE, over(WHITE, D.MARK.meter.dim, bgWhite(t, G.timeMid)))));
+row('A · chevrons: 2 below ' + D.MARK.thresholds[0] + '×, 3 from ' + D.MARK.thresholds[0] + '× (held ' + D.heldFor(D.MARK.thresholds[0]).toFixed(2) + ' s), 4 at the top ' + D.TOP + '× (held ' + D.heldFor(D.TOP).toFixed(2) + ' s)', TH.map(() => '—'));
+row('B · the streak is solid white, so its contrast is the chevrons\' (above); its thinnest end is ' + D.MARK.streak.tail * 2 + ' px', TH.map(() => '—'));
 out.push('\nFloors: the chevrons are an icon that carries meaning (≥ 3 : 1); the time and C\'s number are text at 38 stage px, under the TV\'s 48 px exemption (≥ 4.5 : 1).');
 
 /* ---- sizes --------------------------------------------------------------------------------------------- */
@@ -41,20 +41,29 @@ out.push('\n### Sizes on the 1920 stage (px; the mark is drawn from these number
 out.push('| | px |\n|---|---|');
 out.push('| the time under the tile (19 sp, JetBrains Mono 700) | ' + G.timeSp * 2 + ' |');
 out.push('| A · one chevron, w × h | ' + M.chev.w * 2 + ' × ' + M.chev.h * 2 + ' |');
-out.push('| A · the mark at 20× / 60× / 180× (2 / 3 / 4 chevrons), width | ' + [2, 3, 4].map(n => n * M.chev.pitch * 2).join(' / ') + ' |');
+out.push('| A · the mark with 2 / 3 / 4 chevrons, width | ' + [2, 3, 4].map(n => n * M.chev.pitch * 2).join(' / ') + ' |');
 out.push('| gap from the time | ' + M.gap * 2 + ' |');
-out.push('| B · meter, chevron + three bars, width | ' + 2 * (M.meter.chevW + M.meter.afterChev + 3 * M.meter.barW + 2 * M.meter.barGap) + ' |');
-out.push('| B · the smallest bar (step 1 lit), h × w | ' + M.meter.heights[0] * 2 + ' × ' + M.meter.barW * 2 + ' |');
-out.push('| C · number, "180×" at 19 sp | ' + M.number.sp * 2 + ' tall |');
+out.push('| B · the streak at held 1 / 2 / 3 / 4 s (50× / 120× / 285× / top), length | ' + [1, 2, 3, 4].map(h => (D.streakLen(D.speedAt(h)) * 2).toFixed(0)).join(' / ') + ' (from ' + M.streak.min * 2 + ' at 30× to ' + M.streak.max * 2 + ' at the top) |');
+out.push('| B · the streak\'s thickness, head / tail | ' + M.streak.head * 2 + ' / ' + M.streak.tail * 2 + ' |');
+out.push('| C · number, "530×" at 19 sp | ' + M.number.sp * 2 + ' tall |');
+
+/* ---- the ramp --------------------------------------------------------------------------------------------- */
+out.push('\n### The ramp (FR-1, spec f19a79583) and what each mark shows\n');
+out.push('| held (s) | speed | A chevrons | B streak (px) | B reduced motion (px) | C number | C reduced motion |\n|---|---|---|---|---|---|---|');
+for (const h of [0.5, 1, 1.5, 2, 2.5, 3, 3.5, D.heldFor(D.TOP), 4.5]) {
+  const x = D.speedAt(h), r = D.reducedSpeed(x);
+  out.push('| ' + h.toFixed(2) + ' | ' + Math.round(x) + '× | ' + D.chevCount(x) + ' | ' + (D.streakLen(x) * 2).toFixed(0) + ' | ' + (D.streakLen(r) * 2).toFixed(0) + ' | ' + Math.round(x) + '× | ' + Math.round(r) + '× |');
+}
+out.push('\nOn a 2 h film the top is ' + Math.round(D.topSpeed(7200)) + '×, reached after ' + D.heldFor(D.topSpeed(7200)).toFixed(2) + ' s held; the third chevron still comes at ' + D.heldFor(100).toFixed(2) + ' s.');
 
 /* ---- Samsung ------------------------------------------------------------------------------------------- */
 const S = D.SAMSUNG;
 const chipH = 222, band = 560, ovA = .78 * (1 - chipH / band);   // #ov-bottom: clear at its top (560 px) to black 78 % at the foot; the chip's middle sits ~222 px up
 out.push('\n### 1b · Samsung — the mark with the time chip (#ov-scrub)\n');
 out.push('| | ratio |\n|---|---|');
-out.push('| A · in the chip: #0a0c13 chevrons on the white chip | ' + f2(cr(INK, WHITE)) + ' |');
-out.push('| B · beside the chip: white chevrons vs #ov-bottom (black ' + Math.round(ovA * 100) + ' % at the chip) over white video | ' + f2(cr(WHITE, over(BLACK, ovA, WHITE))) + ' |');
-out.push('| B · … over the stand-in picture | ' + f2(cr(WHITE, over(BLACK, ovA, DARKVID))) + ' |');
+out.push('| A · the chevrons in the chip: #0a0c13 on white | ' + f2(cr(INK, WHITE)) + ' |');
+out.push('| B · the streak in the chip: #0a0c13 on white | ' + f2(cr(INK, WHITE)) + ' |');
+out.push('| (for scale) white marks beside the chip instead: vs #ov-bottom (black ' + Math.round(ovA * 100) + ' %) over white video | ' + f2(cr(WHITE, over(BLACK, ovA, WHITE))) + ' |');
 out.push('| the chip itself vs white video (its edge; shipped) | ' + f2(cr(WHITE, WHITE)) + ' |');
 
 /* ---- the phone ----------------------------------------------------------------------------------------- */

@@ -61,23 +61,26 @@
   /* 1 · THE TV                                                                                         */
   /* ================================================================================================== */
 
-  /* The speed mark, in the TV's dp (unit 2 px). dir ±1, step 1..3. */
-  function markHtml(kind, dir, step, unit) {
+  /* The speed mark, in the TV's dp (unit 2 px). dir ±1; x the speed (0: a tap, no mark); top the title's top speed. */
+  function streak(dir, len, unit) {
+    var S = D.MARK.streak, hh = S.head * unit, tt = S.tail * unit, a = ((hh - tt) / 2).toFixed(2), b = ((hh + tt) / 2).toFixed(2);
+    var poly = dir > 0 ? '0 ' + a + 'px,100% 0,100% 100%,0 ' + b + 'px' : '0 0,100% ' + a + 'px,100% ' + b + 'px,0 100%';
+    return '<span class="stk" style="width:' + (len * unit).toFixed(1) + 'px;height:' + hh + 'px;clip-path:polygon(' + poly + ')"></span>'; /* a span: the Samsung's screen.css collapses every i inside #ov-track */
+  }
+  function markHtml(kind, dir, x, unit, top) {
     var M = D.MARK, h = '';
-    if (!step) return '';
+    if (!x) return '';
     if (kind === 'chevrons') {
-      for (var i = 0; i < step + 1; i++) h += chev(dir, M.chev.w, M.chev.h, unit);
-      return '<span class="sg-mark" style="gap:0">' + h + '</span>';
+      for (var i = 0, n = D.chevCount(x, top); i < n; i++) h += chev(dir, M.chev.w, M.chev.h, unit);
+      return '<span class="sg-mark">' + h + '</span>';
     }
-    if (kind === 'meter') {
-      var m = M.meter, bars = '';
-      for (var j = 0; j < 3; j++) bars += '<i style="width:' + (m.barW * unit) + 'px;height:' + (m.heights[j] * unit) + 'px;margin-left:' + ((j ? m.barGap : m.afterChev) * unit) + 'px;background:rgba(255,255,255,' + (j < step ? 1 : m.dim) + ')"></i>';
-      h = chev(+1, m.chevW, m.chevH, unit) + bars;
-      return '<span class="sg-mark meter" style="' + (dir < 0 ? 'transform:scaleX(-1);' : '') + '">' + h + '</span>';
+    if (kind === 'streak') {
+      var S = M.streak, st = streak(dir, D.streakLen(x, top), unit), hd = chev(dir, S.chevW, S.chevH, unit);
+      return '<span class="sg-mark streak">' + (dir > 0 ? st + hd : hd + st) + '</span>';
     }
     /* number */
-    var n = M.number, c = chev(dir, n.chevW, n.chevH, unit) + chev(dir, n.chevW, n.chevH, unit);
-    var num = '<b style="font-size:' + (n.sp * unit) + 'px;' + (dir > 0 ? 'margin-left:' : 'margin-right:') + (n.afterChev * unit) + 'px">' + D.GLIDE[step - 1].x + '×</b>';
+    var nn = M.number, c = chev(dir, nn.chevW, nn.chevH, unit) + chev(dir, nn.chevW, nn.chevH, unit);
+    var num = '<b style="font-size:' + (nn.sp * unit) + 'px;' + (dir > 0 ? 'margin-left:' : 'margin-right:') + (nn.afterChev * unit) + 'px">' + Math.round(x) + '×</b>';
     return '<span class="sg-mark number">' + (dir > 0 ? '<span class="cc">' + c + '</span>' + num : num + '<span class="cc">' + c + '</span>') + '</span>';
   }
   K.markHtml = markHtml;
@@ -116,7 +119,7 @@
       '<div class="grp l">' + pill('prev', 'Previous') + pill('eps', 'Episodes') + '</div><div class="sg-play">' + I.pause + '</div>' +
       '<div class="grp r">' + pill('cc', 'Audio &amp; Subs') + pill('next', 'Next') + '</div></div>';
     /* the tile, the time under it, and the mark beside the time on the side of travel */
-    var mk = markHtml(f.mark, s.dir, s.step, 2);
+    var mk = markHtml(f.mark, s.dir, s.x, 2);
     h += '<div class="sg-tile" style="left:' + px(tileLeft(at)) + ';bottom:' + px(G.timeBottom) + ';width:' + px(G.tileW) + '">' +
       '<div class="shot" style="width:' + px(G.tileW) + ';height:' + px(G.tileH) + ';border-radius:' + px(G.tileR) + '">' + scene(at) + '</div>' +
       '<div class="tl" style="margin-top:' + px(G.timeGap) + ';height:' + px(G.timeLine) + '"><span class="tc" style="font-size:' + px(G.timeSp) + '">' + D.hms(at) +
@@ -129,12 +132,14 @@
   function cap(tag, title, note, pick) {
     return '<div class="sg-cap"><span class="tag' + (pick ? ' pick' : '') + '">' + tag + '</span><h3>' + title + '</h3>' + (note ? '<p>' + note + '</p>' : '') + '</div>';
   }
-  var MARK_NAME = { chevrons: 'A · Chevrons', meter: 'B · Meter', number: 'C · Number' };
-  var SHOT_NAME = function (s) { return s.step ? (s.dir > 0 ? 'Forward' : 'Back') + ' at ' + D.GLIDE[s.step - 1].x + '× — step ' + s.step + ' of 3' : 'One tap, +' + D.STEP.fwd + ' s — no glide, no mark'; };
+  var MARK_NAME = { chevrons: 'A · Chevrons at thresholds', streak: 'B · Streak', number: 'C · Number' };
+  var SHOT_NAME = function (s) {
+    return s.x ? (s.dir > 0 ? 'Forward' : 'Back') + ', held ' + s.held + ' s — ' + s.x + '×' + (s.top ? ' (the top)' : '') : 'One tap, +' + D.STEP.fwd + ' s — no glide, no mark';
+  };
+  var GLIDES = function () { var S = D.TV; return [S.h1, S.h2, S.h3, S.h4, S.b2]; };
 
   K.tvFrames = function () {
-    var F = [], S = D.TV;
-    var order = [S.tap, S.f20, S.f60, S.f180, S.b60];
+    var F = [], S = D.TV, order = [S.tap].concat(GLIDES());
     /* the recommended mark, every shot, all four themes */
     ['aurora', 'midnight', 'noir', 'graphite'].forEach(function (t) {
       order.forEach(function (s) {
@@ -143,33 +148,53 @@
       });
     });
     /* the two other marks, aurora, every glide */
-    ['meter', 'number'].forEach(function (m) {
-      [S.f20, S.f60, S.f180, S.b60].forEach(function (s) {
+    ['streak', 'number'].forEach(function (m) {
+      GLIDES().forEach(function (s) {
         F.push({ id: 'tv-' + m + '-aurora-' + s.id, theme: 'aurora', mark: m, shot: s, video: 'picture', tag: MARK_NAME[m] + ' · aurora', title: SHOT_NAME(s) + ' · ' + D.hms(s.to) });
       });
     });
     /* the worst case: plain white video, the two themes whose shelf is lightest, and aurora */
     ['aurora', 'noir', 'midnight'].forEach(function (t) {
-      F.push({ id: 'tv-chevrons-' + t + '-fwd-180x-white', theme: t, mark: 'chevrons', shot: S.f180, video: 'white', pick: true,
+      F.push({ id: 'tv-chevrons-' + t + '-fwd-held-4s-top-white', theme: t, mark: 'chevrons', shot: S.h4, video: 'white', pick: true,
         tag: MARK_NAME.chevrons + ' · ' + t + ' · white video', title: 'The worst case: plain white video behind the shelf' });
     });
+    F.push({ id: 'tv-streak-noir-fwd-held-3s-white', theme: 'noir', mark: 'streak', shot: S.h3, video: 'white',
+      tag: MARK_NAME.streak + ' · noir · white video', title: 'The streak over plain white video' });
     return F.map(function (f) {
       return '<div class="sg-frame tv" id="' + f.id + '">' + cap(f.tag, f.title, null, f.pick) + '<div class="sg-stage">' + tvStage(f) + '</div></div>';
-    }).join('') + K.tvCompare();
+    }).join('') + K.tvCompare() + K.tvRamp();
   };
 
-  /* the three marks side by side at stage size: a 480 × 330 px window onto each glide, around the tile */
+  /* the three marks side by side at stage size: a 384 × 330 px window onto each glide, around the tile */
   K.tvCompare = function () {
-    var S = D.TV, out = '';
+    var out = '';
     D.MARK_OPTIONS.forEach(function (m) {
       var w = '';
-      [S.f20, S.f60, S.f180, S.b60].forEach(function (s) {
-        var cx = (tileLeft(s.to) + G.tileW / 2) * 2, top = 1080 - G.tileTop * 2 - 24;
-        w += '<div class="sg-win"><div class="sg-stage" style="left:' + (240 - cx) + 'px;top:' + (-top) + 'px">' + tvStage({ theme: 'aurora', mark: m, shot: s, video: 'picture' }) + '</div>' +
-          '<span class="lbl">' + SHOT_NAME(s).split(' — ')[0] + '</span></div>';
+      GLIDES().forEach(function (s) {
+        var cx = (tileLeft(s.to) + G.tileW / 2) * 2, top = 1080 - G.tileTop * 2 - 24, at = s.dir > 0 ? 168 : 216;
+        w += '<div class="sg-win"><div class="sg-stage" style="left:' + (at - cx) + 'px;top:' + (-top) + 'px">' + tvStage({ theme: 'aurora', mark: m, shot: s, video: 'picture' }) + '</div>' +
+          '<span class="lbl">' + (s.dir > 0 ? 'Forward ' : 'Back ') + s.held + ' s · ' + s.x + '×</span></div>';
       });
-      out += '<div class="sg-frame tv" id="tv-compare-' + m + '">' + cap(MARK_NAME[m] + (m === D.MARK_RECOMMENDED ? ' · recommended' : ''), 'The four glides side by side, at stage size (1 px = 1 px of a 1080p set)', null, m === D.MARK_RECOMMENDED) +
+      out += '<div class="sg-frame tv" id="tv-compare-' + m + '">' + cap(MARK_NAME[m] + (m === D.MARK_RECOMMENDED ? ' · recommended' : ''), 'The five glides side by side, at stage size (1 px = 1 px of a 1080p set)', null, m === D.MARK_RECOMMENDED) +
         '<div class="sg-wins">' + w + '</div></div>';
+    });
+    return out;
+  };
+
+  /* the ramp, held second by held second: each mark as it grows, and under reduced motion */
+  K.tvRamp = function () {
+    var out = '', HELD = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, D.heldFor(D.TOP), 4.5];
+    D.MARK_OPTIONS.forEach(function (m) {
+      var row = function (reduced) {
+        return '<div class="sg-ramp">' + HELD.map(function (h) {
+          var x = D.speedAt(h), shown = reduced ? D.reducedSpeed(x) : x;
+          return '<div class="cell"><div class="pan"><span class="tc">' + D.hms(D.playingS) + '</span><span class="mk">' + markHtml(m, +1, shown, 2) + '</span></div>' +
+            '<div class="cap">' + h.toFixed(h === D.heldFor(D.TOP) ? 2 : 1) + ' s · ' + Math.round(x) + '×' + (x >= D.TOP ? ' top' : '') + '</div></div>';
+        }).join('') + '</div>';
+      };
+      out += '<div class="sg-frame tv" id="tv-ramp-' + m + '">' + cap(MARK_NAME[m] + (m === D.MARK_RECOMMENDED ? ' · recommended' : ''),
+        'The ramp, by seconds held (30× doubling every 0.8 s to ' + D.TOP + '×) — above as it runs, below under reduced motion', null, m === D.MARK_RECOMMENDED) +
+        '<div class="sg-rampwrap"><div class="rl">runs</div>' + row(false) + '<div class="rl">reduced motion</div>' + row(true) + '</div></div>';
     });
     return out;
   };

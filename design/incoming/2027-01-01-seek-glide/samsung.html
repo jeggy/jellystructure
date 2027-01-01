@@ -5,7 +5,8 @@
 <title>The seek glide's speed mark on the Samsung — frames</title>
 <!--
   samsung.html — the speed mark on the Samsung's player (ravilo-screen), one 1920 × 1080 frame per page:
-      ?f=samsung-<option>-<shot>     option in-chip | beside-chip; shot tap | fwd-20x | fwd-60x | fwd-180x | back-60x
+      ?f=samsung-<option>-<shot>     option in-chip (A, the chevrons at thresholds) | streak-in-chip (B, the streak);
+                                     shot tap | fwd-held-1s | fwd-held-2s | fwd-held-3s | fwd-held-4s-top | back-held-2s
   render-design.sh --all '#shot' once per frame (the page is the app's own fixed layout, so frames cannot stack).
 
   LINKED, NOT COPIED: ../../../ravilo-screen/wgt/screen.css, the app's shipped stylesheet, and the overlay markup of
@@ -26,9 +27,9 @@
   .ss-mk svg { display: inline-block !important; vertical-align: middle; }
   #ov-scrub.in .ss-mk { margin-left: 10px; color: #0a0c13; }
   #ov-scrub.in .ss-mk.bk { margin-left: 0; margin-right: 10px; }
-  #ov-scrub.out .ss-mk { position: absolute; top: 50%; margin-top: -10px; color: #fff; }
-  #ov-scrub.out .ss-mk.fw { left: 100%; margin-left: 12px; }
-  #ov-scrub.out .ss-mk.bk { right: 100%; margin-right: 12px; }
+  .ss-mk .sg-mark { display: inline-block; }
+  .ss-mk .sg-mark > * { display: inline-block !important; vertical-align: middle; }
+  #ov-scrub.in .stk { background: #0a0c13; }
   .ss-tag { position: fixed; left: 50%; transform: translateX(-50%); top: 20px; z-index: 9; font: 700 22px 'Sora', sans-serif; color: #12141b; background: #e6e8ee; padding: 6px 14px; border-radius: 8px; }
 </style>
 </head>
@@ -53,7 +54,7 @@
   'use strict';
   var D = window.SG, K = window.SGKit, SS = D.SAMSUNG;
   var f = new URLSearchParams(location.search).get('f') || 'samsung-in-chip-fwd-60x';
-  var m = /^samsung-(in-chip|beside-chip)-(.+)$/.exec(f), opt = m[1];
+  var m = /^samsung-(in-chip|streak-in-chip)-(.+)$/.exec(f), opt = m[1];
   var shot = Object.keys(D.TV).map(function (k) { return D.TV[k]; }).filter(function (s) { return s.id === m[2]; })[0];
   var $ = function (id) { return document.getElementById(id); };
   var pct = function (s) { return (D.frac(s) * 100) + '%'; };
@@ -66,18 +67,18 @@
   $('ov-elapsed').textContent = D.hms(D.playingS); $('ov-total').textContent = D.hms(D.durationS);
   $('ov-fill').style.width = pct(D.playingS); $('ov-buf').style.width = pct(D.bufferedS);
   $('ov-thumb').style.left = pct(shot.to);
-  /* the time chip, with the mark in it (in-chip) or beside it (beside-chip) */
-  var chip = $('ov-scrub'), mk = '';
-  for (var i = 0; shot.step && i < shot.step + 1; i++) mk += K.chev(shot.dir, SS.chev.w, SS.chev.h, 1);
-  var mkH = shot.step ? '<span class="ss-mk ' + (shot.dir > 0 ? 'fw' : 'bk') + '">' + mk + '</span>' : '';
-  chip.className = opt === 'in-chip' ? 'in' : 'out';
+  /* the time chip, with the mark in it: the TV's mark at the chip's type size (a 9 dp chevron → 14 px) */
+  var chip = $('ov-scrub'), unit = SS.chev.w / D.MARK.chev.w;
+  var mk = K.markHtml(opt === 'in-chip' ? 'chevrons' : 'streak', shot.dir, shot.x, unit);
+  var mkH = mk ? '<span class="ss-mk ' + (shot.dir > 0 ? 'fw' : 'bk') + '">' + mk + '</span>' : '';
+  chip.className = 'in';
   chip.style.left = pct(shot.to);
-  chip.innerHTML = opt === 'in-chip' && shot.dir < 0 ? mkH + D.hms(shot.to) : D.hms(shot.to) + mkH;
+  chip.innerHTML = shot.dir < 0 ? mkH + D.hms(shot.to) : D.hms(shot.to) + mkH;
   /* the tile: centred on the target, kept inside the track's ends (paintScrubTile) */
   var tw = $('ov-track').offsetWidth, x = Math.min(Math.max(tw * D.frac(shot.to) - 592 / 2, 0), tw - 592);
   $('ov-trick').style.left = x + 'px';
   $('ov-trick-pic').outerHTML = K.scene(shot.to);
-  $('tag').textContent = (opt === 'in-chip' ? 'A · In the chip' : 'B · Beside the chip') + ' — ' + (shot.step ? (shot.dir > 0 ? 'forward ' : 'back ') + D.GLIDE[shot.step - 1].x + '×' : 'one tap, no mark') + ' · ' + D.hms(shot.to);
+  $('tag').textContent = (opt === 'in-chip' ? 'A · Chevrons in the chip' : 'B · Streak in the chip') + ' — ' + (shot.x ? (shot.dir > 0 ? 'forward' : 'back') + ', held ' + shot.held + ' s, ' + shot.x + '×' + (shot.top ? ' (top)' : '') : 'one tap, no mark') + ' · ' + D.hms(shot.to);
 })();
 </script>
 </body>

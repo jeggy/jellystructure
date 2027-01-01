@@ -32,38 +32,30 @@ code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; background: 
 
 <h2>What is fixed</h2>
 <ul>
-<li>FR-1's model: a tap steps −10 s / +30 s, a hold glides at 20×, 60×, 180× and lands 0.8 s after release; playback does not pause.</li>
+<li>FR-1's model (spec <code>f19a79583</code>): a tap steps −10 s / +30 s; a hold glides from 30×, doubling every 0.8 s to max(240×, runtime ÷ 5 s), 530× here; the release takes back the last 0.2 s and lands 0.8 s later; playback does not pause.</li>
 <li>The tile is the shipped one: 160 × 90 dp on the TV's new player, the time under it (19 sp). The phone's tile is the 2026-12-17 round's <code>.mp-trick</code> with the dark <code>.mp-bub</code>.</li>
 <li>During a glide the bar holds focus: played part and knob in the theme's focusRing over the groove (FR-24, as shipped). Nothing covers ▶.</li>
 <li>No strings. The mark is a glyph and the times are numbers.</li>
 </ul>
 
 <h2>1 · The speed mark on the TV</h2>
-<h3>A · Chevrons <span class="pick">recommended</span></h3>
-<p>▶▶ at 20×, ▶▶▶ at 60×, ▶▶▶▶ at 180×, beside the time on the side of travel, white. One more than the step, because a lone ▶ reads as Play. A tap shows no mark.</p>
-<div class="pics"><figure><img src="png/seek-glide-tv-compare-chevrons.png" alt=""><figcaption>The four glides at stage size</figcaption></figure>
-<figure><img src="png/seek-glide-tv-chevrons-aurora-tap.png" alt=""><figcaption>A tap: no glide, no mark</figcaption></figure></div>
-<div class="pics four">
-<figure><img src="png/seek-glide-tv-chevrons-aurora-fwd-60x.png" alt=""><figcaption>aurora · 60×</figcaption></figure>
-<figure><img src="png/seek-glide-tv-chevrons-midnight-fwd-180x.png" alt=""><figcaption>midnight · 180×</figcaption></figure>
-<figure><img src="png/seek-glide-tv-chevrons-noir-back-60x.png" alt=""><figcaption>noir · back 60×</figcaption></figure>
-<figure><img src="png/seek-glide-tv-chevrons-graphite-fwd-20x.png" alt=""><figcaption>graphite · 20×</figcaption></figure></div>
-<div class="pics three">
-<figure><img src="png/seek-glide-tv-chevrons-aurora-fwd-180x-white.png" alt=""><figcaption>White video, aurora: 8.08 : 1 at worst</figcaption></figure>
-<figure><img src="png/seek-glide-tv-chevrons-midnight-fwd-180x-white.png" alt=""><figcaption>White video, midnight: 4.27</figcaption></figure>
-<figure><img src="png/seek-glide-tv-chevrons-noir-fwd-180x-white.png" alt=""><figcaption>White video, noir: 3.99</figcaption></figure></div>
-<h3>B · Meter</h3>
-<p>One chevron and three rising bars. The bars a glide has not reached fall to 2.50 : 1 against a lit one in noir, so the step does not read at 3 m on the lighter shelves.</p>
-<div class="pics"><figure><img src="png/seek-glide-tv-compare-meter.png" alt=""></figure></div>
+<h3>A · Chevrons at thresholds <span class="pick">recommended</span></h3>
+<p>▶▶ from the start, ▶▶▶ from 100× (ten preview pictures a second, held 1.79 s), ▶▶▶▶ only at the top speed (530× here, held 3.71 s). Rising reads as a count, and the top looks different. Reduced motion: the same three states, each a cut.</p>
+<div class="pics"><figure><img src="png/seek-glide-tv-ramp-chevrons.png" alt=""><figcaption>The ramp, second by second; below, reduced motion</figcaption></figure><figure><img src="png/seek-glide-tv-compare-chevrons.png" alt=""><figcaption>The five glides at stage size</figcaption></figure></div>
+<div class="pics four"><figure><img src="png/seek-glide-tv-chevrons-aurora-fwd-held-1s.png" alt=""><figcaption>aurora · 1 s · 50×</figcaption></figure><figure><img src="png/seek-glide-tv-chevrons-midnight-fwd-held-2s.png" alt=""><figcaption>midnight · 2 s · 120×</figcaption></figure><figure><img src="png/seek-glide-tv-chevrons-graphite-fwd-held-3s.png" alt=""><figcaption>graphite · 3 s · 285×</figcaption></figure><figure><img src="png/seek-glide-tv-chevrons-noir-fwd-held-4s-top.png" alt=""><figcaption>noir · 4 s · 530× top</figcaption></figure></div>
+<div class="pics four"><figure><img src="png/seek-glide-tv-chevrons-aurora-tap.png" alt=""><figcaption>a tap: no mark</figcaption></figure><figure><img src="png/seek-glide-tv-chevrons-noir-back-held-2s.png" alt=""><figcaption>noir · back 2 s</figcaption></figure><figure><img src="png/seek-glide-tv-chevrons-midnight-fwd-held-4s-top-white.png" alt=""><figcaption>white video, midnight: 4.27</figcaption></figure><figure><img src="png/seek-glide-tv-chevrons-noir-fwd-held-4s-top-white.png" alt=""><figcaption>white video, noir: 3.99</figcaption></figure></div>
+<h3>B · Streak</h3>
+<p>One chevron with a white streak that lengthens continuously (12 → 80 px). It is the honest picture of a ramp, but it reads as an arrow (← as Back), length is hard to judge at 3 m, and nothing marks the top.</p>
+<div class="pics"><figure><img src="png/seek-glide-tv-ramp-streak.png" alt=""><figcaption></figcaption></figure><figure><img src="png/seek-glide-tv-compare-streak.png" alt=""><figcaption></figcaption></figure></div>
 <h3>C · Number</h3>
-<p>▶▶ and "60×". Its width changes at every step, it reads as a specification, and backward it continues the episode line.</p>
-<div class="pics"><figure><img src="png/seek-glide-tv-compare-number.png" alt=""></figure><figure><img src="png/seek-glide-tv-number-aurora-back-60x.png" alt=""></figure></div>
+<p>▶▶ and the speed as it climbs. It is exact but flickers beside the time, it is the widest mark, and backward it continues the episode line.</p>
+<div class="pics"><figure><img src="png/seek-glide-tv-ramp-number.png" alt=""><figcaption></figcaption></figure><figure><img src="png/seek-glide-tv-number-aurora-back-held-2s.png" alt=""><figcaption></figcaption></figure></div>
 
 <h2>1b · The speed mark on the Samsung</h2>
-<h3>A · In the chip <span class="pick">recommended</span></h3>
-<div class="pics"><figure><img src="png/seek-glide-samsung-in-chip-fwd-60x.png" alt=""><figcaption>19.54 : 1 on any video</figcaption></figure><figure><img src="png/seek-glide-samsung-in-chip-back-60x.png" alt=""></figure></div>
-<h3>B · Beside the chip</h3>
-<div class="pics"><figure><img src="png/seek-glide-samsung-beside-chip-fwd-180x.png" alt=""><figcaption>3.59 : 1 over white video</figcaption></figure></div>
+<h3>A · Chevrons in the chip <span class="pick">recommended</span></h3>
+<div class="pics three"><figure><img src="png/seek-glide-samsung-in-chip-fwd-held-1s.png" alt=""><figcaption>1 s · 50×</figcaption></figure><figure><img src="png/seek-glide-samsung-in-chip-fwd-held-4s-top.png" alt=""><figcaption>4 s · 530× top</figcaption></figure><figure><img src="png/seek-glide-samsung-in-chip-back-held-2s.png" alt=""><figcaption>back 2 s</figcaption></figure></div>
+<h3>B · Streak in the chip</h3>
+<div class="pics"><figure><img src="png/seek-glide-samsung-streak-in-chip-fwd-held-3s.png" alt=""><figcaption>19.54 : 1, but the chip widens as it grows</figcaption></figure></div>
 
 <h2>2 · The phone swipe's tile and time</h2>
 <h3>B · Centred, above the finger <span class="pick">recommended</span></h3>

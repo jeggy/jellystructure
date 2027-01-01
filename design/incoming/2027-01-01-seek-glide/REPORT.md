@@ -19,7 +19,7 @@ Sources:
 - `measure.mjs` computes every number in § 4.
 - `directions.html` is the one-page view.
 
-**71 PNGs** in `png/`, named `seek-glide-<question>-<option>-<state>[-<skin>].png`:
+**83 PNGs** in `png/`, named `seek-glide-<question>-<option>-<state>[-<skin>].png`:
 
 ```
 scripts/render-design.sh --html design/incoming/2027-01-01-seek-glide/frames.html --query '?set=tv' \
@@ -33,7 +33,11 @@ scripts/render-design.sh --html design/incoming/2027-01-01-seek-glide/samsung.ht
 
 The stand-in data is the brief's, exactly:
 - *Northbound*, S2 · E5, *The Long Crossing*, 44:12 long, playing at 18:04;
-- glide targets 18:34, 21:10, 29:40 and 15:20;
+- the glide on the ramp of spec `f19a79583` (Bárður's brief change, 01:42Z): it starts at 30×, doubles every 0.8 s and
+  tops out at max(240×, runtime ÷ 5 s), which is **530×** here. Forward from 18:04, by seconds held: 1 s 50× → 18:57,
+  2 s 120× → 20:17, 3 s 285× → 23:28, 4 s 530× (the top) → 30:42. Back, held 2 s: 120× → 16:10. A tap: +30 s → 18:34.
+  Each target includes the press's opening tap (+30 s / −10 s) and is shown while the key is still held, before the
+  release's 0.2 s take-back;
 - swipes to 19:34 and 17:19;
 - the double-tap run to 19:34.
 
@@ -43,59 +47,81 @@ The stills come from the 2026-12-17 round's generator, copied into `sg-data.js`:
 
 | Question | Options drawn | Recommended | In one line |
 |---|---|---|---|
-| 1 · The speed mark (TV) | A Chevrons · B Meter · C Number | **A · Chevrons** | ▶▶ / ▶▶▶ / ▶▶▶▶ beside the time, on the side of travel: the fast-forward glyph everyone already reads, and no words. |
-| 1b · The speed mark (Samsung) | A In the chip · B Beside the chip | **A · In the chip** | The same chevrons, in `#0a0c13`, inside the white time chip. 19.5 : 1 whatever the video. |
+| 1 · The speed mark (TV) | A Chevrons at thresholds · B Streak · C Number | **A · Chevrons at thresholds** | ▶▶ while the glide is still slow, ▶▶▶ from 100×, ▶▶▶▶ at the top speed: rising reads as a count, and the top looks different. |
+| 1b · The speed mark (Samsung) | A Chevrons in the chip · B Streak in the chip | **A · Chevrons in the chip** | The same chevrons, in `#0a0c13`, inside the white time chip. 19.5 : 1 whatever the video. |
 | 2 · The phone swipe's tile and time | A Over the bar · B Centred, above the finger · C Near the finger | **B · Centred, above the finger** | A fixed place that no thumb reaches: the top middle sideways, the black above the picture upright. The bar still shows the knob at the target. |
 | 3 · A double-tap run | A The ripple alone · B The ripple and a thin bar · C The ripple and the tile (sideways only) | **B · The ripple and a thin bar** | The ripple says "+90 s", and a 3 dp bar at the picture's foot says where that lands in the episode. The controls stay down. |
 
-### 1 · The speed mark: A · Chevrons
+### 1 · The speed mark: A · Chevrons at thresholds
 
-- **Frames:** `tv-chevrons-<theme>-<shot>` for all four themes and all five shots; `tv-compare-chevrons` shows the four
-  glides side by side at stage size.
+*Redrawn for the ramp* (spec `f19a79583`, FR-6: *"shows its direction and that the speed is rising"*). The first return
+drew three steps that no longer exist.
+
+- **Frames:**
+  - `tv-chevrons-<theme>-<shot>`: all four themes × the tap, the four forward holds and the backward hold;
+  - `tv-compare-chevrons`: the five glides side by side at stage size;
+  - `tv-ramp-chevrons`: the mark second by second from 0.5 s to 4.5 s held, as it runs and under reduced motion.
 - **What A draws:**
   - solid white chevrons, 18 × 26 stage px each (the time's cap height), touching tip to base;
   - 16 px from the time, vertically on its cap height;
   - forward after the time, pointing right; back before it, pointing left;
-  - **the count is the step plus one**: ▶▶ at 20×, ▶▶▶ at 60×, ▶▶▶▶ at 180×;
+  - the time stays centred under the tile, and the mark hangs off its side, so the time never shifts;
   - a tap glides nothing and shows nothing (`…-tap`).
-- **The time stays centred under the tile, and the mark hangs off its side**, so the time does not shift when the mark
-  arrives or changes. It never reaches the tile: it sits on the time line, 20 px below the tile's edge.
-- **Why the count is one more than the step:** the first render used one chevron per step. A single ▶ beside a time reads
-  as *Play*, which is wrong on a player with ▶ on its row (`tv-chevrons-noir-fwd-20x` in that render). ▶▶ is the
-  fast-forward glyph of every remote and every player. Each further step adds one.
-- **Why not B · Meter** (`tv-meter-*`, `tv-compare-meter`):
-  - It tells the step as a fraction of three, which a viewer does not need.
-  - The bars a glide has not reached are white 32 %. Over the shade they measure **1.74 – 2.48 : 1**, and against a
-    reached bar **2.50 – 4.02 : 1**. That fails 3 : 1 in midnight and noir, so the step itself does not read at 3 m on the
-    two lighter shelves.
-  - At 20× its one lit bar is 12 × 8 px.
-- **Why not C · Number** (`tv-number-*`, `tv-compare-number`):
-  - "180×" is the widest thing under the tile (~146 px beside the time), and its width changes at every step.
-  - It reads as a specification rather than a motion.
-  - Backward, it sits on the same line as the episode line and continues it: *"The Long Crossing   60× ◀◀ 15:20"*
-    (`tv-number-aurora-back-60x`).
-  - The number is exact, but nothing the viewer decides depends on 60 rather than 180.
-- **Motion:** each new chevron appears over 120 ms (opacity). **Reduced motion: it becomes a cut.** The mark changes in
-  one step, as the brief asks. The mark shows while the key is held and goes on release, with the same 120 ms fade or a
-  cut. The tile and the time stay until the landing, 0.8 s later.
+- **Where the thresholds sit on the ramp:**
+  - **▶▶ from the start** (30×). A single ▶ beside a time reads as Play, which the first render showed.
+  - **▶▶▶ from 100×**, held 1.79 s. 100× is ten preview pictures a second (one tile per 10 s). Below it the viewer can
+    still see each picture go by; above it they cannot. So the count changes where the glide changes from "watching it
+    move" to "covering ground". The threshold is the same for every title, because it is about the pictures, not the
+    runtime.
+  - **▶▶▶▶ at the top speed only**: 530× here, held 3.71 s; 1440× on a 2 h film, held 4.87 s.
+- **The top looks different from "still rising": yes.** The fourth chevron comes only when the ramp stops. Between 100×
+  and the top the mark holds three, so it does not show *how fast* inside that band. It shows *faster than you can watch,
+  still gaining*. The ramp covers that band in 1.9 s on this episode and 3.1 s on a film, and the tile's picture, changing
+  faster, carries the rest.
+- **Motion:** each new chevron appears over 120 ms (opacity). The mark shows while the key is held and goes on release.
+  The tile and the time stay until the landing.
+- **Reduced motion: the same three states, each a cut.** A is stepped already, so under *Remove animations* it changes
+  at the same two thresholds, in one jump each (`tv-ramp-chevrons`, lower row, identical to the upper).
 - **Focus:** the bar holds focus throughout, with the played part and the knob in the theme's focusRing over the groove
   (FR-24, as shipped). Nothing on the row changes, and nothing covers ▶.
 
-### 1b · Samsung: A · In the chip
+**B · Streak** (`tv-streak-*`, `tv-compare-streak`, `tv-ramp-streak`):
+- One chevron with a solid white streak trailing behind it. The streak lengthens continuously on the ramp's log scale:
+  12 px at 30× up to 80 px at the top (24 / 45 / 65 / 80 px at 1 / 2 / 3 / 4 s). It is the honest picture of a ramp with
+  no steps, and it is as bright as the chevrons (solid white, 3.99 : 1 at worst).
+- Why it is not the recommendation:
+  - It reads as an arrow → rather than as fast-forward, and backward as ← *Back*.
+  - The difference between 45 and 65 px beside a time is hard to judge at 3 m. What a viewer notices is "longer", which
+    is what A's count already says.
+  - The top is only "the longest it gets": nothing marks that the ramp has stopped.
+  - Under reduced motion it has to move on at the doublings (60, 120, 240, 480× and the top): five jumps instead of A's two.
+  - On the Samsung it widens the chip at every frame, and the chip re-centres on the knob as it grows.
 
-- **Frames:** `samsung-in-chip-<shot>` and `samsung-beside-chip-<shot>`.
-- The Samsung's time is a white chip (`#ov-scrub`: white, `#0a0c13` text 24 px). In A the chevrons go inside it, after the
-  time (before it going back), in `#0a0c13`, at 14 × 20 px with a 10 px gap. That is the TV's glyph at the chip's type
-  size.
-- It reads **19.54 : 1** on any video. It uses margins and inline SVG only (no flex `gap`), so the 2016–2018 engines draw
+**C · Number** (`tv-number-*`, `tv-compare-number`, `tv-ramp-number`):
+- ▶▶ and the speed as it climbs: 50×, 120×, 285×, 530×.
+- Why it is not the recommendation:
+  - It is exact, but it is a number changing many times a second beside another number (the time). At 3 m the eye reads
+    flicker, not speed.
+  - "530×" is the widest mark, about 146 px beside the time.
+  - Backward it sits on the episode line's row and reads as its continuation: *"The Long Crossing   120× ◀◀ 16:10"*
+    (`tv-number-aurora-back-held-2s`).
+  - Reduced motion would have it show the doublings only (30, 60, 120, 240, 530×), a number that is wrong most of the time.
+
+### 1b · Samsung: A · Chevrons in the chip
+
+- **Frames:** `samsung-in-chip-<shot>` for all six shots, and `samsung-streak-in-chip-<shot>` for the four holds of 2 s or
+  more.
+- The Samsung's time is a white chip (`#ov-scrub`: white, `#0a0c13` text 24 px). In A the TV's mark, at the chip's type
+  size (14 × 20 px chevrons, 10 px gap), goes inside the chip after the time, or before it going back. It uses the same
+  thresholds.
+- Both marks read **19.54 : 1** in the chip on any video. White marks beside the chip would be 3.59 : 1 over white video,
+  so the chip is the place. The markup uses margins and inline SVG only (no flex `gap`), so the 2016–2018 engines can draw
   it.
-- **B puts them white beside the chip.** Over white video that is **3.59 : 1**: it passes, but only just, and it is the
-  one place on the Samsung where white sits straight on the shade.
-- **Not the round's: the Samsung's tile is still 592 × 332**, the TV's old 296 × 166 dp. The new player draws 160 × 90 dp.
-  On a backward glide to 15:20 the Samsung's tile covers the episode title (`samsung-*-back-60x`). This is shipped, and
-  it is for Bárður to route.
-- The Samsung's Next button is labelled `>> Next`. Beside it, ▶▶ in the chip is a second "double arrow" with another
-  meaning. It is a small thing, but the row's `>>` is worth a look.
+- **Found in the pictures:** the app's `#ov-track i { position: absolute; width: 0 }` collapses any `<i>` inside the
+  track, so the streak vanished from the chip in its first render. The streak is now a `<span>`. If B were built, the
+  element must not be an `<i>`.
+- **Not the round's:** the Samsung's tile is still 592 × 332, the TV's old size, and going back to 16:10 it covers the
+  episode title (`samsung-*-back-held-2s`). The `>> Next` label sits on the same row as the new ▶▶. Both are in § 3.
 
 ### 2 · The phone swipe: B · Centred, above the finger
 
@@ -155,7 +181,7 @@ The stills come from the 2026-12-17 round's generator, copied into `sg-data.js`:
 
 ## 2. What only the PNGs showed
 
-1. **A single chevron read as Play.** That is why A's count is the step plus one (§ 1).
+1. **A single chevron read as Play** (first return). That is why A starts at ▶▶ (§ 1).
 2. **The swipe's trail was drawn across the tile** in A sideways, which looked like a line through the picture. It now
    passes under the tile.
 3. **The upright thumb stopped mid-screen** in the first render, so it looked like a thumb floating on the glass. It now
@@ -165,18 +191,20 @@ The stills come from the 2026-12-17 round's generator, copied into `sg-data.js`:
 5. **The tap's finger ring sat on "+90 s"** and on C's time. It now sits low in the right third, where the last tap lands.
 6. **The thin bar's knob vanished against a bright frame.** It now has the dark edge (§ 1, question 3).
 7. **C's backward number continued the episode line** (§ 1, question 1).
+8. **The Samsung's streak vanished inside the chip**, collapsed by the app's `#ov-track i` rule (§ 1b).
+9. **Between 100× and the top, A holds three chevrons** while the speed keeps climbing. The ramp strip shows it (`tv-ramp-chevrons`), and § 1 says what that band means.
 
 ## 3. Found, not this round's, for Bárður to route
 
 - **In a backward glide the knob sits on the played part in the same colour.**
-  - The shipped `CalmSeekBar` draws the played part to the real position (18:04), and the knob at the target (15:20)
-    sits inside it, both in focusRing (`tv-chevrons-*-back-60x`). The knob reads only by its size.
+  - The shipped `CalmSeekBar` draws the played part to the real position (18:04), and the knob at the target (16:10)
+    sits inside it, both in focusRing (`tv-chevrons-*-back-held-2s`). The knob reads only by its size.
   - Ending the played part at the knob while a seek is pending would fix it. That is a change to FR-24's bar, not to
     this round.
 - **The time under the tile is below 4.5 : 1 over white video on the two lighter shelves**: noir 4.35 (3.99 at the line's
   top) and midnight 4.67 (4.27). It is the shipped time, on the shipped shelf (54 % / 56 %). The chevrons clear their
   3 : 1 there, at 3.99 and above.
-- **The tile's column can cover the series logo.** It is clamped to the bar, not to what is above it. At 15:20 it clears
+- **The tile's column can cover the series logo.** It is clamped to the bar, not to what is above it. At 16:10 it clears
   "NORTHBOUND" by about 20 px. An earlier target, or a longer logo, goes under the tile. This is shipped.
 - **The Samsung's tile is the old 592 × 332** (§ 1b).
 - **The sideways new player draws its time under the tile as plain 19 sp text** (`CalmScrubPreview`), not the dark
@@ -198,12 +226,13 @@ The stills come from the 2026-12-17 round's generator, copied into `sg-data.js`:
 | A · white chevrons | the same, at the line's top (worst pixel) | 8.08 | 4.27 | **3.99** | 8.71 |
 | A · white chevrons | over the stand-in picture | 19.73 | 18.84 | 18.72 | 19.81 |
 | white mark | the tile's ground `#0a0c13` | 19.54 | 19.54 | 19.54 | 19.54 |
-| B · an unreached bar | a reached bar | 3.83 | **2.60** | **2.50** | 4.02 |
+| B · the streak (solid white) | the same as A's chevrons | 8.08 | 4.27 | **3.99** | 8.71 |
 
 | What | Against | Ratio |
 |---|---|---|
 | Samsung A · `#0a0c13` chevrons | the white chip | 19.54 |
-| Samsung B · white chevrons | `#ov-bottom` (47 %) over white video | 3.59 |
+| Samsung B · `#0a0c13` streak | the white chip | 19.54 |
+| (for scale) white marks beside the chip | `#ov-bottom` (47 %) over white video | 3.59 |
 | phone · bubble time `#f3f4fb` | its ground, over white video / over the picture | 15.75 / 17.63 |
 | phone · tile edge, white 55 % | `#0a0c13` | 6.25 |
 | phone · "+90 s" | the ripple over the picture | 9.69 |
@@ -213,15 +242,18 @@ The stills come from the 2026-12-17 round's generator, copied into `sg-data.js`:
 Every recommended mark clears its floor in every theme, including over white video.
 
 **Sizes.** These are drawn from the data (`measure.mjs`), not measured off pixels:
-- TV: the time is 38 px. A's chevron is 18 × 26 px, and the mark is 36 / 54 / 72 px wide at the three steps. That is
-  above the 20 px badge floor. The mark is not text and not a target.
+- TV: the time is 38 px. A's chevron is 18 × 26 px, and the mark is 36 / 54 / 72 px wide with 2 / 3 / 4 chevrons.
+  B's streak is 10 px thick at the head and 3 px at the tail, and 12–80 px long. Both are above the 20 px badge floor.
+  The mark is not text and not a target.
 - Phone: the bubble is 14 px, as shipped. The ripple's total is 22 px. There is no new target.
 
 **Reduced motion:**
 
 | Motion | Reduced |
 |---|---|
-| a new chevron's 120 ms fade | becomes a cut |
+| A · a new chevron's 120 ms fade (at 100× and at the top) | becomes a cut; the same two thresholds |
+| B · the streak lengthening continuously | moves on only at each doubling and at the top, one jump each |
+| C · the number climbing | shows the last doubling passed (30, 60, 120, 240, then the top) |
 | the mark going on release | becomes a cut |
 | the tile's and bubble's 0.18 s fade | a cut (shipped) |
 | the upright step-aside's 0.2 s fade | a cut |
@@ -239,9 +271,12 @@ swipe's tile are also decorative. Reading order is unchanged.
 
 ## 5. Still open
 
-1. The three picks: A for the mark (and A on the Samsung), B for the swipe, and B for the double-tap run. If the owner
-   wants the tile in a sideways run, C is drawn.
-2. The § 3 items for routing. The two that touch this feature directly are the knob on the played part in a backward
+1. The three picks: A · Chevrons at thresholds for the mark (and chevrons in the chip on the Samsung), B for the swipe,
+   and B for the double-tap run. Questions 2 and 3 were accepted as drawn (Bárður, 02:09Z). If the owner wants the tile
+   in a sideways run, C is drawn.
+2. Whether 100× is the right place for the third chevron. It is a judgement (ten pictures a second), and `sg-data.js`
+   holds it as one number.
+3. The § 3 items for routing. The two that touch this feature directly are the knob on the played part in a backward
    glide and the Samsung's tile size.
 
 Nothing out of bounds turned up in the inputs: no `STATUS.md`, `specs/`, `scripts/` or `CLAUDE.md` file. The round names

@@ -82,14 +82,13 @@ html, body { height: auto; overflow: visible; background: #e6e8ee; margin: 0; }
 /* the speed mark: beside the time, on the side of travel, vertically on the time's cap height; it never reaches the tile */
 .sg-mhold { position: absolute; top: 50%; transform: translateY(-50%); color: #fff; }
 .sg-mark { display: flex; align-items: center; }
-.sg-mark.meter { align-items: flex-end; }
-.sg-mark.meter i { display: block; flex: none; border-radius: 2px; }
+.sg-mark .stk { display: block; flex: none; background: #fff; }
 .sg-mark.number { white-space: nowrap; }
 .sg-mark.number .cc { display: flex; }
 .sg-mark.number b { font-family: 'JetBrains Mono', monospace; font-weight: 700; line-height: 1; }
 /* the side-by-side windows */
 .sg-wins { display: flex; width: 1920px; }
-.sg-win { position: relative; width: 480px; height: 330px; overflow: hidden; }
+.sg-win { position: relative; width: 384px; height: 330px; overflow: hidden; }
 .sg-win .sg-stage { position: absolute; }
 .sg-win + .sg-win { box-shadow: inset 2px 0 0 #e6e8ee; }
 .sg-win .lbl { position: absolute; left: 14px; top: 12px; z-index: 5; font: 700 18px 'Sora', sans-serif; color: #12141b; background: #e6e8ee; padding: 4px 10px; border-radius: 6px; }
@@ -168,3 +167,15 @@ html, body { height: auto; overflow: visible; background: #e6e8ee; margin: 0; }
 .sg-thin i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: inherit; display: block; }
 /* the knob keeps a dark 1.5 dp edge (#0a0c13 70 %) so it holds over white video, where the track and the pending stretch cannot */
 .sg-thin b { position: absolute; top: 50%; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(10,12,19,.7), 0 1px 4px rgba(0,0,0,.5); }
+
+/* the ramp strip: the mark on a dark panel (the shade at the time line over the stand-in picture), by seconds held */
+.sg-rampwrap { width: 1920px; padding: 10px 20px 24px; box-sizing: border-box; }
+.sg-rampwrap .rl { font: 700 16px 'JetBrains Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: #262a35; margin: 14px 0 8px; }
+.sg-ramp { display: flex; }
+.sg-ramp .cell { width: 208px; flex: none; }
+.sg-ramp .cell + .cell { margin-left: 2px; }
+.sg-ramp .pan { position: relative; height: 96px; background: #0b0e15; display: flex; align-items: center; justify-content: center; border-radius: 8px; }
+.sg-ramp .pan .tc { font: 700 38px 'JetBrains Mono', monospace; color: #fff; }
+.sg-ramp .pan .mk { margin-left: 16px; color: #fff; }
+.sg-ramp .pan .tc { display: none; }
+.sg-ramp .cap { font: 600 16px 'Sora', sans-serif; color: #12141b; margin-top: 6px; text-align: center; }

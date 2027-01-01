@@ -26,18 +26,29 @@
   D.clockAtPlaying = 21 * 60 + 14;       /* the wall says 21:14 at 18:04 (minutes of the day) */
   D.bufferedS = 19 * 60 + 40;
 
-  /* FR-1's values */
+  /* FR-1's values (spec f19a79583: the ramp replaced the three steps) */
   D.STEP = { back: 10, fwd: 30 };
-  D.GLIDE = [ { step: 1, x: 20, from: 0.4 }, { step: 2, x: 60, from: 2 }, { step: 3, x: 180, from: 4 } ];
   D.LAND_S = 0.8;
+  D.RAMP = { holdAfter: 0.4, start: 30, doubleEvery: 0.8, minTop: 240, titlePasses: 5, takeBack: 0.2 };
+  D.topSpeed = function (runtimeS) { return Math.max(D.RAMP.minTop, runtimeS / D.RAMP.titlePasses); };
+  D.TOP = Math.round(D.topSpeed(44 * 60 + 12));                  /* 530× on a 44:12 episode */
+  /* speed after `held` seconds down (the hold begins at 0.4 s) */
+  D.speedAt = function (held, top) {
+    var r = Math.max(0, held - D.RAMP.holdAfter);
+    return Math.min(top || D.TOP, D.RAMP.start * Math.pow(2, r / D.RAMP.doubleEvery));
+  };
+  /* how far up the ramp a speed is, 0 at 30×, 1 at the top — on a log scale, since the ramp doubles */
+  D.rampFrac = function (x, top) { top = top || D.TOP; return Math.min(1, Math.max(0, Math.log(x / D.RAMP.start) / Math.log(top / D.RAMP.start))); };
+  D.heldFor = function (x) { return D.RAMP.holdAfter + D.RAMP.doubleEvery * Math.log(x / D.RAMP.start) / Math.LN2; };
 
-  /* the brief's targets */
+  /* the brief's new targets (Bárður, 01:42Z): from 18:04, by seconds held */
   D.TV = {
-    tap:   { id: 'tap',       dir: +1, step: 0, to: 18 * 60 + 34 },   /* one tap, +30 s: no glide, no mark */
-    f20:   { id: 'fwd-20x',   dir: +1, step: 1, to: 18 * 60 + 34 },
-    f60:   { id: 'fwd-60x',   dir: +1, step: 2, to: 21 * 60 + 10 },
-    f180:  { id: 'fwd-180x',  dir: +1, step: 3, to: 29 * 60 + 40 },
-    b60:   { id: 'back-60x',  dir: -1, step: 2, to: 15 * 60 + 20 }
+    tap:  { id: 'tap',          dir: +1, held: 0, x: 0,     to: 18 * 60 + 34 },   /* one tap, +30 s: no glide, no mark */
+    h1:   { id: 'fwd-held-1s',  dir: +1, held: 1, x: 50,    to: 18 * 60 + 57 },
+    h2:   { id: 'fwd-held-2s',  dir: +1, held: 2, x: 120,   to: 20 * 60 + 17 },
+    h3:   { id: 'fwd-held-3s',  dir: +1, held: 3, x: 285,   to: 23 * 60 + 28 },
+    h4:   { id: 'fwd-held-4s-top', dir: +1, held: 4, x: 530, to: 30 * 60 + 42, top: true },
+    b2:   { id: 'back-held-2s', dir: -1, held: 2, x: 120,   to: 16 * 60 + 10 }
   };
   D.SWIPE = { fwd: { dir: +1, by: 90, to: 19 * 60 + 34 }, back: { dir: -1, by: -45, to: 17 * 60 + 19 } };
   D.SWIPE_SPAN_S = 180;                  /* FR-4: 3 minutes for the width of the video */
@@ -77,21 +88,27 @@
     return Math.max(D.shadeRamp(h), v * t * t * (3 - 2 * t));
   };
 
-  /* ---- the speed mark: three options ------------------------------------------------------------------ */
-  /* A · chevrons: solid chevrons on the side of travel, white like the time — one more than the step (▶▶ at 20×, ▶▶▶ at 60×,
-       ▶▶▶▶ at 180×): a single ▶ beside a time reads as Play, which the first render showed.
-     B · meter: one chevron for the direction and three rising bars for the step, the unreached ones dim.
-     C · number: two chevrons and the speed as a number, "60×". */
+  /* ---- the speed mark: three options for a ramp with no steps ---------------------------------------- */
+  /* A · streak: one solid chevron with a white streak trailing behind it; the streak lengthens with the ramp (log scale,
+       6 dp at 30× to 40 dp at the top) — continuous, as the speed is.
+     B · chevrons at thresholds: ▶▶ from the start, ▶▶▶ from 100× (ten preview pictures a second: past it a viewer stops
+       seeing each picture), ▶▶▶▶ at the top speed. Rising reads as 2 → 3; the top reads as 4, and nothing else shows it.
+     C · number: two chevrons and the speed, "120×", as it climbs. */
   D.MARK = {
     ink: '#ffffff',
     gap: 8,                              /* dp from the time's edge */
-    chev: { w: 9, h: 13, pitch: 9 },     /* A: each chevron 9 × 13 dp — the time's cap height at 19 sp — touching tip to base */
-    meter: { chevW: 9, chevH: 13, barW: 4, barGap: 3, heights: [6, 9.5, 13], dim: 0.32, afterChev: 5 },
+    chev: { w: 9, h: 13, pitch: 9 },     /* each chevron 9 × 13 dp — the time's cap height at 19 sp — touching tip to base */
+    thresholds: [100],                   /* B: a third chevron from 100×; a fourth only at the top */
+    streak: { chevW: 9, chevH: 13, min: 6, max: 40, head: 5, tail: 1.5 },   /* A: the streak's length (dp) and its thickness at the head / the tail */
     number: { chevW: 7, chevH: 10, sp: 19, afterChev: 5 }
   };
-  D.MARK_OPTIONS = ['chevrons', 'meter', 'number'];
+  D.chevCount = function (x, top) { return !x ? 0 : x >= (top || D.TOP) ? 4 : x >= D.MARK.thresholds[0] ? 3 : 2; };
+  D.streakLen = function (x, top) { var S = D.MARK.streak; return S.min + (S.max - S.min) * D.rampFrac(x, top); };
+  /* reduced motion: A's streak moves on only at each doubling and at the top; B is already stepped; C shows the doublings */
+  D.reducedSpeed = function (x, top) { top = top || D.TOP; if (x >= top) return top; var k = Math.floor(Math.log(x / D.RAMP.start) / Math.LN2 + 1e-9); return D.RAMP.start * Math.pow(2, k); };
+  D.MARK_OPTIONS = ['chevrons', 'streak', 'number'];
   D.MARK_RECOMMENDED = 'chevrons';
-  D.MARK_FADE_MS = 120;                  /* a new step appears over 120 ms; reduced motion: a cut */
+  D.MARK_FADE_MS = 120;                  /* a new chevron appears over 120 ms; reduced motion: a cut */
 
   /* ---- Samsung (ravilo-screen/wgt/screen.css, px on its 1920 canvas) ----------------------------------- */
   D.SAMSUNG = {
