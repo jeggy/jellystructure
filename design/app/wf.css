@@ -2398,7 +2398,9 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 .xa .xa-mh h3 { margin: 0; }
 .xa > p { max-width: 82ch; }
 .xa .xa-sep { color: var(--ink-soft); font-weight: 400; }
-.xa .xa-folder { font-size: .76rem; color: var(--ink-soft); }
+.xa .xa-folder { font-size: .76rem; color: var(--ink-soft); overflow-wrap: anywhere; min-width: 0; }
+/* DEB-12015: a folder name is often one unbreakable string (dots, no spaces); as a flex item of .xa-tgt it kept its full width
+   and poked 7 px past the card at 412 px. `anywhere` lets its min-content shrink so the item wraps to a line of its own. */
 .xa .xa-meta { font-size: .76rem; color: var(--ink-soft); }
 .xa .xa-sig { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
 .xa .xa-sig .badge { font-weight: 500; }

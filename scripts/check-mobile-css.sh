@@ -1056,6 +1056,9 @@ check "$WF" "Arrange extras (DEB-11750): a title's Apply is a dashed disabled bu
 check "$WF" "Arrange extras (DEB-12014): the table is blocks at 1049 px and below" \
   "@media (max-width: 1049px) {
   .xa .xa-tbl, .xa .xa-tbl tbody, .xa .xa-tbl tr, .xa .xa-tbl td { display: block; width: auto; }"
+# DEB-12015 (a-title-shows-its-extras FR-12) — the folder line is one unbreakable string on a real library; it wraps inside the card.
+check "$WF" "Arrange extras (DEB-12015): a folder name with no break wraps inside the card" \
+  ".xa .xa-folder { font-size: .76rem; color: var(--ink-soft); overflow-wrap: anywhere; min-width: 0; }"
 
 if [ "$fail" -eq 0 ]; then
   echo "OK — every design-sync-fragile CSS rule tracked here is present."

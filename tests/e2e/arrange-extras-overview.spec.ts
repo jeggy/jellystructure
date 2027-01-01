@@ -12,7 +12,7 @@ const JF_PASS = process.env.JELLYFIN_PASS ?? "password";
 
 const ROOT = "/media/films";
 const DISC = `${ROOT}/Example Disc Film (2001)`;
-const FINDING = (state: string) => ({
+const FINDING = (state: string, folder = "Example Disc Film (2001)") => ({
   ran_at: 1_767_200_000,
   running: false,
   applying: false,
@@ -26,7 +26,7 @@ const FINDING = (state: string) => ({
       media_id: "m-disc",
       main_path: `${DISC}/title_t00.mkv`,
       proposed: false,
-      folder: "Example Disc Film (2001)",
+      folder,
       candidates: [
         { path: `${DISC}/title_t01.mkv`, rel: "Example Disc Film (2001)/title_t01.mkv", size_bytes: 1_200_000_000, runtime_ms: 4_800_000, signals: ["disc_rip"], default_kind: "extra", default_name: "", name_required: true },
         { path: `${DISC}/Making of.mkv`, rel: "Example Disc Film (2001)/Making of.mkv", size_bytes: 300_000_000, runtime_ms: 1_500_000, signals: ["extras_word:making of"], default_kind: "behind_the_scenes", default_name: "Making of", name_required: false },
@@ -48,7 +48,7 @@ async function login(page: Page) {
 }
 
 /** The server's side of the overview, as far as the page can tell: the finding, a proposal computed from the rows it is sent, and Apply. */
-async function stubServer(page: Page) {
+async function stubServer(page: Page, folder?: string) {
   const seen = { proposals: [] as any[], applied: [] as any[] };
   let state = "waiting";
   // The whole overview is answered here: the e2e stack's Jellyfin is a mock, and the page draws one line for an unreachable Jellyfin instead of its rows.
@@ -58,7 +58,7 @@ async function stubServer(page: Page) {
       rows: [{ id: "extras_arrange", domain: "films", severity: "warning", label: "2 videos look like extras that Jellyfin can't see · 1 title", sentence: "", count: 2, unit: "video", fix: "here", action: "Show the videos", opens: "arrange_extras" }],
     },
   }));
-  await page.route(/\/api\/extras-arrange$/, (route) => route.fulfill({ json: FINDING(state) }));
+  await page.route(/\/api\/extras-arrange$/, (route) => route.fulfill({ json: FINDING(state, folder) }));
   await page.route(/\/api\/extras-arrange\/proposal$/, async (route) => {
     const req = route.request().postDataJSON();
     seen.proposals.push(req);
@@ -154,6 +154,23 @@ test.describe.serial("Arrange extras is one table", () => {
     const before = (cell: string) => modal.locator("tr.xa-fr").first().locator(`td[data-label='${cell}']`).evaluate((e) => getComputedStyle(e, "::before").content);
     await expect.poll(() => before("Becomes")).toContain("Becomes");
     await expect.poll(() => before("File")).toMatch(/none|normal/);
+    await expect.poll(() => modal.locator(".card").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await ctx.close();
+  });
+
+  // DEB-12015: a folder name with no space in it is one unbreakable string; the header's folder line wraps inside the card instead of poking past it.
+  test("at 412 px a long folder name with no break in it wraps inside the card and nothing scrolls sideways", async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 412, height: 900 }, storageState: await page.context().storageState() });
+    const phone = await ctx.newPage();
+    await stubServer(phone, "Example.Disc.Film.2001.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-EXAMPLEGROUP.Extended.Cut.Edition.Example.Disc.Film.2001.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-EXAMPLEGROUP");
+    await phone.goto("/#/dashboard");
+    await phone.reload();
+    await phone.locator('[data-opens="arrange_extras"]').click();
+    const modal = phone.locator("#xa-modal");
+    await expect(modal.locator(".xa-tbl")).toBeVisible();
+    const folder = modal.locator("code.xa-folder").first();
+    await expect(folder).toContainText("EXAMPLEGROUP");
+    await expect.poll(() => folder.evaluate((e) => e.getBoundingClientRect().right <= (e.closest(".xa-tgt") as HTMLElement).getBoundingClientRect().right + 0.5)).toBe(true);
     await expect.poll(() => modal.locator(".card").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
     await ctx.close();
   });
