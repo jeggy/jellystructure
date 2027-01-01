@@ -57,6 +57,7 @@ internal const val SCRUB_TILE_SPINNER_TAG = "scrub-tile-spinner"
  * - [ScrubPreviewFrame.Ready]: the tile's rectangle of the sheet, drawn whole and centred — a tile shorter than 16:9 is letterboxed,
  *   never stretched.
  * - [ScrubPreviewFrame.Loading]: R218's small spinner (moment D) and the time, until the sheet is decoded.
+ * - [ScrubPreviewFrame.Stale] (DEB-11787, a glide past the sheets held): the nearest held picture with the spinner over it.
  * - [ScrubPreviewFrame.None]: nothing at all — never an empty frame; the caller's own time label stands, exactly as before.
  */
 @Composable
@@ -86,31 +87,37 @@ internal fun ScrubPreviewTileOverlay(
                 Modifier.testTag(SCRUB_TILE_TAG).size(tileSize).clip(shape).background(Color(0xFF0A0C13)).border(2.dp, Color.White.copy(alpha = 0.55f), shape),
                 contentAlignment = Alignment.Center,
             ) {
-                when (frame) {
-                    is ScrubPreviewFrame.Ready -> Canvas(Modifier.fillMaxSize().testTag(SCRUB_TILE_PICTURE_TAG)) {
-                        val t = frame.tile
+                // DEB-11787 (FR-5) — a Stale frame is a glide's nearest held picture: drawn as Ready is, with the spinner over it.
+                val picture = when (frame) {
+                    is ScrubPreviewFrame.Ready -> frame.sheet to frame.tile
+                    is ScrubPreviewFrame.Stale -> frame.sheet to frame.tile
+                    else -> null
+                }
+                if (picture != null) {
+                    val (sheet, t) = picture
+                    Canvas(Modifier.fillMaxSize().testTag(SCRUB_TILE_PICTURE_TAG)) {
                         val aspect = t.width.toFloat() / t.height
                         val boxAspect = size.width / size.height
                         val w = if (aspect > boxAspect) size.width else size.height * aspect
                         val h = if (aspect > boxAspect) size.width / aspect else size.height
                         drawImage(
-                            frame.sheet,
+                            sheet,
                             srcOffset = IntOffset(t.x, t.y), srcSize = IntSize(t.width, t.height),
                             dstOffset = IntOffset(((size.width - w) / 2f).roundToInt(), ((size.height - h) / 2f).roundToInt()),
                             dstSize = IntSize(w.roundToInt(), h.roundToInt()),
                             filterQuality = FilterQuality.Medium,
                         )
                     }
-                    else -> {
-                        // DEB-8862 — reduced motion draws the arc still.
-                        val rotation = if (LocalReducedMotion.current) 0f else {
-                            val spin by rememberInfiniteTransition(label = "scrubTile")
-                                .animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "scrubTileRot")
-                            spin
-                        }
-                        Canvas(Modifier.size(22.dp).testTag(SCRUB_TILE_SPINNER_TAG)) {
-                            drawArc(colors.accent, rotation, 270f, false, topLeft = Offset.Zero, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
-                        }
+                }
+                if (frame !is ScrubPreviewFrame.Ready) {
+                    // DEB-8862 — reduced motion draws the arc still.
+                    val rotation = if (LocalReducedMotion.current) 0f else {
+                        val spin by rememberInfiniteTransition(label = "scrubTile")
+                            .animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "scrubTileRot")
+                        spin
+                    }
+                    Canvas(Modifier.size(22.dp).testTag(SCRUB_TILE_SPINNER_TAG)) {
+                        drawArc(colors.accent, rotation, 270f, false, topLeft = Offset.Zero, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
                     }
                 }
             }

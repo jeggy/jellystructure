@@ -14,7 +14,7 @@ internal fun ChromeHideEffect(chromeRevision: Long, isPlaying: Boolean, timer: s
     LaunchedEffect(chromeRevision, isPlaying) { timer() }
 }
 
-/** DEB-8849 (FR-1) — a ◀◀/▶▶ scrub lands once, [KEY_SCRUB_LAND_MS] after its last key: the timer restarts on every step. */
+/** DEB-8849 (FR-1), DEB-11787 — a ◀◀/▶▶ scrub lands once, [KEY_SCRUB_LAND_MS] after its last tap or the release of a glide: the timer runs from the first key and moves the target as a glide does. */
 @Composable
 internal fun KeyScrubLandingEffect(keyScrubRevision: Long, timer: suspend () -> Unit) {
     LaunchedEffect(keyScrubRevision) { timer() }

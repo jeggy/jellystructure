@@ -163,6 +163,7 @@ import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import androidx.compose.ui.graphics.ImageBitmap
+import dev.jellystructure.shared.tv.SeekDir
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import dev.jellystructure.shared.tv.ScrubSheetDecodeError
 import dev.jellystructure.ravilo.ui.seams.ScrubPreviewSheets
@@ -196,8 +197,12 @@ internal const val EPRAIL_HIDE_MS = 30_000L // R208: auto-close the episode rail
 // (RaviloConfig.skipSecs, one of 4/6/8) now governs both the Skip Intro pill and this next-up/credits
 // countdown. This is only the pre-fetch seed (RaviloConfig's own default) until getConfig() resolves.
 internal const val DEFAULT_SKIP_SECS = 6
-/** DEB-8849 (FR-1) — a ◀◀/▶▶ scrub lands this long after its last key. */
-internal const val KEY_SCRUB_LAND_MS = 1_500L
+/** DEB-8849 (FR-1), DEB-11787 (FR-1, FR-2) — a ◀◀/▶▶ scrub lands this long after its last tap, or after the release of a glide (0.8 s, was 1.5 s). The one value is [SeekGlide.LAND_MS]. */
+internal const val KEY_SCRUB_LAND_MS = 800L
+/** DEB-11787 (FR-2) — a key that has been down this long with no repeat and no release was lost (focus moved, a window switched): it is a release. Android repeats every ~50 ms after a first 500 ms. */
+internal const val SEEK_KEY_LOST_MS = 1_200L
+/** DEB-11787 (FR-2) — while a seek is pending the glide's target and speed are read this often. */
+internal const val GLIDE_TICK_MS = 33L
 internal const val SKIP_BACK_MS   = 10_000L
 internal const val SKIP_FWD_MS    = 30_000L
 internal const val POLL_MS        = 500L
@@ -530,6 +535,14 @@ fun PlayerScreen(
                 onSelect = { s.dpadSelect() },
                 onBack = { s.playerBack() },
                 onMediaKey = { mk -> s.onMediaKey(mk) },
+                // DEB-11787 (FR-2) — a hold ends when its key goes up; a glide lands 0.8 s later.
+                onKeyUp = { key ->
+                    when (key) {
+                        Key.DirectionLeft, Key.MediaRewind -> { s.seekKeyUp(SeekDir.BACK); true }
+                        Key.DirectionRight, Key.MediaFastForward -> { s.seekKeyUp(SeekDir.FORWARD); true }
+                        else -> false
+                    }
+                },
                 // R157 (FR-R157-2.4) — a click on empty space toggles chrome instead of activating the focused control
                 // (see [PlayerScreenState.pictureTap]). TV: playerTapTogglesChrome is false and LocalHandset is false (R256:
                 // by platform — a TV window IS handset-sized, 960 x 540 dp), so this stays null there and dpadFocusable's
@@ -739,7 +752,7 @@ private fun BoxScope.PlayerVideoLayer(s: PlayerScreenState) = with(s) {
     // the chrome's AnimatedVisibility. DEB-3506 (R300 FR-R300-2, R251 FR-R251-4) — the handset chrome is lifted for too: its bottom
     // band (rail row + seek bar in portrait, seek bar in landscape) reports its height through the same transportBandPx, and the
     // visibility test is the handset chrome's own (it also hides under the lock, R290 FR-R290-1).
-    val chromeUpForSubs = (chromeVisible || displayedBufferMoment == PlBufferMoment.STALL) &&
+    val chromeUpForSubs = (chromeVisible || displayedBufferMoment == PlBufferMoment.STALL || seekMomentUp) &&
         displayedBufferMoment != PlBufferMoment.COLD && !(handset && locked)
     val transportBandDp = with(LocalDensity.current) { transportBandPx.toDp() }
     // DEB-11169 (FR-23) — while the calm slot stands low, the captions clear it; on the phone its foot is also inside the system bars.
@@ -941,7 +954,7 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
     // "full-screen on black" (moment C's chrome-forcing is the opposite intent: RAISE chrome over a stall so the viewer keeps
     // their position; moment B has no position to keep yet, so it suppresses chrome instead).
     AnimatedVisibility(
-        visible = playerChromeShown(startPhaseNow, raised = chromeVisible || stallActive, cold = coldActive, lockedHandset = handset && locked,   // R290 (FR-R290-1)
+        visible = playerChromeShown(startPhaseNow, raised = chromeVisible || stallActive || seekMomentUp, cold = coldActive, lockedHandset = handset && locked,   // R290 (FR-R290-1)
             errorCard = sessionState is PlayerSessionState.Error),
         // DEB-10068 (FR-8) — the calm chrome's parts arrive on their own (the bar, the row 40 ms later, the logo 80 ms later), so the host adds no fade
         // to the arrival; its leaving is the same 200 ms fade, and under reduced motion both are cuts.
@@ -1011,7 +1024,7 @@ private fun PlayerHandsetChromeHost(s: PlayerScreenState) = with(s) {
         onSeekStart = { ms -> beginScrubAt(ms) },
         onSeekDrag = { ms -> scrubPos = ms },
         onSeekEnd = { commitScrub() },
-        scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms) } },
+        scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms, gliding = glideSpeedX != 0) } },   // DEB-11787 (FR-5) — a glide keeps the nearest picture under the spinner
     )
 }
 
@@ -1037,7 +1050,8 @@ private fun PlayerScreenState.rememberScrubSheets(): ScrubPreviewSheets<ImageBit
     }
     DisposableEffect(sheets) { onDispose { sheets?.release() } }
     LaunchedEffect(sheets, chromeVisible) { if (!chromeVisible) sheets?.release() }
-    LaunchedEffect(sheets, scrubbing, scrubPos) { if (scrubbing) sheets?.aim(scrubPos) }
+    // DEB-11787 (FR-5) — a glide aims at the sheet the target will be in 1 s ahead; once the key is up (speed 0) the target is the landing, and its sheet comes first.
+    LaunchedEffect(sheets, scrubbing, scrubPos, glideSpeedX) { if (scrubbing) sheets?.aim(scrubPos, glideSpeedX, landing = keyScrub && glideSpeedX == 0) }
     return sheets
 }
 
@@ -1054,11 +1068,11 @@ private fun PlayerCalmChromeHost(s: PlayerScreenState) = with(s) {
         episodeLine = inputs.film.contextLine ?: calmEpisodeLine(episodes != null, entry?.kicker, itemKicker, itemTitle, inputs.film.year),   // DEB-11525 (FR-10) — an extra's line is its title
         logoUrl = inputs.logoUrl, logoInk = inputs.logoInk, seriesName = inputs.seriesName,
         positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
-        scrubbing = scrubbing, scrubPos = scrubPos, scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms) } },
+        scrubbing = scrubbing, scrubPos = scrubPos, scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms, gliding = glideSpeedX != 0) } },   // DEB-11787 (FR-5) — a glide keeps the nearest picture under the spinner
         isPlaying = isPlaying, focus = focus,
         items = calmRowItems(surface, episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available, previousEpisodeId != null),
         previousCode = calmPreviousEpisode(episodes, currentEpIndex, inputs.nothingFollows, inputs.shuffled)?.kicker,   // DEB-10879 (FR-15)
-        stallActive = stallActive, surface = surface,
+        stallActive = stallActive || seekMomentUp, surface = surface,   // DEB-11787 (FR-6) — ▶ spins while a landed seek loads, as for a stall
         focusHidden = nextUpVisible,   // DEB-10071 (DEB-9778 FR-7) — while the card holds the keys the row under it shows no focus
         paused = !isPlaying, page = calmPage, synopsis = calmSynopsis, pageNext = calmPageNext,   // DEB-10070 (DEB-9778 FR-6)
         // FR-9 — *Play on a TV*, when there is something to cast to (R360): the shipped phone's button, in the new strip.

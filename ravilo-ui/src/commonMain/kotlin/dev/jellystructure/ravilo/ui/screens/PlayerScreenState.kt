@@ -10,6 +10,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import dev.jellystructure.ravilo.ui.focus.MediaKey
+import dev.jellystructure.shared.tv.SeekDir
+import dev.jellystructure.shared.tv.SeekGlide
 import dev.jellystructure.ravilo.ui.seams.CastLinkState
 import dev.jellystructure.ravilo.ui.seams.PlayerAudioTrack
 import dev.jellystructure.ravilo.ui.seams.PlayerFullscreen
@@ -247,11 +249,20 @@ internal class PlayerScreenState(
     private var scrubbingFor by mutableStateOf<String?>(null)
     var scrubbing: Boolean
         get() = scrubbingFor == itemId
-        set(value) { scrubbingFor = if (value) itemId else null; if (!value) keyScrub = false }
+        set(value) { scrubbingFor = if (value) itemId else null; if (!value) { keyScrub = false; glide.cancel(); glideSpeedX = 0; seekKeyDir = null } }
     /** DEB-8849 (FR-1) — the scrub running was started or moved by ◀◀/▶▶ (or the desktop arrows), so it lands by itself; cleared with [scrubbing]. */
     var keyScrub by mutableStateOf(false)
-    /** DEB-8849 (FR-1) — bumped on every key step; [keyScrubTimer] restarts on it, so the seek lands [KEY_SCRUB_LAND_MS] after the last. */
+    /** DEB-8849 (FR-1) — bumped when a key scrub begins; [keyScrubTimer] restarts on it and runs until the seek lands [KEY_SCRUB_LAND_MS] after the last tap or the release of a glide. */
     var keyScrubRevision by mutableLongStateOf(0L)
+    /** DEB-11787 (FR-1, FR-2) — the one seek model: taps add up, a held key glides, and it says where the target is and when it lands. */
+    val glide = SeekGlide()
+    /** DEB-11787 — the clock the seek model reads, in ms; a test hands its own. */
+    var seekClock: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
+    /** DEB-11787 (FR-5) — a running glide's speed in × real time, negative backwards, 0 when none runs; what the sheet fetch and the tile read. */
+    var glideSpeedX by mutableIntStateOf(0)
+    /** The seek key that is down now (◀◀/▶▶ or an arrow), and when it last went down or repeated; a key lost without its release ends the press ([SEEK_KEY_LOST_MS]). */
+    private var seekKeyDir: SeekDir? = null
+    private var seekKeyAtMs = 0L
     var scrubPos by mutableLongStateOf(0L)
 
     // Track picker
@@ -379,6 +390,8 @@ internal class PlayerScreenState(
     )
 
     val stallActive: Boolean get() = displayedBufferMoment == PlBufferMoment.STALL
+    /** DEB-11787 (FR-6) — the new player's landed seek is loading (R218's seek moment: the picture has not moved 400 ms after the landing): ▶ spins and the controls stay up until it does. */
+    val seekMomentUp: Boolean get() = calm && displayedBufferMoment == PlBufferMoment.SEEK
     val coldActive: Boolean get() = displayedBufferMoment == PlBufferMoment.COLD
 
     // R182 (FR-RV-SKIP1-1) — visible once inside [introStartMs, introEndMs), for the brief grace countdown OR whenever
@@ -501,6 +514,8 @@ internal class PlayerScreenState(
     }
 
     fun commitScrub() {
+        // DEB-11787 (FR-1) — a key scrub lands where the seek model says, with the take-back of a glide's last 0.2 s; OK, Play, Down and the timer all come here.
+        glide.land(seekClock())?.let { scrubPos = it }
         player.seekTo(scrubPos)
         positionMs = scrubPos
         bk.viewerSeek = true   // R363 (FR-R363-6)
@@ -510,28 +525,63 @@ internal class PlayerScreenState(
     }
 
     /**
-     * DEB-8849 (FR-1) — ◀◀/▶▶ start a scrub from the playing position, or move the one running, by [ms] (−10 s / +30 s): the chrome
-     * shows, focus goes to the bar and the DEB-5849 tile draws. Nothing seeks here; [keyScrubTimer] lands it once, or OK/Play at once.
-     * Playback is not paused. With a card, the rail or the picker up the key keeps today's [skip].
+     * DEB-8849 (FR-1), DEB-11787 (FR-1, FR-2) — ◀◀/▶▶ (and ← / → where they seek) going DOWN: a tap of −10 s / +30 s at once, and a glide if the key is
+     * held. The chrome shows, focus goes to the bar and the DEB-5849 tile draws. Nothing seeks here; [keyScrubTimer] lands it 0.8 s after the last tap or
+     * the release, or OK/Play at once. Playback is not paused. With a card, the rail or the picker up the key keeps today's [skip].
      */
-    fun mediaScrub(ms: Long) {
-        if (nextUpVisible || epRailOpen || pickerOpen || stillWatchingAsk) { skip(ms); return }
+    fun mediaScrub(dir: SeekDir) {
+        val now = seekClock()
+        if (nextUpVisible || epRailOpen || pickerOpen || stillWatchingAsk) {
+            val repeat = seekKeyDir == dir && now - seekKeyAtMs <= SEEK_KEY_LOST_MS   // a repeat of a held key is not a second skip
+            if (!repeat) skip(if (dir == SeekDir.FORWARD) SKIP_FWD_MS else -SKIP_BACK_MS)
+            seekKeyDir = dir; seekKeyAtMs = now
+            return
+        }
         wake()
         focus = PlFocus.SEEK_BAR
-        if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
+        pressDir = dir
+        val wasPending = glide.isPending
+        // A scrub the bar started without a key (OK on the bar) moves on from its place; otherwise from where the film is.
+        glide.holdStart(dir, now, if (scrubbing && !wasPending) scrubPos else positionMs, durationMs)
+        seekKeyDir = dir; seekKeyAtMs = now
+        scrubbing = true
         keyScrub = true
-        scrubPos = (scrubPos + ms).coerceIn(0L, durationMs.coerceAtLeast(0L))
-        keyScrubRevision++
+        scrubPos = glide.targetMs(now) ?: scrubPos
+        glideSpeedX = signedGlideSpeed(now)
+        if (!wasPending) keyScrubRevision++
     }
 
-    /** DEB-8849 (FR-1) — the landing: [KEY_SCRUB_LAND_MS] after the last key step, through [commitScrub] like every other scrub. */
+    /** The key that was held goes up: a glide lands 0.8 s later, a tap's wait runs on from the tap. A release of a key the model never saw is ignored. */
+    fun seekKeyUp(dir: SeekDir) {
+        if (seekKeyDir == dir) seekKeyDir = null
+        glide.holdEnd(dir, seekClock())
+    }
+
+    private fun signedGlideSpeed(now: Long): Int {
+        val v = glide.glideSpeed(now)
+        return if (pressDir == SeekDir.BACK) -v else v
+    }
+    /** The direction of the press the seek model is running (kept after its release, until the landing). */
+    private var pressDir: SeekDir = SeekDir.FORWARD
+
+    /**
+     * DEB-11787 (FR-1, FR-2) — runs while a key seek is pending: moves [scrubPos] to the seek model's target (a glide moves it every tick), and lands
+     * it through [commitScrub] when the model says it is due. It restarts on [keyScrubRevision] and ends with the landing or a cancel.
+     */
     suspend fun keyScrubTimer() {
-        if (!keyScrub) return
-        delay(KEY_SCRUB_LAND_MS)
-        if (scrubbing && keyScrub) commitScrub()
+        while (glide.isPending && scrubbing && keyScrub) {
+            val now = seekClock()
+            val held = seekKeyDir
+            if (held != null && now - seekKeyAtMs > SEEK_KEY_LOST_MS) { glide.holdEnd(held, seekKeyAtMs); seekKeyDir = null }
+            if (glide.landingDue(now)) { commitScrub(); return }
+            glide.targetMs(now)?.let { if (it != scrubPos) scrubPos = it }
+            glideSpeedX = signedGlideSpeed(now)
+            val at = glide.landAtMs()
+            delay(if (at != null) (at - now).coerceIn(1L, GLIDE_TICK_MS) else GLIDE_TICK_MS)
+        }
     }
 
-    fun beginScrubAt(ms: Long) { wake(); focus = PlFocus.SEEK_BAR; scrubbing = true; scrubPos = ms }
+    fun beginScrubAt(ms: Long) { wake(); focus = PlFocus.SEEK_BAR; glide.cancel(); keyScrub = false; scrubbing = true; scrubPos = ms }
 
     fun togglePlay() {
         // DEB-5843 (FR-3) — the play key, a phone remote's play: with the ask up, play is *Continue watching*.
@@ -1635,10 +1685,22 @@ internal class PlayerScreenState(
             .let { walk -> if (calmTight) walk.filter { it != PlFocus.TRACKS } else walk }   // DEB-11125 (FR-21 step 4) — Audio & Subs is one click deeper, under ⋯
         else transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
 
+    /**
+     * DEB-11787 (FR-2, owner decision e4d9a19c) — ← / → seek whatever has the focus: on the Mac and Linux always (R329), and on Android TV and Ravilo Web
+     * with the controls hidden. Next-up, the rail and the picker keep them for moving, and with the controls hidden so do *Still watching?*, ⋯ and the
+     * paused page. With the controls up, ← / → still walk the row and seek only from the bar.
+     */
+    private fun arrowsSeek(): Boolean =
+        !nextUpVisible && !epRailOpen && !pickerOpen &&
+            (arrowsAlwaysSeek || (calm && !chromeVisible && !stillWatchingAsk && !calmMoreOpen && !calmPage))
+
+    /** The Mac and Linux seek on every arrow (R329); Android TV and Ravilo Web only from the bar or with the controls hidden. A test sets its own. */
+    var arrowsAlwaysSeek: Boolean = dev.jellystructure.ravilo.ui.seams.playerArrowsSeek
+
     fun dpadLeft() {
         // R329 (FR-R329-6) — on the Mac the arrows seek by the TV's steps; next-up, the rail and the picker keep them for
         // moving.
-        if (dev.jellystructure.ravilo.ui.seams.playerArrowsSeek && !nextUpVisible && !epRailOpen && !pickerOpen) { mediaScrub(-SKIP_BACK_MS); return }   // DEB-8849 (FR-2) — ← is ◀◀
+        if (arrowsSeek()) { mediaScrub(SeekDir.BACK); return }   // DEB-8849 (FR-2) — ← is ◀◀
         // R251 / R350 (FR-R350-7) — captured before wake(), like onSelect's. Left/Right/Up act on the first press from the
         // remembered control; see `dpadRevealsOnly`.
         val revealOnly = dpadRevealsOnly(PlayerDpadKey.LEFT, chromeVisible, focus, nextUpVisible, epRailOpen, pickerOpen)
@@ -1652,11 +1714,10 @@ internal class PlayerScreenState(
             pickerOpen && calm -> calmPanelKey(CalmKey.LEFT)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab == 2) 1 else 0)   // phase 314c — Picture sits right of Subtitles
             // DEB-10068 (FR-3) — in the calm player Left and Right on the bar are ◀◀ / ▶▶: 10 s / 30 s, previewed, landing by themselves.
-            focus == PlFocus.SEEK_BAR && calm -> mediaScrub(-SKIP_BACK_MS)
+            focus == PlFocus.SEEK_BAR && (calm || keyScrub) -> mediaScrub(SeekDir.BACK)   // DEB-11787 (FR-2) — a key scrub running moves by the seek model on either player
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos - scrubStep()).coerceAtLeast(0L)
-                if (keyScrub) keyScrubRevision++   // DEB-8849 (FR-1) — a step on the bar restarts the landing
             }
             // R363 (review item 3) — Left/Right on the pill do nothing (it is not in the order).
             focus == PlFocus.SKIP_INTRO -> {}
@@ -1669,7 +1730,7 @@ internal class PlayerScreenState(
     }
 
     fun dpadRight() {
-        if (dev.jellystructure.ravilo.ui.seams.playerArrowsSeek && !nextUpVisible && !epRailOpen && !pickerOpen) { mediaScrub(SKIP_FWD_MS); return }   // R329, DEB-8849 (FR-2) — → is ▶▶
+        if (arrowsSeek()) { mediaScrub(SeekDir.FORWARD); return }   // R329, DEB-8849 (FR-2) — → is ▶▶
         val revealOnly = dpadRevealsOnly(PlayerDpadKey.RIGHT, chromeVisible, focus, nextUpVisible, epRailOpen, pickerOpen)  // R251
         wake()
         if (!revealOnly && focus != PlFocus.SKIP_INTRO) bk.skipIntroTouchedOther = true   // R363
@@ -1678,11 +1739,10 @@ internal class PlayerScreenState(
             epRailOpen -> episodes?.let { focusedEpIdx = (focusedEpIdx + 1).coerceAtMost(it.size - 1) }
             pickerOpen && calm -> calmPanelKey(CalmKey.RIGHT)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab >= 1 && bk.videoVersions.size >= 2) 2 else 1)   // phase 314c
-            focus == PlFocus.SEEK_BAR && calm -> mediaScrub(SKIP_FWD_MS)   // DEB-10068 (FR-3)
+            focus == PlFocus.SEEK_BAR && (calm || keyScrub) -> mediaScrub(SeekDir.FORWARD)   // DEB-10068 (FR-3), DEB-11787 (FR-2)
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos + scrubStep()).coerceAtMost(durationMs)
-                if (keyScrub) keyScrubRevision++
             }
             focus == PlFocus.SKIP_INTRO -> {}   // R363 (review item 3)
             else -> {
@@ -1801,8 +1861,8 @@ internal class PlayerScreenState(
             MediaKey.PLAY_PAUSE   -> if (keyScrub) commitScrub() else togglePlay()
             MediaKey.PLAY         -> if (keyScrub) commitScrub() else if (!isPlaying) togglePlay() else wake()
             MediaKey.PAUSE        -> if (isPlaying) togglePlay() else wake()
-            MediaKey.FAST_FORWARD -> mediaScrub(SKIP_FWD_MS)   // DEB-8849 (FR-1)
-            MediaKey.REWIND       -> mediaScrub(-SKIP_BACK_MS)
+            MediaKey.FAST_FORWARD -> mediaScrub(SeekDir.FORWARD)   // DEB-8849 (FR-1), DEB-11787 — a tap jumps, a hold glides
+            MediaKey.REWIND       -> mediaScrub(SeekDir.BACK)
             MediaKey.NEXT         -> if (resolvedNextEpisodeId != null) advanceNext() else wake()
             MediaKey.PREVIOUS     -> { player.seekTo(0); positionMs = 0; wake() }
             MediaKey.STOP         -> onBack()

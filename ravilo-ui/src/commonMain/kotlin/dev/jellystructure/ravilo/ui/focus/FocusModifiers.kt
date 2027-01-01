@@ -173,6 +173,11 @@ fun Modifier.dpadFocusable(
     onSelect: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     onMediaKey: ((MediaKey) -> Unit)? = null,
+    /**
+     * DEB-11787 (FR-2) — a key going up: the player's ◀◀ / ▶▶ and ← / → end a hold here (a glide lands 0.8 s after it). Returns true when it took the key.
+     * Key repeats arrive as further KeyDowns of a key that has not gone up, which the seek model ignores itself.
+     */
+    onKeyUp: ((Key) -> Boolean)? = null,
     // R157 — a tap/click can mean something different from Enter-key (e.g. the player root: Enter
     // activates the focused control, but a web click on empty space toggles chrome instead). Defaults
     // to `onSelect` everywhere this divergence doesn't apply — existing call sites are unaffected.
@@ -195,6 +200,7 @@ fun Modifier.dpadFocusable(
         } else Modifier,
     )
     .onKeyEvent { ev ->
+        if (ev.type == KeyEventType.KeyUp) return@onKeyEvent onKeyUp?.invoke(ev.key) ?: false
         if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
         // Media-transport keys are global content actions, not focus moves — handle them first and
         // independently of which child is focused (R44).

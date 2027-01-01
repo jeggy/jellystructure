@@ -146,6 +146,9 @@ The new player (`PlayerScreenState`) feeds FR-1 from these keys:
 - **The picture of the moment** shows throughout, as on a bar step today, with FR-5's prefetch.
 - **While a seek is pending the controls do not hide.** They hide on today's timer counted from the landing.
 - **The speed mark** (FR-6) shows while a glide runs.
+- **Amendment 2027-01-01 (DEB-11792).** A key that has been down 1.2 s with no repeat and no release was lost (focus moved, the window
+  switched): the player treats it as released, so a lost key-up never glides a film to its end. Android repeats a held key every
+  50 ms after a first 500 ms.
 
 ### FR-3 — The Samsung app: the same keys
 
@@ -196,6 +199,9 @@ sheets, freed when the controls hide.
   small spinner over it, rather than blanking. At top speed that is most of the time, and the knob and the time carry
   the place. Outside a glide, DEB-5849's rule stands: the spinner tile until the sheet is decoded. When a glide lands,
   the landing's sheet is fetched first if it is not held.
+- **Amendment 2027-01-01 (DEB-11792).** "The last picture it drew" is, in the build, the tile of the **held sheet nearest the
+  target**, nearest tile first (`ScrubPreviewFrame.Stale`): keeping the last frame's own sheet after it is let go would hold a
+  third decoded sheet, which this FR's two-sheet cap forbids. With no sheet held yet the spinner stands alone.
 - `ScrubSheetHolder`'s counting-loader test gains:
   - a 120× glide across three sheets fetches each once, in order;
   - a 1440× glide across a 2 h title never has two in flight, never holds more than two, and skips sheets;

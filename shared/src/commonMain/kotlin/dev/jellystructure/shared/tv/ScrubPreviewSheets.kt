@@ -13,6 +13,11 @@ sealed interface ScrubPreviewFrame<out T> {
     data object Loading : ScrubPreviewFrame<Nothing>
     /** [sheet] is decoded; draw [tile]'s rectangle of it. */
     data class Ready<T>(val sheet: T, val tile: ScrubPreviewTile) : ScrubPreviewFrame<T>
+    /**
+     * DEB-11787 (FR-5) — a glide is past the sheets held: draw [tile] of the held [sheet] nearest the target, under the spinner, rather than a blank.
+     * Only a caller that asks for it ([ScrubSheetHolder.frameAt]'s `gliding`) ever gets one.
+     */
+    data class Stale<T>(val sheet: T, val tile: ScrubPreviewTile) : ScrubPreviewFrame<T>
 }
 
 /** A sheet's bytes arrived and could not be read as a picture: [ScrubSheetHolder] counts it as `decode`, any other failure as `fetch`. */
@@ -60,6 +65,8 @@ class ScrubTileStats {
  *   sheet edge; one fetch is in flight at a time (a newer target replaces a waiting one, never a running fetch);
  * - at most [MAX_HELD] decoded sheets are kept, the older dropped (a full sheet is about 23 MB decoded, so they live
  *   here, outside the shared image cache);
+ * - DEB-11787 (FR-5): during a glide ([aim]'s `speedX`) the sheet fetched is the one the target will be in 1 s from now at that speed, in the
+ *   direction of travel; a sheet the target passes before a fetch could land is skipped, never queued; a landing fetches its own sheet first;
  * - [release] frees them all, and cancels a fetch: the chrome hiding;
  * - a sheet that failed is not asked for again until [release].
  *
@@ -82,17 +89,29 @@ class ScrubSheetHolder<T : Any>(
     private var waiting: Int? = null
     private var job: Job? = null
     private var lastAim: Long? = null
+    private var lastSpeedX = 0
 
     /** Called whenever what [frameAt] answers may have changed (a sheet landed or failed, or everything was freed). */
     var onChange: () -> Unit = {}
 
     private fun tileAt(positionMs: Long) = scrubPreviewTile(positionMs, previews.intervalMs, previews.count, previews.columns, previews.rows, previews.width, previews.height)
 
-    /** The viewer moved the scrub target to [positionMs]: make sure the sheet it needs (and, near an edge, the next one) is coming. */
-    fun aim(positionMs: Long) {
+    /**
+     * The viewer moved the scrub target to [positionMs]: make sure the sheet it needs (and, near an edge, the next one) is coming.
+     * [speedX] is a running glide's speed in × real time, negative backwards (0 outside a glide): the sheet wanted is then the one the target
+     * will be in [AHEAD_MS] from now, and the sheets between are skipped. [landing] is the seek about to land at [positionMs]: a fetch for a
+     * sheet the landing does not need is let go so the landing's own sheet is not kept waiting behind it.
+     */
+    fun aim(positionMs: Long, speedX: Int = 0, landing: Boolean = false) {
         val tile = tileAt(positionMs) ?: return
         stats.stepped()
         lastAim = positionMs
+        lastSpeedX = if (landing) 0 else speedX
+        if (landing && inFlight != null && inFlight != tile.sheet && tile.sheet !in held && tile.sheet !in failed) {
+            job?.cancel(); job = null; inFlight = null; waiting = null
+        }
+        val ahead = if (speedX == 0 || landing) tile else tileAt(positionMs + speedX * AHEAD_MS) ?: tile
+        if (ahead.sheet != tile.sheet) { want(ahead.sheet); return }
         want(tile.sheet)
         val k = (positionMs.coerceAtLeast(0L) / previews.intervalMs).coerceAtMost((previews.count - 1).toLong()).toInt() % perSheet
         if (tile.sheet in held || tile.sheet in failed) {
@@ -101,11 +120,26 @@ class ScrubSheetHolder<T : Any>(
         }
     }
 
-    /** What to draw for [positionMs] right now. */
-    fun frameAt(positionMs: Long): ScrubPreviewFrame<T> {
+    /**
+     * What to draw for [positionMs] right now. With [gliding], a target whose sheet is not decoded yet draws the nearest held sheet's tile
+     * ([ScrubPreviewFrame.Stale]) instead of the spinner alone: nothing is held past [MAX_HELD], so it is never the last picture kept on its own.
+     */
+    fun frameAt(positionMs: Long, gliding: Boolean = false): ScrubPreviewFrame<T> {
         val tile = tileAt(positionMs) ?: return ScrubPreviewFrame.None
         held[tile.sheet]?.let { stats.drew(); return ScrubPreviewFrame.Ready(it, tile) }
-        return if (tile.sheet in failed) ScrubPreviewFrame.None else ScrubPreviewFrame.Loading
+        if (tile.sheet in failed) return ScrubPreviewFrame.None
+        if (gliding) nearestHeld(tile.sheet)?.let { (sheet, index) ->
+            val near = tileAt(index * previews.intervalMs)
+            if (near != null) { stats.drew(); return ScrubPreviewFrame.Stale(sheet, near) }
+        }
+        return ScrubPreviewFrame.Loading
+    }
+
+    /** The held sheet closest to [target] and the tile of it that sits nearest [target]. */
+    private fun nearestHeld(target: Int): Pair<T, Long>? {
+        val n = held.keys.minByOrNull { kotlin.math.abs(it - target) } ?: return null
+        val index = if (n < target) minOf((n + 1) * perSheet - 1, previews.count - 1) else n * perSheet
+        return held.getValue(n) to index.toLong()
     }
 
     /** The chrome hid: free every decoded sheet, stop a fetch, forget what failed. */
@@ -116,6 +150,7 @@ class ScrubSheetHolder<T : Any>(
         inFlight = null
         waiting = null
         lastAim = null
+        lastSpeedX = 0
         val dropped = held.values.toList()
         held.clear()
         failed.clear()
@@ -145,13 +180,15 @@ class ScrubSheetHolder<T : Any>(
             val next = waiting
             waiting = null
             // The sheet the viewer is on has landed: if they are near its edge, the neighbour is next.
-            if (next != null) want(next) else lastAim?.let { aim(it) }
+            if (next != null) want(next) else lastAim?.let { aim(it, lastSpeedX) }
         }
     }
 
     companion object {
         /** FR-4.3 — within this many tiles of a sheet's edge the neighbour is fetched too. */
         const val EDGE_TILES = 3
+        /** DEB-11787 (FR-5) — a glide fetches the sheet the target will be in this far ahead, at its current speed. */
+        const val AHEAD_MS = 1_000L
         /** FR-4.4 — decoded sheets kept at once. */
         const val MAX_HELD = 2
     }

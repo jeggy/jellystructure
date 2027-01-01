@@ -24,11 +24,12 @@ class ScrubPreviewSheets<T : Any>(
     private var revision by mutableIntStateOf(0)
     private val holder = ScrubSheetHolder(previews, scope, stats = stats, load = load).also { it.onChange = { revision++ } }
 
-    fun aim(positionMs: Long) = holder.aim(positionMs)
+    /** DEB-11787 (FR-5) — [speedX] is a running glide's signed speed, [landing] the seek about to land here: see [ScrubSheetHolder.aim]. */
+    fun aim(positionMs: Long, speedX: Int = 0, landing: Boolean = false) = holder.aim(positionMs, speedX, landing)
 
-    fun frameAt(positionMs: Long): ScrubPreviewFrame<T> {
+    fun frameAt(positionMs: Long, gliding: Boolean = false): ScrubPreviewFrame<T> {
         @Suppress("UNUSED_VARIABLE") val observed = revision
-        return holder.frameAt(positionMs)
+        return holder.frameAt(positionMs, gliding)
     }
 
     fun release() = holder.release()
