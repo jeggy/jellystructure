@@ -106,8 +106,9 @@ class SearchRequestGroupTest {
             request = { q -> if (request.incrementAndGet() == 1) throw TvApiError.Http(502, "bad gateway") else SeerrSearchResults(q, listOf(entry(1))) })
         store.onQuery("abc")
         poll({ store.request.value }) { it is RequestGroup.Failed }
+        val s = poll({ store.state.value }) { it is SearchState.Loaded && it.query == "abc" }   // the two answers arrive independently (FR-2)
         assertTrue(store.request.value is RequestGroup.Failed)
-        assertTrue((store.state.value as SearchState.Loaded).results.items.size == 3, "the library's groups are unaffected")
+        assertTrue(s is SearchState.Loaded && s.results.items.size == 3, "the library's groups are unaffected")
         store.retryRequest()
         assertTrue(poll({ store.request.value }) { it is RequestGroup.Loaded } is RequestGroup.Loaded)
         assertEquals(2, request.get()); assertEquals(1, library.get(), "the library is not asked again")
