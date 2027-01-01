@@ -4120,7 +4120,7 @@ fun RaviloApp(
         // The start buttons (a desktop that keeps them on the left) are the sidebar's or the rail's while that shows; the
         // page's own toolbar moves the window on a framed page, so the strip only adds its drag area where there is none.
         if (desktop || (handset && isDesktopPlatform)) dev.jellystructure.ravilo.ui.seams.DesktopTitleStrip(
-            Modifier.align(Alignment.TopCenter), startControls = !deskNavShows(dest), drag = !deskFramed(dest),
+            Modifier.align(Alignment.TopCenter), startControls = !deskNavShows(dest), drag = !deskFramed(dest) && dest !is Dest.Player,   // DEB-11988 — the player draws its own drag area under its chrome (PlayerWindowDragArea)
         )
         // FR-R337-2 — the phone layout on a Mac: its 32 dp strip holds the traffic lights and moves the window.
         if (handset && isMacPlatform) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(32.dp).windowDragArea())

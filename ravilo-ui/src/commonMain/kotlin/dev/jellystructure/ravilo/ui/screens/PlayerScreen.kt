@@ -10,6 +10,7 @@ import dev.jellystructure.ravilo.ui.LocalReauthRequired
 import dev.jellystructure.ravilo.ui.LocalServerBaseUrl
 import dev.jellystructure.ravilo.ui.isDesktopPlatform
 import dev.jellystructure.ravilo.ui.isMacPlatform
+import dev.jellystructure.ravilo.ui.seams.windowDragArea
 import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.isWebPlatform
 import dev.jellystructure.ravilo.ui.components.LoadErrorKind
@@ -557,6 +558,7 @@ fun PlayerScreen(
             )
     ) {
         PlayerVideoLayer(s)
+        PlayerWindowDragArea()   // DEB-11988 — the window's drag area lives under the chrome, not over it
         PlayerStatusLayer(s)
         PlayerChromeLayer(s)
         PlayerPickerLayer(s)
@@ -1321,6 +1323,20 @@ private fun rememberWindowShapeSettled(waitForRotation: Boolean): Boolean {
  *  chrome: that function is near ART's register ceiling (R258). */
 internal val MAC_LIGHTS_PAD = if (dev.jellystructure.ravilo.ui.isMacPlatform) 44.dp else 0.dp
 
+/**
+ * DEB-11988 (DEB-10072, FR-10) — where the player moves the window from on Linux (GNOME's window is drawn by Ravilo). The app-level title strip used to lay its drag area
+ * over the whole top 46 dp of the player, a later sibling than the page, so it took the press meant for Back (`‹` sits at about 40 dp) and for *Play on a TV*: QA DEB-11991 measured
+ * `‹` dead at y 28–48 and working at y 52, with a real pointer and with an AWT click. The area now sits between the picture and the chrome, so a control on the chrome wins the press and
+ * only empty picture moves the window. The Mac (AppKit moves its window) and the web have none.
+ */
+@Composable
+internal fun BoxScope.PlayerWindowDragArea() {
+    if (!isDesktopPlatform || isMacPlatform) return
+    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(PLAYER_DRAG_HEIGHT).testTag(PLAYER_DRAG_TAG).windowDragArea())
+}
+
+internal val PLAYER_DRAG_HEIGHT = 46.dp   // the strip's own height (DesktopWindowChrome's STRIP)
+internal const val PLAYER_DRAG_TAG = "player-window-drag"
 internal const val PLAYER_BACK_TAG = "player-back"
 internal const val PLAYER_PLAY_TAG = "player-play"
 internal const val PLAYER_EPISODES_TAG = "player-episodes"
