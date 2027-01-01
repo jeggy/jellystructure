@@ -201,3 +201,18 @@ test("Back from Retry returns to the field with its text, and a later keystroke 
   await expect(page.locator(".browse-grid .tile-title")).toHaveText(["Story hit-zzy"]);
   expect(asked).toEqual(["zz", "zzy"]);
 });
+
+test("the focused search field is white with dark text and a 60 % placeholder; it greys again when focus leaves (DEB-11936, DEB-11932 FR-14)", async ({ page }) => {
+  await boot(page, () => [card("amber")]);
+  const field = page.locator("#search-input");
+  const look = () => field.evaluate(e => { const s = getComputedStyle(e), p = getComputedStyle(e, "::-webkit-input-placeholder");
+    return { background: s.backgroundColor, color: s.color, caret: s.caretColor, placeholder: p.color }; });
+  await page.waitForTimeout(350);
+  expect(await look()).toMatchObject({ background: "rgb(255, 255, 255)", color: "rgb(10, 12, 19)" });
+  await page.keyboard.type("a");
+  await expect(page.locator("#search-tile-0")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#search-tile-0.focused")).toBeVisible();
+  await page.waitForTimeout(350);
+  expect((await look()).background).not.toBe("rgb(255, 255, 255)");
+});

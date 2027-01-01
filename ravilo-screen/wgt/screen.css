@@ -396,8 +396,8 @@
     .rail-track > * + * { margin-left: 32px; }
     .home-tile, .home-channel, .detail-ep { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
     .home-tile.focused, .detail-ep.focused { transform: scale(1.1); }
-    .home-channel.focused { background: #8e82ff !important; color: #0a0c13; transform: scale(1.05); }   /* DEB-11331 (FR-5, FR-11): the channel card is the white face, its name and logo re-inked, and grows as a control; DEB-11565: !important because a brand colour is an inline style */
-    .home-channel.focused img { -webkit-filter: brightness(0); filter: brightness(0); }
+    .home-channel.focused { transform: scale(1.1); }   /* DEB-11936 (DEB-11932 FR-14, Samsung): the channel card keeps its brand fill, logo and name in focus and takes the picture answer: the tiles' ::after line below, grown 1.10 */
+    .home-channel:first-child { transform-origin: 0 50%; }   /* it rests on the gutter, so it grows away from it */
     .home-channel { box-sizing: border-box; flex: 0 0 448px; height: 188px; border-radius: 26px; background: #202431; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 36px; }
     .home-channel img { max-width: 80%; max-height: 112px; object-fit: contain; }
     .channel-name { font-size: 32px; font-weight: 650; }
@@ -432,12 +432,13 @@
        .tile-frame (the art holder's parent: the holder clips); an episode's on the card, over the still's own height; a face's over its photo's circle; the
        viewer's avatar's over its circle. Everything that has a face of its own (a button, a channel card, the See-all tile, a toggle, a row) takes the white face instead. */
     .tile-see-all, .home-channel, .detail-ep, .detail-face, .detail-ep-toggle { position: relative; }
-    .tile-frame::after, .detail-ep::after, .detail-face::after {
+    .tile-frame::after, .detail-ep::after, .detail-face::after, .home-channel::after {
       content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 24px; pointer-events: none; opacity: 0;
       box-shadow: inset 0 0 0 6px #8e82ff; transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
     /* DEB-11707 (DEB-11324 FR-7, Samsung): on light artwork the line is aurora's ringDeep. ScreenPictureEdge.kt adds .ring-deep to the target once its picture has been read;
        a picture whose read is refused (no CORS headers on the image) never gets it and keeps #8e82ff. */
-    .home-tile.ring-deep .tile-frame::after, .detail-ep.ring-deep::after, .detail-face.ring-deep::after { box-shadow: inset 0 0 0 6px #6b5cff; }
+    .home-tile.ring-deep .tile-frame::after, .detail-ep.ring-deep::after, .detail-face.ring-deep::after, .home-channel.ring-deep::after { box-shadow: inset 0 0 0 6px #6b5cff; }
+    .home-channel::after { border-radius: 26px; }   /* DEB-11936: the card's own corner, so the line lies on its edge */
     .detail-ep::after { bottom: auto; height: 360px; }
     .detail-face::after { right: auto; bottom: auto; left: 28px; width: 144px; height: 144px; border-radius: 50%; }
     /* The top-bar avatar takes the same line inside its 80 px circle and grows 1.05. A button's white face is one ::before layer under its label, shown by a 150 ms
@@ -451,7 +452,7 @@
     .detail-btn::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit; background: #8e82ff; opacity: 0;
       transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
     .detail-btn.focused::before, #nav-profile.focused::after { opacity: 1; }
-    .home-tile.focused .tile-frame::after, .detail-ep.focused::after, .detail-face.focused::after { opacity: 1; }
+    .home-tile.focused .tile-frame::after, .detail-ep.focused::after, .detail-face.focused::after, .home-channel.focused::after { opacity: 1; }
     .hero-logo { display: block; max-width: 600px; max-height: 160px; object-fit: contain; object-position: left bottom; }
     .hero-badge { display: inline-block; margin-top: 14px; padding: 6px 12px; border-radius: 7px; background: rgba(0,0,0,.62); font-size: 17px; }
     /* DEB-5852 (FR-4) — Tile.kt's progress: 8 px (4 dp) on the foot of the art, the accent over progressBg. It sits after the frame in the DOM and is drawn
@@ -612,8 +613,8 @@
     .browse-grid .browse-gap { flex: 0 0 100%; margin: 0; }
     /* DEB-4662 FR-8 — the search field is a real input; the results reuse the browse grid. */
     .search-field { box-sizing: border-box; display: block; width: 100%; margin-top: 18px; height: 120px; padding: 0 48px; font: inherit; font-size: 32px; color: #F3F4FB; background: rgba(255,255,255,.08); border: 2px solid transparent; border-radius: 28px; outline: none; }
-    .search-field.focused { background: #8e82ff; color: #0a0c13; caret-color: #0a0c13; }   /* DEB-11331 (FR-4, FR-11): the white face, the placeholder at 60 %, a dim-accent caret */
-    .search-field.focused::-webkit-input-placeholder { color: #0a0c13; }
+    .search-field.focused { background: #fff; color: #0a0c13; caret-color: #0a0c13; }   /* DEB-11936 (DEB-11932 FR-14): white in every theme, the text and caret faceInk */
+    .search-field.focused::-webkit-input-placeholder { color: rgba(10,12,19,.6); }
     .search-hint { color: #AEB4CB; font-size: 32px; }
 
     /* DEB-4893 (DEB-4889 FR-19) — a title's page shows its audio and subtitle languages as flags: Android TV's

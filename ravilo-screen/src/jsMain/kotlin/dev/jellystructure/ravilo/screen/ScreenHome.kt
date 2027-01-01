@@ -41,8 +41,10 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
                 val target = target(channelId(index), "channels", "channel")
                 target.setAttribute("data-channel-id", channel.id)
                 target.setAttribute("aria-label", channel.name)
-                channel.brandColor?.takeIf { it.startsWith("#") || it.startsWith("linear-gradient(") }
-                    ?.let { target.style.background = it }   // DEB-11565: screen.css `.home-channel.focused` outranks this inline style with !important
+                channel.brandColor?.takeIf { it.startsWith("#") || it.startsWith("linear-gradient(") }?.let {
+                    target.style.background = it   // DEB-11936 (FR-14): the fill stays in focus, so the inline style needs no !important to hold
+                    if (ScreenChannelRing.deep(it)) target.classList.add(ScreenPictureEdge.CLASS)   // decided once, as the rail is built
+                }
                 channel.logoUrl?.let(::image)?.let { target.appendChild(it) }
                 target.appendChild(label("span", "channel-name", channel.name))
                 track.appendChild(target)

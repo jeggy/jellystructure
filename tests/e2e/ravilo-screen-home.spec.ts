@@ -603,34 +603,55 @@ test.describe("Tizen the focus ring is Android TV's and moves by opacity only (D
     expect((await ring(page, "#home-row-0-tile-0 .tile-frame")).opacity).toBe("0");
   });
 
-  test("a channel button is the colour face with a dark name and no ring, grown 1.05 (DEB-11331, FR-5, FR-11)", async ({ page }) => {
+  test("a focused channel card keeps its colours and takes the picture line, grown 1.10 (DEB-11936, DEB-11932 FR-14)", async ({ page }) => {
     await boot(page, homeFeed);
     const channel = page.locator("#home-channel-0");
+    const look = () => channel.evaluate(e => { const s = getComputedStyle(e), a = getComputedStyle(e, "::after"), img = e.querySelector("img");
+      return { background: s.backgroundColor + " " + s.backgroundImage, color: s.color, transform: s.transform, origin: s.transformOrigin,
+        imgFilter: img ? getComputedStyle(img).filter : "none", opacity: a.opacity, shadow: a.boxShadow, radius: a.borderTopLeftRadius, content: a.content }; });
+    const rest = await look();
+    expect(rest.opacity).toBe("0");
     for (let i = 0; i < 5 && !(await channel.getAttribute("class"))!.includes("focused"); i++) await page.keyboard.press("ArrowDown");
     await expect(channel).toHaveClass(/focused/);
     await page.waitForTimeout(350);
-    const look = await channel.evaluate(e => { const s = getComputedStyle(e); return { background: s.backgroundColor, color: s.color, transform: s.transform, after: getComputedStyle(e, "::after").content }; });
-    expect(look).toEqual({ background: "rgb(142, 130, 255)", color: "rgb(10, 12, 19)", transform: "matrix(1.05, 0, 0, 1.05, 0, 0)", after: "none" });
+    const focused = await look();
+    expect(focused.background).toBe(rest.background);                 // the brand fill is not replaced by a face
+    expect(focused.color).toBe(rest.color);                           // the name is not re-inked
+    expect(focused.imgFilter).toBe("none");                           // the logo is not tinted
+    expect(focused).toMatchObject({ opacity: "1", transform: "matrix(1.1, 0, 0, 1.1, 0, 0)", radius: "26px" });
+    expect(focused.shadow).toMatch(/rgb\(142, 130, 255\).*inset|inset.*rgb\(142, 130, 255\)/);
+    expect(focused.shadow).toContain("6px");
+    expect(focused.origin.startsWith("0px")).toBe(true);              // the first card grows away from the gutter
   });
 
-  test("a channel card with a brand colour still turns the colour face when focused, and shows it unfocused (DEB-11565, DEB-11331 FR-5)", async ({ page }) => {
+  test("a channel card keeps its inline brand fill in focus, and the line is the deep shade only on a light fill (DEB-11936, DEB-11932 FR-14)", async ({ page }) => {
     const gradient = "linear-gradient(135deg, #c2185b, #4a148c)";
     await boot(page, { ...homeFeed, channels: [
       { id: "forest", name: "Forest Stories", logo_url: "/api/tv/image/forest-logo", style: "TEXT", brand_color: gradient },
       { id: "meadow", name: "Meadow", logo_url: null, style: "TEXT", brand_color: "#123456" },
+      { id: "snow", name: "Snow", logo_url: null, style: "TEXT", brand_color: "#f0f0f0" },
+      { id: "plain", name: "Plain", logo_url: null, style: "TEXT", brand_color: null },
     ] });
-    const first = page.locator("#home-channel-0"), second = page.locator("#home-channel-1");
-    for (let i = 0; i < 5 && !(await first.getAttribute("class"))!.includes("focused"); i++) await page.keyboard.press("ArrowDown");
-    await expect(first).toHaveClass(/focused/);
+    const cards = [0, 1, 2, 3].map(i => page.locator(`#home-channel-${i}`));
+    for (let i = 0; i < 5 && !(await cards[0].getAttribute("class"))!.includes("focused"); i++) await page.keyboard.press("ArrowDown");
+    await expect(cards[0]).toHaveClass(/focused/);
+    const paint = (l: typeof cards[0]) => l.evaluate(e => { const s = getComputedStyle(e); return { color: s.backgroundColor, image: s.backgroundImage }; });
+    for (let i = 0; i < 3; i++) {
+      await page.waitForTimeout(350);
+      if (i === 0) expect((await paint(cards[0])).image).toContain("linear-gradient");
+      if (i === 1) expect(await paint(cards[1])).toEqual({ color: "rgb(18, 52, 86)", image: "none" });
+      if (i === 2) expect(await paint(cards[2])).toEqual({ color: "rgb(240, 240, 240)", image: "none" });
+      await page.keyboard.press("ArrowRight");
+      await expect(cards[i + 1]).toHaveClass(/focused/);
+    }
     await page.waitForTimeout(350);
-    const paint = (l: typeof first) => l.evaluate(e => { const s = getComputedStyle(e); return { color: s.backgroundColor, image: s.backgroundImage }; });
-    expect(await paint(first)).toEqual({ color: "rgb(142, 130, 255)", image: "none" });
-    expect(await paint(second)).toEqual({ color: "rgb(18, 52, 86)", image: "none" });
-    await page.keyboard.press("ArrowRight");
-    await expect(second).toHaveClass(/focused/);
-    await page.waitForTimeout(350);
-    expect(await paint(second)).toEqual({ color: "rgb(142, 130, 255)", image: "none" });
-    expect((await paint(first)).image).toContain("linear-gradient");
+    await expect(cards[0]).not.toHaveClass(/ring-deep/);              // a dark gradient and a dark solid keep #8e82ff
+    await expect(cards[1]).not.toHaveClass(/ring-deep/);
+    await expect(cards[2]).toHaveClass(/ring-deep/);                  // a light solid takes #6b5cff
+    await expect(cards[3]).not.toHaveClass(/ring-deep/);              // no brand colour: the dark default card
+    const line = (l: typeof cards[0]) => l.evaluate(e => getComputedStyle(e, "::after").boxShadow);
+    expect(await line(cards[2])).toContain("rgb(107, 92, 255)");
+    expect(await line(cards[1])).toContain("rgb(142, 130, 255)");
   });
 });
 
