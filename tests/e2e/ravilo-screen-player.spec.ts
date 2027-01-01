@@ -185,12 +185,15 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
 
   test("the first arrow step on the bar shows the tile with the step's background-position, no sheet is asked for before it, and Back hides it", async ({ page, request }) => {
     test.setTimeout(150_000);
-    const asked0 = await sheetsAsked(request);
+    // The sheets are counted where the page asks for them: the backend keeps a sheet on disk once it has fetched it, so a title another test
+    // already scrubbed is answered without a media server call and the mock's own count would read 0 here.
+    let asked = 0;
+    page.on("request", (r) => { if (/\/previews\/.*\.jpg/.test(r.url())) asked++; });
     await playing(page, request, "e2e-player-phone-5849-a");
     await page.keyboard.press("ArrowUp");                    // hidden: acts, focus Play → the seek bar
     await expect(page.locator("#ov-seek")).toHaveClass(/\bfoc\b/);
     await page.waitForTimeout(700);
-    expect(await sheetsAsked(request) - asked0, "Play and the controls coming up ask for no sheet").toBe(0);
+    expect(asked, "Play and the controls coming up ask for no sheet").toBe(0);
     // DEB-11793 (FR-3) — a tap lands 0.8 s later by itself, so the tile is read with → held: the target glides on to the 60 s stream's end and waits there.
     await page.keyboard.down("ArrowRight");
     await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
@@ -202,7 +205,7 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     const box = await page.locator("#ov-trick").boundingBox();
     expect(box!.width).toBeCloseTo(592, 0);
     expect(box!.height).toBeCloseTo(332, 0);
-    expect(await sheetsAsked(request) - asked0, "one sheet, and the glide is inside it").toBe(1);
+    expect(asked, "one sheet, and the glide is inside it").toBe(1);
     await page.keyboard.up("ArrowRight");
     await page.keyboard.press("Escape");                     // Back closes the scrub
     await expect(page.locator("#ov-seek")).not.toHaveClass(/\bscrub\b/);
