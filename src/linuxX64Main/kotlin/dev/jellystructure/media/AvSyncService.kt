@@ -122,7 +122,19 @@ data class AvSyncFileDto(
     val shifted: List<String> = emptyList(),
     val left: List<String> = emptyList(),
     val windows: List<AvSyncWindowDto> = emptyList(),
+    /** DEB-11781 (FR-1) — whether this file can be shifted from the page, and every word the button and its line say.
+     *  Additive; only the admin reads it. */
+    val shift: AvShiftDto? = null,
 )
+
+/** DEB-11781 (FR-1) — one file's `shift` object: [state] is [AvShiftState]'s, [label] the button, [sentence] why it is not
+ *  `available`, [step] the job's line while it is [AvShiftState.QUEUED] or [AvShiftState.RUNNING]. */
+@Serializable
+data class AvShiftDto(val state: String, val label: String? = null, val sentence: String? = null, val step: String? = null)
+
+/** DEB-11781 (FR-2) — the banner's header button: [label] is *Shift all (N)*, [skipped] the by-reason line under it. */
+@Serializable
+data class AvShiftAllDto(val count: Int, val label: String, val skipped: String? = null)
 
 @Serializable
 data class AvSyncStatusDto(
@@ -133,6 +145,8 @@ data class AvSyncStatusDto(
     val unknown: Int,
     @SerialName("zero_frames") val zeroFrames: Int,
     val files: List<AvSyncFileDto> = emptyList(),
+    /** DEB-11781 (FR-2) — present when two or more files of the title can be shifted at once. */
+    @SerialName("shift_all") val shiftAll: AvShiftAllDto? = null,
 )
 
 @Serializable
@@ -968,6 +982,90 @@ class AvSyncService(
         }
     }
 
+    // ── shifting it (DEB-11781) ─────────────────────────────────────────────────────────────────
+
+    /** FR-1 — what the shift of one file is built from: its current reading, the advice for it, and the stored row. */
+    class ShiftBasis(val reading: AvSyncReading, val fix: AvSyncFix, val row: File_av_sync)
+
+    /** FR-1 — the file's current `offset` reading with its advice, or null for any other verdict (or none). */
+    fun shiftBasis(item: MediaItem, path: String, rows: Map<String, File_av_sync> = rowsByPath(), zero: Int = zeroFrames()): ShiftBasis? {
+        val row = rows[path] ?: return null
+        val reading = readingFor(path, rows, zero, knownRuntimeS(item, path)) ?: return null
+        if (reading.state != AvSyncState.OFFSET) return null
+        val fix = fixFor(item, row, reading) ?: return null
+        return ShiftBasis(reading, fix, row)
+    }
+
+    /** FR-3 — the job's params: the reading's size and mtime, the shift, every audio stream with the ones that move, and
+     *  what the copy is measured with. Null where there is no command (the same function decided that). */
+    fun shiftJobOf(basis: ShiftBasis): AvShiftJob? {
+        if (basis.fix.command == null) return null
+        val row = basis.row
+        val audio = row.audio ?: return null
+        return AvShiftJob(
+            path = row.path, size = row.size, mtime = row.mtime, delayMs = basis.fix.delayMs,
+            tracks = basis.fix.allAudio.map { AvShiftTrack(it.specifier, it.mkvId) },
+            moved = basis.fix.shiftedSpecifiers.toList().sorted(),
+            audio = audio, others = othersOf(row).map { it.audio }.filter { it != audio },
+            windowStarts = windowsOf(row).map { it.startS }.distinct().sorted(),
+        )
+    }
+
+    /**
+     * FR-4 step 3 — one shifted copy measured the way the stored reading was: its track, its other tracks, its windows,
+     * three at a time as the check asks for them. A `503 busy` is waited out (the library's own sweep keeps the
+     * sidecar busy for hours), up to [busyGiveUpMs]. Failure is the sentence.
+     */
+    suspend fun measureCopy(path: String, job: AvShiftJob, runtimeS: Double, cancelled: () -> Boolean, busyGiveUpMs: Long = 15 * 60_000L): Result<AvSyncMeasured> {
+        var windows = emptyList<AvSyncWindow>()
+        var others = emptyList<AvSyncOther>()
+        val asked = job.windowStarts.map { start -> MeasureWindow(start, minOf(windowSeconds, runtimeS - start)) }.filter { it.durS >= 10.0 }
+        if (asked.isEmpty()) return Result.failure(AvSyncRefused("the copy is too short to measure"))
+        var waited = 0L
+        for (triple in asked.chunked(3)) {
+            while (true) {
+                if (cancelled()) return Result.failure(AvSyncCancelled())
+                val r = measureOnce(path, job.audio, job.others, triple)
+                val busy = r.exceptionOrNull() as? AvSyncBusy
+                if (busy == null) {
+                    val answer = r.getOrElse { return Result.failure(it) }
+                    windows = windows + answer.windows
+                    others = answer.others.ifEmpty { others }
+                    break
+                }
+                val pause = (busy.retryAfterS.coerceIn(1, 5) * 1000L)
+                waited += pause
+                if (waited > busyGiveUpMs) return Result.failure(AvSyncRefused("the sidecar stayed busy measuring other files"))
+                kotlinx.coroutines.delay(pause)
+            }
+        }
+        return Result.success(AvSyncMeasured(windows, others))
+    }
+
+    /** FR-4 step 3 — the verdict on a measured copy, by the same rule as any reading, against the library's zero. */
+    fun verdictOf(measured: AvSyncMeasured, runtimeS: Double): AvSyncReading {
+        val nonFinite = AvSyncVerdict.hasNonFinite(measured.windows, measured.others)
+        return AvSyncVerdict.of(measured.windows, zeroFrames(), runtimeS, if (nonFinite) AvSyncReason.NONFINITE else null)
+    }
+
+    /**
+     * FR-5 — the copy's reading, stored for the library [path] under the swapped file's own size and mtime: the reading of
+     * those exact bytes, so the file is current at once and nothing waits for the six-hourly run.
+     */
+    fun storeMeasuredCopy(path: String, size: Long, mtime: Long, audio: String, measured: AvSyncMeasured, reading: AvSyncReading, mkvIds: Map<String, Int>) {
+        val reason = if (reading.state == AvSyncState.UNKNOWN) reading.reason else null
+        q.put(
+            path, size, mtime, nowEpochSec(), lastModel ?: PENDING_MODEL, audio, reason,
+            json.encodeToString(windowsSer, measured.windows), json.encodeToString(othersSer, measured.others),
+            mkvIds.takeIf { it.isNotEmpty() }?.let { ids -> json.encodeToString(ListSerializer(MkvAudioId.serializer()), ids.map { MkvAudioId(it.key, it.value) }) },
+            AvSyncVerdict.PASSES_MAX.toLong(),
+        )
+        AvSyncFlags.bump()
+    }
+
+    /** The probed length of [path] in seconds, as the check asks for it. */
+    suspend fun runtimeOf(path: String): Double? = probeRuntimeSeconds(path)
+
     // ── saying it (FR-317-10) ───────────────────────────────────────────────────────────────────
 
     /** The advice for one stored row, with the track labels a page shows. */
@@ -1048,6 +1146,9 @@ class AvSyncService(
         )
     }
 }
+
+/** DEB-11781 — what the sidecar read off a shifted copy: the windows and the other tracks' lags. */
+data class AvSyncMeasured(val windows: List<AvSyncWindow>, val others: List<AvSyncOther>)
 
 /** One `0:a:N` → mkvmerge track id pair, as stored in `file_av_sync.mkv_audio_ids`. */
 @Serializable

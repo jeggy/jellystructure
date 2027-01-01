@@ -66,4 +66,8 @@ data class MediaJobParams(
     // DEB-11744 (DEB-11476, FR-8.2) — segments_*: the run that queued the job, so its log lines are filed under that run and under Intro & credits
     // when a worker reads it later (a job outlives the run that queued it). Null for a job a person queued by hand, which belongs to no run.
     val runId: String? = null,
+
+    // DEB-11781 (DEB-11779, FR-3) — av_shift (the media lane): the reading the shift was computed from and what the copy is
+    // measured with. The file is the job's own `avShift.path`; a later amendment's Undo carries the same shape.
+    val avShift: dev.jellystructure.media.AvShiftJob? = null,
 )

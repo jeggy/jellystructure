@@ -193,6 +193,34 @@ counts it, and the job checks seeding again just before the swap. The copy-paste
 "keeps seeding" (FR-317-12, `AvSync.kt:430`) is unchanged by this spec. It describes the hand route, and phase 317's
 file is left as it is. The action does not rely on it.
 
+## Amendment 2027-01-01 (DEB-11781) — what the real tools did on synthetic clips
+
+Measured with `mkvmerge` v92 and `ffmpeg` 7.1 on a test-pattern and tone clip (MKV and MP4, two AAC tracks), the
+commands FR-4 step 1 builds, read back with `ffprobe -show_packets -show_data_hash SHA256`. Three things differ from
+what FR-4 and FR-1 say, and the build follows these:
+
+1. **Timestamps agree within 2 ms, not 1 ms.** Every payload hash was equal. The shifted track's timestamps moved by
+   158–160 ms for a 160 ms shift, and the *untouched* audio track read −2…0 ms against the original: mkvmerge
+   re-times AAC frames to its millisecond grid. FR-4 step 2's "±1 ms" is **±2 ms**, for moved and unmoved tracks
+   alike. It is still far below a frame (40 ms), so it cannot let a wrong amount through.
+2. **A shift earlier drops leading packets in MKV and keeps them in MP4.** mkvmerge dropped the 9 audio packets that
+   fell below zero for −200 ms; ffmpeg kept all 260 and wrote their negative timestamps into the edit list. FR-4 step
+   2's rule is therefore *at most* the leading packets whose new timestamp is below zero may be missing: none missing
+   passes, exactly those missing passes, one more than those fails.
+3. **A second shift needs `--no-global-tags`.** `mkvmerge --global-tags` *adds* to the source's global tags, and
+   ffprobe reads the first, so a file already tagged 160 that is shifted another 160 kept reading 160. The job writes
+   `--no-global-tags` ahead of `--global-tags` when the file already carries the tag (the MP4 route overwrites it
+   with `-metadata`). Other global tags on such a file are not carried over: they are the source's own and rare, and
+   the alternative is a tag that reads wrong.
+
+FR-1 adds one state sentence the table above lacks. When A/V sync is on but the sidecar is not ready, the state is
+`off` with *"The A/V sync sidecar isn't answering, so the shifted copy can't be measured. The button comes back when
+it does."*, and FR-1's `off` sentence stays for A/V sync switched off.
+
+FR-4 step 3 measures the copy over **every window the stored reading holds**, three at a time as the check does, and
+waits out the sidecar's `503 busy` (every few seconds, up to 15 minutes) rather than failing on it, because the
+library's own sweep keeps the sidecar busy for hours at a time.
+
 ## Owner decisions
 
 | # | Question | Answer |

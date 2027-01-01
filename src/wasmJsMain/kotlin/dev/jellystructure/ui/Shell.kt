@@ -507,7 +507,7 @@ private fun connectDockSocket() {
                 // DEB-1500 (FR-2, FR-6) — the count in the sidebar, and the open Support tab or log, follow the push.
                 is JobEvent.SupportTicketChanged -> SupportLive.event(event)
                 // DEB-2051 (FR-9) — a conversion job's progress is the push Activity ▸ Jobs uses; the media page asks the server again.
-                is JobEvent.MediaJobUpdate -> ContainerConversionUi.onJob(event.job)
+                is JobEvent.MediaJobUpdate -> { ContainerConversionUi.onJob(event.job); AvShiftLive.onJob(event.job) }   // DEB-11781 — the A/V sync banner follows a shift's steps
                 // DEB-2498 (FR-285-18) — a Dashboard build landed: the sidebar count, and the list if the Dashboard is open, follow the push.
                 is JobEvent.DashboardUpdated -> MainScope().launch { refreshDashboardFromServer() }
                 // DEB-5909 (DEB-5905, FR-9, FR-10) — the menu count is the event's, and an open Samsung TV requests page reads the list again.

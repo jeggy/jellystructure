@@ -3532,6 +3532,14 @@ object TitleChecksLive {
     fun event(id: String) { if (id == itemId) reload?.invoke() }
 }
 
+/** DEB-11781 (DEB-11779, FR-2) — the open title page's A/V sync banner re-reads when an `av_shift` job of this title moves (queued, a step, finished). The push carries the job; the page asks again and derives nothing. */
+object AvShiftLive {
+    private var itemId: String? = null
+    private var reload: (() -> Unit)? = null
+    fun watch(id: String, onChange: () -> Unit) { itemId = id; reload = onChange }
+    fun onJob(job: dev.jellystructure.jobs.MediaJobSnapshot) { if (job.type == "av_shift" && job.mediaId == itemId) reload?.invoke() }
+}
+
 /** The feature ids a Checks row's ↻ and a Refresh ▾ item share (FR-10): the server's route takes them as they are. */
 private val FEATURE_ACTIONS = setOf("find", "metadata", "segments", "health", "subtitles", "direct_play")
 
@@ -3850,6 +3858,7 @@ private suspend fun loadTimeline(item: MediaItem) {
  */
 private suspend fun loadAvSync(item: MediaItem) {
     val banner = document.getElementById("avsync-banner") as? HTMLElement ?: return
+    AvShiftLive.watch(item.id) { kotlinx.coroutines.MainScope().launch { loadAvSync(item) } }
     val status = MediaApi.avSyncStatus(item.id) ?: run { AvSyncMarks.byFile = emptyMap(); banner.style.display = "none"; return }
     val flagged = status.files.filter { it.state == "offset" || it.state == "drift" }
     // FR-317-10/-15 — the measured audio track's row gets a mark (*160 ms early*), like 255's short-track
@@ -3907,6 +3916,16 @@ private suspend fun loadAvSync(item: MediaItem) {
         val fix = f.command?.let { permCopyBlock(it, null) }
             ?: f.noCommandReason?.let { """<div class="tiny muted" style="margin-top:6px;line-height:1.5;">${it.esc()}</div>""" }
             ?: ""
+        // DEB-11781 (FR-2) — the one-click button, or the sentence that says why there is none, or the job's step. Every word is the server's.
+        val shift = f.shift
+        val shiftHtml = when (shift?.state) {
+            "available" -> """<div style="margin-top:8px;"><button class="btn sm warn av-shift" data-path="${f.path.esc()}">${(shift.label ?: "Shift audio").esc()}</button></div>"""
+            "seeded", "refused" -> """<div style="margin-top:8px;"><span title="${(shift.sentence ?: "").esc()}"><button class="btn sm" disabled style="pointer-events:none;">${(shift.label ?: "Shift audio").esc()}</button></span>
+                 <div class="tiny muted" style="margin-top:4px;line-height:1.5;">${(shift.sentence ?: "").esc()}</div></div>"""
+            "queued", "running" -> """<div class="tiny" style="margin-top:8px;"><b>${(shift.label ?: "Shift audio").esc()}</b> · ${(shift.step ?: shift.state).esc()}…</div>"""
+            "off" -> """<div class="tiny muted" style="margin-top:8px;line-height:1.5;">${(shift.sentence ?: "").esc()}</div>"""
+            else -> ""
+        }
         return """<div style="margin-top:8px;padding:8px 10px;border-left:3px solid var(--warn);background:var(--warn-soft);border-radius:4px;">
              <b style="font-size:.84rem;">${(f.what ?: "").esc()}</b>
              <div class="tiny" style="margin-top:3px;line-height:1.6;">
@@ -3914,6 +3933,7 @@ private suspend fun loadAvSync(item: MediaItem) {
                <span class="muted">Who is affected:</span> ${(f.who ?: "").esc()}<br>
                <span class="muted">Suggested fix:</span> ${(f.suggestion ?: "").esc()}
              </div>
+             $shiftHtml
              $fix
              ${if (f.windows.isEmpty()) "" else """<details style="margin-top:6px;"><summary class="tiny" style="cursor:pointer;">The measurements this is based on</summary>$evidence</details>"""}
            </div>"""
@@ -3925,6 +3945,11 @@ private suspend fun loadAvSync(item: MediaItem) {
         if (offsets > 0) add(if (isTvShow) "$offsets episode${if (offsets != 1) "s" else ""} ha${if (offsets != 1) "ve" else "s"} sound out of step with the picture" else "The sound is out of step with the picture")
         if (drifts > 0) add(if (isTvShow) "$drifts episode${if (drifts != 1) "s" else ""} drift${if (drifts == 1) "s" else ""} out of step" else "The sound drifts away from the picture")
     }.joinToString(" · ")
+    // DEB-11781 (FR-2) — *Shift all (N)* in the header when two or more files can be shifted, with the by-reason line under it.
+    val shiftAllHtml = status.shiftAll?.let { all ->
+        """<div style="margin-top:8px;"><button id="av-shift-all" class="btn sm warn">${all.label.esc()}</button>
+             ${all.skipped?.let { """<div class="tiny muted" style="margin-top:4px;">${it.esc()}</div>""" } ?: ""}</div>"""
+    } ?: ""
     val body = if (isTvShow) {
         flagged.groupBy { it.season }.entries.sortedBy { it.key ?: -1 }.joinToString("") { (season, files) ->
             """<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:.8rem;"><b>${season?.let { "S${it.toString().padStart(2, '0')}" } ?: "Specials"}: ${files.size} episode${if (files.size != 1) "s" else ""}</b></summary>
@@ -3938,10 +3963,32 @@ private suspend fun loadAvSync(item: MediaItem) {
       <div style="flex:1;min-width:200px;">
         <b style="font-size:.9rem;">${headline.esc()}.</b>
         <div class="tiny muted" style="margin-top:4px;">Measured by following the lips against the speech, in frames of 40 ms, and read against what the rest of the library reads. After a fix the file changes, it is measured again, and this clears itself.</div>
+        $shiftAllHtml
         $body
       </div>
     </div>"""
     banner.style.display = "block"
+
+    // DEB-11781 (FR-2) — one click queues the file (or the title); the banner then follows the job's pushes. No confirm: the original is only replaced once the copy is proven.
+    fun press(paths: List<String>, all: Boolean) {
+        kotlinx.coroutines.MainScope().launch {
+            val answer = MediaApi.avSyncShift(item.id, paths, all)
+            when {
+                answer == null -> showDetailMsg("Couldn't queue the shift — no answer from the server.", false)
+                answer.queued.isEmpty() -> showDetailMsg(answer.refused.joinToString(" ") { it.sentence.esc() }.ifBlank { "Nothing was queued." }, false)
+                else -> showDetailMsg("Shifting ${answer.queued.size} file${if (answer.queued.size != 1) "s" else ""} — one at a time, progress on each file below.", true)
+            }
+            loadAvSync(item)
+        }
+    }
+    val singles = banner.querySelectorAll(".av-shift")
+    for (i in 0 until singles.length) {
+        val btn = singles.item(i) as? HTMLElement ?: continue
+        btn.addEventListener("click") { btn.setAttribute("disabled", "true"); press(listOf(btn.getAttribute("data-path") ?: return@addEventListener), false) }
+    }
+    (document.getElementById("av-shift-all") as? HTMLElement)?.let { btn ->
+        btn.addEventListener("click") { btn.setAttribute("disabled", "true"); press(emptyList(), true) }
+    }
 }
 
 /** Phase 115 (FR E) — after a sync-triggering action, Jellyfin's refresh is async: poll the drift state

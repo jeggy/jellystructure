@@ -1200,7 +1200,37 @@ object MediaApi {
         val shifted: List<String> = emptyList(),
         val left: List<String> = emptyList(),
         val windows: List<AvSyncWindow> = emptyList(),
+        /** DEB-11781 (FR-1) — the server's own state, button label and sentence for shifting this file. */
+        val shift: AvShift? = null,
     )
+
+    /** DEB-11781 (FR-1) — `state` is available · queued · running · seeded · off · unsupported · refused · none; the words are the server's. */
+    @Serializable
+    data class AvShift(val state: String = "none", val label: String? = null, val sentence: String? = null, val step: String? = null)
+
+    /** DEB-11781 (FR-2) — the header's *Shift all (N)* and the line under it that counts what it leaves out. */
+    @Serializable
+    data class AvShiftAll(val count: Int = 0, val label: String = "", val skipped: String? = null)
+
+    @Serializable
+    data class AvShiftRequest(val paths: List<String> = emptyList(), val all: Boolean = false)
+
+    @Serializable
+    data class AvShiftQueued(val path: String, @SerialName("job_id") val jobId: String = "")
+
+    @Serializable
+    data class AvShiftRefused(val path: String, val sentence: String = "")
+
+    @Serializable
+    data class AvShiftAnswer(val queued: List<AvShiftQueued> = emptyList(), val refused: List<AvShiftRefused> = emptyList())
+
+    /** DEB-11781 (FR-2) — queues the shift of [paths] (or of the whole title). A 409 carries the sentences for why nothing was queued. */
+    suspend fun avSyncShift(id: String, paths: List<String>, all: Boolean = false): AvShiftAnswer? = runCatching {
+        httpClient.post("/api/media/$id/health/avsync/shift") {
+            contentType(ContentType.Application.Json)
+            setBody(AvShiftRequest(paths, all))
+        }.body<AvShiftAnswer>()
+    }.getOrNull()
 
     @Serializable
     data class AvSyncStatus(
@@ -1211,6 +1241,7 @@ object MediaApi {
         val unknown: Int = 0,
         @SerialName("zero_frames") val zeroFrames: Int = 0,
         val files: List<AvSyncFile> = emptyList(),
+        @SerialName("shift_all") val shiftAll: AvShiftAll? = null,
     )
 
     suspend fun avSyncStatus(id: String): AvSyncStatus? = runCatching {

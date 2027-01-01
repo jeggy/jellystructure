@@ -895,7 +895,20 @@ fun Route.trackRoutes(
         val mediaId = call.parameters["mediaId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
         val item = store.resolve(mediaId) ?: return@get call.respond(HttpStatusCode.NotFound)
         val service = dev.jellystructure.media.AvSyncFlags.service ?: return@get call.respond(HttpStatusCode.ServiceUnavailable)
-        call.respond(service.statusFor(item))
+        // DEB-11781 (FR-1) — each file's `shift`, decided here from the stored reading, the seeding guard and the queue.
+        call.respond(dev.jellystructure.media.AvShiftFlags.page?.status(item) ?: service.statusFor(item))
+    }
+
+    // DEB-11781 (DEB-11779, FR-2) — Shift audio: `{paths}` (one file) or `{all: true}` (the title). FR-1 is checked again per path;
+    // what is queued is answered with the job, each refusal with its sentence, and a request that queues nothing is a 409.
+    post("/media/{mediaId}/health/avsync/shift") {
+        val mediaId = call.parameters["mediaId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+        val item = store.resolve(mediaId) ?: return@post call.respond(HttpStatusCode.NotFound)
+        val page = dev.jellystructure.media.AvShiftFlags.page ?: return@post call.respond(HttpStatusCode.ServiceUnavailable)
+        val req = runCatching { call.receive<dev.jellystructure.media.AvShiftRequest>() }.getOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest)
+        if (!req.all && req.paths.isEmpty()) return@post call.respond(HttpStatusCode.BadRequest)
+        val answer = page.request(item, req)
+        call.respond(if (answer.queued.isEmpty()) HttpStatusCode.Conflict else HttpStatusCode.OK, answer)
     }
 
     // Phase 254 (FR-254-6) — an operator's "Check now", per file since Phase 261 (FR-261-1): each check takes

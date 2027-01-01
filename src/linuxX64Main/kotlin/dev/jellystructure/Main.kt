@@ -659,6 +659,22 @@ fun main(): Unit = runBlocking {
     )
     dev.jellystructure.filefix.FileFixService.current = fileFix
     mediaJobQueue.fileFixer = { path, kind, cancelled, progress -> fileFix.runJob(path, kind, cancelled, progress) }
+    // DEB-11781 (DEB-11779) — Shift audio: the one-click `av_shift` job on the media lane, and the page's states and request.
+    val avShift = dev.jellystructure.media.AvShiftService(
+        ports = dev.jellystructure.media.AvSyncShiftPorts(avSync), resolve = { mediaStore.resolve(it) }, history = mediaHistory,
+        seeding = { path -> seedingGuard.check(path, configStore.current, inPlace = true, countRefusal = false) },
+        afterWrite = { item, nudgeArr ->
+            val cfg = configStore.current
+            if (!item.jellyfinId.isNullOrBlank() && cfg.apiKeys.jellyfinUrl.isNotBlank())
+                jellyfinClient.refreshItem(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, item.jellyfinId, full = true)
+            if (nudgeArr) arrRescan.nudge(item)
+        },
+        queueChecks = { item, path -> mediaJobQueue.queueChecksAfterWrite(item, path) },
+    )
+    mediaJobQueue.avShifter = { mediaId, job, stop, step -> avShift.run(mediaId, job, stop, step) }
+    dev.jellystructure.media.AvShiftFlags.page = dev.jellystructure.media.AvShiftPage(
+        avSync, mediaJobQueue, seeding = { path -> seedingGuard.check(path, configStore.current, inPlace = true, countRefusal = false) },
+    )
     // DEB-2051 — the AVI→MKV conversion a failed language edit leads to; films only, started only by a press.
     mediaJobQueue.containerConverter = dev.jellystructure.media.ContainerConverter(dev.jellystructure.media.ContainerConvertPorts(configStore, seedingGuard, looseFilms))
     runCatching { db.fileFixQueries.resetRunning() }   // a restart mid-job: the row goes back to pending, the work file is swept

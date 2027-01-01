@@ -423,6 +423,11 @@ data class AvSyncFix(
     val shifted: List<String> = emptyList(),
     val left: List<String> = emptyList(),
     val noCommandReason: String? = null,
+    /** DEB-11781 (FR-3) — what [command] was built from, so the one-click job is built from the same inputs by the same
+     *  function ([AvSyncAdvice.writeCommand]) and cannot disagree with the text the page shows. */
+    val delayMs: Long = 0L,
+    val allAudio: List<AvSyncTrack> = emptyList(),
+    val shiftedSpecifiers: Set<String> = emptySet(),
 )
 
 /**
@@ -510,10 +515,13 @@ object AvSyncAdvice {
             if (leftWords.isNotEmpty()) append(leftWords.joinToString("; ").replaceFirstChar { it.uppercase() }).append(". ")
             append("The new file is written in the hidden ${WorkFiles.DIR} folder beside this one and renamed over it, so a torrent copy keeps seeding and Radarr/Sonarr never see a half-written file.")
         }
-        val command = command(path, delayMs, listOf(measured) + others, shifted.map { it.specifier }.toSet())
+        val all = listOf(measured) + others
+        val shiftedSpecs = shifted.map { it.specifier }.toSet()
+        val command = command(path, delayMs, all, shiftedSpecs)
         return AvSyncFix(
             what, experience, who, suggestion, command, shifted.map { it.label }, left.map { it.label },
             noCommandReason = if (command == null) noCommandReason(path, delayMs) else null,
+            delayMs = delayMs, allAudio = all, shiftedSpecifiers = shiftedSpecs,
         )
     }
 
@@ -544,8 +552,21 @@ object AvSyncAdvice {
 
     /** FR-317-11 — the command, or null for a container neither mkvmerge nor a stream-copy mp4 remux fits.
      *  [allAudio] is every audio stream of the file (the mp4 remux has to re-map all of them, in order);
-     *  [shiftedSpecs] the ones that move. */
+     *  [shiftedSpecs] the ones that move. The text is [writeCommand] followed by [swapTail]: DEB-11781's job runs the
+     *  first and does the second itself, after it has proved the copy. */
     fun command(path: String, delayMs: Long, allAudio: List<AvSyncTrack>, shiftedSpecs: Set<String>): String? {
+        val write = writeCommand(path, delayMs, allAudio, shiftedSpecs) ?: return null
+        return write + swapTail(path)
+    }
+
+    /** DEB-11781 (FR-4 step 1) — the step that writes the shifted copy, and nothing after it: the work folder, the tag
+     *  file for a matroska, the remux at background priority. The one builder of what a shift writes, read by the
+     *  copy-paste [command] and by the `av_shift` job alike.
+     *
+     *  [tagTotal] is the value the file's tag ends up holding: the shift itself for a file never shifted (the
+     *  default), the running total for one that is (FR-4 step 1). [retag] is true when the file already carries the tag:
+     *  mkvmerge's `--global-tags` adds to the source's tags and a reader sees the first, so the old ones go first. */
+    fun writeCommand(path: String, delayMs: Long, allAudio: List<AvSyncTrack>, shiftedSpecs: Set<String>, tagTotal: Long = delayMs, retag: Boolean = false): String? {
         if (delayMs == 0L) return null
         val work = WorkFiles.pathFor(path, WorkFiles.Kind.AV_SHIFT)
         val prepare = WorkFiles.prepareCommand(path)
@@ -560,9 +581,8 @@ object AvSyncAdvice {
                 if (ids.isEmpty() || ids.size != moved.size) return null
                 val tags = WorkFiles.pathFor(path, WorkFiles.Kind.AV_TAGS)
                 val syncs = ids.joinToString(" ") { "--sync $it:$delayMs" }
-                "$prepare && printf '<Tags><Tag><Simple><Name>$TAG</Name><String>$delayMs</String></Simple></Tag></Tags>' > ${q(tags)}" +
-                    " && nice -n 19 ionice -c3 mkvmerge -q -o ${q(work)} --global-tags ${q(tags)} $syncs ${q(path)}" +
-                    " && mv ${q(work)} ${q(path)} && rm ${q(tags)}"
+                "$prepare && printf '<Tags><Tag><Simple><Name>$TAG</Name><String>$tagTotal</String></Simple></Tag></Tags>' > ${q(tags)}" +
+                    " && nice -n 19 ionice -c3 mkvmerge -q -o ${q(work)} ${if (retag) "--no-global-tags " else ""}--global-tags ${q(tags)} $syncs ${q(path)}"
             }
             ext in MP4_EXTENSIONS -> {
                 // The shifted streams come from input 1 (the one `-itsoffset` moved), the rest from input 0, every
@@ -572,10 +592,17 @@ object AvSyncAdvice {
                 val seconds = secondsArg(delayMs)
                 "$prepare && nice -n 19 ionice -c3 ffmpeg -nostdin -v error -i ${q(path)} -itsoffset $seconds -i ${q(path)}" +
                     " -map 0:v $maps -map 0:s? -c copy -map_metadata 0 -movflags +faststart+use_metadata_tags" +
-                    " -metadata $TAG=$delayMs ${q(work)} && mv ${q(work)} ${q(path)}"
+                    " -metadata $TAG=$tagTotal ${q(work)}"
             }
             else -> null
         }
+    }
+
+    /** The hand route's last step: rename the work file over the original (and drop the tag file of a matroska). */
+    private fun swapTail(path: String): String {
+        val work = WorkFiles.pathFor(path, WorkFiles.Kind.AV_SHIFT)
+        val tail = " && mv ${q(work)} ${q(path)}"
+        return if (extensionOf(path) in MATROSKA_EXTENSIONS) "$tail && rm ${q(WorkFiles.pathFor(path, WorkFiles.Kind.AV_TAGS))}" else tail
     }
 
     /** `-itsoffset` takes seconds: `0.160`, `-0.160`. Built by hand so no locale can turn the point into a comma. */

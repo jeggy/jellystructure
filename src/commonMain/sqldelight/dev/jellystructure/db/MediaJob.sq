@@ -117,6 +117,12 @@ SELECT * FROM media_job WHERE id = :id;
 findByDedupeKeyActive:
 SELECT * FROM media_job WHERE dedupe_key = :dedupe_key AND state IN ('queued', 'running') LIMIT 1;
 
+-- DEB-11781 (FR-6) — a file's finished `av_shift` rows, newest first: the last one that carries the current size and mtime says
+-- whether its measurement refused it. A finished row keeps its dedupe key (the unique index only covers the active ones).
+recentByDedupeKey:
+SELECT * FROM media_job WHERE dedupe_key = :dedupe_key AND state IN ('done', 'failed')
+ORDER BY COALESCE(finished_at, created_at) DESC LIMIT :max_rows;
+
 -- Combined across both lanes, oldest first — the Jobs & workers queue panel renders one interleaved
 -- list with a per-row lane badge rather than two separate queue views (FR-164-6).
 listQueued:

@@ -234,6 +234,53 @@ class MediaJobQueue(
         }
     }
 
+    /**
+     * DEB-11781 (DEB-11779, FR-3) — the `av_shift` job body (AvShiftService.run), set once it is wired (Main.kt): the job's
+     * title id, what it was computed from, the cancel-or-playback flag and a callback that says the step it has reached.
+     */
+    var avShifter: (suspend (String, AvShiftJob, () -> Boolean, suspend (String) -> Unit) -> dev.jellystructure.filefix.FixOutcome)? = null
+
+    /** FR-3 — one file on the media lane, `avshift:<path>` the dedupe key, waits while a TV plays (and the household defers). */
+    suspend fun enqueueAvShift(mediaId: String, label: String, job: AvShiftJob): SegmentEnqueueResult =
+        enqueueDeduped(AV_SHIFT_JOB, mediaId, label, MediaJobParams(deferWhilePlaying = true, avShift = job), 1, avShiftKey(job.path), "media")
+
+    /** FR-1 — the file's queued or running shift, with the step line the server says for it. */
+    fun activeAvShift(path: String): AvShiftActive? {
+        val row = queries.findByDedupeKeyActive(avShiftKey(path)).executeAsOneOrNull() ?: return null
+        if (row.state == "running") return AvShiftActive(true, row.speed?.takeIf { it.isNotBlank() } ?: AvShiftText.STEP_WRITING)
+        return AvShiftActive(false, if (row.defer_while_playing != 0L && deferNow()) AvShiftText.STEP_WAITING_PLAYBACK else AvShiftText.STEP_WAITING_TURN)
+    }
+
+    /** FR-6 — the newest finished shift of [path] made for this size and mtime, if its own measurement refused it: its
+     *  finish time and the job's sentence. */
+    fun refusedAvShift(path: String, size: Long, mtime: Long): Pair<Long, String>? {
+        val row = queries.recentByDedupeKey(avShiftKey(path), 20L).executeAsList().firstOrNull { r ->
+            val job = runCatching { json.decodeFromString(MediaJobParams.serializer(), r.params) }.getOrNull()?.avShift
+            job != null && job.size == size && job.mtime == mtime
+        } ?: return null
+        return if (row.state == "failed" && AvShiftText.isMeasurementRefusal(row.error)) (row.finished_at ?: row.created_at) to row.error!! else null
+    }
+
+    /** FR-5 — a shifted file's other per-file checks, due now and queued now at their normal priority. */
+    fun queueChecksAfterWrite(item: MediaItem, path: String) {
+        val unit = FileCheckSchedule.units(item).firstOrNull { it.path == path } ?: return
+        for (type in listOf(FileCheckSchedule.VERIFY_JOB, FileCheckSchedule.LENGTHS_JOB))
+            enqueueFileCheck(type, unit, FileCheckSchedule.PRIORITY_NEW, defer = true)
+    }
+
+    private suspend fun runAvShift(row: Media_job, params: MediaJobParams): Outcome {
+        val shifter = avShifter ?: return Failure("Shifting audio is not set up on this server")
+        val job = params.avShift ?: return Failure("Missing shift")
+        val stop = { cancelRunning || yieldsToPlayback(row) }
+        return when (val r = shifter(row.media_id, job, stop) { step -> queries.updateProgress(0.0, step, 0, null, row.id); broadcastSnapshot(row.id) }) {
+            is dev.jellystructure.filefix.FixOutcome.Done -> { runCatching { trackReprobe?.pass(listOf(job.path)) }; Success }
+            is dev.jellystructure.filefix.FixOutcome.Skipped -> Success
+            is dev.jellystructure.filefix.FixOutcome.Stopped ->
+                if (cancelRunning) Cancelled(r.reason) else Requeue(inPlace = true, reason = r.reason)
+            is dev.jellystructure.filefix.FixOutcome.Failed -> Failure(r.reason)
+        }
+    }
+
     /** DEB-8897 (FR-1) — the one function that reads a changed file's tracks again; set once it is wired (Main.kt). A job that rewrote a file has it read at once. */
     var trackReprobe: TrackReprobe? = null
 
@@ -489,6 +536,8 @@ class MediaJobQueue(
         // FR-213-1 (DEB-1674) — a bulk reorder has no worker to hand it to, and the request that carried its
         // episodes and options is gone: run it again from the title page.
         if (row.type == BULK_REORDER_TYPE) return null
+        // DEB-11781 (FR-6) — a shift carries the reading it was computed from: the page offers it again when the file is measured again, and never by a retry of the old row.
+        if (row.type == AV_SHIFT_JOB) return null
         val params = runCatching { json.decodeFromString(MediaJobParams.serializer(), row.params) }.getOrNull() ?: return null
         if (row.type in FileCheckSchedule.JOB_TYPES) {
             val path = params.filePath ?: return null
@@ -963,6 +1012,7 @@ class MediaJobQueue(
             "convert_audio" -> runConvertAudio(row, params)
             "write_tags" -> runWriteTags(row)   // Phase 284
             FILE_FIX_JOB -> runFileFix(row, params)   // Phase 314
+            AV_SHIFT_JOB -> runAvShift(row, params)   // DEB-11781
             ContainerConversion.JOB_TYPE -> runContainerConvert(row, params)   // DEB-2051
             else -> Failure("Unknown job type '${row.type}'")
         }
@@ -1836,6 +1886,7 @@ class MediaJobQueue(
         val item = store.resolve(row.media_id) ?: return null
         if (row.type == ContainerConversion.JOB_TYPE) return ContainerConversion.workPathOf(item.path)   // DEB-2051
         val params = runCatching { json.decodeFromString(MediaJobParams.serializer(), row.params) }.getOrNull() ?: return null
+        if (row.type == AV_SHIFT_JOB) return params.avShift?.let { WorkFiles.pathFor(it.path, WorkFiles.Kind.AV_SHIFT) }   // DEB-11781
         val path = if (params.episodeFilename != null)
             item.episodes.firstOrNull { it.filename == params.episodeFilename }?.path
         else item.path
@@ -1913,6 +1964,10 @@ class MediaJobQueue(
         const val QUEUE_EMPTIED_TYPE = "queue_emptied"
         /** Phase 314 — a file every device can play directly: one file, one kind (FileFixService). */
         const val FILE_FIX_JOB = "file_fix"
+
+        /** DEB-11781 (FR-3) — Shift audio: one file's sound moved by its measured offset, on the media lane. */
+        const val AV_SHIFT_JOB = "av_shift"
+        fun avShiftKey(path: String) = "avshift:$path"
 
         /** DEB-11744 (FR-8.2) — the Intro & credits job types whose lines are filed under the run that queued them, and the part that reads them. */
         val SEGMENT_RUN_TYPES: Set<String> = setOf("segments_movie", "segments_season", "segments_episodes")
