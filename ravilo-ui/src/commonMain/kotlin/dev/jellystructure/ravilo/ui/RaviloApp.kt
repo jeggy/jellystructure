@@ -410,6 +410,8 @@ internal sealed class Dest {
         val logoUrl: String? = null, val logoInk: String? = null, val backdropUrl: String? = null,
         val related: List<MediaCard>? = null,
     ) : Dest()
+    /** DEB-11677 (DEB-11501 FR-8) — a concert's small page in music mode: its picture, Play and its extras. [video] is the artist row's card it opened from. */
+    data class MusicVideoPage(val video: dev.jellystructure.shared.tv.MusicVideoCard, val artistName: String, val displayName: String) : Dest()
     data class Settings(val displayName: String) : Dest()
     // R304 (FR-R304-1) — the phone's Profile PAGE: the fifth bottom-bar item, on the stack like the other
     // four, so Back, the pill and scroll-to-top all work the way they do everywhere else. A re-tap of the
@@ -496,6 +498,7 @@ internal sealed class Dest {
         is MusicQueue     -> "/music/queue"
         is AlbumDetail    -> "/music/album/$id"
         is ArtistDetail   -> "/music/artist/$id"
+        is MusicVideoPage -> "/music/video/${video.id}"   // DEB-11677 — routeToDest gives null for it: a reload opens Home, as for PostFilm
         is PlaylistDetail -> "/music/playlist/$id"
         is AudiobookDetail -> "/music/audiobook/$id"
         is AudiobookAuthor -> "/music/audiobook-author/$id"
@@ -1245,6 +1248,7 @@ fun RaviloApp(
             is Dest.Profile -> d.displayName; is Dest.AppLanguage -> d.displayName   // R304
             is Dest.MusicListen -> d.displayName; is Dest.MusicBrowse -> d.displayName; is Dest.MusicPlaying -> d.displayName   // R321
             is Dest.MusicQueue -> d.displayName; is Dest.AlbumDetail -> d.displayName; is Dest.ArtistDetail -> d.displayName
+            is Dest.MusicVideoPage -> d.displayName   // DEB-11677
             is Dest.PlaylistDetail -> d.displayName
             is Dest.AudiobookDetail -> d.displayName; is Dest.AudiobookAuthor -> d.displayName   // R323
             is Dest.SupportList -> d.displayName; is Dest.SupportThread -> d.displayName   // DEB-1501
@@ -1860,7 +1864,7 @@ fun RaviloApp(
         // FR-R322-6 — landscape Playing is full-screen, not a tab.
         // R326 (FR-R326-2) — in music mode the bar stays on an album, an artist, a playlist, a book and its author
         // (R321/R322's "one title's detail hides the bar" holds for video mode only — R278 stands there).
-        fun musicDetail(d: Dest) = d is Dest.AlbumDetail || d is Dest.ArtistDetail || d is Dest.PlaylistDetail || d is Dest.AudiobookDetail || d is Dest.AudiobookAuthor
+        fun musicDetail(d: Dest) = d is Dest.AlbumDetail || d is Dest.ArtistDetail || d is Dest.MusicVideoPage || d is Dest.PlaylistDetail || d is Dest.AudiobookDetail || d is Dest.AudiobookAuthor
         fun barShows(d: Dest) = (bottomBarShows(d) || (inMusic && musicDetail(d))) && !(d is Dest.MusicPlaying && !portrait)
 
         // R337 — on a computer the focus ring follows the keyboard: it shows once Tab, an arrow, Enter or Esc is pressed and goes
@@ -3867,8 +3871,22 @@ fun RaviloApp(
                     onOpenAlbum = { id -> push(Dest.AlbumDetail(id, dest.displayName)) },
                     // FR-R321-11 — a music video is a video: the film player (which stops the music, FR-R322-12).
                     onPlayVideo = { v -> push(Dest.Player(itemId = v.id, title = v.title, displayName = dest.displayName, seriesId = v.id, posterUrl = v.imageUrl)) },
+                    onOpenVideo = { v -> push(Dest.MusicVideoPage(v, artistName = (loader.state.value as? dev.jellystructure.ravilo.ui.music.Load.Ready)?.value?.artist?.name.orEmpty(), displayName = dest.displayName)) },   // DEB-11677 (FR-8)
                     onTrackMore = { trackSheet = dev.jellystructure.ravilo.ui.music.TrackSheetRequest(it) },
                     playAll = keptStore("martistplay:${dest.id}") { dev.jellystructure.ravilo.ui.music.PlayAll(apiClient) },
+                )
+            }
+            // DEB-11677 (DEB-11501 FR-8) — the small page of a concert with extras. Play is the row's own play (the film player, which stops the music,
+            // FR-R322-12); an extra plays as on a title's page (FR-10) and is never queued. Back is the artist page; the player's end returns here, on that extra's card.
+            is Dest.MusicVideoPage -> {
+                val v = dest.video
+                val loader = keptStore("mvpage:${v.id}") { dev.jellystructure.ravilo.ui.music.MusicLoader { apiClient.getMovie(v.id) } }
+                dev.jellystructure.ravilo.ui.music.MusicVideoPageScreen(
+                    loader = loader, video = v, artistName = dest.artistName,
+                    back = keptStore("mvpageback:${v.id}") { dev.jellystructure.ravilo.ui.music.MusicVideoPageReturn() },
+                    onBack = { pop() },
+                    onPlay = { push(Dest.Player(itemId = v.id, title = v.title, displayName = dest.displayName, seriesId = v.id, posterUrl = v.imageUrl)) },
+                    onPlayExtra = { d, extra -> playExtra(extra, v.id, v.title, v.imageUrl, dest.displayName) },
                 )
             }
             is Dest.AudiobookDetail -> dev.jellystructure.ravilo.ui.music.AudiobookDetailScreen(

@@ -502,6 +502,8 @@ fun MusicArtistScreen(
     onBack: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     onPlayVideo: (MusicVideoCard) -> Unit,
+    /** DEB-11677 (DEB-11501 FR-8) — a concert with extras opens its small page instead of playing; [onPlayVideo] stays for one with none. */
+    onOpenVideo: (MusicVideoCard) -> Unit = onPlayVideo,
     onTrackMore: (MusicTrackItem) -> Unit,
     playAll: PlayAll,
 ) {
@@ -623,7 +625,7 @@ fun MusicArtistScreen(
                         Column {
                             Box(Modifier.padding(horizontal = raviloHPad)) { MusicSectionHeader(str("music.videos")) }
                             ArrowRow(contentPadding = PaddingValues(horizontal = raviloHPad), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(d.videos, key = { it.id }) { v -> VideoTile(v) { onPlayVideo(v) } }
+                                items(d.videos, key = { it.id }) { v -> VideoTile(v) { if (v.extraCount > 0) onOpenVideo(v) else onPlayVideo(v) } }
                             }
                         }
                     }
@@ -662,5 +664,11 @@ private fun VideoTile(v: MusicVideoCard, onPlay: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text(v.title, color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(str("music.music_video"), v.year?.toString()).joinToString(" · "), color = colors.textSecondary, fontSize = 12.sp, fontFamily = Sora)
+        // DEB-11677 (DEB-11501 FR-8) — the line under the card says the page has more than the concert; the whole tile is the target, so a tap on it opens that page.
+        if (v.extraCount > 0) Row(Modifier.padding(top = 2.dp).testTag("video-extras-" + v.id), verticalAlignment = Alignment.CenterVertically) {
+            Text(str(if (v.extraCount == 1) "ed.n_extra" else "ed.n_extras", mapOf("n" to v.extraCount.toString())), color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            ChevronGlyph(GlyphDirection.RIGHT, colors.text, 13.dp)
+        }
     }
 }

@@ -694,7 +694,8 @@ class MusicTvService(
         val top = v.fold(v.songsBy(r.id)).sortedWith(compareByDescending<MusicTrack> { u.songPlays(v, it) }.thenBy { rank[it.id] ?: Int.MAX_VALUE }.thenBy { it.albumId }.thenBy { it.position ?: 0 }).take(200)
         val vids = MusicVideoLinks.forArtist(r, videos(device)).map { m ->
             val vid = m.jellyfinId ?: m.id
-            MusicVideoCard(vid, m.title, m.year, m.runtime?.let { it * 60_000L }, dev.jellystructure.tv.RaviloImageUrl.poster(vid))
+            MusicVideoCard(vid, m.title, m.year, m.runtime?.let { it * 60_000L }, dev.jellystructure.tv.RaviloImageUrl.poster(vid),
+                extraCount = m.extras.orEmpty().size)   // DEB-11677 (DEB-11501 FR-6) — `videos` is already the viewer's visible rows, so the count is what `MovieDetail.extras` lists
         }
         val bio = r.biographyEdited ?: lang?.let { r.biographies[it] } ?: r.biographies["en"] ?: r.biographies.values.firstOrNull()
         return MusicArtistDetail(

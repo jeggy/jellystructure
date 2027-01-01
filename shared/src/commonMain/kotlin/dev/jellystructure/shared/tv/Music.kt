@@ -227,6 +227,11 @@ data class MusicVideoCard(
     val year: Int? = null,
     @SerialName("duration_ms") val durationMs: Long? = null,
     @SerialName("image_url") val imageUrl: String? = null,
+    /**
+     * DEB-11677 (DEB-11501, a-title-shows-its-extras FR-6, FR-8) — how many extras the concert has, counted under the same gate as
+     * `MovieDetail.extras`: the row says *+ n extras ›* and opens the small page when it is above 0. 0 from an older backend, so the concert plays on tap.
+     */
+    @SerialName("extra_count") val extraCount: Int = 0,
 )
 
 @Serializable
