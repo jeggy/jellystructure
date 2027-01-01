@@ -218,8 +218,8 @@ internal fun SeriesTabsLoaded(
     val genreFR = remember { FocusRequester() }
     val openFR = if (playTarget != null) playFR else moreFR
     var lastButton by remember { mutableStateOf(openFR) }
-    val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
-    val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
+    val castFRs = remember(detail.card.id, detail.cast.map { it.id }) { detail.cast.associate { it.id to FocusRequester() } }
+    val relatedFRs = remember(detail.card.id, detail.related.map { it.id }) { detail.related.associate { it.id to FocusRequester() } }
     val extraFRs = remember(detail.card.id, detail.extras.map { it.id }) { detail.extras.associate { it.id to FocusRequester() } }
     val collections = remember(detail.collections) { shownCollections(detail.collections) }   // DEB-11815 (DEB-11800 FR-4)
     val collectionFRs = remember(detail.card.id, collections) { collectionRequesters(collections) }

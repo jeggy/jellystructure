@@ -131,10 +131,11 @@ internal fun TitleGrid(
         if (window == null) body()
         else {
             val clearPx = with(density) { TITLE_GRID_FOOT_CLEAR_DP.dp.toPx() }
-            val spec = remember(clearPx) {
+            val headClearPx = with(density) { TITLE_GRID_HEAD_CLEAR_DP.dp.toPx() }
+            val spec = remember(clearPx, headClearPx) {
                 object : BringIntoViewSpec {
                     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                        gridWindowScrollDistance(offset, size, containerSize, clearPx)
+                        gridWindowScrollDistance(offset, size, containerSize, clearPx, headClearPx)
                 }
             }
             CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
@@ -200,6 +201,12 @@ internal fun titleGridTileWidth(): Dp =
  */
 internal fun posterTitleGap(posterHeight: Dp): Dp = maxOf(8.dp, posterHeight * ((GROW_PICTURE - 1f) / 2f) + PICTURE_EDGE_WIDTH)
 
+/**
+ * DEB-12064 — stands in for a card or person the caller's requester map has no entry for (a reload of the same title brought a new one). The grid
+ * draws it without a requester rather than throwing on the main thread; the page re-keys its map on the ids, so the next composition has the real one.
+ */
+private val unattachedRequester = FocusRequester()
+
 /** FR-24 — *More Like This*: a poster with its title under it at 26 stage px, cut with an ellipsis. */
 @Composable
 internal fun RelatedGrid(
@@ -213,7 +220,7 @@ internal fun RelatedGrid(
     val tenFoot = titlePageIsTenFoot(LocalLayoutFamily.current, isWebPlatform)
     val fallbackSize = posterTileSize()
     TitleGrid(
-        count = related.size, requesters = related.map { requesters.getValue(it.id) }, tileWidth = titleGridTileWidth(), onUp = onUp, window = window,
+        count = related.size, requesters = related.map { requesters[it.id] ?: unattachedRequester }, tileWidth = titleGridTileWidth(), onUp = onUp, window = window,
         drawsFace = !tenFoot,
         cellTag = { TitleTabsTags.related(related[it].id) },
     ) { cell ->
@@ -243,7 +250,7 @@ internal fun CastGrid(
     // DEB-11543 (DEB-11329 FR-7) — on the TV a cast face is a picture: it grows 1.10 and draws its own 3 dp line, so the cell paints no white card under it.
     val tenFoot = titlePageIsTenFoot(LocalLayoutFamily.current, isWebPlatform)
     TitleGrid(
-        count = people.size, requesters = people.map { requesters.getValue(it.id) }, tileWidth = titleGridTileWidth(), onUp = onUp, window = window,
+        count = people.size, requesters = people.map { requesters[it.id] ?: unattachedRequester }, tileWidth = titleGridTileWidth(), onUp = onUp, window = window,
         drawsFace = !tenFoot,
         cellTag = { TitleTabsTags.cast(people[it].id) },
     ) { cell ->
