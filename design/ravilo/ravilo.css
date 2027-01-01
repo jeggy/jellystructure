@@ -1571,14 +1571,15 @@ body.fd-line #chrome { bottom: 122px; }
 
 /* ================================================================================================
    ONE FOCUS LOOK ON THE TV — promoted from the 2026-12-22 round (one face, no ring), its 2026-12-28
-   addendum (a secondary button has no edge at rest), and the 2026-12-29 colour-fill round's B-flat (the
-   owner's pick, FR-13). The rule is specs/ravilo/requirements/one-focus-look-on-the-tv-white-face-no-ring.md;
+   addendum (a secondary button has no edge at rest), the 2026-12-29 colour-fill round's B-flat (the
+   owner's pick, FR-13), and FR-15 (2027-01-01, the owner on DEB-12066: "The buttons should be white when
+   in focus"). The rule is specs/ravilo/requirements/one-focus-look-on-the-tv-white-face-no-ring.md;
    the rounds' REPORT.md files (kept under design/incoming/2026-12-22-tv-focus-one-look/ and
    design/incoming/2026-12-29-tv-focus-colour-fill/) have the per-kind tables and every number.
 
-   In focus a control's face fills with the theme's focus colour (var(--ring), focusRing) and its label,
-   a second line on it included, is dark (#0a0c13) at full strength; nothing is drawn round it and nothing
-   glows. Controls grow 1.05; rows, cells and fields not at all. No control rests in its theme's focusRing,
+   In focus a button's face is white (the theme's text, var(--ink)), and every other control's face fills
+   with the theme's focus colour (var(--ring), focusRing); either way its label, a second line on it
+   included, is dark (#0a0c13) at full strength; nothing is drawn round it and nothing glows. Controls grow 1.05; rows, cells and fields not at all. No control rests in its theme's focusRing,
    and selected is a ✓, a bar or the shipped radio on the dim accent as well as a fill. The destructive
    button never takes the theme colour: it rests on a red tint and fills #ff6b6b.
 
@@ -1588,7 +1589,7 @@ body.fd-line #chrome { bottom: 122px; }
    ring colour flush inside the picture's edge, no gap, no glow, no plate; the label stays as it rests.
    ================================================================================================ */
 /* a second line on the face is the face's ink at full strength: 72 % was 4.17 : 1 on aurora's fill */
-#stage { --face: var(--ring); --face-ink: #0a0c13; --face-soft: var(--face-ink);
+#stage { --face: var(--ring); --btn-face: var(--ink); --face-ink: #0a0c13; --face-soft: var(--face-ink);
   --accent-dim: #3c2c8a; --on-accent-dim: #fff; --rest-soft: rgba(243,244,251,.14); --plate-rest: #e8eaf0; }
 [data-skin="midnight"] #stage { --accent-dim: #0a3d38; --rest-soft: rgba(234,252,255,.14); }
 /* noir's label on the dim accent is white: the shipped dark ink is 3.20 : 1 on #7a5b1f, white 6.28 */
@@ -1618,20 +1619,25 @@ body.fd-line #chrome { bottom: 122px; }
 
 /* ---- FOCUS: the colour face ------------------------------------------------------------------------ */
 #stage .navitem.focused, #stage .search-ic.focused, #stage .profmenu .foc.focused, #stage .profmenu .pm-switch.focused,
-#stage .discseg .dseg.focused, #stage .dsearch.focused, #stage .rv-tr-close.focused, #stage .gchip2.focused,
-#stage .btn.focused, #stage .btn.primary.focused, #stage .btn.ghost.focused, #stage .btn.fetching.focused, #stage .btn.danger.focused,
+#stage .discseg .dseg.focused, #stage .dsearch.focused, #stage .gchip2.focused,
 #stage .spill.focused, #stage .rs-chip.focused, #stage .ep-done.focused, #stage .dtab.focused, #stage .dpill.focused, #stage .ep-tog.focused,
-#stage .gchip.focused, #stage .bhmore.focused, #stage .ppview-close.focused, #stage .facet.focused, #stage .fsort.focused,
+#stage .gchip.focused, #stage .facet.focused, #stage .fsort.focused,
 #stage .key.focused, #stage .srcchip.focused, #stage .upchip.focused, #stage .up-missjump.focused, #stage .up-day.focused,
 #stage .tl-chip.focused, #stage .tile.seeall.focused .art {
   background: var(--face); color: var(--face-ink); border-color: transparent; box-shadow: none; transform: scale(1.05); }
+/* a BUTTON is white in focus (FR-15): the theme's text as its face, the same dark label, the same 1.05 and motion.
+   Primary, secondary, neutral, the trailer's Close, the person page's More and its profile's Close. Surprise me and
+   the remote's play circle take the same face; the reference draws neither. */
+#stage .btn.focused, #stage .btn.primary.focused, #stage .btn.ghost.focused, #stage .btn.fetching.focused,
+#stage .rv-tr-close.focused, #stage .bhmore.focused, #stage .ppview-close.focused {
+  background: var(--btn-face); color: var(--face-ink); border-color: transparent; box-shadow: none; transform: scale(1.05); }
 /* rows, cells and fields fill a column or a grid: the face, and no growth (a settings row grown 5 % would move 32 dp) */
 #stage .dprow.focused, #stage .fpop .opt.focused, #stage .dgi.focused, #stage .rv-lang-opt.focused, #stage .tl-pick .tl-pick-row.focused,
 #stage .signin-field .inp.focused, #stage .hero-syn.dsyn.focused {
   background: var(--face); color: var(--face-ink); border-color: transparent; box-shadow: none; transform: none; }
 /* the hero's buttons stand on a picture: the face carries the one shadow a face gets. The hero itself draws nothing (R374). */
 #stage .hero-body .btn.focused, #stage .dhero-body .btn.focused, #stage .ddt-hero .btn.focused { box-shadow: 0 24px 48px -12px rgba(0,0,0,.6); }
-/* the destructive button fills solid #ff6b6b, never the theme colour: 5.00–5.22 : 1 from its tint, label 7.04 */
+/* the destructive button fills solid #ff6b6b, never white or the theme colour: 5.00–5.22 : 1 from its tint, label 7.04 */
 #stage .btn.danger.focused { background: #ff6b6b; color: var(--face-ink); }
 #stage .btn.danger.focused .ic { color: var(--face-ink); }
 /* a focused field's placeholder and caret take the face's ink at full strength (60 % is 3.18–3.26 : 1 on the fill) */

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TV reference — a focused button is white, a focused chip keeps the theme colour (FR-15)</title>
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<style>
+  /* the canvas: light grey, dark ink; each frame is a 1280-wide slice of the TV stage in one theme */
+  html, body { height: auto; overflow: visible; background: #d9dbe0; }
+  body { padding: 24px; font-family: 'Sora', sans-serif; }
+  .frame { width: 1280px; margin: 0 0 24px; }
+  .frame > h3 { margin: 0 0 8px; color: #12141b; font: 600 15px 'Sora', sans-serif; }
+  .frame > h3 span { color: #262a35; font-weight: 400; }
+  .frame #stage { position: relative; top: auto; left: auto; width: 1280px; height: auto; transform: none; background: var(--bg); color: var(--ink); border-radius: 10px; overflow: hidden; }
+  .frame .dhero { height: 560px; }
+  .frame .dialogrow { display: flex; gap: 16px; padding: 28px 64px 34px; }
+</style>
+</head>
+<body>
+<script>
+  /* Stand-ins only: an invented film on a painted backdrop, no library title, no picture. Each theme gets
+     three frames — the primary focused, a secondary focused, the destructive pair — and every hero frame
+     also marks a genre chip focused, so a white button and a theme-colour chip sit on one picture. (Only one
+     thing has focus on a real TV; two are marked here so the two faces can be compared side by side.) */
+  const SKINS = ['aurora', 'noir'];
+  const BG = 'linear-gradient(120deg,#2a3550 0%,#5b4a6e 38%,#a36a4f 70%,#e0b27a 100%)';
+  const hero = focusBtn => `<div class="dhero"><div class="hero-bg"><div class="grad" style="position:absolute;inset:0;background:${BG}"></div><div class="hero-scrim"></div></div>
+    <div class="dhero-body">
+      <div class="hero-kicker"><span>A stand-in film</span><span class="n">2024</span></div>
+      <div class="dhero-title">A Stand-in Title</div>
+      <div class="hero-meta"><span class="tag">4K</span><span>2024</span><span>2 h 4 min</span></div>
+      <div class="dhero-genres focus-row"><span class="g-label">Genres</span><span class="g-row">
+        <span class="gchip2 foc lead">Drama<span class="g-arrow">›</span></span>
+        <span class="gchip2 foc focused">Mystery<span class="g-arrow">›</span></span>
+        <span class="gchip2 foc">Thriller<span class="g-arrow">›</span></span></span></div>
+      <div class="dactions focus-row">
+        <div class="btn primary foc${focusBtn === 'play' ? ' focused' : ''}"><span class="ic">▶</span> Resume · 38 min left</div>
+        <div class="btn ghost foc${focusBtn === 'mark' ? ' focused' : ''}"><span class="ic">○</span> Mark watched</div>
+        <div class="btn ghost foc${focusBtn === 'trailer' ? ' focused' : ''}"><span class="ic">▷</span> Trailer</div>
+        <div class="btn ghost foc${focusBtn === 'list' ? ' focused' : ''}"><span class="ic">＋</span> My List</div>
+      </div>
+    </div></div>`;
+  let html = '';
+  SKINS.forEach(sk => {
+    html += `<section class="frame" id="hero-play-${sk}" data-skin="${sk}"><h3>Title page · hero · ${sk} <span>— Resume focused (white), the Mystery chip focused (theme colour)</span></h3><div id="stage">${hero('play')}</div></section>`;
+    html += `<section class="frame" id="hero-list-${sk}" data-skin="${sk}"><h3>Title page · hero · ${sk} <span>— My List focused (white), the Mystery chip focused (theme colour)</span></h3><div id="stage">${hero('list')}</div></section>`;
+    html += `<section class="frame" id="danger-${sk}" data-skin="${sk}"><h3>Sign out dialog · ${sk} <span>— Cancel focused (white), then the destructive confirm focused (red, unchanged)</span></h3><div id="stage"><div class="dialogrow">` +
+      `<div class="btn ghost foc focused">Cancel</div><div class="btn danger foc">Sign out</div>` +
+      `<span style="width:64px"></span>` +
+      `<div class="btn ghost foc">Cancel</div><div class="btn danger foc focused">Sign out</div></div></div></section>`;
+  });
+  document.write(html);
+</script>
+</body>
+</html>

@@ -79,18 +79,22 @@ tracking. Do not introduce a fourth family, and do not swap a role.
   works in aurora is not done; noir in particular inverts the accent to amber.
 - **Focus is a class, not a pseudo-class.** Everything focusable gets `.focused`, driven by the app's
   own focus engine, because a D-pad has no hover and no `:focus-visible` to lean on. **There is one
-  focus look on the TV: the theme's focus colour fills the face (`var(--ring)`, `focusRing`) and its
-  label — a second line on it included — is dark (`#0a0c13`) at full strength; nothing is drawn round
-  it and nothing glows** (B-flat, the owner, 2026-12-28). The label switches colour in one step at the
+  focus look on the TV: the face fills and its label — a second line on it included — is dark
+  (`#0a0c13`) at full strength; nothing is drawn round it and nothing glows.** What fills it depends on
+  the kind. **A button is white** — the theme's `text` (`var(--ink)`): primary, secondary, neutral, the
+  trailer's *Close*, the person page's *More*, the update toast's and install card's buttons, *Surprise
+  me* and the remote's play circle (FR-15, the owner, 2027-01-01; in Daylight its dark `text`, label
+  the page white) — **and so is the Search page's field** (FR-14). **Everything else takes the theme's focus colour** (`var(--ring)`, `focusRing`; B-flat, the
+  owner, 2026-12-28): chips, pills, tabs, the Discover segment, the top bar's round Search, rows,
+  fields, the See-all tile, the logo plate, the synopsis and the player. The label switches colour in one step at the
   75 ms midpoint while the fill eases, so it never fades through the fill's lightness. A button has no
   edge at rest — a secondary rests on a soft fill, `text` at 14 % — so focus turns one fill into
   another and two strokes are never drawn. Controls grow 1.05, anything in a row of pictures 1.10,
   rows, cells and fields not at all; whatever rests on the gutter grows away from it. A picture has no
   face: it takes one 3 dp line in the theme's ring colour, flush inside its edge, no glow, its label as
   it rests (the owner, 2026-12-28). No control rests in its theme's focus colour, and selected is a ✓,
-  a bar or a radio on the dim accent as well as a fill. The destructive button never takes the theme
-  colour: it rests on red at 24 % and fills `#ff6b6b`. The Calm player keeps its own white face until
-  the owner answers its question. A third treatment needs a reason in the report. A computer and the
+  a bar or a radio on the dim accent as well as a fill. The destructive button is neither white nor
+  the theme colour: it rests on red at 24 % and fills `#ff6b6b`. A third treatment needs a reason in the report. A computer and the
   web keep their 2 dp keyboard ring (R337) until a round draws them.
 - **Hover is not available on a TV and not reliable on a phone.** Any affordance that only appears on
   hover must have a focus and a touch equivalent drawn.
