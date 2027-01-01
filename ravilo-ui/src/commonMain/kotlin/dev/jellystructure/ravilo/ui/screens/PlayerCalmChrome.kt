@@ -169,7 +169,7 @@ internal fun PlayerCalmChrome(
     var tight by remember { mutableStateOf(false) }
     val shown: PlFocus? = if (focusHidden || surface == CalmSurface.PHONE) null else focus
     val m = calmMetrics(surface)
-    val topScrim = remember { Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)) }
+    val topScrim = remember { calmTopShade() }
     // DEB-11753 (FR-24) — the shelf: deeper behind the row and the bar in the themes whose `focusRing` is a mid-tone, so a face in focus holds 3 : 1 over white video.
     val shelfTheme = LocalRaviloTheme.current
     val botScrim = remember(shelfTheme) { calmShelfBrush(shelfTheme) }
@@ -211,8 +211,8 @@ internal fun PlayerCalmChrome(
     }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { rootTopPx = it.positionInRoot().y }) {
-        Box(Modifier.fillMaxWidth().height(110.dp).align(Alignment.TopCenter).background(topScrim))
-        Box(Modifier.fillMaxWidth().height(300.dp).align(Alignment.BottomCenter).background(botScrim))
+        Box(Modifier.fillMaxWidth().height(CALM_TOP_SHADE_DP.dp).align(Alignment.TopCenter).background(topScrim))
+        Box(Modifier.fillMaxWidth().height(CALM_SHELF_DP.dp).align(Alignment.BottomCenter).background(botScrim))
         // FR-6 — a dark wash behind the words, in with the page; the picture itself does not move, scale or blur.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = pageT }.drawBehind { drawCalmWash() })
 
@@ -409,8 +409,13 @@ private fun CalmHideHint(modifier: Modifier) {
     }
 }
 
+/** The new player's top shade: 60 % black at the top edge, clear [CALM_TOP_SHADE_DP] below it. Drawn alone over white by ShadePixelsTest (DEB-11932, FR-3). */
+internal fun calmTopShade(): Brush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))
+
+internal const val CALM_TOP_SHADE_DP = 110
+
 /** FR-6 — the page's wash: dark behind the words at the top left and the clock at the top right, clear over the middle of the picture. */
-private fun DrawScope.drawCalmWash() {
+internal fun DrawScope.drawCalmWash() {
     val ink = Color(0xFF06080E)
     drawRect(Brush.radialGradient(0f to ink.copy(alpha = 0.80f), 0.5f to ink.copy(alpha = 0.66f), 1f to ink.copy(alpha = 0f), center = Offset(size.width, 0f), radius = size.width * 0.56f))
     drawRect(Brush.horizontalGradient(0f to ink.copy(alpha = 0.95f), 0.40f to ink.copy(alpha = 0.88f), 0.62f to ink.copy(alpha = 0.5f), 0.86f to ink.copy(alpha = 0f)))

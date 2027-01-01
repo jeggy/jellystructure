@@ -38,6 +38,7 @@ slow|No scrubbed real value is back in the tree (DEB-7082)|./scripts/check-deano
 |No device token in a socket URL|./scripts/check-events-query-token.sh
 |No hardcoded viewer-facing text in Ravilo|./scripts/check-ravilo-strings.sh
 |No new hard-coded white in Ravilo's shared UI|./scripts/check-theme-whites.sh
+|A gradient's stops reach Skia in ascending order, by construction (DEB-11932)|./scripts/check-gradient-stops.sh && ./scripts/check-gradient-stops.sh --selftest
 |Every character Ravilo draws is in a bundled font|./scripts/check-web-glyphs.sh
 |The Mac .dmg window is the drawn window, laid out before it is signed|./scripts/check-dmg-layout.sh
 |run-checks.sh reports every failure and only what is flagged slow is skipped (DEB-11599)|./scripts/test-run-checks.sh

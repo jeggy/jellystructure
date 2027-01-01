@@ -144,6 +144,15 @@ private const val SWIPE_PILL_LINGER_MS = 600L
 internal val HANDSET_TARGET: Dp = 46.dp
 
 /** DEB-5838 (FR-5) — the 3.0 s auto-hide runs for everyone but a viewer whose screen reader is on (a tap on the picture still hides it). */
+/** The handset player's top shade: 62 % black at the top edge, clear [HANDSET_TOP_SHADE_DP] below. Drawn alone over white by ShadePixelsTest (DEB-11932, FR-3). */
+internal fun handsetTopShade(): Brush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Transparent))
+
+/** The handset player's bottom shade: clear at its top, 72 % black at the foot, [HANDSET_BOTTOM_SHADE_DP] tall. */
+internal fun handsetBottomShade(): Brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))
+
+internal const val HANDSET_TOP_SHADE_DP = 140
+internal const val HANDSET_BOTTOM_SHADE_DP = 220
+
 internal fun handsetChromeMayHide(screenReaderOn: Boolean): Boolean = !screenReaderOn
 
 private const val SEEK_BACK_MS = 10_000L      // the same step as the Back 10 s button
@@ -220,12 +229,12 @@ internal fun HandsetPlayerChrome(
 ) {
     val portrait = LocalPortrait.current
     val bottomInsetPx = WindowInsets.safeDrawing.getBottom(LocalDensity.current)
-    val topScrim = remember { Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Transparent)) }
-    val botScrim = remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))) }
+    val topScrim = remember { handsetTopShade() }
+    val botScrim = remember { handsetBottomShade() }
 
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(140.dp).align(Alignment.TopCenter).background(topScrim))
-        Box(Modifier.fillMaxWidth().height(220.dp).align(Alignment.BottomCenter).background(botScrim))
+        Box(Modifier.fillMaxWidth().height(HANDSET_TOP_SHADE_DP.dp).align(Alignment.TopCenter).background(topScrim))
+        Box(Modifier.fillMaxWidth().height(HANDSET_BOTTOM_SHADE_DP.dp).align(Alignment.BottomCenter).background(botScrim))
 
         // FR-R244-13 — everything below is inset from the notch / punch-hole / gesture bar.
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {

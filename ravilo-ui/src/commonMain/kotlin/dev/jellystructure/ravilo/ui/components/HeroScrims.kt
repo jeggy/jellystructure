@@ -24,6 +24,7 @@ import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.theme.LocalCompact
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
+import dev.jellystructure.ravilo.ui.theme.orderedStops
 
 /**
  * R257 (FR-R257-4) — ONE definition of how a hero picture is darkened for the text on it, always in the
@@ -103,7 +104,7 @@ fun BoxScope.DetailHeroScrims(textBlock: HeroTextBlock? = null) {
                 .onGloballyPositioned { textBlock.floorTop = it.positionInRoot().y }
                 .drawBehind {
                     val stops = detailFloorStops(colors.background, textBlock.fraction(size.height))
-                    drawRect(Brush.verticalGradient(colorStops = stops.toTypedArray()))
+                    drawRect(Brush.verticalGradient(colorStops = orderedStops(stops)))
                 },
         )
     } else {

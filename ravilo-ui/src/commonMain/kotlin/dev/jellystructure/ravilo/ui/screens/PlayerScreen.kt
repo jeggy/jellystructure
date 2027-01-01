@@ -812,9 +812,7 @@ private fun BoxScope.PlayerStatusLayer(s: PlayerScreenState) = with(s) {
         label = "calmDim",
     )
     val dimShown = if (calm) dimAnimated else dimAlpha   // the shipped player's dim is drawn the frame it changes, as before
-    if (dimShown > 0f) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimShown)))
-    }
+    if (dimShown > 0f) PlayerDim(dimShown)
 
     // R244 (FR-R244-4/5/6) — the handset gesture surface, under the chrome so controls take their own taps first. A double-tap
     // seeks WITHOUT raising the chrome (it is not a request to see the controls); inert while locked, while a sheet is up, or
@@ -2247,6 +2245,21 @@ internal fun SkipIntroPill(colors: RaviloColors, countdown: Int, totalSecs: Int,
     }
 }
 
+/** The dim over the whole picture: a flat black at [alpha]. Drawn alone over white by ShadePixelsTest (DEB-11932, FR-3). */
+@Composable
+internal fun BoxScope.PlayerDim(alpha: Float) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = alpha)))
+}
+
+/** The episode rail's shade: clear at its top, 72 % black at 28 %, 97 % at the foot. Drawn alone over white by ShadePixelsTest (DEB-11932, FR-3). */
+internal fun episodeRailShade(): Brush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0f to Color.Transparent,
+        0.28f to Color.Black.copy(alpha = 0.72f),
+        1f to Color.Black.copy(alpha = 0.97f),
+    )
+)
+
 // ─── Episode rail panel ───────────────────────────────────────────────────────
 
 @Composable
@@ -2258,15 +2271,7 @@ internal fun EpisodeRail(
     /** DEB-10879 (FR-16) — the new player's rail: DEB-9945's card focus (a white plate under a lifted still, no ring), its first and last cards growing from their gutter edge, the length line in `textSecondary`. */
     calm: Boolean = false,
 ) {
-    val gradient = remember {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0f to Color.Transparent,
-                0.28f to Color.Black.copy(alpha = 0.72f),
-                1f to Color.Black.copy(alpha = 0.97f),
-            )
-        )
-    }
+    val gradient = remember { episodeRailShade() }
     val listState = rememberLazyListState()
     LaunchedEffect(focusedEpIdx) {
         listState.animateScrollToItem(focusedEpIdx.coerceAtLeast(0))

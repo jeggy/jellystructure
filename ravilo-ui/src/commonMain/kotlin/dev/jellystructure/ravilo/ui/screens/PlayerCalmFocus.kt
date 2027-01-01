@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.luminance
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.ThemeId
+import dev.jellystructure.ravilo.ui.theme.orderedStops
 import kotlinx.coroutines.delay
 
 /**
@@ -79,7 +80,7 @@ internal fun calmShelfAlphaAt(theme: ThemeId, h: Float): Float {
  * ascend as they are; reversing them (DEB-11753) made every stop land at 1.0 and drew a flat 82 % slab (DEB-11934).
  */
 internal fun calmShelfBrush(theme: ThemeId): Brush =
-    Brush.verticalGradient(colorStops = calmShelfStops(theme).map { (h, a) -> (CALM_SHELF_DP - h) / CALM_SHELF_DP to Color.Black.copy(alpha = a) }.toTypedArray())
+    Brush.verticalGradient(colorStops = orderedStops(calmShelfStops(theme).map { (h, a) -> (CALM_SHELF_DP - h) / CALM_SHELF_DP to Color.Black.copy(alpha = a) }))
 
 /**
  * FR-24 — Skip Intro's tight shade strength. Today's 0.64 holds in midnight and noir; aurora and graphite's mid-tone face needs 1.00 and 1.02 to stand 3 : 1 off
