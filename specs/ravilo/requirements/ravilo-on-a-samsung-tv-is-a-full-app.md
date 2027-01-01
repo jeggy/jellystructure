@@ -2955,3 +2955,16 @@ They are not copied again from the new player.
 FR-28's *Focus is the app's focus ring (`--ring`, as on Home's tiles)* becomes ***Focus is the app's focus look***: the
 white face with a dark label, as on Android TV ([`one-focus-look-on-the-tv-white-face-no-ring.md`](one-focus-look-on-the-tv-white-face-no-ring.md), FR-1 and FR-11). Everything else in FR-28, and the later
 amendments that name the shell's ring, follow that spec's FR-11.
+
+## Amendment 2027-01-01 (DEB-11787) — a tap jumps, a hold glides
+
+Owner, DEB-11787 (decisions `c1c57140`, `e4d9a19c`). FR-29 and the 2026-12-17 media-key amendment change as [`fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md`](fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md)
+FR-3 says:
+
+- **On the seek bar,** ← / → take −10 s / +30 s and land by themselves 0.8 s after the last press. The
+  `min(10 s, max(5 s, 1.2 %))` step and the wait for OK or ↓ end.
+- **A held key glides** (20×, 60×, 180×) and never steps per repeat.
+- **◀◀/▶▶ land after 0.8 s,** not 1.5 s.
+- **With the controls hidden,** ← / → show them and seek, with focus on the seek bar.
+- **The row's −10s / +30s** add up and land once.
+- ↑, ↓, OK and Back keep FR-29's rules.

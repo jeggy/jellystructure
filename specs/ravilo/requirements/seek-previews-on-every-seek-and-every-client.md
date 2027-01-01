@@ -230,3 +230,15 @@ video player (`a-calmer-video-player-behind-an-experimental-setting.md`, FR-17).
   +30 s, not by `scrubStep()`. The rest of FR-1 holds. In v1.88 the `scrubStep()` step holds only for the old player
   behind the *Old video player* switch (FR-18 there). From v1.89, which removes the old player (FR-19), it governs
   nothing.
+
+## Amendment 2027-01-01 (DEB-11787) — a tap jumps, a hold glides
+
+Owner, DEB-11787, decision `c1c57140` (*Tap jumps, hold glides*). FR-1 changes in two places, taken over by [`fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md`](fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md)
+(FR-1, FR-2, FR-3):
+
+- *"A held key repeats at the platform's key repeat, one step per repeat"* ends. A press is one step at once, and a press
+  still down after 400 ms glides at 20×, then 60× from 2 s, then 180× from 4 s. Key repeats are never steps.
+- *"1.5 s after the last ◀◀/▶▶"* becomes **0.8 s** after the last tap or after a glide's release. The same holds for the
+  2026-12-27 amendment's Left and Right on the bar, for FR-2's Mac and Linux arrows, and for FR-3's Samsung keys.
+
+The rest of FR-1 holds: the picture, OK or Play lands, Back cancels, no pause, and `commitScrub` is the one landing.

@@ -906,3 +906,16 @@ Replaces FR-4's first bullet. FR-4's other lines and FR-12 stand.
     like a letterbox bar on normal video. The owner chose the film over that one pair. So **in aurora and graphite, over plain white video, the focused face
     against a resting control of the row is an accepted exception to FR-4's 3 : 1** (2.14–2.46 : 1). The face against the page, the label, and every other
     floor in FR-4 and FR-12 still hold. The face is the row's only coloured control, and it grows 5 %.
+
+## Amendment 2027-01-01 (DEB-11787) — a tap jumps, a hold glides
+
+Owner, DEB-11787, decisions `c1c57140` and `e4d9a19c`. [`fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md`](fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md) takes over:
+
+- **FR-3's bar:** Left and Right still take −10 s and +30 s with the picture, but the seek lands **0.8 s** after the last
+  press, not 1.5 s. A held key glides (20×, then 60×, then 180×) instead of repeating a step (its FR-1 and FR-2).
+- **FR-3's unchanged hidden-controls rules:** with the controls hidden, ← / → now seek, as ◀◀ / ▶▶ do, and the controls
+  come up with focus on the bar. Up and Down keep R350's rule (its FR-2).
+- **FR-10's keyboard:** the arrows still seek 10 / 30 s, with the same landing and glide. On Ravilo Web, ← / → with the
+  controls hidden seek too.
+- **FR-9's phone:** −10 / +30 and the double-taps add up and land once, and a sideways swipe on the video scrubs
+  (its FR-4).

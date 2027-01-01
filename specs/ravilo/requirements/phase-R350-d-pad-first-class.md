@@ -561,3 +561,11 @@ The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-
   with focus on the control that started it. The DEB-5839 amendment's cast and related returns open *Cast & Crew* and
   *More Like This*.
 - **FR-R350-10** holds: a card still reads *S01E01 · {title}*. The design round drew *1 · {title}*, and this FR wins.
+
+## Amendment 2027-01-01 (DEB-11787) — in the video player, Left and Right seek when the controls are hidden
+
+Owner, DEB-11787, decision `e4d9a19c` (*Yes, ← / → seek*). Google TV remotes have no ◀◀/▶▶, and FR-R350-7 made their
+first seek cost an Up to the bar. In the **video player** on Android TV, Ravilo Web and the Samsung app, **Left and
+Right that find the controls hidden** show them **and** seek, as ◀◀ / ▶▶ do, with focus on the bar ([`fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md`](fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md) FR-2,
+FR-3). **Up, Down and OK keep FR-R350-7 and R178.** The Next-up card, *Still watching?*, the episode rail, the track
+panel and the paused page keep their keys. Live TV and every page outside the player are unchanged.

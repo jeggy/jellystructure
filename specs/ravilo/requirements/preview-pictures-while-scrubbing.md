@@ -222,3 +222,10 @@ takes over these items from the Scope's **Clients out** and from **What this doe
 - **films**, which wait on the estate's extraction (FR-8, with an admin warning).
 
 **Hover** stays out. Everything this spec built is reused unchanged.
+
+## Amendment 2027-01-01 (DEB-11787) — the picture keeps up with a glide
+
+FR-4 item 3 (*"within 3 tiles of a sheet edge, fetch the neighbour"*) becomes: fetch the neighbour in the direction of
+travel when the target is within **max(3 tiles, the distance 3 s of the current glide covers)** of the edge. Still one
+sheet in flight. The two sheets held are the current one and the one ahead. During a glide, a sheet that is not yet
+decoded keeps the last picture under the spinner rather than blanking. This is [`fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md`](fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md) FR-5. Items 1, 2, 4 and 5 stand.

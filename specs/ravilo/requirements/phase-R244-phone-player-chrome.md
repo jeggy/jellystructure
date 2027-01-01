@@ -380,3 +380,14 @@ player (FR-R244-15), which is not that player.
   failure sheet are unchanged.
 - **FR-R244-3** (auto-hide) and **FR-R244-8** (lock) hold in the new player: the auto-hide times and the lock are kept
   (Scope there). Lock is reached from ⋯ (FR-9), and paused, FR-6 adds the card at once and the page after 5 s.
+
+## Amendment 2027-01-01 (DEB-11787) — double-taps land once, and a sideways swipe scrubs
+
+Owner, DEB-11787, decision `7f87d7f0`. [`fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md`](fast-forward-and-rewind-a-tap-jumps-a-hold-glides.md) FR-4 takes over on both phone chromes:
+
+- **FR-R244-4:** a run of double-taps no longer seeks at each one. It moves one pending target and lands once, 0.8 s
+  after the last tap. The ripple carries the running total until then, and the video keeps playing. The −10 and +30
+  buttons do the same.
+- **New beside FR-R244-5:** a sideways swipe anywhere on the video scrubs, 3 minutes for the width of the video, with
+  the picture, and lands on lift. A drag is a sideways swipe or a vertical one (brightness, volume) for its whole
+  length, never both.
