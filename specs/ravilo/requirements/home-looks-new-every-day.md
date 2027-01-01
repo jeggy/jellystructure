@@ -172,7 +172,8 @@ finished leaves an *unplayed* row on the next build, like any card leaving Conti
   no Continue Watching list (the first sign-in of the day, or the first read after a restart) used to be built without
   them: no *Continue Watching*, no `played` row, and a different Discover pick, because a pool counts its candidates
   after FR-7 drops the `played` rows. A read 20 s later was right, so one viewer saw two Homes inside one period. Now
-  that read starts both refreshes at once and waits for them, at most **12 s**, before it builds. One refresh runs per
+  that read starts both refreshes at once and waits for them, at most **12 s**, before it builds. *(Amended 2027-01-01,
+  DEB-11796: at most 3 s, and a late warm-up pushes `home_changed`. See the amendment at the end.)* One refresh runs per
   viewer however many reads arrive; a refresh that does not finish in time keeps running and lands in the cache, and
   that viewer's next reads do not wait again for 30 s. If the maps are still absent when the wait ends, FR-7's rule above
   stands (a `played` row is left out) and the next build, once they land, replaces it as before.
@@ -386,3 +387,21 @@ One engineer, each piece `blocked` by the one before:
 QA after piece 5: one viewer on a TV and one on a phone, against Acceptance 1–5, on the last morning of one period and
 the first morning of the next (with the default 3, the morning whose `dayNumber` is a multiple of 3). Acceptance 3 is
 proved by test 5, not on a device.
+
+## Amendment 2027-01-01 (DEB-11796) — the cold-viewer wait is 3 s, and a late warm-up pushes
+
+The owner, on DEB-11796: *"This loaded very slow. I don't like it this slow.."* (the Mac's Home as skeletons for over
+10 s). The 12 s wait above outlasts every Compose client's 10 s request timeout (`RaviloRootActuals.kt:64-68` on
+desktop), so a cold viewer's first read could never be answered in time. The client gave up, retried, and drew
+skeletons throughout.
+
+The DEB-10433 bullet now reads:
+- The wait is at most **3 s**. The refreshes keep running past it and land in the cache, as before, and the 30 s
+  "don't wait again" window is unchanged.
+- When a refresh that outlasted the wait lands, the server sends that viewer `home_changed` (R248). So the Home built
+  without the maps is replaced at once, not when the feed next goes stale.
+- One viewer can still see two Homes in a row: the one built without the maps, then the pushed one. That is the price of
+  answering in time. It lasts seconds, where before the rows changed on the next read, up to 5 minutes later.
+
+Specified and built as FR-3 of [Home answers at once](home-answers-at-once.md).
+

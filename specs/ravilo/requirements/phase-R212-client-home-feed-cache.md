@@ -13,8 +13,6 @@
 > Raised explicitly during scoping: **on-device storage on a TV is often scarce.** This spec commits
 > to a concrete, checkable size bound (see "Storage guardrails") rather than an open-ended cache.
 
-**Status:** Implemented.
-
 ## Goal
 A viewer who has used this device before sees their **last-known Home feed and display settings
 immediately** on app launch — no shimmer, no default-skin flash — while a fresh `getHome()`/
@@ -112,6 +110,8 @@ not load-bearing — easy to tune later without any structural change.
 - **Explicit hard cap as a defensive backstop**: `save()` skips writing (logs and leaves the previous
   snapshot in place) if the serialized JSON exceeds **2 MB** — a size that should never occur in
   practice given the above, but costs nothing to guard.
+  *(Amended 2027-01-01, DEB-11796: an over-cap snapshot is saved trimmed, never skipped, and every refusal is logged.
+  See the amendment at the end.)*
 - **Cleaned up on sign-out**: `HomeSnapshotCache.clear(userId)` is called wherever a session is
   removed (`MultiTokenStore.remove()`'s call sites) so a signed-out profile doesn't leave its
   snapshot behind indefinitely.
@@ -215,3 +215,27 @@ instant a refresh succeeds. This is connectivity/freshness *metadata* the client
 - `ravilo-ui/src/commonMain/kotlin/dev/jellystructure/ravilo/ui/screens/HomeScreen.kt` — the
   `StaleContentBanner` (FR-RV-R212-5) and its `home.showing_saved` string (`Strings.kt`, en/da/fo).
 - Investigation: [[project-ravilo-tv-startup-investigation-2026-08]].
+
+## Amendment 2027-01-01 (DEB-11796) — a too-big Home is saved trimmed, and a missing snapshot says why
+
+The owner's Mac opened Home on skeletons on 2027-01-01 (DEB-11796), so `load` returned no snapshot. On desktop every
+path to that is silent:
+- The 2 MB skip writes no log, though the guardrail above promises one.
+- The skip leaves the previous file in place, so a Home that grew past the cap keeps an ever-older snapshot until
+  FR-RV-R212-4 treats it as absent. After 7 days, every cold start is a skeleton.
+- A decode failure is a `null` too.
+
+The "well under 500 KB" estimate predates R314's focus facts, DEB-9691's rotating heroes and DEB-11097's timeline.
+
+The guardrail now reads:
+- **An over-cap snapshot is trimmed, then saved.** Keep the heroes and the rows in order, each cut to its first 20 cards.
+  If it is still over the cap, drop rows from the end until it fits. It is never skipped, and no older file is left
+  standing. The trimmed copy is a first frame only: FR-RV-R212-2's quiet refresh replaces it with the whole feed.
+- **Every refusal is logged**, once per save and once per cold-start `load`: `absent`, `stale <age>`, `undecodable`,
+  `trimmed <from>→<to> bytes` or `oversize even trimmed`, with the encoded size. It names no title.
+- The 2 MB cap itself is unchanged, so the storage promise above still holds on a TV.
+- The trim is one pure function in `shared` (`HomeSnapshotRules.kt`), used by every actual, including Samsung's
+  `ScreenHomeSnapshot` (DEB-5697).
+
+Specified and built as FR-4 of [Home answers at once](home-answers-at-once.md).
+
