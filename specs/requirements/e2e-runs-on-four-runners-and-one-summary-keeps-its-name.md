@@ -68,11 +68,14 @@ The next dispatch (run 52560826145, `049f21b02`) named the fourth skip and read 
 - `scan-dialog.spec.ts:200` skipped on "no library is mapped": it read `.lib-scan-btn` with `count()`, which does not wait, a moment after
   `#sect-scanning` drew and before the library cards did. The test stack maps two libraries, so the test now waits for the first card and a
   missing one is a failure.
-- `ravilo-screen-cast.spec.ts:35` failed at its focus line with the server's feed holding a tile, so the feed was not the cause: the screen's first
-  draw after the stop was an empty Home, `refocus` falls through to the first bar tab, and the later silent redraw keeps focus where it is
-  (`ScreenFeedKeep.retarget`, FR-59), so no tile is ever focused. In the single sequence the layout rows earlier files create give Home tiles from the first
-  draw. The product behaviour stays. The test reads the feed's tile count before the stop: with tiles, a tile is focused as before; without, the
-  feed gets its tile, the screen draws it and exactly one target in the shell is focused.
+- `ravilo-screen-cast.spec.ts:35` (five dispatch runs, never a push run). The fifth run failed at the focus line with Home holding tiles before
+  the stop, and its failure screenshot (`gh run download 52572451245 -n playwright-report`) shows Home drawn with its hero and Newly Added row and the
+  bar's Home tab highlighted, not a tile. The cause is where the spec boots the screen: it pairs the screen before anything has scanned the
+  library, so the screen's first Home draw is empty, `refocus` falls to the first bar tab, and every later draw and the return from the player keep
+  focus there (`ScreenFeedKeep.retarget`, FR-59). In the single sequence an earlier file has always scanned by then. Earlier theories in this list
+  (the feed, a Continue Watching tile arriving late, waiting for the scan to end) were wrong or only part of it. The spec now logs in as the admin and
+  calls `ensureScannedLibrary` before the screen boots, and asserts a focused tile after the stop without a branch. The screen is unchanged: a viewer
+  who signs a TV in to an empty library keeps focus on the bar until they move it, which is the FR-59 rule, not a defect found here.
 - `ravilo-screen-credits.spec.ts:313` (the count-0 test, `toTenthCard`): a jump to the credits can land before the next episode's player has
   taken over, and the card never shows. The jump is idempotent, so jump and card are retried together (`toPass`, 30 s).
 

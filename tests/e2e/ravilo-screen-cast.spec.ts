@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureScannedLibrary } from "./helpers/library";
 import { fakeAvPlayInitScript, ownSignInBucket, avplayCalls, waitForAvplayCall, scannedItemId } from "./helpers/screen-cast";
 
 // Phase 248 — the phone -> backend -> Samsung TV path (236/R264/R265) is the owner's most important
@@ -34,6 +35,13 @@ const JF_PASS = process.env.JELLYFIN_PASS ?? "password";
 test.describe("Phase 248 — casting to a screen, driven through the real bundle", () => {
   test("sign in, play, pause, seek and stop all reach the real ravilo-screen code", async ({ page, request }) => {
     test.setTimeout(300_000); // generous — a shared, busy backend's own scan decides most of this (DEB-11604: and the spec now waits for it to end)
+
+    // DEB-11604 — the library is scanned BEFORE the screen boots. The screen's first Home draw, right after it pairs, decides where focus lives:
+    // drawn empty, focus falls to the bar's Home tab and every later redraw and the return from the player keep it there (FR-59), so a Stop
+    // never focuses a tile (five dispatch runs; the failure screenshot shows Home with its row and the bar tab highlighted). The single sequence
+    // had always scanned by then, through an earlier file; a shard that starts here has not.
+    await request.post("/api/auth/login", { data: { username: JF_USER, password: JF_PASS } });
+    await ensureScannedLibrary(request);
 
     await page.addInitScript(fakeAvPlayInitScript);
 
@@ -154,16 +162,6 @@ test.describe("Phase 248 — casting to a screen, driven through the real bundle
     // reaches it either. Genuinely dead code on both ends, not a regression risk worth a test.
 
     // ── 7. Stop returns the receiver to idle. ───────────────────────────────────────────────────
-    // DEB-11604 — how many tiles the server's Home holds (rows' titles, and channels) decides what focus after a stop can mean, and it is read
-    // BEFORE the stop so it cannot race the redraw. A stack with layout rows (an earlier file's) has tiles at once; a bare shard has none until
-    // the stop's own position reaches Continue Watching, which the screen draws as a silent redraw that keeps focus where it was (FR-59).
-    const homeTiles = async (): Promise<number> => {
-      const res = await request.get("/api/tv/home", { headers: { authorization: `Bearer ${phoneToken}`, ...R252 } });
-      expect(res.ok(), `GET /api/tv/home answered ${res.status()}`).toBeTruthy();
-      const feed = await res.json();
-      return (feed.rows ?? []).reduce((n: number, r: any) => n + (r.items?.length ?? 0), 0) + (feed.channels?.length ?? 0);
-    };
-    const tilesBeforeStop = await homeTiles();
     callsSoFar = (await avplayCalls(page)).length;
     const stopRes = await request.post("/api/remote/command", {
       headers: { authorization: `Bearer ${phoneToken}` },
@@ -175,16 +173,7 @@ test.describe("Phase 248 — casting to a screen, driven through the real bundle
     // DEB-4656 FR-4 / DEB-4658 FR-5 — stopping reveals the server's Home feed and its focus.
     await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
     await expect(page.locator("#shell-body .home-feed")).toBeVisible();
-    if (tilesBeforeStop > 0) {
-      // Home had tiles when the stop came: the first draw has them and focus is on one.
-      await expect(page.locator("#shell-body .shell-target.focused")).toHaveCount(1);
-    } else {
-      // Home was empty: the screen focused the bar, and when the Continue Watching tile arrives the redraw leaves focus where it is. The feed
-      // gets its tile, the screen draws it, and focus is on exactly one target — never lost.
-      await expect.poll(homeTiles, { timeout: 30_000, intervals: [1_000], message: "the server's Home held no tile 30 s after the stop" }).toBeGreaterThan(0);
-      await expect(page.locator("#shell-body .shell-target").first()).toBeVisible({ timeout: 15_000 });
-      await expect(page.locator("#shell .shell-target.focused")).toHaveCount(1);
-    }
+    await expect(page.locator("#shell-body .shell-target.focused")).toHaveCount(1);
 
     expect(pageErrors).toEqual([]);
   });
