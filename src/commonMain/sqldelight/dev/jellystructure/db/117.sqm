@@ -1,0 +1,5 @@
+-- DEB-11782 (DEB-11779, FR-7) — the value of the file's JELLYSTRUCTURE_AV_SHIFT tag (ms), read at check time beside the
+-- reading so the title page can offer Undo without reading a media file on the request path. NULL = not read yet (every
+-- row stored before this), 0 = read and absent. Must stay byte-for-byte in sync with FileAvSync.sq's CREATE statement
+-- (the SQLDelight-migration rule).
+ALTER TABLE file_av_sync ADD COLUMN shift_tag INTEGER;

@@ -61,6 +61,8 @@ data class FileCheckRowDto(
     @SerialName("next_due_at") val nextDueAt: Long? = null,
     @SerialName("next_due") val nextDue: String,
     val detail: String? = null,
+    /** DEB-11782 (FR-7) — the A/V sync step's quiet *Audio shifted N ms later by jellystructure* line and its Undo, for a file that carries the tag. */
+    val undo: AvUndoDto? = null,
 )
 
 /**
@@ -393,6 +395,7 @@ class TitleChecks(
                     else -> "when the file changes"
                 },
                 detail = if (current) service?.findingSummary(row!!) else null,
+                undo = service?.undoDto(item, unit.path, rowsByPath),
             )
         }
         val rows = measured.map { it.second }

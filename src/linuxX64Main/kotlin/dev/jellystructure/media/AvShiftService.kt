@@ -30,7 +30,9 @@ interface AvShiftPorts {
     suspend fun measure(path: String, job: AvShiftJob, runtimeS: Double, cancelled: () -> Boolean): Result<AvSyncMeasured>
     fun verdict(measured: AvSyncMeasured, runtimeS: Double): AvSyncReading
     suspend fun mkvIds(path: String): Map<String, Int>
-    fun store(path: String, size: Long, mtime: Long, audio: String, measured: AvSyncMeasured, reading: AvSyncReading, mkvIds: Map<String, Int>)
+    fun store(path: String, size: Long, mtime: Long, audio: String, measured: AvSyncMeasured, reading: AvSyncReading, mkvIds: Map<String, Int>, shiftTag: Long)
+    /** FR-7 — the file's Undo basis (its stored tag, for these exact bytes), or null when it has none. */
+    fun undoBasis(item: MediaItem, path: String): AvSyncService.UndoBasis?
 }
 
 /** The real ports: the service that holds the stored readings and speaks to the sidecar. */
@@ -40,8 +42,9 @@ class AvSyncShiftPorts(private val avSync: AvSyncService) : AvShiftPorts {
     override suspend fun measure(path: String, job: AvShiftJob, runtimeS: Double, cancelled: () -> Boolean) = avSync.measureCopy(path, job, runtimeS, cancelled)
     override fun verdict(measured: AvSyncMeasured, runtimeS: Double) = avSync.verdictOf(measured, runtimeS)
     override suspend fun mkvIds(path: String) = avSync.readMkvAudioIds(path)
-    override fun store(path: String, size: Long, mtime: Long, audio: String, measured: AvSyncMeasured, reading: AvSyncReading, mkvIds: Map<String, Int>) =
-        avSync.storeMeasuredCopy(path, size, mtime, audio, measured, reading, mkvIds)
+    override fun store(path: String, size: Long, mtime: Long, audio: String, measured: AvSyncMeasured, reading: AvSyncReading, mkvIds: Map<String, Int>, shiftTag: Long) =
+        avSync.storeMeasuredCopy(path, size, mtime, audio, measured, reading, mkvIds, shiftTag)
+    override fun undoBasis(item: MediaItem, path: String) = avSync.undoBasis(item, path)
 }
 
 class AvShiftService(
@@ -55,6 +58,8 @@ class AvShiftService(
     private val afterWrite: suspend (MediaItem, Boolean) -> Unit,
     /** FR-5 — the file's other per-file checks, made due and queued now. */
     private val queueChecks: (MediaItem, String) -> Unit,
+    /** FR-7 — an Undo stores no reading: the file is made due and its A/V sync check is queued now at its normal priority. */
+    private val queueMeasure: (MediaItem, String) -> Unit = { _, _ -> },
     private val shell: FileFixShell = PosixFileFixShell,
 ) {
     /** The job body (`MediaJobQueue.avShifter`). Every failure is one sentence; the original is untouched and the work
@@ -78,9 +83,15 @@ class AvShiftService(
         // FR-3 — the start-time refusals, each before anything is written.
         val at = shell.stat(path) ?: return FixOutcome.Failed("The file is no longer on disk.")
         if (at.first != job.size || at.second != job.mtime) return FixOutcome.Failed(AvShiftText.FILE_CHANGED)
-        val basis = ports.basis(item, path)
-        if (basis == null || basis.row.size != job.size || basis.row.mtime != job.mtime || basis.reading.offsetMs != job.delayMs) {
-            return FixOutcome.Failed(AvShiftText.READING_GONE)
+        if (job.undo) {
+            // FR-7 — an Undo is computed from the tag the check stored for these bytes, and is refused when that is no longer so.
+            val undo = ports.undoBasis(item, path)
+            if (undo == null || undo.row.size != job.size || undo.row.mtime != job.mtime || undo.totalMs != -job.delayMs) return FixOutcome.Failed(AvShiftText.UNDO_GONE)
+        } else {
+            val basis = ports.basis(item, path)
+            if (basis == null || basis.row.size != job.size || basis.row.mtime != job.mtime || basis.reading.offsetMs != job.delayMs) {
+                return FixOutcome.Failed(AvShiftText.READING_GONE)
+            }
         }
         if (isSeeded(path)) return FixOutcome.Failed(AvShiftText.SEEDED)
         val dir = path.substringBeforeLast('/')
@@ -93,11 +104,13 @@ class AvShiftService(
         step(AvShiftText.STEP_WRITING)
         val before = probe(path) ?: return FixOutcome.Failed("The file could not be read to shift it.")
         val existing = before.tag
+        // FR-7 — the file itself must still say what the Undo was computed from; the target tag of an Undo is none.
+        if (job.undo && (existing ?: 0L) != -job.delayMs) return FixOutcome.Failed(AvShiftText.UNDO_GONE)
         val total = (existing ?: 0L) + job.delayMs
         val work = WorkFiles.pathFor(path, WorkFiles.Kind.AV_SHIFT)
         val command = AvSyncAdvice.writeCommand(
             path, job.delayMs, job.tracks.map { AvSyncTrack(it.specifier, it.specifier, it.mkvId) }, job.moved.toSet(),
-            tagTotal = total, retag = existing != null,
+            tagTotal = total, retag = existing != null, removeTag = job.undo,
         ) ?: return FixOutcome.Failed(AvSyncAdvice.noCommandReason(path, job.delayMs) ?: "There is no command for this file.")
         val wrote = shell.runStoppable(command, work, stop) ?: return stopped
         // mkvmerge exits 1 for warnings only; the proof below decides.
@@ -117,20 +130,25 @@ class AvShiftService(
         if (stop()) return stopped
 
         // FR-4 step 3 — measured the way the stored reading was. In step or can't tell passes; a confident offset or drift refuses.
-        step(AvShiftText.STEP_MEASURING)
-        val runtimeS = ports.runtimeOf(work) ?: return FixOutcome.Failed("The shifted copy's length could not be read, so the file was left as it was.")
-        val measured = ports.measure(work, job, runtimeS, stop).getOrElse { e ->
-            if (e is AvSyncService.AvSyncCancelled) return stopped
-            return FixOutcome.Failed("The shifted copy could not be measured (${e.message ?: "no answer"}), so the file was left as it was.")
+        // FR-7 — an Undo skips it: it puts back what was measured before, and a refusal would leave the owner unable to reverse his own click.
+        var measuredCopy: Triple<AvSyncMeasured, AvSyncReading, Map<String, Int>>? = null
+        if (!job.undo) {
+            step(AvShiftText.STEP_MEASURING)
+            val runtimeS = ports.runtimeOf(work) ?: return FixOutcome.Failed("The shifted copy's length could not be read, so the file was left as it was.")
+            val measured = ports.measure(work, job, runtimeS, stop).getOrElse { e ->
+                if (e is AvSyncService.AvSyncCancelled) return stopped
+                return FixOutcome.Failed("The shifted copy could not be measured (${e.message ?: "no answer"}), so the file was left as it was.")
+            }
+            val reading = ports.verdict(measured, runtimeS)
+            when (reading.state) {
+                AvSyncState.OFFSET -> return FixOutcome.Failed(AvShiftText.refusedOffset(reading.offsetMs ?: 0L))
+                AvSyncState.DRIFT -> return FixOutcome.Failed(AvShiftText.REFUSED_DRIFT)
+                else -> {}
+            }
+            val ids = if (AvSyncAdvice.isMatroska(path)) ports.mkvIds(work) else emptyMap()
+            measuredCopy = Triple(measured, reading, ids)
+            if (stop()) return stopped
         }
-        val reading = ports.verdict(measured, runtimeS)
-        when (reading.state) {
-            AvSyncState.OFFSET -> return FixOutcome.Failed(AvShiftText.refusedOffset(reading.offsetMs ?: 0L))
-            AvSyncState.DRIFT -> return FixOutcome.Failed(AvShiftText.REFUSED_DRIFT)
-            else -> {}
-        }
-        val ids = if (AvSyncAdvice.isMatroska(path)) ports.mkvIds(work) else emptyMap()
-        if (stop()) return stopped
 
         // FR-4 step 4 — the swap: seeding and the file's own stamp checked again at the last moment.
         step(AvShiftText.STEP_SWAPPING)
@@ -140,13 +158,21 @@ class AvShiftService(
         if (!shell.run(FileFixCommands.moveIntoPlace(work, path, path)).ok) return FixOutcome.Failed("The swap failed, so the file was left as it was.")
 
         // FR-5 — the copy's reading is the reading of these bytes: stored under the swapped file's own stamp, so the page is right at once.
-        val after = shell.stat(path)
-        if (after != null) ports.store(path, after.first, after.second, job.audio, measured, reading, ids)
         val abs = if (job.delayMs < 0) -job.delayMs else job.delayMs
-        history.record(item.id, HISTORY_ACTION, "${path.substringAfterLast('/')}: audio shifted $abs ms ${if (job.delayMs > 0) "later" else "earlier"}")
+        val name = path.substringAfterLast('/')
+        if (measuredCopy != null) {
+            val after = shell.stat(path)
+            if (after != null) ports.store(path, after.first, after.second, job.audio, measuredCopy.first, measuredCopy.second, measuredCopy.third, total)
+            history.record(item.id, HISTORY_ACTION, "$name: audio shifted $abs ms ${if (job.delayMs > 0) "later" else "earlier"}")
+            Logger.info("av shift: $path moved ${AvSyncVerdict.signedMs(job.delayMs)}; the copy read ${measuredCopy.second.state.name.lowercase()} (DEB-11781)", "jobs")
+        } else {
+            // FR-7 — nothing was measured, so nothing is stored: the swapped file is not the bytes any row describes, which makes it due, and its check is queued now.
+            history.record(item.id, HISTORY_ACTION, "$name: audio shift undone, moved $abs ms ${if (job.delayMs > 0) "later" else "earlier"}")
+            runCatching { queueMeasure(item, path) }
+            Logger.info("av shift: $path put back ${AvSyncVerdict.signedMs(job.delayMs)}, the tag removed (DEB-11782)", "jobs")
+        }
         runCatching { queueChecks(item, path) }
         runCatching { afterWrite(item, true) }
-        Logger.info("av shift: $path moved ${AvSyncVerdict.signedMs(job.delayMs)}; the copy read ${reading.state.name.lowercase()} (DEB-11781)", "jobs")
         return FixOutcome.Done
     }
 
@@ -186,7 +212,7 @@ class AvShiftService(
 // ── the page's half: FR-1's states and FR-2's request ────────────────────────────────────────────────────────────
 
 @Serializable
-data class AvShiftRequest(val paths: List<String> = emptyList(), val all: Boolean = false)
+data class AvShiftRequest(val paths: List<String> = emptyList(), val all: Boolean = false, val undo: Boolean = false)
 
 @Serializable
 data class AvShiftQueuedDto(val path: String, @SerialName("job_id") val jobId: String)
@@ -240,11 +266,46 @@ class AvShiftPage(
     suspend fun status(item: MediaItem): AvSyncStatusDto {
         val base = avSync.statusFor(item)
         val entries = entries(item, base.files.map { it.path }).associateBy { it.path }
-        val files = base.files.map { f -> entries[f.path]?.status?.let { s -> f.copy(shift = AvShiftDto(s.state, s.label, s.sentence, s.step)) } ?: f }
+        val files = base.files.map { f ->
+            val shifted = entries[f.path]?.status?.let { s -> f.copy(shift = AvShiftDto(s.state, s.label, s.sentence, s.step)) } ?: f
+            // FR-7 — the Undo beside the file's quiet line: the queue and the seeding guard laid over what the stored row says.
+            shifted.copy(undo = shifted.undo?.let { undoState(it, f.path) })
+        }
         val statuses = entries.values.map { it.status }
         val available = statuses.count { it.state == AvShiftState.AVAILABLE }
         val shiftAll = if (available >= 2) AvShiftAllDto(available, "Shift all ($available)", AvShiftEligibility.skippedLine(statuses)) else null
         return base.copy(files = files, shiftAll = shiftAll)
+    }
+
+    private suspend fun undoState(u: AvUndoDto, path: String): AvUndoDto {
+        val st = AvShiftEligibility.undo(
+            u.ms, unsupported = if (u.state == AvShiftState.UNSUPPORTED) u.sentence else null,
+            seeded = when (seeding(path)) { is SeedingCheckResult.Blocked, is SeedingCheckResult.Unreachable -> true; else -> false },
+            active = queue.activeAvShift(path),
+        )
+        return u.copy(state = st.state, label = st.label ?: u.label, sentence = st.sentence, step = st.step)
+    }
+
+    /** FR-7 — `{paths, undo: true}`: the Undo of each file named, FR-1's seeding rule and the queue checked again, each refusal with its sentence. */
+    private suspend fun requestUndo(item: MediaItem, paths: List<String>): AvShiftAnswer {
+        val queued = ArrayList<AvShiftQueuedDto>()
+        val refused = ArrayList<AvShiftRefusedDto>()
+        val rows = avSync.rowsByPath()
+        for (path in paths.distinct()) {
+            val basis = avSync.undoBasis(item, path, rows)
+            val dto = avSync.undoDto(item, path, rows)
+            if (basis == null || dto == null) { refused += AvShiftRefusedDto(path, AvShiftText.UNDO_GONE); continue }
+            val st = undoState(dto, path)
+            val job = if (st.state == AvShiftState.AVAILABLE) avSync.undoJobOf(basis) else null
+            if (job == null) {
+                val why = if (st.state == AvShiftState.QUEUED || st.state == AvShiftState.RUNNING) "Already on its way — ${st.step ?: st.state}." else st.sentence ?: AvShiftText.UNDO_GONE
+                refused += AvShiftRefusedDto(path, why)
+                continue
+            }
+            val r = queue.enqueueAvShift(item.id, "Undo shift · ${path.substringAfterLast('/')}", job)
+            if (r.deduped) refused += AvShiftRefusedDto(path, "Already queued.") else queued += AvShiftQueuedDto(path, r.snapshot.id)
+        }
+        return AvShiftAnswer(queued, refused)
     }
 
     /**
@@ -252,6 +313,7 @@ class AvShiftPage(
      * episode order) and says, per path it refused, why. An answer with nothing queued is the route's 409.
      */
     suspend fun request(item: MediaItem, request: AvShiftRequest): AvShiftAnswer {
+        if (request.undo) return requestUndo(item, request.paths)
         val flagged = avSync.statusFor(item).files.map { it.path }
         val wanted = if (request.all) flagged else request.paths.distinct()
         val entries = entries(item, wanted)

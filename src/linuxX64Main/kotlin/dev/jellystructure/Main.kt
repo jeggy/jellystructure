@@ -670,6 +670,7 @@ fun main(): Unit = runBlocking {
             if (nudgeArr) arrRescan.nudge(item)
         },
         queueChecks = { item, path -> mediaJobQueue.queueChecksAfterWrite(item, path) },
+        queueMeasure = { item, path -> mediaJobQueue.queueAvSyncAfterUndo(item, path) },
     )
     mediaJobQueue.avShifter = { mediaId, job, stop, step -> avShift.run(mediaId, job, stop, step) }
     dev.jellystructure.media.AvShiftFlags.page = dev.jellystructure.media.AvShiftPage(

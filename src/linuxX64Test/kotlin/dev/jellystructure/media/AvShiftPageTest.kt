@@ -161,4 +161,86 @@ class AvShiftPageTest {
             "[]", """[{"audio":"0:a:0","id":1}]""", AvSyncVerdict.PASSES_MAX.toLong())
         assertEquals(AvShiftState.AVAILABLE, page.status(series).files.first { it.path == p }.shift!!.state)
     }
+
+    // ── DEB-11782 (FR-7) — Undo ──────────────────────────────────────────────────────────────────────────────
+
+    private val inSyncWindows = """[{"start_s":1080.0,"offset_frames":-1,"conf":3.0,"frames":800,"faces":[]},{"start_s":2700.0,"offset_frames":-1,"conf":3.0,"frames":800,"faces":[]},{"start_s":4320.0,"offset_frames":-1,"conf":3.0,"frames":800,"faces":[]}]"""
+
+    @Test
+    fun `a file that carries the tag shows its quiet line and Undo — whatever its verdict`() = runBlocking {
+        db.fileAvSyncQueries.setShiftTag(160L, path("S01E02.mkv"))
+        val byName = page.status(series).files.associateBy { it.path.substringAfterLast('/') }
+        val undo = byName["S01E02.mkv"]!!.undo!!
+        assertEquals(160L, undo.ms)
+        assertEquals("Audio shifted 160 ms later by jellystructure", undo.line)
+        assertEquals(AvShiftState.AVAILABLE, undo.state)
+        assertEquals("Undo", undo.label)
+        assertNull(undo.note)
+        assertNull(byName["S01E01.mkv"]!!.undo, "a file that was never shifted has no line")
+
+        // A file that reads in step is not in the banner's list; the Checks card's row carries the same line.
+        val p = path("S01E03.mkv")
+        val stamp = FileIntegrityService.stampOf(p)!!
+        db.fileAvSyncQueries.put(p, stamp.size, stamp.mtime, 1L, "test-model", "0:a:0", null, inSyncWindows, "[]", """[{"audio":"0:a:0","id":1}]""", AvSyncVerdict.PASSES_MAX.toLong())
+        db.fileAvSyncQueries.setShiftTag(-200L, p)
+        assertTrue(page.status(series).files.none { it.path == p })
+        val dto = service.undoDto(series, p)!!
+        assertEquals("Audio shifted 200 ms earlier by jellystructure", dto.line)
+        assertEquals("Undo puts the sound back where it was, except the first 200 ms, which the shift removed.", dto.note)
+    }
+
+    @Test
+    fun `a stored tag belongs to the bytes it was read from — a changed file has no Undo`() = runBlocking {
+        val p = path("S01E02.mkv")
+        db.fileAvSyncQueries.setShiftTag(160L, p)
+        FileIo.writeText(Path(p), "changed — a different size")
+        assertNull(service.undoDto(series, p))
+        assertNull(service.undoBasis(series, p))
+        assertTrue(page.request(series, AvShiftRequest(paths = listOf(p), undo = true)).queued.isEmpty())
+    }
+
+    @Test
+    fun `Undo queues the negative total with the measured track and nothing to measure — and only one job can be on its way`() = runBlocking {
+        val p = path("S01E02.mkv")
+        db.fileAvSyncQueries.setShiftTag(160L, p)
+        val answer = page.request(series, AvShiftRequest(paths = listOf(p), undo = true))
+        assertEquals(listOf(p), answer.queued.map { it.path })
+        val job = queue.queued().first { it.type == MediaJobQueue.AV_SHIFT_JOB }
+        val params = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(dev.jellystructure.jobs.MediaJobParams.serializer(), db.mediaJobQueries.findByDedupeKeyActive(MediaJobQueue.avShiftKey(p)).executeAsOne().params).avShift!!
+        assertTrue(params.undo)
+        assertEquals(-160L, params.delayMs)
+        assertEquals(listOf("0:a:0"), params.moved)
+        assertTrue(params.windowStarts.isEmpty())
+        assertEquals("media", job.lane)
+
+        val status = page.status(series).files.first { it.path == p }
+        assertEquals(AvShiftState.QUEUED, status.undo!!.state)
+        assertEquals("Waiting for its turn", status.undo!!.step)
+        val again = page.request(series, AvShiftRequest(paths = listOf(p), undo = true))
+        assertTrue(again.queued.isEmpty())
+        assertTrue(again.refused.single().sentence.startsWith("Already on its way"), again.refused.toString())
+        // The one dedupe key is the file's: a Shift audio press for it cannot add a second job either.
+        assertTrue(page.request(series, AvShiftRequest(paths = listOf(p))).queued.isEmpty())
+        assertEquals(1, queue.queued().count { it.type == MediaJobQueue.AV_SHIFT_JOB })
+    }
+
+    @Test
+    fun `Undo of a seeded file is refused with the torrent sentence and a file with no tag with the gone one`() = runBlocking {
+        val seeded = path("S01E04.mkv")
+        db.fileAvSyncQueries.setShiftTag(160L, seeded)
+        assertEquals(AvShiftState.SEEDED, page.status(series).files.first { it.path == seeded }.undo!!.state)
+        val answer = page.request(series, AvShiftRequest(paths = listOf(seeded, path("S01E01.mkv")), undo = true))
+        assertTrue(answer.queued.isEmpty(), "the route answers this with a 409")
+        assertTrue(answer.refused.first { it.path == seeded }.sentence.startsWith("Seeded — a torrent shares this file"))
+        assertEquals(AvShiftText.UNDO_GONE, answer.refused.first { it.path.endsWith("E01.mkv") }.sentence)
+    }
+
+    @Test
+    fun `an AVI that carries the tag says why it has no Undo`() = runBlocking {
+        val p = path("S01E05.avi")
+        db.fileAvSyncQueries.setShiftTag(160L, p)
+        val undo = page.status(series).files.first { it.path == p }.undo!!
+        assertEquals(AvShiftState.UNSUPPORTED, undo.state)
+        assertEquals(AvSyncAdvice.NO_COMMAND_CONTAINER, undo.sentence)
+    }
 }

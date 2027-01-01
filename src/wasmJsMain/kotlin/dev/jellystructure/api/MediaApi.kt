@@ -157,6 +157,8 @@ data class FileCheckRow(
     val state: String, @SerialName("checked_at") val checkedAt: Long? = null, val checked: String = "not yet",
     @SerialName("next_due_at") val nextDueAt: Long? = null, @SerialName("next_due") val nextDue: String = "",
     val detail: String? = null,
+    /** DEB-11782 (FR-7) — the A/V sync step's quiet *Audio shifted N ms later by jellystructure* line and its Undo. */
+    val undo: MediaApi.AvUndo? = null,
 )
 
 @Serializable
@@ -1202,7 +1204,13 @@ object MediaApi {
         val windows: List<AvSyncWindow> = emptyList(),
         /** DEB-11781 (FR-1) — the server's own state, button label and sentence for shifting this file. */
         val shift: AvShift? = null,
+        /** DEB-11782 (FR-7) — the quiet *Audio shifted N ms later by jellystructure* line and its Undo, when the file carries the tag. */
+        val undo: AvUndo? = null,
     )
+
+    /** DEB-11782 (FR-7) — `state` is the Undo button's (available · queued · running · seeded · unsupported); `note` is what Undo cannot give back. The words are the server's. */
+    @Serializable
+    data class AvUndo(val ms: Long = 0, val line: String = "", val state: String = "available", val label: String = "Undo", val sentence: String? = null, val step: String? = null, val note: String? = null)
 
     /** DEB-11781 (FR-1) — `state` is available · queued · running · seeded · off · unsupported · refused · none; the words are the server's. */
     @Serializable
@@ -1213,7 +1221,7 @@ object MediaApi {
     data class AvShiftAll(val count: Int = 0, val label: String = "", val skipped: String? = null)
 
     @Serializable
-    data class AvShiftRequest(val paths: List<String> = emptyList(), val all: Boolean = false)
+    data class AvShiftRequest(val paths: List<String> = emptyList(), val all: Boolean = false, val undo: Boolean = false)
 
     @Serializable
     data class AvShiftQueued(val path: String, @SerialName("job_id") val jobId: String = "")
@@ -1225,10 +1233,10 @@ object MediaApi {
     data class AvShiftAnswer(val queued: List<AvShiftQueued> = emptyList(), val refused: List<AvShiftRefused> = emptyList())
 
     /** DEB-11781 (FR-2) — queues the shift of [paths] (or of the whole title). A 409 carries the sentences for why nothing was queued. */
-    suspend fun avSyncShift(id: String, paths: List<String>, all: Boolean = false): AvShiftAnswer? = runCatching {
+    suspend fun avSyncShift(id: String, paths: List<String>, all: Boolean = false, undo: Boolean = false): AvShiftAnswer? = runCatching {
         httpClient.post("/api/media/$id/health/avsync/shift") {
             contentType(ContentType.Application.Json)
-            setBody(AvShiftRequest(paths, all))
+            setBody(AvShiftRequest(paths, all, undo))
         }.body<AvShiftAnswer>()
     }.getOrNull()
 

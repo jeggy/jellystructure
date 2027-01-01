@@ -565,8 +565,9 @@ object AvSyncAdvice {
      *
      *  [tagTotal] is the value the file's tag ends up holding: the shift itself for a file never shifted (the
      *  default), the running total for one that is (FR-4 step 1). [retag] is true when the file already carries the tag:
-     *  mkvmerge's `--global-tags` adds to the source's tags and a reader sees the first, so the old ones go first. */
-    fun writeCommand(path: String, delayMs: Long, allAudio: List<AvSyncTrack>, shiftedSpecs: Set<String>, tagTotal: Long = delayMs, retag: Boolean = false): String? {
+     *  mkvmerge's `--global-tags` adds to the source's tags and a reader sees the first, so the old ones go first.
+     *  [removeTag] (DEB-11782, FR-7's Undo) writes no tag at all: the file's own tag is dropped and nothing replaces it. */
+    fun writeCommand(path: String, delayMs: Long, allAudio: List<AvSyncTrack>, shiftedSpecs: Set<String>, tagTotal: Long = delayMs, retag: Boolean = false, removeTag: Boolean = false): String? {
         if (delayMs == 0L) return null
         val work = WorkFiles.pathFor(path, WorkFiles.Kind.AV_SHIFT)
         val prepare = WorkFiles.prepareCommand(path)
@@ -581,6 +582,7 @@ object AvSyncAdvice {
                 if (ids.isEmpty() || ids.size != moved.size) return null
                 val tags = WorkFiles.pathFor(path, WorkFiles.Kind.AV_TAGS)
                 val syncs = ids.joinToString(" ") { "--sync $it:$delayMs" }
+                if (removeTag) return "$prepare && nice -n 19 ionice -c3 mkvmerge -q -o ${q(work)} --no-global-tags $syncs ${q(path)}"
                 "$prepare && printf '<Tags><Tag><Simple><Name>$TAG</Name><String>$tagTotal</String></Simple></Tag></Tags>' > ${q(tags)}" +
                     " && nice -n 19 ionice -c3 mkvmerge -q -o ${q(work)} ${if (retag) "--no-global-tags " else ""}--global-tags ${q(tags)} $syncs ${q(path)}"
             }
@@ -592,7 +594,7 @@ object AvSyncAdvice {
                 val seconds = secondsArg(delayMs)
                 "$prepare && nice -n 19 ionice -c3 ffmpeg -nostdin -v error -i ${q(path)} -itsoffset $seconds -i ${q(path)}" +
                     " -map 0:v $maps -map 0:s? -c copy -map_metadata 0 -movflags +faststart+use_metadata_tags" +
-                    " -metadata $TAG=$tagTotal ${q(work)}"
+                    " -metadata $TAG=${if (removeTag) "" else tagTotal.toString()} ${q(work)}"   // an empty value drops the tag (measured, ffmpeg 7.1)
             }
             else -> null
         }

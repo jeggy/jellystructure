@@ -125,12 +125,19 @@ data class AvSyncFileDto(
     /** DEB-11781 (FR-1) — whether this file can be shifted from the page, and every word the button and its line say.
      *  Additive; only the admin reads it. */
     val shift: AvShiftDto? = null,
+    /** DEB-11782 (FR-7) — the quiet *Audio shifted N ms later by jellystructure* line and its Undo, when the file carries the tag. */
+    val undo: AvUndoDto? = null,
 )
 
 /** DEB-11781 (FR-1) — one file's `shift` object: [state] is [AvShiftState]'s, [label] the button, [sentence] why it is not
  *  `available`, [step] the job's line while it is [AvShiftState.QUEUED] or [AvShiftState.RUNNING]. */
 @Serializable
 data class AvShiftDto(val state: String, val label: String? = null, val sentence: String? = null, val step: String? = null)
+
+/** DEB-11782 (FR-7) — a file that carries `JELLYSTRUCTURE_AV_SHIFT`: [ms] is the tag's total, [line] the words, [state] the Undo
+ *  button's (as [AvShiftDto.state], for Undo), [note] what Undo cannot give back. Additive; only the admin reads it. */
+@Serializable
+data class AvUndoDto(val ms: Long, val line: String, val state: String = AvShiftState.AVAILABLE, val label: String = AvShiftText.UNDO_LABEL, val sentence: String? = null, val step: String? = null, val note: String? = null)
 
 /** DEB-11781 (FR-2) — the banner's header button: [label] is *Shift all (N)*, [skipped] the by-reason line under it. */
 @Serializable
@@ -257,6 +264,8 @@ class AvSyncService(
     /** FR-317-13's test seam — can *this* process see the file? A mount sample is only evidence about the
      *  sidecar's mounts when the backend itself can open it (DEB-2111). Production passes nothing. */
     private val existsLocally: (String) -> Boolean = { SystemFileSystem.exists(Path(it)) },
+    /** DEB-11782 (FR-7) — the file's `JELLYSTRUCTURE_AV_SHIFT` tag in ms (0 = none, null = unreadable), read beside the check. Production passes nothing. */
+    private val probeShiftTag: suspend (String) -> Long? = { FfmpegRunner.probeShiftTag(it) },
 ) {
     private val q get() = db.fileAvSyncQueries
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -709,7 +718,10 @@ class AvSyncService(
      * recorded as a finding under a stamp that no longer describes it.
      */
     suspend fun check(item: MediaItem, path: String, isCancelled: () -> Boolean = { false }): Result<AvSyncReading> {
+        // DEB-11782 (FR-7) — the file's shift tag is read with the check and stored beside the reading it belongs to.
+        val shiftTag = probeShiftTag(path)
         val result = checkOnce(item, path, isCancelled)
+        if (result.isSuccess && shiftTag != null) q.setShiftTag(shiftTag, path)
         // FR-317-31 — the kept probe answers belong to this claim run, and only a busy sidecar brings the
         // same row back to it. Anything else ends their life: the row is done, and holding them past it
         // would quietly defeat FR-317-23's ↻ retry, whose whole purpose is to ask `mkvmerge` again about
@@ -1052,7 +1064,7 @@ class AvSyncService(
      * FR-5 — the copy's reading, stored for the library [path] under the swapped file's own size and mtime: the reading of
      * those exact bytes, so the file is current at once and nothing waits for the six-hourly run.
      */
-    fun storeMeasuredCopy(path: String, size: Long, mtime: Long, audio: String, measured: AvSyncMeasured, reading: AvSyncReading, mkvIds: Map<String, Int>) {
+    fun storeMeasuredCopy(path: String, size: Long, mtime: Long, audio: String, measured: AvSyncMeasured, reading: AvSyncReading, mkvIds: Map<String, Int>, shiftTag: Long) {
         val reason = if (reading.state == AvSyncState.UNKNOWN) reading.reason else null
         q.put(
             path, size, mtime, nowEpochSec(), lastModel ?: PENDING_MODEL, audio, reason,
@@ -1060,7 +1072,53 @@ class AvSyncService(
             mkvIds.takeIf { it.isNotEmpty() }?.let { ids -> json.encodeToString(ListSerializer(MkvAudioId.serializer()), ids.map { MkvAudioId(it.key, it.value) }) },
             AvSyncVerdict.PASSES_MAX.toLong(),
         )
+        q.setShiftTag(shiftTag, path)   // the copy's own tag: its total, which the proof has just read back from it
         AvSyncFlags.bump()
+    }
+
+    /** DEB-11782 (FR-7) — what Undo of one file is built from: the stored row (its tag read at check time), the tag's total, and the advice for moving it back. */
+    class UndoBasis(val row: File_av_sync, val totalMs: Long, val fix: AvSyncFix?)
+
+    /**
+     * FR-7 — the file's Undo, from its stored row: the tag is not 0 and the row is the reading of these exact bytes (the
+     * size and mtime rule; the model does not matter, because Undo measures nothing). The tracks it moves are the ones the
+     * row says moved together, FR-317-11's rule read off the copy's own reading: the measured track and the tracks in step
+     * with it. Null when the file carries no tag or the row is not for its bytes.
+     */
+    fun undoBasis(item: MediaItem, path: String, rows: Map<String, File_av_sync> = rowsByPath()): UndoBasis? {
+        val row = rows[path] ?: return null
+        val total = row.shift_tag?.takeIf { it != 0L } ?: return null
+        val stamp = FileIntegrityService.stampOf(path) ?: return null
+        if (!FileIntegrityService.isCurrent(row.size, row.mtime, stamp)) return null
+        return UndoBasis(row, total, fixFor(item, row, AvSyncReading(AvSyncState.OFFSET, offsetMs = -total)))
+    }
+
+    /** FR-7 — the Undo job: the tag's total negated, the tracks [undoBasis] names, no windows (nothing is measured). Null where there is no command. */
+    fun undoJobOf(basis: UndoBasis): AvShiftJob? {
+        val fix = basis.fix ?: return null
+        if (fix.command == null) return null
+        val row = basis.row
+        return AvShiftJob(
+            path = row.path, size = row.size, mtime = row.mtime, delayMs = -basis.totalMs,
+            tracks = fix.allAudio.map { AvShiftTrack(it.specifier, it.mkvId) },
+            moved = fix.shiftedSpecifiers.toList().sorted(),
+            audio = row.audio ?: return null, undo = true,
+        )
+    }
+
+    /** FR-7 — the quiet line and what cannot come back, for the file's block and the Checks card. Its state here is what the
+     *  row alone says; the page overlays the queue and the seeding guard ([AvShiftEligibility.undo]). */
+    fun undoDto(item: MediaItem, path: String, rows: Map<String, File_av_sync> = rowsByPath()): AvUndoDto? {
+        val b = undoBasis(item, path, rows) ?: return null
+        val st = AvShiftEligibility.undo(b.totalMs, unsupported = undoUnsupported(b), seeded = false, active = null)
+        return AvUndoDto(b.totalMs, AvShiftText.shiftedLine(b.totalMs), st.state, st.label ?: AvShiftText.UNDO_LABEL, st.sentence, st.step, AvShiftText.undoLoss(b.totalMs))
+    }
+
+    /** Why Undo cannot be offered for [b]: no measured track to say which track moved, or no command for the container (FR-317-24). */
+    fun undoUnsupported(b: UndoBasis): String? = when {
+        b.fix == null -> AvShiftText.UNDO_NO_TRACK
+        b.fix.command == null -> b.fix.noCommandReason ?: AvSyncAdvice.NO_COMMAND_CONTAINER
+        else -> null
     }
 
     /** The probed length of [path] in seconds, as the check asks for it. */
@@ -1126,6 +1184,7 @@ class AvSyncService(
                 what = fix?.what, experience = fix?.experience, who = fix?.who,
                 suggestion = fix?.suggestion, command = fix?.command, noCommandReason = fix?.noCommandReason,
                 shifted = fix?.shifted ?: emptyList(), left = fix?.left ?: emptyList(),
+                undo = undoDto(item, path, rows),
                 windows = windowsOf(row).sortedBy { it.startS }.map { w ->
                     AvSyncWindowDto(
                         atMs = (w.startS * 1000).toLong(),

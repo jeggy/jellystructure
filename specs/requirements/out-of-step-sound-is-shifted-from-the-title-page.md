@@ -221,6 +221,41 @@ FR-4 step 3 measures the copy over **every window the stored reading holds**, th
 waits out the sidecar's `503 busy` (every few seconds, up to 15 minutes) rather than failing on it, because the
 library's own sweep keeps the sidecar busy for hours at a time.
 
+## Amendment 2027-01-01 (DEB-11782) — Undo as built, and what FR-7 left open
+
+FR-7 says *what* Undo does; building it settled six things the text did not say, and the build follows these:
+
+1. **The tag is read by its own header probe at check time, and stored in `file_av_sync.shift_tag`** (migration 117,
+   `INTEGER`, no default). `NULL` is *not read yet* and `0` is *read, no tag*; the check writes one of the two after every
+   reading it stores, and a probe that could not read the file leaves `NULL`. **Rows stored before 117 read `NULL` until
+   their file is checked again**, so a file shifted by hand with phase 317's command shows its Undo after its next check,
+   not at once. No sweep reads the library for it: the tag is not worth an `ffprobe` per file of a 100 000-file library,
+   and a row whose file changed is measured again anyway.
+2. **The tag belongs to the bytes it was read from.** Undo is offered only while the row's size and mtime still equal the
+   file's. The model and pipeline version do not matter: Undo measures nothing.
+3. **Undo moves the tracks the stored reading says moved together:** the measured track and every other track in step with
+   it (FR-317-11's `inStep` rule, read off the row's `others`), the same set a shift of that file would have moved. A file
+   whose row has no measured track (a skip, or a reading that stored none) has no such set, so its Undo is `unsupported`
+   with *"Undo needs to know which track was moved, and this file has no reading of its audio. Measure it again (↻ on the
+   Checks card) and the button comes back."* A container with no command says FR-317-24's sentence.
+4. **Undo does not need A/V sync to be on or its sidecar to answer**, because it measures nothing. Its states are
+   `available`, `queued`, `running`, `seeded` (FR-8: never rewritten while a torrent holds the file) and `unsupported`. A
+   shift and an Undo of one file share the dedupe key `avshift:<path>`, so one can never be queued beside the other.
+5. **The target tag is *none*, written by the tools like this** (measured with mkvmerge v92 and ffmpeg 7.1 on the synthetic
+   clips): MKV `--no-global-tags` with no `--global-tags` file; MP4 `-metadata JELLYSTRUCTURE_AV_SHIFT=` with an empty
+   value, which drops the key. The proof (FR-4 step 2) reads the copy back and requires the tag to be absent or 0, and the
+   job refuses, touching nothing, when the file's own tag is not the total it was computed from.
+6. **Nothing is stored after an Undo.** The swapped file is not the bytes any row describes, so it is due, and the job
+   queues its A/V sync check at the normal priority (`queueAvSyncAfterUndo`) with its other checks (FR-5). The quiet line
+   and the button go at once; the banner or *can't tell* follows the re-measure.
+
+The wire gains `undo` on the A/V sync file (`{ms, line, state, label, sentence, step, note}`) and on the Checks card's A/V
+sync file row, and `POST …/health/avsync/shift` takes `{paths, undo: true}` (one file at a time; no *Undo all*). The line
+reads *Audio shifted {ms} ms later by jellystructure* (*earlier* for a negative total); `note` carries *"Undo puts the
+sound back where it was, except the first {ms} ms, which the shift removed."* for a negative total only. The Checks card's
+button is `available` from the row alone: the server checks seeding and the queue again on the press and answers a refusal
+with its sentence, as for *Shift audio*. Only the admin reads any of it.
+
 ## Owner decisions
 
 | # | Question | Answer |

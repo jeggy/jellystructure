@@ -268,6 +268,12 @@ class MediaJobQueue(
             enqueueFileCheck(type, unit, FileCheckSchedule.PRIORITY_NEW, defer = true)
     }
 
+    /** DEB-11782 (FR-7) — an Undo stores no reading: the file's A/V sync check is queued now at its normal priority instead. */
+    fun queueAvSyncAfterUndo(item: MediaItem, path: String) {
+        val unit = FileCheckSchedule.units(item).firstOrNull { it.path == path } ?: return
+        enqueueFileCheck(FileCheckSchedule.AVSYNC_JOB, unit, FileCheckSchedule.PRIORITY_NEW, defer = true)
+    }
+
     private suspend fun runAvShift(row: Media_job, params: MediaJobParams): Outcome {
         val shifter = avShifter ?: return Failure("Shifting audio is not set up on this server")
         val job = params.avShift ?: return Failure("Missing shift")

@@ -41,6 +41,9 @@ data class AvShiftJob(
     val audio: String,
     val others: List<String> = emptyList(),
     val windowStarts: List<Double> = emptyList(),
+    /** DEB-11782 (FR-7) — an Undo: [delayMs] is the file's tag total negated, the target tag is none, and there is no
+     *  measurement of the copy (the reading the file had before is what it is being put back to). */
+    val undo: Boolean = false,
 )
 
 /** FR-1's `shift.state`. */
@@ -111,6 +114,22 @@ object AvShiftText {
     fun refusedPopover(on: String, error: String): String =
         "Tried on $on: ${error.replaceFirstChar { it.lowercase() }} Shifting again would do the same. This unlocks when the file changes."
 
+    // ── DEB-11782 (FR-7) — Undo ──────────────────────────────────────────────────────────────────────────────────
+
+    const val UNDO_LABEL = "Undo"
+    const val UNDO_GONE = "The shift this Undo was computed from is no longer what the file says — look at the file again first."
+    const val UNDO_NO_TRACK = "Undo needs to know which track was moved, and this file has no reading of its audio. Measure it again (↻ on the Checks card) and the button comes back."
+
+    /** The quiet line under a shifted file: *Audio shifted 160 ms later by jellystructure*. A negative total is a shift earlier. */
+    fun shiftedLine(totalMs: Long): String {
+        val abs = if (totalMs < 0) -totalMs else totalMs
+        return "Audio shifted $abs ms ${if (totalMs > 0) "later" else "earlier"} by jellystructure"
+    }
+
+    /** FR-7 — what a shift *earlier* cannot give back: the audio packets it dropped before 0:00, at most its own length. Null for a shift later. */
+    fun undoLoss(totalMs: Long): String? =
+        if (totalMs < 0) "Undo puts the sound back where it was, except the first ${-totalMs} ms, which the shift removed." else null
+
     fun notEnoughSpace(root: String, neededBytes: Long): String =
         "Not enough free space on $root for the shifted copy (${bytesWords(neededBytes)} needed)."
 
@@ -135,6 +154,20 @@ object AvShiftEligibility {
         if (f.command == null) return AvShiftStatus(AvShiftState.UNSUPPORTED, label, f.noCommandReason ?: AvSyncAdvice.NO_COMMAND_CONTAINER)
         if (f.seeded) return AvShiftStatus(AvShiftState.SEEDED, label, AvShiftText.SEEDED)
         f.refusal?.let { return AvShiftStatus(AvShiftState.REFUSED, label, AvShiftText.refusedPopover(it.on, it.sentence)) }
+        return AvShiftStatus(AvShiftState.AVAILABLE, label)
+    }
+
+    /**
+     * DEB-11782 (FR-7) — one file's Undo. A queued or running job of the file comes first (a shift and an Undo share the file's
+     * one dedupe key, so they cannot both be on their way); then [unsupported], the one sentence that says why there is no command
+     * to move the sound back; then seeding (a torrent's file is never rewritten, FR-8); else `available`. A shift's measurement is
+     * not part of an Undo, so A/V sync being off or its sidecar being down does not keep it from running.
+     */
+    fun undo(totalMs: Long, unsupported: String?, seeded: Boolean, active: AvShiftActive?): AvShiftStatus {
+        val label = AvShiftText.UNDO_LABEL
+        active?.let { return AvShiftStatus(if (it.running) AvShiftState.RUNNING else AvShiftState.QUEUED, label, null, it.step) }
+        if (unsupported != null) return AvShiftStatus(AvShiftState.UNSUPPORTED, label, unsupported)
+        if (seeded) return AvShiftStatus(AvShiftState.SEEDED, label, AvShiftText.SEEDED)
         return AvShiftStatus(AvShiftState.AVAILABLE, label)
     }
 
@@ -254,6 +287,18 @@ object AvShiftProof {
             ?.trim()?.removePrefix("+")?.toLongOrNull()
         return streams to tag
     }
+
+    /** The shift tag's value out of [probeCommand]'s or [tagCommand]'s JSON: 0 when the file carries none, null when the
+     *  document is not readable. */
+    fun tagOf(json: String): Long? {
+        val root = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return null
+        val formatTags = (root["format"] as? JsonObject)?.get("tags") as? JsonObject
+        return formatTags?.entries?.firstOrNull { it.key.equals(TAG_NAME, ignoreCase = true) }?.value?.jsonPrimitive?.contentOrNull
+            ?.trim()?.removePrefix("+")?.toLongOrNull() ?: 0L
+    }
+
+    /** The container's tags only — what the check reads beside its duration. */
+    fun tagCommand(path: String): String = "ffprobe -v error -print_format json -show_entries format_tags ${q(path)} 2>/dev/null"
 
     /** The ffprobe stream indexes of the audio tracks named by [specifiers] (`0:a:N`: the N-th audio stream in file order). */
     fun streamIndexesOf(streams: List<AvStream>, specifiers: Collection<String>): Set<Int> {

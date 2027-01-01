@@ -16,6 +16,10 @@
 -- 5 for a new one. An `unknown` row without a skip stored under a smaller number than the current plan is
 -- not current (FR-317-7); an answered row or a skip is, whatever it holds. Must stay byte-for-byte in sync
 -- with 83.sqm's ALTER (the SQLDelight-migration rule).
+--
+-- `shift_tag` (DEB-11782, FR-7) is the value of the file's JELLYSTRUCTURE_AV_SHIFT tag in ms: NULL = not read yet, 0 =
+-- read and absent. Written beside the reading by `setShiftTag` (the check reads it with the probe), so a title page can
+-- offer Undo without opening a media file. Must stay in sync with 117.sqm's ALTER.
 CREATE TABLE file_av_sync (
     path TEXT NOT NULL PRIMARY KEY,
     size INTEGER NOT NULL,
@@ -27,12 +31,17 @@ CREATE TABLE file_av_sync (
     windows TEXT NOT NULL,
     others TEXT NOT NULL,
     mkv_audio_ids TEXT,
-    passes_max INTEGER NOT NULL DEFAULT 2
+    passes_max INTEGER NOT NULL DEFAULT 2,
+    shift_tag INTEGER
 );
 
 put:
 INSERT OR REPLACE INTO file_av_sync(path, size, mtime, checked_at, model, audio, reason, windows, others, mkv_audio_ids, passes_max)
 VALUES (:path, :size, :mtime, :checked_at, :model, :audio, :reason, :windows, :others, :mkv_audio_ids, :passes_max);
+
+-- DEB-11782 (FR-7) — the tag belongs to the bytes the row was written for, so it is set after `put` (which leaves it NULL).
+setShiftTag:
+UPDATE file_av_sync SET shift_tag = :shift_tag WHERE path = :path;
 
 all:
 SELECT * FROM file_av_sync;

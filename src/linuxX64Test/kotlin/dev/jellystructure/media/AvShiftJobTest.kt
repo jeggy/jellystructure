@@ -14,6 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -86,9 +87,13 @@ class AvShiftJobTest {
         }
         override fun verdict(measured: AvSyncMeasured, runtimeS: Double) = AvSyncVerdict.of(measured.windows, -1, runtimeS, null)
         override suspend fun mkvIds(path: String) = mapOf("0:a:0" to 2, "0:a:1" to 3, "0:a:2" to 4)
-        override fun store(path: String, size: Long, mtime: Long, audio: String, measured: AvSyncMeasured, reading: AvSyncReading, mkvIds: Map<String, Int>) {
+        override fun store(path: String, size: Long, mtime: Long, audio: String, measured: AvSyncMeasured, reading: AvSyncReading, mkvIds: Map<String, Int>, shiftTag: Long) {
             stored += listOf(path, size, mtime, audio, reading.state)
+            storedTags += shiftTag
         }
+        val storedTags = ArrayList<Long>()
+        var undo: AvSyncService.UndoBasis? = null
+        override fun undoBasis(item: MediaItem, path: String) = undo
     }
 
     private val item = MediaItem(id = "series", title = "Series", year = 2020, kind = MediaKind.TV_SHOW, path = "/mnt/media/Series", tmdbId = null, originalLanguage = null, posterPath = null, overview = null, issueCount = 0, scannedAt = 0L, tracks = emptyList())
@@ -97,6 +102,7 @@ class AvShiftJobTest {
     private var seedingAnswer: () -> SeedingCheckResult = { SeedingCheckResult.Allowed }
     private var seedingCalls = 0
     private val checksQueued = ArrayList<String>()
+    private val measuresQueued = ArrayList<String>()
     private var afterWrites = 0
     private var n = 0
     private lateinit var db: dev.jellystructure.db.JellystructureDb
@@ -110,6 +116,7 @@ class AvShiftJobTest {
             seeding = { seedingCalls++; seedingAnswer() },
             afterWrite = { _, nudge -> if (nudge) afterWrites++ },
             queueChecks = { _, p -> checksQueued += p },
+            queueMeasure = { _, p -> measuresQueued += p },
             shell = shell,
         )
     }
@@ -117,7 +124,7 @@ class AvShiftJobTest {
     private fun basisFor(p: String, delay: Long, size: Long = 5_000_000, mtime: Long = 1_000): AvSyncService.ShiftBasis {
         val reading = AvSyncReading(AvSyncState.OFFSET, offsetMs = delay, medianFrames = (delay / 40).toInt(), confidentWindows = 3)
         val fix = AvSyncAdvice.advise(reading, p, AvSyncTrack("0:a:0", "a", 2), listOf(AvSyncTrack("0:a:1", "b", 3, 0, 0.9), AvSyncTrack("0:a:2", "c", 4, 20, 0.1)))
-        val row = File_av_sync(p, size, mtime, 1, "m", "0:a:0", null, "[]", "[]", null, 5)
+        val row = File_av_sync(p, size, mtime, 1, "m", "0:a:0", null, "[]", "[]", null, 5, null)
         return AvSyncService.ShiftBasis(reading, fix, row)
     }
 
@@ -151,6 +158,7 @@ class AvShiftJobTest {
         assertNotEquals(1_000L, shell.files[path]!!.mtime)
         // The copy's reading is stored for the library path with the swapped file's size and mtime.
         assertEquals(listOf<Any?>(path, 5_040_000L, shell.files[path]!!.mtime, "0:a:0", AvSyncState.IN_SYNC), ports.stored.single())
+        assertEquals(listOf(160L), ports.storedTags, "the copy's reading is stored with the tag it carries")
         assertEquals(listOf(path), checksQueued)
         assertEquals(1, afterWrites)
         assertTrue(history.recent(50).any { it.action == "av_shifted" && it.detail.contains("160 ms later") })
@@ -309,5 +317,107 @@ class AvShiftJobTest {
         assertIs<FixOutcome.Failed>(out)
         assertFalse(out.reason.isBlank())
         assertNotNull(shell.files[path])
+    }
+
+    // ── DEB-11782 (FR-7, acceptance 8) — Undo ────────────────────────────────────────────────────────────────────
+
+    private fun undoBasisFor(p: String, total: Long, size: Long = 5_000_000, mtime: Long = 1_000): AvSyncService.UndoBasis {
+        val row = File_av_sync(p, size, mtime, 1, "m", "0:a:0", null, "[]", "[]", null, 5, total)
+        val fix = AvSyncAdvice.advise(AvSyncReading(AvSyncState.OFFSET, offsetMs = -total), p, AvSyncTrack("0:a:0", "a", 2), listOf(AvSyncTrack("0:a:1", "b", 3, 0, 0.9), AvSyncTrack("0:a:2", "c", 4, 20, 0.1)))
+        return AvSyncService.UndoBasis(row, total, fix)
+    }
+
+    private fun undoJob(p: String, total: Long = 160) = jobFor(p, -total).copy(undo = true, others = emptyList(), windowStarts = emptyList())
+
+    /** A file carrying the tag [total], whose Undo is computed from its stored row. */
+    private fun arrangeUndo(p: String = path, total: Long = 160) {
+        shell.files[p] = FakeFile(5_000_000, 1_000, AvShiftFixtures.original(total))
+        ports.undo = undoBasisFor(p, total)
+        shell.make = { _, _ -> AvShiftFixtures.shifted(setOf(1, 2), -total, tag = null) }
+    }
+
+    @Test
+    fun `acceptance 8 — Undo of an MKV moves the tracks back from the tag and drops it and measures nothing and queues a re-measure`() {
+        arrangeUndo()
+        val steps = ArrayList<String>()
+        assertIs<FixOutcome.Done>(run(undoJob(path), steps))
+        val write = shell.ran.first { it.contains("mkvmerge") }
+        assertTrue(write.contains("--sync 2:-160") && write.contains("--sync 3:-160") && !write.contains("--sync 4:"), write)
+        assertTrue(write.contains("--no-global-tags") && !write.contains("--global-tags") && !write.contains("<Tags>"), write)
+        assertEquals(listOf("Writing the shifted copy", "Checking the copy", "Swapping it in"), steps, "no Measuring step")
+        assertNull(ports.measuredPath, "the copy is not measured")
+        assertTrue(ports.stored.isEmpty(), "and no reading is stored for it")
+        assertNull(shell.files[path]!!.probe.tag, "the tag is gone")
+        assertEquals(listOf(path), measuresQueued, "a normal re-measure is queued instead")
+        assertEquals(listOf(path), checksQueued)
+        assertEquals(1, afterWrites)
+        assertTrue(history.recent(50).any { it.action == "av_shifted" && it.detail.contains("undone") && it.detail.contains("160 ms earlier") })
+        noWorkLeft()
+    }
+
+    @Test
+    fun `acceptance 8 — Undo of an MP4 writes an empty tag value and the packets keep their hashes`() {
+        arrangeUndo(mp4, 200)
+        assertIs<FixOutcome.Done>(run(undoJob(mp4, 200)))
+        val write = shell.ran.first { it.contains("ffmpeg") }
+        assertTrue(write.contains("-itsoffset -0.200") && write.contains("-metadata JELLYSTRUCTURE_AV_SHIFT= "), write)
+        assertNull(shell.files[mp4]!!.probe.tag)
+        noWorkLeft()
+    }
+
+    @Test
+    fun `Undo of a file shifted earlier puts back what the proof allows — the leading packets that fell below zero may be missing`() {
+        arrangeUndo(total = -200)
+        shell.make = { _, _ -> AvShiftFixtures.shifted(setOf(1, 2), 200, tag = null) }
+        assertIs<FixOutcome.Done>(run(undoJob(path, -200)))
+    }
+
+    @Test
+    fun `Undo is refused and touches nothing when the file's own tag is not what it was computed from`() {
+        arrangeUndo()
+        shell.files[path]!!.probe = AvShiftFixtures.original(320)       // shifted again since the page was drawn
+        assertEquals(AvShiftText.UNDO_GONE, (run(undoJob(path)) as FixOutcome.Failed).reason)
+        assertTrue(shell.ran.none { it.contains("mkvmerge") })
+        assertTrue(measuresQueued.isEmpty())
+    }
+
+    @Test
+    fun `Undo is refused when the stored row no longer describes the file or says another total`() {
+        arrangeUndo()
+        ports.undo = null
+        assertEquals(AvShiftText.UNDO_GONE, (run(undoJob(path)) as FixOutcome.Failed).reason)
+        ports.undo = undoBasisFor(path, 80)
+        assertEquals(AvShiftText.UNDO_GONE, (run(undoJob(path)) as FixOutcome.Failed).reason)
+        ports.undo = undoBasisFor(path, 160, mtime = 9)
+        assertEquals(AvShiftText.UNDO_GONE, (run(undoJob(path)) as FixOutcome.Failed).reason)
+        assertTrue(shell.ran.none { it.contains("mkvmerge") })
+    }
+
+    @Test
+    fun `Undo twice is one undo — the second finds the file changed`() {
+        arrangeUndo()
+        assertIs<FixOutcome.Done>(run(undoJob(path)))
+        val writes = shell.ran.count { it.contains("mkvmerge") }
+        assertEquals(AvShiftText.FILE_CHANGED, (run(undoJob(path)) as FixOutcome.Failed).reason)
+        assertEquals(writes, shell.ran.count { it.contains("mkvmerge") })
+    }
+
+    @Test
+    fun `Undo of a seeded file is not written at all`() {
+        arrangeUndo()
+        seedingAnswer = { SeedingCheckResult.Blocked("Some.Torrent", hardLink = true) }
+        assertEquals(AvShiftText.SEEDED, (run(undoJob(path)) as FixOutcome.Failed).reason)
+        assertTrue(shell.ran.none { it.contains("mkvmerge") })
+    }
+
+    @Test
+    fun `an Undo whose copy still carries the tag fails the proof and is not swapped`() {
+        arrangeUndo()
+        shell.make = { _, _ -> AvShiftFixtures.shifted(setOf(1, 2), -160, tag = 160) }
+        val why = (run(undoJob(path)) as FixOutcome.Failed).reason
+        assertTrue(why.contains("its tag reads 160 where 0 belongs"), why)
+        assertTrue(shell.ran.none { it.contains("mv -f") })
+        assertEquals(160L, shell.files[path]!!.probe.tag)
+        noWorkLeft()
     }
 }

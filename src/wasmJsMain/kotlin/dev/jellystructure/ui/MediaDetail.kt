@@ -3540,6 +3540,36 @@ object AvShiftLive {
     fun onJob(job: dev.jellystructure.jobs.MediaJobSnapshot) { if (job.type == "av_shift" && job.mediaId == itemId) reload?.invoke() }
 }
 
+/**
+ * DEB-11782 (DEB-11779, FR-7) — a shifted file's quiet line with its Undo, for the A/V sync banner's block and the Checks card's file row. Every word is
+ * the server's: the line, the button's state, the sentence when there is no button, the job's step, and what Undo cannot give back. The page derives nothing.
+ */
+private fun avUndoHtml(path: String, u: MediaApi.AvUndo, style: String): String {
+    val control = when (u.state) {
+        "available" -> """<button class="btn sm av-undo" data-path="${path.esc()}">${u.label.esc()}</button>"""
+        "queued", "running" -> """<b>${u.label.esc()}</b> · ${(u.step ?: u.state).esc()}…"""
+        else -> """<span title="${(u.sentence ?: "").esc()}"><button class="btn sm" disabled style="pointer-events:none;">${u.label.esc()}</button></span>"""
+    }
+    val why = if (u.state == "seeded" || u.state == "unsupported") u.sentence?.let { """<div style="margin-top:3px;line-height:1.5;">${it.esc()}</div>""" } ?: "" else ""
+    val note = u.note?.let { """<div style="margin-top:3px;line-height:1.5;">${it.esc()}</div>""" } ?: ""
+    return """<div class="tiny muted" style="$style"><span style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;">${u.line.esc()} · $control</span>$why$note</div>"""
+}
+
+/** DEB-11781/11782 — one press of *Shift audio*, *Shift all* or *Undo*: the server's answer is shown as it is, then [after] reads the page again. */
+private fun pressAvShift(item: MediaItem, paths: List<String>, all: Boolean, undo: Boolean, after: suspend () -> Unit) {
+    kotlinx.coroutines.MainScope().launch {
+        val answer = MediaApi.avSyncShift(item.id, paths, all, undo)
+        val what = if (undo) "the Undo" else "the shift"
+        when {
+            answer == null -> showDetailMsg("Couldn't queue $what — no answer from the server.", false)
+            answer.queued.isEmpty() -> showDetailMsg(answer.refused.joinToString(" ") { it.sentence.esc() }.ifBlank { "Nothing was queued." }, false)
+            undo -> showDetailMsg("Putting the sound back — progress on the file below.", true)
+            else -> showDetailMsg("Shifting ${answer.queued.size} file${if (answer.queued.size != 1) "s" else ""} — one at a time, progress on each file below.", true)
+        }
+        after()
+    }
+}
+
 /** The feature ids a Checks row's ↻ and a Refresh ▾ item share (FR-10): the server's route takes them as they are. */
 private val FEATURE_ACTIONS = setOf("find", "metadata", "segments", "health", "subtitles", "direct_play")
 
@@ -3644,6 +3674,7 @@ private suspend fun loadChecksCard(item: MediaItem, scope: CoroutineScope) {
              }}
              <span class="muted">${f.nextDue.esc()}</span>
              ${f.detail?.let { """<span style="flex-basis:100%;padding-left:84px;color:var(--bad);">${it.esc()}</span>""" } ?: ""}
+             ${f.undo?.let { avUndoHtml(f.path, it, "flex-basis:100%;padding-left:84px;") } ?: ""}
            </div>"""
     val isTvShow = item.kind == MediaKind.TV_SHOW
     /** The ↻: live, or disabled with the server's reason (a feature that is off, FR-317-41's blocked re-measure). */
@@ -3722,6 +3753,15 @@ private suspend fun loadChecksCard(item: MediaItem, scope: CoroutineScope) {
         btn.addEventListener("blur") { if (!narrow()) show(false) }
         // A tap opens it; at phone width a second tap closes the line, as the line has no hover to leave.
         btn.addEventListener("click") { show(if (narrow()) rowEl?.querySelector(".rr-reason") == null else true) }
+    }
+    // DEB-11782 (FR-7) — Undo on a file's row: the same request as the banner's, and the card and the banner both read again.
+    val undoers = card.querySelectorAll(".av-undo")
+    for (i in 0 until undoers.length) {
+        val btn = undoers.item(i) as? HTMLElement ?: continue
+        btn.addEventListener("click") {
+            btn.setAttribute("disabled", "true")
+            pressAvShift(item, listOf(btn.getAttribute("data-path") ?: return@addEventListener), false, true) { loadChecksCard(item, scope); loadAvSync(item) }
+        }
     }
     val buttons = card.querySelectorAll(".chk-act")
     for (i in 0 until buttons.length) {
@@ -3934,6 +3974,7 @@ private suspend fun loadAvSync(item: MediaItem) {
                <span class="muted">Suggested fix:</span> ${(f.suggestion ?: "").esc()}
              </div>
              $shiftHtml
+             ${f.undo?.let { avUndoHtml(f.path, it, "margin-top:8px;") } ?: ""}
              $fix
              ${if (f.windows.isEmpty()) "" else """<details style="margin-top:6px;"><summary class="tiny" style="cursor:pointer;">The measurements this is based on</summary>$evidence</details>"""}
            </div>"""
@@ -3970,21 +4011,17 @@ private suspend fun loadAvSync(item: MediaItem) {
     banner.style.display = "block"
 
     // DEB-11781 (FR-2) — one click queues the file (or the title); the banner then follows the job's pushes. No confirm: the original is only replaced once the copy is proven.
-    fun press(paths: List<String>, all: Boolean) {
-        kotlinx.coroutines.MainScope().launch {
-            val answer = MediaApi.avSyncShift(item.id, paths, all)
-            when {
-                answer == null -> showDetailMsg("Couldn't queue the shift — no answer from the server.", false)
-                answer.queued.isEmpty() -> showDetailMsg(answer.refused.joinToString(" ") { it.sentence.esc() }.ifBlank { "Nothing was queued." }, false)
-                else -> showDetailMsg("Shifting ${answer.queued.size} file${if (answer.queued.size != 1) "s" else ""} — one at a time, progress on each file below.", true)
-            }
-            loadAvSync(item)
-        }
-    }
+    fun press(paths: List<String>, all: Boolean, undo: Boolean = false) = pressAvShift(item, paths, all, undo) { loadAvSync(item) }
     val singles = banner.querySelectorAll(".av-shift")
     for (i in 0 until singles.length) {
         val btn = singles.item(i) as? HTMLElement ?: continue
         btn.addEventListener("click") { btn.setAttribute("disabled", "true"); press(listOf(btn.getAttribute("data-path") ?: return@addEventListener), false) }
+    }
+    // DEB-11782 (FR-7) — Undo, beside the file's quiet line.
+    val undoers = banner.querySelectorAll(".av-undo")
+    for (i in 0 until undoers.length) {
+        val btn = undoers.item(i) as? HTMLElement ?: continue
+        btn.addEventListener("click") { btn.setAttribute("disabled", "true"); press(listOf(btn.getAttribute("data-path") ?: return@addEventListener), false, undo = true) }
     }
     (document.getElementById("av-shift-all") as? HTMLElement)?.let { btn ->
         btn.addEventListener("click") { btn.setAttribute("disabled", "true"); press(emptyList(), true) }

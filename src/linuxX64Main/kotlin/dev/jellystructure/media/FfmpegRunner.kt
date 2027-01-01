@@ -100,6 +100,10 @@ object FfmpegRunner {
         return out?.trim()?.toDoubleOrNull()?.takeIf { it > 0 }
     }
 
+    /** DEB-11782 (FR-7) — the file's `JELLYSTRUCTURE_AV_SHIFT` container tag in ms: 0 when it carries none, null when ffprobe
+     *  could not read the file. One header read, as the duration probe beside it. */
+    suspend fun probeShiftTag(filePath: String): Long? = captureCommand(AvShiftProof.tagCommand(filePath))?.let { AvShiftProof.tagOf(it) }
+
     /**
      * Phase 109: like [runRemux] but runs the core command with `nice`/`ionice` (protects API/playback
      * from a big remux) and `-progress pipe:1 -nostats` (structured progress instead of ffmpeg's default
