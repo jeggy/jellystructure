@@ -46,6 +46,10 @@ rule for every kind of TV focus stop. This spec adopts that rule, with one chang
 - **Two kinds leave the colour face (amended 2027-01-01, DEB-11932, FR-14).** The owner, from photos of Android TV:
   Home's channel card keeps its own colours in focus and takes a picture's line, grown 1.10; the Search page's field is
   white in focus in every theme. FR-14 says exactly what changes. Every other kind keeps FR-13's face.
+- **A button is white in focus again (amended 2027-01-01, DEB-12066, FR-15).** The owner, reading v1.89's release note
+  on FR-13: *"I changed my opinion on this. The buttons should be white when in focus."* Every button takes FR-1's white
+  face again; the destructive button keeps its red. FR-15 lists the buttons. Chips, pills, tabs, rows, fields, cards and
+  the player keep FR-13's face.
 
 ## Requirements
 
@@ -487,6 +491,74 @@ DEB-11472 amendment for the card).**
 **Design side:** no round, because the owner said what he wants and both looks already exist (FR-7's line, a white face).
 Rannvá brings the TV reference's channel card and search field in line with this FR in the *ONE FOCUS LOOK ON THE TV*
 block of `design/ravilo/ravilo.css`.
+
+### FR-15 — Amended 2027-01-01 (DEB-12066): a button is white in focus again
+
+*The owner, on DEB-12066 (2027-01-01), quoting v1.89's release note ("A button in focus fills with the theme's colour
+instead of white, with a dark label."): "I changed my opinion on this. The buttons should be white when in focus."* He
+named buttons only, as he named the search field only in FR-14, so this FR changes buttons only.
+
+**Which stops are buttons.** Exactly the kinds FR-2 lists, and the two that FR-3 and FR-8 draw as FR-2's button:
+
+- every `RaviloButton` on the TV layout, primary, secondary (`GHOST`) and `NEUTRAL`: the title pages' hero row, the More
+  menu, Discover's detail page, Home, Apps, TV sign-in, the error retry, and a dialog's *Cancel* and non-destructive
+  confirm;
+- the buttons drawn outside `RaviloButton` that FR-2 names: the trailer's *Close*, the person page's *More*, and the
+  update toast's and install card's buttons;
+- the *Surprise me* pill in the bar (FR-3: *as a secondary button*);
+- the remote's play circle (FR-8's amendment: *it takes FR-2's primary button*).
+
+**What changes (replaces FR-13's *The face* for these stops only).**
+
+- **In focus the face is the theme's `text`**, as FR-1 wrote it and as `6d312a9b9` (DEB-11327) built it: aurora
+  `#F3F4FB`, midnight `#EAFCFF`, noir `#F7F3EA`, graphite `#F2F2F4`. The label, glyph and progress bar are `faceInk`,
+  `#0a0c13`, 17.5 : 1 or better. In **Daylight** the face is its dark `text`, `#15171F`, and its `faceInk` is its page
+  white, `#FBFBFD`, as DEB-11327 built it: a white face on a white page would show nothing.
+- **Everything else on the button stays as it ships:** the resting looks (FR-2's soft fill with no edge,
+  `primaryRest`, `surfaceVariant`), the 1.05 growth away from the gutter, the 150 ms on `EASE`, nothing outside the
+  face, the 12 dp shadow on a button that stands on a picture, a second line in `faceInk` at full strength, and the
+  label's one step at the midpoint (FR-13). The step stays because a white label over a fill that is turning white has
+  the same problem FR-13's round found.
+- **The destructive button keeps FR-13's red** (*Sign out* and its dialog's confirm): red at 24 % at rest, `#ff6b6b` in
+  focus with a `faceInk` label. It never took the theme's colour, so the sentence the owner quoted never described it.
+
+**What does not change.** Every other kind keeps FR-13's `focusRing` face: chips, pills, the top-nav tabs and the
+Discover segment, the top bar's round Search button (it sits among the tabs and is drawn as one of them), the text link
+*Clear*, list and settings rows, the sign-in and server fields, the See-all tile, the guide's cells, the Studio and
+Network plate, and the synopsis block. The search field stays white (FR-14), the channel card and every picture keep
+their line (FR-7, FR-14), and the player keeps FR-24 of `a-calmer-video-player-behind-an-experimental-setting.md`. The
+phone and the desktop are unchanged. FR-8 still holds: no button rests white or in `focusRing`. FR-9's count still holds,
+at two looks: the face, in `text` on a button and the search field and in `focusRing` elsewhere, and the picture line.
+
+**Samsung (FR-11).** The same buttons turn `#fff` with a `#0a0c13` label, as `415627b69` (DEB-11331) drew them:
+`.detail-btn::before`'s background, `.auth-button:focus` (split from `.profile-choice`, which is a choice row and keeps
+`#8e82ff`), and `.person-more.focused` and `.person-close.focused`. Any other Samsung rule that draws one of the buttons
+listed above follows them. Nothing here is beyond the Chromium 49 floor.
+
+**Verification (adds to § Verification).** Each check reads the drawn pixels, not only the colour values (the repository
+rule since DEB-11932).
+
+- `:ravilo-ui:desktopTest`, in each of the five themes, after the 150 ms has settled:
+  - a focused `RaviloButton` in each of `PRIMARY`, `GHOST` and `NEUTRAL`: a pixel on the face clear of the label is the
+    theme's `text`, and a pixel on the label is `faceInk`;
+  - a focused `DESTRUCTIVE` button's face pixel is `#ff6b6b`;
+  - in the same test, a focused filter chip's face pixel is still the theme's `focusRing`, so the change stays on
+    buttons.
+- The film title page's hero row, on the TV layout, in aurora and noir: focus each button in turn and read its face
+  pixel as the theme's `text`. Nothing is painted outside the grown face.
+- The trailer's *Close*, the person page's *More*, the update toast's and install card's buttons, the *Surprise me*
+  pill and the remote's play circle, each focused in aurora: its face pixel is `text`.
+- The Playwright case on the screen app reads computed colours and painted pixels: a focused `.detail-btn`, `.auth-button`
+  and `.person-more` are `rgb(255, 255, 255)` with a `#0a0c13` label. A focused `.tl-chip` and `.profile-choice` are
+  still `rgb(142, 130, 255)`.
+- **QA** photographs the title page's hero row with focus on each button in turn (Resume or Play, Shuffle or *Another
+  one*, My List, the trailer, More), and a genre chip focused on the same page, in aurora and noir. This runs on a
+  `TV`-type Android TV device (any free one per the board), on Ravilo Web in a wide window after one arrow key, and on
+  the lab Tizen emulator. Each button shows a white face with a dark label, and the chip keeps the theme's colour.
+
+**Design side:** no round: the white button is FR-1's look, already drawn and shipped until v1.88. Rannvá brings the TV
+reference's buttons back to the white face in the *ONE FOCUS LOOK ON THE TV* block of `design/ravilo/ravilo.css`, and
+`design/SKILL-house.md`'s focus paragraph says which kinds are white.
 
 ## Build order
 
