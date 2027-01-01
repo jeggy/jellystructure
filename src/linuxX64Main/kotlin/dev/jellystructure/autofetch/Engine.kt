@@ -22,9 +22,9 @@ data class RetentionPreview(val deletes: Int, val keeps: Int, val onPage: Int)
 /**
  * DEB-8877 (FR-17.8) — why a run failed in a way a new recipe could mend: [step] is `listing`, `media` or `script` (the words Activity names), [words]
  * the failure in the server's own sentence, which the repair's first message carries. A run stopped for being blocked, a session that ran out, DRM,
- * Sonarr, or the spending limit has none.
+ * Sonarr, or the spending limit has none. [struck] (DEB-11810, FR-3.6) is each item this run gave a strike, as it stood before the run: a repair that finds the site's sign-in wall gives them back.
  */
-data class RunFailure(val step: String, val words: String)
+data class RunFailure(val step: String, val words: String, val struck: List<FetchItem> = emptyList())
 
 /** DEB-8877 (FR-17.8) — what the engine tells whoever repairs a failed run; it returns at once, the repair is its own job. */
 fun interface RepairHook {
@@ -55,7 +55,8 @@ class AutofetchEngine(
     suspend fun run(id: String, trigger: RunTrigger, stop: () -> Boolean = { false }): RunResult? {
         val f = store.fetcher(id) ?: return null
         if (!world.enabled()) return null
-        if (trigger != RunTrigger.MANUAL && (!f.enabled || world.waitForViewers())) return null
+        // DEB-11810 (FR-3.6) — a fetcher in *Can't sign in* is not due and is not run by *Run all*: only *Try again* (a manual run) goes.
+        if (trigger != RunTrigger.MANUAL && (!f.enabled || world.waitForViewers() || f.state == STATE_SIGN_IN)) return null
         var acquired = false
         running.getOrPut(id) { acquired = true; true }
         if (!acquired) return null
@@ -103,7 +104,10 @@ class AutofetchEngine(
         val stoppedBefore = lane.state().stopped
 
         val read = ListingFetcher.read(recipe, lane, tools, SandboxPaths.fetcherWorkspace(f.id))
-        if (read is ListingRead.Blocked) return blockedResult(f, lane, read.outcome, stoppedBefore, lines).copy(failure = listingFailure(recipe, read.outcome))
+        if (read is ListingRead.Blocked) {
+            signInOf(f, read.outcome)?.let { return signedOutResult(f, it, lines) }
+            return blockedResult(f, lane, read.outcome, stoppedBefore, lines).copy(failure = listingFailure(recipe, read.outcome))
+        }
         read as ListingRead.Read
         val now = world.nowSec()
         if (read.items.isEmpty()) {
@@ -209,6 +213,10 @@ class AutofetchEngine(
         // FR-17.8 — a run whose every attempted item failed in a way only a new recipe mends: the other results (a skip, a stop, DRM) are not that.
         var mendable = 0
         var firstFailure: String? = null
+        // DEB-11810 (FR-3.6) — the items this run gave a strike, as they stood before it; and the run's one sign-in finding, and whether a media read got through.
+        val struck = ArrayList<FetchItem>()
+        var signIn: String? = null
+        val flags = RunFlags()
         for (row in candidates) {
             val item = store.item(f.id, row.itemId) ?: continue
             val (listedItem, se0) = listed[row.itemId] ?: continue
@@ -253,7 +261,7 @@ class AutofetchEngine(
                 lines += RunLine("info", "${Numbering.codeFor(recipe.numbering.kind, se)} · the episode it replaces is playing now, it waits for the next run"); continue
             }
             attempted++
-            when (val r = fetchOne(f, recipe, lane, listedItem, item, se, stop, replaced)) {
+            when (val r = fetchOne(f, recipe, lane, listedItem, item, se, stop, flags, replaced)) {
                 is OneResult.Placed -> {
                     placed++; takenThisRun[se] = airedAt(recipe, listedItem)
                     // TMDB unreachable is not evidence the episode is there: it is filed, and the daily check clears it if TMDB has it.
@@ -262,7 +270,11 @@ class AutofetchEngine(
                     placedLines += text; lines += RunLine("placed", text)
                 }
                 is OneResult.Skipped -> lines += RunLine("skipped", "${label(item)}: ${r.reason}")
-                is OneResult.Failed -> { lines += RunLine("failed", "${label(item)}: ${r.reason}"); if (r.mendable) { mendable++; firstFailure = firstFailure ?: r.reason } }
+                is OneResult.Failed -> {
+                    lines += RunLine("failed", "${label(item)}: ${r.reason}"); if (r.mendable) { mendable++; firstFailure = firstFailure ?: r.reason }
+                    if (r.struck) struck += item
+                }
+                is OneResult.SignIn -> { cutShort = true; signIn = r.reason; lines += RunLine("failed", "${label(item)}: ${r.reason}") }
                 is OneResult.SiteDown -> {
                     cutShort = true; lines += RunLine("stopped", r.reason)
                     if (lane.state().stopped && !stoppedBefore) world.notifySiteStopped(f.site, lane.state().stoppedReason.orEmpty())
@@ -271,6 +283,10 @@ class AutofetchEngine(
             if (cutShort) break
         }
         if (skippedForCap > 0) lines += RunLine("info", "$placed of ${placed + skippedForCap} fetched · the rest on the next runs")
+        // DEB-11810 (FR-3.6) — a run that met the wall and placed nothing stops the fetcher's schedule, spends no strike and asks for no repair; one that got something placed first leaves the state alone.
+        if (signIn != null && placed + followed.replacedLines.size == 0) return signedOutResult(f, signIn, lines, alreadyLined = true)
+        // FR-3.6's way out: a run that places an item, or whose media read got through, is the site letting this fetcher in again.
+        if (f.state == STATE_SIGN_IN && (placed + followed.replacedLines.size > 0 || flags.mediaRead)) store.setState(f.id, "ok", "")
         // FR-6.8 (DEB-3695) — what the run left behind: every item skipped with a line, and every item that failed.
         val skippedN = lines.count { it.kind == "skipped" }
         val failedN = lines.count { it.kind == "failed" }
@@ -299,7 +315,7 @@ class AutofetchEngine(
         // FR-17.8 — the media read failed on every new item (a script part that exits non-zero is one), or the listing fell below FR-4.2's floor.
         val failure = when {
             attempted > 0 && mendable == attempted && placed == 0 && !cutShort && !lane.state().stopped ->
-                RunFailure(if (recipe.media.kind == "script") "script" else "media", "the media read failed on every new item: ${firstFailure.orEmpty()}")
+                RunFailure(if (recipe.media.kind == "script") "script" else "media", "the media read failed on every new item: ${firstFailure.orEmpty()}", struck.toList())
             placed == 0 && listed.size == 1 && StillAiring.floor(world, f.pageOnly, f.tmdbId) > 1 ->
                 RunFailure("listing", "the listing yields 1 item, below the floor of 2")
             else -> null
@@ -319,6 +335,37 @@ class AutofetchEngine(
     }
 
     private fun label(item: FetchItem) = item.title ?: item.link
+
+    /** DEB-11810 (FR-3.6) — the sentence a refused read on a site whose sign-in auto-fetch cannot take stops the fetcher with; null for any other outcome or site. */
+    private fun signInOf(f: Fetcher, o: LaneOutcome): String? =
+        if (o is LaneOutcome.Failed && o.refusedForSignIn && SiteSessions.takesNoSession(f.site)) SignIn.stateReason(SignIn.runSentence(f.site)) else null
+
+    private suspend fun signedOutResult(f: Fetcher, reason: String, lines: MutableList<RunLine>, alreadyLined: Boolean = false): RunResult {
+        if (!alreadyLined) lines += RunLine("failed", reason)
+        enterSignIn(f, reason)
+        return RunResult("failed", "failed · $reason", lines)
+    }
+
+    /**
+     * DEB-11810 (FR-3.6, FR-10.2, FR-17.16) — the fetcher stops its own schedule: `state` becomes `needs_sign_in` with [reason] as its `stateReason`, `enabled` untouched,
+     * and the [struck] items get their strikes back. On entering (not when it is already there) one notification goes out and, when [warn], one Activity warning.
+     * A repair that ended *Needs a sign-in* passes `warn = false`: its FR-17.16 warning is that line.
+     */
+    suspend fun enterSignIn(f: Fetcher, reason: String, struck: List<FetchItem> = emptyList(), warn: Boolean = true) {
+        val fresh = store.fetcher(f.id) ?: return
+        for (s in struck) {
+            val now = store.item(f.id, s.itemId) ?: continue
+            if (now.failures == s.failures + 1 && (now.state == "retry" || now.state == "failed")) store.setItemState(f.id, s.itemId, s.state, s.note, s.failures)
+        }
+        if (fresh.state == STATE_SIGN_IN) return
+        store.setState(f.id, STATE_SIGN_IN, reason)
+        val sentence = SignIn.attention(reason)
+        world.notifyFetcherSignIn(f.name, f.site, sentence)
+        if (warn) world.activity("warn", "Auto-fetch · ${f.name} · $sentence")
+    }
+
+    /** What one run learned beyond its results: that a media read got through (FR-3.6's way out). */
+    private class RunFlags(var mediaRead: Boolean = false)
 
     /** `2026-11-03 18.30` — when a `datetime` item aired, as its file name carries it. */
     private fun airedAt(recipe: Recipe, listed: ListedItem): String =
@@ -470,7 +517,9 @@ class AutofetchEngine(
         data class Placed(val text: String, val path: String, val durationSec: Double) : OneResult()
         data class Skipped(val reason: String) : OneResult()
         /** [mendable] is false for a failure a new recipe cannot help: the lane's own refusal, the work folder, a move onto a file. */
-        data class Failed(val reason: String, val mendable: Boolean = true) : OneResult()
+        data class Failed(val reason: String, val mendable: Boolean = true, val struck: Boolean = false) : OneResult()
+        /** DEB-11810 (FR-3.6) — the site's sign-in, which auto-fetch cannot take, refused this read. No strike, no repair; the fetcher stops its own schedule. */
+        data class SignIn(val reason: String) : OneResult()
         data class SiteDown(val reason: String) : OneResult()
     }
 
@@ -483,7 +532,7 @@ class AutofetchEngine(
     }
 
     private suspend fun fetchOne(
-        f: Fetcher, recipe: Recipe, lane: SiteLane, listed: ListedItem, item: FetchItem, se: SeasonEpisode, stop: () -> Boolean,
+        f: Fetcher, recipe: Recipe, lane: SiteLane, listed: ListedItem, item: FetchItem, se: SeasonEpisode, stop: () -> Boolean, flags: RunFlags,
         /** FR-4.5 *A re-upload* — the placed episode that left the page; the new copy takes its path once FR-6.5's checks pass. */
         replacing: RetentionRow? = null,
     ): OneResult {
@@ -517,11 +566,12 @@ class AutofetchEngine(
                 is ManifestResolver.Resolved -> resolved.url
             }
             val manifest = lane.page(manifestUrl, Expect.MANIFEST, player = true, hosts = RecipeValidator.lanes(recipe))
-            if (manifest !is LaneOutcome.Ok) return refusal(manifest)
+            if (manifest !is LaneOutcome.Ok) return signInOf(f, manifest)?.let { OneResult.SignIn(it) } ?: refusal(manifest)
             if (Manifests.hasDrm(manifest.reply.body)) {
                 store.setItemState(f.id, item.itemId, "refused", RecipeRefusal.DRM, item.failures)
                 return OneResult.Skipped(RecipeRefusal.DRM)
             }
+            flags.mediaRead = true
             Source.Manifest(manifestUrl, manifest.reply)
         }
 
@@ -561,9 +611,11 @@ class AutofetchEngine(
                             return@download OneResult.Skipped(RecipeRefusal.DRM)
                         }
                         val o = lane.programFailure(dl.message, dl.status, dl.needsLogin, cookies != null)
+                        signInOf(f, o)?.let { return@download OneResult.SignIn(it) }
                         if (o is LaneOutcome.Stopped || o is LaneOutcome.BackOff) return@download refusal(o)
                     }
                 }
+                if (dl.ok) flags.mediaRead = true
                 if (!dl.ok) return@download failItem(f, item, "the download failed: ${dl.message}")
                 val facts = tools.inspect(work) ?: return@download failItem(f, item, "ffprobe could not read the file")
                 if (recipe.language.audio.isNotBlank() && facts.audioLanguages.none { it.equals(recipe.language.audio, true) })
@@ -634,7 +686,7 @@ class AutofetchEngine(
         val n = item.failures + 1
         // After three failures the item is marked failed until the admin re-investigates (FR-6.5).
         store.setItemState(f.id, item.itemId, if (n >= 3) "failed" else "retry", why, n)
-        return OneResult.Failed(why + if (n >= 3) " · marked failed" else " · retried next run")
+        return OneResult.Failed(why + if (n >= 3) " · marked failed" else " · retried next run", struck = true)
     }
 
     private fun gb(bytes: Long): String = if (bytes >= 1_000_000_000L) "${(bytes / 100_000_000L) / 10.0} GB" else "${bytes / 1_000_000L} MB"
@@ -717,6 +769,8 @@ class AutofetchEngine(
     companion object {
         /** The date, and under `datetime` the time, straight after the code in a file name this engine wrote (`Series - S2026E300 - 2026-10-27 - Name.mkv`). */
         private val FILE_DATE_RE = Regex("""S\d+E\d+ - (\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?""")
+        /** DEB-11810 (FR-3.6) — a fetcher's `state` while the site's sign-in, which auto-fetch cannot take, has stopped its schedule. */
+        const val STATE_SIGN_IN = "needs_sign_in"
         private val VIDEO_EXT = setOf("mkv", "mp4", "avi", "mov", "m4v", "webm", "ts", "m2ts")
     }
 }

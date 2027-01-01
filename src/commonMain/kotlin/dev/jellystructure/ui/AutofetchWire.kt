@@ -46,7 +46,7 @@ data class AfFetcher(
     val schedule: String = "",
     val enabled: Boolean = true,
     val retention: AfRetention = AfRetention(),
-    /** `ok` · `needs_reinvestigation` · `refused`. */
+    /** `ok` · `needs_reinvestigation` · `refused` · `needs_sign_in`. */
     val state: String = "ok",
     val stateReason: String = "",
     val siteStopped: Boolean = false,
@@ -67,7 +67,13 @@ data class AfFetcher(
     val waiting: List<AfWaiting> = emptyList(),
     /** DEB-3592 (FR-2.8, FR-10.7) — this fetcher's requests ignore the site's `robots.txt`. */
     val ignoreRobots: Boolean = false,
+    /** DEB-11810 (FR-10.2, FR-12) — what the row needs from the admin, in the server's words; null when nothing. The screen draws it as given. */
+    val attention: AfAttention? = null,
 )
+
+/** DEB-11810 (FR-12) — `sign_in` (*Can't sign in*) or `waiting`; [sentence] is the server's. */
+@Serializable
+data class AfAttention(val kind: String = "", val sentence: String = "")
 
 /** An item the page lists that is not downloaded until it has a number: the page's own words, and the model's proposal when asked for. */
 @Serializable

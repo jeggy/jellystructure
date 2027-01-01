@@ -433,6 +433,8 @@ class SiteLane private constructor(
         if (st == 401 || st == 403) {
             // FR-3.6 — the session was sent and the site still refuses: the session has run out, whether or not this page ever worked.
             if (sessionSent) return sessionRanOut(st)
+            // DEB-11810 (FR-3.6) — a run's media read (or a program's) refused on a site whose sign-in auto-fetch cannot take is that sign-in, not a block: the run fails with its sentence and the site is not stopped.
+            if (!proving && (expect == Expect.MANIFEST || expect == Expect.ANY) && SiteSessions.takesNoSession(site)) return sessionRanOut(st)
             if (s.everOk && !proving) {
                 val reason = "the site answered $st on a page that worked before"
                 stop(reason)

@@ -99,8 +99,13 @@ class AutofetchRuntime(
             queued = store.queueOf(f.id).count { it.state != "cleared" },
             waiting = waitingItems(items),
             ignoreRobots = f.ignoreRobots,
+            attention = attentionOf(f),
         )
     }
+
+    /** DEB-11810 (FR-10.2, FR-12) — what this fetcher needs from the admin, as the server words it: *Can't sign in* now; *Waiting for you* joins it in its own piece. Null when nothing. */
+    private fun attentionOf(f: Fetcher): AttentionView? =
+        if (f.state == AutofetchEngine.STATE_SIGN_IN) AttentionView("sign_in", SignIn.attention(f.stateReason)) else null
 
     /** FR-4.3 — the items on the page now that are not downloaded because they have no number the admin approved, newest first. */
     private fun waitingItems(items: List<FetchItem>): List<WaitingItemView> {
@@ -123,7 +128,7 @@ class AutofetchRuntime(
      */
     fun dashboardRows(tabShown: Boolean): List<DashboardRow> {
         val fetchers = store.fetchers()
-        return store.sites().filter { it.stopped }.map { st ->
+        val stoppedSites = store.sites().filter { it.stopped }.map { st ->
             DashboardRow(
                 id = "autofetch_site:${st.site}", domain = "autofetch", severity = "warning", label = "${st.site} has stopped us",
                 sentence = "${st.stoppedReason.orEmpty().replaceFirstChar { it.uppercase() }}. Nothing runs on this site, for any fetcher, until you resume it — a stop is never retried on a timer.",
@@ -133,6 +138,17 @@ class AutofetchRuntime(
                 path = if (tabShown) "AI ▸ Fetchers › ${st.site}" else "Settings ▸ AI › Auto-fetch",
             )
         }
+        // DEB-11810 (FR-10.2) — *Can't sign in*: one row per fetcher in that state, beside the stopped sites' rows and opening the same place.
+        val signedOut = fetchers.filter { it.state == AutofetchEngine.STATE_SIGN_IN }.map { f ->
+            DashboardRow(
+                id = "autofetch_fetcher_sign_in:${f.id}", domain = "autofetch", severity = "warning", label = "Can't sign in · ${f.name}",
+                sentence = SignIn.attention(f.stateReason), count = 1, unit = "fetcher", fix = "open",
+                action = if (tabShown) "Fetchers" else "Settings",
+                href = if (tabShown) "/ai?tab=fetchers" else "/settings?tab=ai",
+                path = if (tabShown) "AI ▸ Fetchers › ${f.name}" else "Settings ▸ AI › Auto-fetch",
+            )
+        }
+        return stoppedSites + signedOut
     }
 
     /** FR-9.2 — the rows of *Not on TMDB yet*, newest first. A cleared row is history and is not listed. */
@@ -168,7 +184,13 @@ data class FetcherView(
     val waiting: List<WaitingItemView> = emptyList(),
     /** DEB-3592 (FR-2.8, FR-12) — this fetcher's requests ignore the site's `robots.txt` Disallow rules. */
     val ignoreRobots: Boolean = false,
+    /** DEB-11810 (FR-10.2, FR-12) — what the row needs from the admin; null when nothing. Added, admin-only. */
+    val attention: AttentionView? = null,
 )
+
+/** DEB-11810 (FR-12) — [kind] is `sign_in` (or, in its own piece, `waiting`); [sentence] is the server's, drawn as given. */
+@Serializable
+data class AttentionView(val kind: String, val sentence: String)
 
 /** An item the page lists that is not downloaded until the admin gives it a number: the page's own words, verbatim, and the model's proposal if asked for. */
 @Serializable

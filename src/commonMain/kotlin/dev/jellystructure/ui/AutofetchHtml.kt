@@ -120,6 +120,8 @@ internal fun afStatusCell(f: AfFetcher, c: AfClock): String {
     return when {
         f.siteStopped -> cell("Site stopped", "bad",
             """<span class="mono">${afEsc(f.site)}</span> · ${afMono(f.siteStoppedReason.orEmpty())}${f.siteStoppedAt?.let { " · " + c.at(it) }.orEmpty()}""")
+        // DEB-11810 (FR-10.2) — *Can't sign in*: the server's sentence, drawn as given, in the *Site stopped* look.
+        f.attention?.kind == "sign_in" -> cell("Can't sign in", "bad", afEsc(f.attention.sentence))
         f.state == "needs_reinvestigation" -> cell("Needs re-investigation", "warn", afEsc("${f.stateReason.ifBlank { "the page changed" }}${at?.let { " · $it" }.orEmpty()}"))
         f.state == "refused" -> cell("Refused", "bad", afEsc(f.stateReason))
         f.running -> cell("Running", "info", "downloading now")
@@ -203,6 +205,16 @@ internal fun afStopBand(f: AfFetcher, c: AfClock, resuming: Boolean): String {
       <div class="no-timer">A stop is never retried on a timer: a site that has blocked a client and sees it come back on a schedule usually blocks it for good.</div></div>"""
 }
 
+/** DEB-11810 (FR-10.2) — the band above the recipe for a fetcher that cannot sign in: the *Site stopped* band's look, the server's sentence, and *Try again* (FR-3.6's way out, the fetcher's own run). */
+internal fun afSignInBand(f: AfFetcher): String {
+    val a = f.attention?.takeIf { it.kind == "sign_in" } ?: return ""
+    val again = if (f.running) """<span class="btn primary af-dis">Trying…</span>""" else """<span class="btn primary" data-af-run>Try again</span>"""
+    return """<div class="af-band"><span class="bi">!</span>
+      <h4>Can't sign in · ${afEsc(f.site)}</h4>
+      <div class="rsn">${afEsc(a.sentence)}</div>
+      <div class="af-acts">$again<span class="af-why">Nothing retries by itself. <b>Try again</b> runs this fetcher once; if ${afEsc(f.site)} lets it in, the schedule resumes.</span></div></div>"""
+}
+
 /** The Check's field: the shared control, with the line under Save that says why Save is held (DEB-4402, FR-3.8). */
 internal fun afScheduleField(key: String, schedule: String, view: SchedView?): String {
     val v = view ?: SchedView(SchedForm.of(schedule, AF_SCHED))
@@ -226,7 +238,7 @@ internal fun afOpenRow(f: AfFetcher, d: AfDraft, c: AfClock, resuming: Boolean, 
     // DEB-2478 (FR-1.2, FR-4.4) — *Re-investigate page* writes a new recipe beside this one; shown disabled, with the reason, when a new investigation cannot start.
     val reinv = """<span class="btn sm ghost${if (gate.allowed && !f.siteStopped) "" else " af-dis"}" data-af-reinv>Re-investigate page</span>"""
     val reinvWhy = if (!gate.allowed && gate.reason != null) """<div class="af-why" style="margin-top:6px">${afEsc(gate.reason)}</div>""" else ""
-    return """<tr class="af-det"><td colspan="7"><div class="af-open" data-fid="${afEsc(f.id)}">${if (f.siteStopped) afStopBand(f, c, resuming) else ""}
+    return """<tr class="af-det"><td colspan="7"><div class="af-open" data-fid="${afEsc(f.id)}">${if (f.siteStopped) afStopBand(f, c, resuming) else afSignInBand(f)}
       ${if (session != null) afSessionLine(f.site, session, c, sd, signInHost) else ""}${afWaitingBand(f, gate)}
       <div class="af-det-in"><div><div class="af-h">Recipe</div><pre class="af-script">${afRecipe(f)}</pre>
         <div class="af-cfg">${afScheduleField(afSchedKey(f.id), d.schedule, d.sched)}${afKeepControl(d.retention, d.preview)}
@@ -239,6 +251,7 @@ internal fun afOpenRow(f: AfFetcher, d: AfDraft, c: AfClock, resuming: Boolean, 
 internal fun afRow(f: AfFetcher, open: Boolean, enabledGlobally: Boolean, c: AfClock): String {
     val blocked = f.siteStopped
     val runOff = blocked || f.running || !enabledGlobally || f.state == "needs_reinvestigation" || f.state == "refused"
+    val signedOut = f.attention?.kind == "sign_in"
     val keeps = afRowNote(f)?.let { """<div class="keep">${afEsc(it)}</div>""" }.orEmpty()
     return """<tr class="af-row${if (open) " open" else ""}${if (blocked) " af-stopped" else ""}" data-af-row="${afEsc(f.id)}">
       <td class="nm"><b>${afEsc(f.name)}</b><div class="src">${afEsc(f.site)}</div></td>
@@ -247,7 +260,7 @@ internal fun afRow(f: AfFetcher, open: Boolean, enabledGlobally: Boolean, c: AfC
       <td class="st">${afStatusCell(f, c)}</td>
       <td class="q hide-m tiny muted">${afEsc(f.quality)}</td>
       <td class="tg"><span class="toggle${if (f.enabled) " on" else ""}${if (blocked) " af-dis" else ""}" data-af-toggle title="Enabled"></span></td>
-      <td class="acts-cell"><div class="acts"><span class="btn sm ghost${if (runOff) " af-dis" else ""}" data-af-run>▶ Run now</span></div></td></tr>"""
+      <td class="acts-cell"><div class="acts"><span class="btn sm ghost${if (runOff) " af-dis" else ""}" data-af-run>${if (signedOut) "↻ Try again" else "▶ Run now"}</span></div></td></tr>"""
 }
 
 /** The card of fetchers. [drafts] holds the open row's unsaved form; [now] is the server's clock reading for the *next check* line. */

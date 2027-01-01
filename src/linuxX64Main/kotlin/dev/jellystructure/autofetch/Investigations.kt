@@ -154,8 +154,11 @@ class Investigations(
     override suspend fun failed(fetcher: Fetcher, trigger: RunTrigger, failure: RunFailure) {
         if (!world.enabled() || !ai.repairEnabled()) return
         if (fetcher.recipe == null || Urls.siteOf(fetcher.pageUrl) == null) return
-        val settings = ai.settings() ?: return
-        if (ai.spentMicroUsd() >= settings.limitMicroUsd) return
+        // DEB-11810 (FR-3.6) — a fetcher that has stopped its own schedule starts no repair; *Try again* is the admin's.
+        if (fetcher.state == AutofetchEngine.STATE_SIGN_IN) return
+        // DEB-11810 (FR-17.8, FR-17.16) — the team's reader costs nothing, so a site that has one is repaired whether or not AI is on and the month is spent; the investigation then runs the reader alone and stops where the model would begin.
+        val settings = ai.settings()
+        if ((settings == null || ai.spentMicroUsd() >= settings.limitMicroUsd) && !investigator.hasReader(fetcher.site)) return
         if (current.value != null) return
         val now = world.nowSec()
         // DEB-8850 (FR-17.16) — a repair that ended *Needs a sign-in* waits for a session saved after it began; one saved since repairs at once, whatever is left of the 24 hours.
@@ -193,6 +196,8 @@ class Investigations(
                 end(REPAIR_NEEDS_SIGN_IN, outcome.view.reason ?: "needs a sign-in")
                 // DEB-10145 (FR-17.16) — a site whose sign-in auto-fetch cannot take: no session to wait for, and the warning is written once, again only after a repair that ended some other way.
                 if (SiteSessions.takesNoSession(f.site)) {
+                    // DEB-11810 (FR-3.6) — the fetcher stops its own schedule; the strikes its run gave come back. FR-17.16's warning below is the Activity line for it.
+                    engine?.enterSignIn(f, SignIn.stateReason(outcome.view.reason ?: SignIn.runSentence(f.site)), repair.failure.struck, warn = false)
                     if (!repair.signInWarned) world.activity("warn", "Auto-fetch could not repair ${f.name}: ${f.site} plays it only to someone signed in, and auto-fetch can't sign in to ${f.site}.")
                     return
                 }

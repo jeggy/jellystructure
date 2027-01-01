@@ -404,6 +404,11 @@ class ProductionWorld(
         runCatching { dev.jellystructure.server.routes.fireWebhook(configStore.current, """{"event":"autofetch_site_stopped","site":${esc(site)},"reason":${esc(reason)}}""") }
         activity("warn", "Auto-fetch · $site stopped · $reason")
     }
+
+    override suspend fun notifyFetcherSignIn(fetcher: String, site: String, sentence: String) {
+        val esc = { s: String -> JsonPrimitive(s).toString() }
+        runCatching { dev.jellystructure.server.routes.fireWebhook(configStore.current, """{"event":"autofetch_fetcher_sign_in","fetcher":${esc(fetcher)},"site":${esc(site)},"sentence":${esc(sentence)}}""") }
+    }
 }
 
 /** DEB-7042 (FR-5) — an auto-fetch activity line takes the same path as every other line: stdout, the log file and the Activity ring, at `INFO` / `WARN` / `ERROR`. */

@@ -100,6 +100,8 @@ interface AutofetchWorld {
     suspend fun fetchImage(url: String, dest: String, lane: SiteLane): Boolean
     /** FR-2.5 — one notification through the owner's existing webhook. */
     suspend fun notifySiteStopped(site: String, reason: String)
+    /** DEB-11810 (FR-3.6, FR-10.2) — a fetcher entered *Can't sign in*: one notification through the same webhook, with [sentence] as the row shows it. */
+    suspend fun notifyFetcherSignIn(fetcher: String, site: String, sentence: String)
 
     /**
      * FR-9.3 — asks TMDB explicitly about one season of [seriesPath], by [tmdbId], and writes what it returns into the episodes of that

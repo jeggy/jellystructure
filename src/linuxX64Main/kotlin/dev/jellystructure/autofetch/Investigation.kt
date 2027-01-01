@@ -171,6 +171,8 @@ class Investigator(
         const val NOTICE_TURNS_BEFORE = 3
         /** DEB-9662 (FR-17.15) — the word a site reader's script puts on its error output when the site refused the stored session. */
         const val SEED_SESSION_REFUSED = "SESSION_REFUSED"
+        /** DEB-11810 (FR-17.8) — what a reader-only run (AI off) writes a recipe's `written by` as: no model was asked. */
+        const val READER_ONLY_MODEL = "the team's reader"
         /** FR-2.3: an investigation reads at most 25 requests from the site; the proof that follows takes the last few. */
         const val MAX_TOOL_REQUESTS = 20
         /** DEB-9474 (FR-17.13) — with the sandbox on, `fetch`, `probe` and the requests `shell` makes share this many reads; a proof's script requests are not among them. */
@@ -299,6 +301,9 @@ class Investigator(
         var lastRefusal: Triple<String, String?, Int>? = null
     }
 
+    /** DEB-11810 (FR-17.8) — whether [site] has a reader the team wrote and a sandbox to run it in: the part of a repair that costs nothing and needs no AI. */
+    fun hasReader(site: String): Boolean = sandbox != null && SiteSeeds.forSite(site) != null
+
     suspend fun run(id: String, url: String, tmdbId: Int?, pageOnly: Boolean, fetcherId: String?, ignoreRobots: Boolean = false, savedRecipeJson: String? = null, repairFailure: String? = null, publish: (InvestigationView) -> Unit): Outcome {
         val site = Urls.siteOf(url).orEmpty()
         val r = Run(id, url, site, tmdbId, pageOnly, fetcherId, ignoreRobots, world.nowSec(), if (sandbox != null) SANDBOX_TOOL_REQUESTS else MAX_TOOL_REQUESTS)
@@ -375,7 +380,11 @@ class Investigator(
         fun endRefused(reason: String, step: String?, notASeries: Boolean = false): Outcome =
             if (r.turns >= maxTurns + MAX_REPAIRS) runOut() else fail(reason, step, notASeries = notASeries)
 
-        val settings = ai.settings() ?: return fail(ai.offReason())
+        // DEB-11810 (FR-17.8, FR-17.16) — the team's reader costs nothing, so it is tried whether or not AI is on: with AI off only the reader runs, and the month's limit keeps gating every model turn below.
+        val aiSettings = ai.settings()
+        val readerOnly = aiSettings == null
+        if (readerOnly && (sandbox == null || SiteSeeds.forSite(site) == null)) return fail(ai.offReason())
+        val settings = aiSettings ?: InvestigationSettings(READER_ONLY_MODEL, "", 0L)
         maxTurns = settings.maxTurns
         r.model = settings.model; r.effort = settings.effort
         r.sessionSet = lanes.forSite(site).hasSession()
@@ -398,8 +407,8 @@ class Investigator(
         if (seed != null) when (val tried = trySeed(r, settings, seed, ::pub) { review -> view("review", review = review) }) {
             is SeedTry.Done -> return tried.outcome
             is SeedTry.SignIn -> return fail(SignIn.sentence(r.site, tried.count, r.sessionSet), STEP_VIDEOS, signIn = tried.count)
-            is SeedTry.Failed -> seedFailure = tried.reason
-        }
+            is SeedTry.Failed -> { if (readerOnly) return fail(ai.offReason()); seedFailure = tried.reason }
+        } else if (readerOnly) return fail(ai.offReason())
         val system = systemPrompt(pageOnly, maxTurns, saved?.json != null, sandbox != null)
         val messages = ArrayList<JsonObject>()
         messages += userText(openingMessage(url, tmdbId, pageOnly, r.sessionSet, saved, r.floor, sandbox != null, repairFailure, earlier, seedFailure))
@@ -1386,6 +1395,12 @@ object SignIn {
 
     /** DEB-10145 (FR-3.6) — the same ending for a run, which has no listing count to name: what a fetcher's run fails with on such a site. */
     fun runSentence(site: String) = "It didn't work: $site plays this only to someone signed in, and auto-fetch can't sign in to $site."
+
+    /** DEB-11810 (FR-3.6) — what a fetcher's `stateReason` holds in *Can't sign in*: the sentence without *It didn't work:*. */
+    fun stateReason(sentence: String) = sentence.removePrefix("It didn't work: ")
+
+    /** DEB-11810 (FR-10.2, FR-12) — the row's sentence and `attention.sentence`: the state's reason, then what the server did about it. */
+    fun attention(stateReason: String) = "$stateReason Auto-fetch stopped this fetcher's schedule."
 
     /** The same sentence without the site, for the run line and the bug report (FR-10.4: the report names the host once, in its head). */
     fun plain(count: Int): String = "the site lists $count episode${if (count == 1) "" else "s"} but plays them only to someone signed in"

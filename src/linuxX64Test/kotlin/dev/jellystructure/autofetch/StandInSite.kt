@@ -209,7 +209,9 @@ class FakeTools(private val clock: FakeClock, private val dir: String) : MediaTo
         return ToolResult(true, downloadNote)
     }
 
-    override suspend fun probeManifest(url: String, text: String, kind: String, cookies: String?): ManifestFacts { probed += url; probeCookies += cookies; return ManifestFacts(true, duration) }
+    /** DEB-11817 — false makes every manifest probe (the proof's media read) find no video, while [download] is a separate switch, [failDownload]. */
+    var probeOk = true
+    override suspend fun probeManifest(url: String, text: String, kind: String, cookies: String?): ManifestFacts { probed += url; probeCookies += cookies; return ManifestFacts(probeOk, duration) }
 
     override suspend fun download(spec: DownloadSpec, stop: () -> Boolean): ToolResult {
         if (++active > 1) overlapping = true
@@ -280,6 +282,9 @@ class FakeWorld(private val clock: FakeClock, val lib: String) : AutofetchWorld 
     override suspend fun forgetEpisode(path: String) { forgotten += path }
     override suspend fun fetchImage(url: String, dest: String, lane: SiteLane): Boolean { images += url; return PosixFileFixShell.writeText(dest, "img") }
     override suspend fun notifySiteStopped(site: String, reason: String) { stops += site to reason }
+    /** DEB-11810 — the webhook's `autofetch_fetcher_sign_in`: (fetcher, site, sentence), once per entry into *Can't sign in*. */
+    val signIns = ArrayList<Triple<String, String, String>>()
+    override suspend fun notifyFetcherSignIn(fetcher: String, site: String, sentence: String) { signIns += Triple(fetcher, site, sentence) }
 }
 
 /** Everything one engine test needs: a real SQLite file, a real temp library, and the fakes. */

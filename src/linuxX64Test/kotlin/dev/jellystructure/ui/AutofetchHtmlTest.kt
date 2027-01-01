@@ -235,6 +235,34 @@ class AutofetchHtmlTest {
         assertTrue("Paused" in afStatusCell(waiting(w1).copy(enabled = false), clock))
     }
 
+    // ---- DEB-11817 (DEB-11810, FR-10.2) — Can't sign in ------------------------------------------------------------------------
+
+    private val signInSentence = "varpid.example.fo plays this only to someone signed in, and auto-fetch can't sign in to varpid.example.fo. Auto-fetch stopped this fetcher's schedule."
+    private fun signedOut() = fetcher(state = "needs_sign_in").copy(stateReason = "x", attention = AfAttention("sign_in", signInSentence))
+
+    @Test
+    fun `a fetcher that cannot sign in says so on its row in the server's own sentence and offers Try again`() {
+        val cell = afStatusCell(signedOut(), clock)
+        assertTrue("Can't sign in" in cell && "badge bad" in cell && "Up to date" !in cell, cell)
+        assertTrue(afEsc(signInSentence) in cell, "the sentence is drawn as given: $cell")
+        assertTrue("Site stopped" in afStatusCell(signedOut().copy(siteStopped = true, siteStoppedReason = "403"), clock), "a stopped site comes first")
+        assertTrue("Paused" !in afStatusCell(signedOut().copy(enabled = false), clock), "a paused fetcher still shows its state")
+        val row = afRow(signedOut(), false, true, clock)
+        assertTrue("""<span class="btn sm ghost" data-af-run>↻ Try again</span>""" in row, row)
+        assertTrue("▶ Run now" in afRow(fetcher(), false, true, clock) && "Try again" !in afRow(fetcher(), false, true, clock))
+    }
+
+    @Test
+    fun `the open row of a fetcher that cannot sign in carries the band with Try again and the site's band still wins`() {
+        val f = signedOut()
+        val open = afOpenRow(f, AfDraft(f.schedule, f.retention), clock, false, AfGate(true))
+        assertTrue("af-band" in open && "Can't sign in · varpid.example.fo" in open && afEsc(signInSentence) in open && "data-af-run>Try again" in open, open)
+        assertTrue("Resume site" !in open)
+        val stopped = afOpenRow(f.copy(siteStopped = true, siteStoppedReason = "403"), AfDraft(f.schedule, f.retention), clock, false, AfGate(true))
+        assertTrue("Resume site" in stopped && "Can't sign in ·" !in stopped)
+        assertTrue("af-band" !in afOpenRow(fetcher(), AfDraft("daily@04:00", AfRetention()), clock, false, AfGate(true)))
+    }
+
     @Test
     fun `the open row lists each waiting item with the pages words Season Episode Propose and Accept off until a number is there`() {
         val f = waiting(w1, w1.copy(itemId = "R5", title = null, description = null, published = null, link = "https://varpid.example.fo/sendingar/royndin/5"))
