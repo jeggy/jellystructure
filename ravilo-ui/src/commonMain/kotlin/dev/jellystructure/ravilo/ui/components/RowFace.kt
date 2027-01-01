@@ -32,6 +32,7 @@ class RowLook internal constructor(
     fun ink(): Modifier = face?.inkedOver(faceInk) ?: Modifier
 }
 
+/** [faceColor] is the face in focus: the theme's `focusRing` everywhere but the Search page's field (DEB-11932, FR-14), which is white in every theme. */
 @Composable
 fun rememberRowLook(
     focused: Boolean,
@@ -41,9 +42,10 @@ fun rememberRowLook(
     legacy: Modifier,
     grow: Float = 1f,
     originX: Float = 0.5f,
+    faceColor: Color = colors.focusRing,
 ): RowLook {
     val tv = LocalLayoutFamily.current == LayoutFamily.TV
-    val face = rememberFocusFace(tv && focused, shape, rest, colors.focusRing, grow, originX)
+    val face = rememberFocusFace(tv && focused, shape, rest, faceColor, grow, originX)
     return if (tv) RowLook(true, face.modifier, face, colors.faceInk) else RowLook(false, legacy, null, colors.faceInk)
 }
 

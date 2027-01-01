@@ -103,6 +103,7 @@ import dev.jellystructure.ravilo.ui.components.AppBar
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.seams.reportTextFieldFocus
+import dev.jellystructure.ravilo.ui.components.RowLook
 import dev.jellystructure.ravilo.ui.components.rememberRowLook
 import dev.jellystructure.ravilo.ui.components.fieldCaretColor
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -709,9 +710,7 @@ fun SearchScreen(
         // Native IME text field. On a phone the OS keyboard comes with a tap; on a TV with OK (R350), and the field
         // shows its focus with a ring meanwhile.
         val fieldShape = RoundedCornerShape(if (inRow) 12.dp else 14.dp)
-        // DEB-11330 (FR-4) — on the TV the focused search field is the white face (text and placeholder `faceInk`, caret `accentDim`).
-        val fieldLook = rememberRowLook(edit.focused, fieldShape, colors, colors.surfaceVariant,
-            Modifier.background(colors.surfaceVariant, fieldShape).focusRing(edit.focused, fieldShape, colors.focusRing, 3.dp))
+        val fieldLook = rememberSearchFieldLook(edit.focused, fieldShape, colors)
         val onFace = fieldLook.tv && edit.focused
         Box(
             modifier = extra
@@ -760,7 +759,7 @@ fun SearchScreen(
                             true
                         } else false
                     },
-                textStyle = TextStyle(color = if (onFace) colors.faceInk else colors.text, fontSize = 16.sp, fontFamily = sora),
+                textStyle = TextStyle(color = searchFieldInk(colors, onFace), fontSize = 16.sp, fontFamily = sora),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
@@ -772,7 +771,7 @@ fun SearchScreen(
                 cursorBrush = SolidColor(fieldCaretColor(colors, fieldLook.tv)),
                 decorationBox = { innerTextField ->
                     if (query.isEmpty()) {
-                        Text(str(if (onOpenPerson != null) "search.placeholder_people" else "search.placeholder"), color = if (onFace) colors.faceInk else colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
+                        Text(str(if (onOpenPerson != null) "search.placeholder_people" else "search.placeholder"), color = searchPlaceholderInk(colors, onFace), fontSize = 16.sp, fontFamily = sora)
                     }
                     innerTextField()
                 },
@@ -1178,6 +1177,29 @@ private val SEARCH_FIELD_HEIGHT = 60.dp
 
 /** DEB-9812 (FR-4) — the field's height in the TV layout's title row. */
 private val SEARCH_FIELD_HEIGHT_TV = 48.dp
+
+/** DEB-11932 (FR-14) — the Search field's face in focus on the TV, #FFFFFF in every theme: the owner asked for white, not the theme's `focusRing`. */
+internal val SEARCH_FIELD_FACE = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
+
+/** DEB-11932 (FR-14) — the placeholder on that face is `faceInk` at 60 %, 5.2 : 1 on white. */
+internal const val SEARCH_PLACEHOLDER_ON_FACE_ALPHA = 0.6f
+
+/**
+ * DEB-11330 (FR-4), DEB-11932 (FR-14) — the Search field's look. On the TV it is `surfaceVariant` at rest and a [SEARCH_FIELD_FACE] face in focus in every theme; the
+ * other layouts keep the box and the ring. The sign-in and server-address fields keep `rememberRowLook`'s `focusRing` face: the owner named search only.
+ */
+@Composable
+internal fun rememberSearchFieldLook(focused: Boolean, shape: androidx.compose.ui.graphics.Shape, colors: dev.jellystructure.ravilo.ui.theme.RaviloColors): RowLook =
+    rememberRowLook(focused, shape, colors, colors.surfaceVariant,
+        Modifier.background(colors.surfaceVariant, shape).focusRing(focused, shape, colors.focusRing, 3.dp),
+        faceColor = SEARCH_FIELD_FACE)
+
+/** The typed text: `faceInk` while the field wears its face, `text` otherwise. */
+internal fun searchFieldInk(colors: dev.jellystructure.ravilo.ui.theme.RaviloColors, onFace: Boolean) = if (onFace) colors.faceInk else colors.text
+
+/** The placeholder: `faceInk` at 60 % on the face, `textSecondary` otherwise. */
+internal fun searchPlaceholderInk(colors: dev.jellystructure.ravilo.ui.theme.RaviloColors, onFace: Boolean) =
+    if (onFace) colors.faceInk.copy(alpha = SEARCH_PLACEHOLDER_ON_FACE_ALPHA) else colors.textSecondary
 
 
 /** DEB-5842 (FR-5) — Up and Down on a row of the page (the genre chips, the faces) move between the groups; Left and Right stay

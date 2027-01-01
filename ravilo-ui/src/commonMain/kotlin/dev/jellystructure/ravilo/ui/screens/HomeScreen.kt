@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.LocalReauthRequired
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
+import dev.jellystructure.ravilo.ui.focus.gutterOriginX
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.EdgeBand
 import dev.jellystructure.ravilo.ui.theme.raviloRowGap
@@ -576,6 +577,7 @@ private fun HomeLoaded(
                         brandColor = ch.brandColor,
                         logoPadding = if (ch.style == dev.jellystructure.shared.tv.ChannelStyle.LOGO) ch.paddingLogo else ch.paddingText,
                         focusRequester = fr,  // R139 restore target only
+                        growOriginX = gutterOriginX(chIdx, feed.channels.size),   // DEB-11932 (FR-14, FR-1) — the first and last card grow away from the gutter
                         onSelect = { store.rememberReturn("channels", ch.id, rowIndexOf("channels"), chIdx); onChannelSelect(ch) },  // R139 / R361
                     )
                 }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,7 +30,9 @@ import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,10 +43,12 @@ import androidx.compose.ui.layout.ContentScale
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
-import dev.jellystructure.ravilo.ui.focus.rememberFocusFace
-import dev.jellystructure.ravilo.ui.focus.GROW_CONTROL
+import dev.jellystructure.ravilo.ui.focus.rememberFocusPicture
+import dev.jellystructure.ravilo.ui.focus.GROW_PICTURE
+import dev.jellystructure.ravilo.ui.focus.PictureEdge
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
 import dev.jellystructure.shared.tv.ChannelButtonPadding
@@ -79,7 +82,7 @@ private class AngledGradientBrush(
             from = Offset(cx - dx * half, cy - dy * half),
             to = Offset(cx + dx * half, cy + dy * half),
             colors = colors,
-            colorStops = stops,
+            colorStops = stops, // stops: authored CSS — a CSS gradient's own clamp for an out-of-order stop is Skia's, so sorting would draw something else
             tileMode = TileMode.Clamp,
         )
     }
@@ -142,6 +145,27 @@ private fun parseBrandFill(brandColor: String?): BrandFill? {
     return parseSolidColor(t)?.let { BrandFill(listOf(it), null, 180f) }
 }
 
+/** How many times a card's line has been chosen: the test's proof that it is decided once per card and not on a focus move. */
+internal var channelCardEdgePicks: Int = 0
+    private set
+
+/**
+ * DEB-11932 (FR-14) — the mean relative luminance of the card's fill: its brand stops (over `card` when one has alpha), or the `accent` wash over `card` when it has no
+ * parsable `brandColor`. The line lies on the fill at the card's edge, so the logo is not read.
+ */
+internal fun channelCardBand(brandColor: String?, colors: RaviloColors): Float {
+    val fill = parseBrandFill(brandColor)
+    val stops = fill?.colors?.map { it.compositeOver(colors.card) }
+        ?: listOf(colors.accent.copy(alpha = ChannelButtonSpec.SOLID_WASH_ALPHA).compositeOver(colors.card))
+    return stops.map { it.luminance() }.average().toFloat()
+}
+
+/** The line's colour for a card with [brandColor]: `focusRing`, or `ringDeep` when the ring is under 3 : 1 on the fill (FR-7's rule, [PictureEdge.pick]). Decided once per card. */
+internal fun channelCardEdge(brandColor: String?, colors: RaviloColors): Color {
+    channelCardEdgePicks++
+    return PictureEdge.pick(colors.focusRing, colors.ringDeep, channelCardBand(brandColor, colors))
+}
+
 @Composable
 fun ChannelCard(
     name: String,
@@ -150,6 +174,8 @@ fun ChannelCard(
     logoPadding: ChannelButtonPadding? = null,
     focusRequester: FocusRequester? = null,
     onSelect: (() -> Unit)? = null,
+    /** DEB-11932 (FR-14) — where the TV's 1.10 growth is anchored across the width (FR-1): 0 for the first card of the rail, which grows away from the gutter. */
+    growOriginX: Float = 0.5f,
 ) {
     val colors = RaviloTheme.colors
     val spaceGrotesk = SpaceGrotesk
@@ -203,44 +229,41 @@ fun ChannelCard(
         )
     }
 
-    // DEB-11330 (FR-5) — on the TV the card is the one focus look: its brand fill (or the `accent` wash over `card`) at rest, a white face in focus with the
-    // name and a re-inked logo in `faceInk`, grown 1.05, nothing outside it. The other layouts keep the glow, the ring and the spring below.
+    // DEB-11932 (FR-14) — on the TV the card is a picture in focus, not a face: its brand fill (or the `accent` wash over `card`), its logo and its name exactly as
+    // they rest, one 3 dp line flush inside its edge in the shade [channelCardEdge] reads off the fill, grown 1.10 away from the gutter. The other layouts keep the
+    // glow, the ring and the spring below. The guide's channel cell keeps FR-5's face and the logo probe; this card no longer calls it.
     if (LocalLayoutFamily.current == LayoutFamily.TV) {
-        val face = rememberFocusFace(focused, cardShape, Color.Transparent, colors.focusRing, GROW_CONTROL)
+        val edge = remember(brandColor, colors) { channelCardEdge(brandColor, colors) }
+        val picture = rememberFocusPicture(focused, cardShape, edge, GROW_PICTURE, growOriginX, deep = edge)
         Box(
             modifier = Modifier
                 .size(ChannelButtonSpec.WIDTH_DP.dp, ChannelButtonSpec.HEIGHT_DP.dp)
                 .dpadFocusable(focusRequester = focusRequester, onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = onSelect),
         ) {
             Box(
-                Modifier.matchParentSize().then(face.modifier).clip(cardShape)
-                    .drawWithContent { drawRect(cardGradient, alpha = 1f - face.fraction()); drawContent() },
+                Modifier.matchParentSize().then(picture.modifier).clip(cardShape).background(cardGradient),
                 contentAlignment = Alignment.Center,
             ) {
-                // DEB-11472 (FR-5, am.) — the face re-inks the lines of text, and a logo only when it is a mark on a transparent ground; an opaque tile keeps its colours.
-                val ink = face.inkedOver(colors.faceInk)
-                var logoIsMark by remember(logoUrl) { mutableStateOf(false) }
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = name.take(ChannelButtonSpec.WATERMARK_TAKE_CHARS).uppercase(),
                         color = watermarkInk,
                         fontSize = ChannelButtonSpec.WATERMARK_SIZE_SP.sp, fontWeight = FontWeight.Bold, fontFamily = spaceGrotesk,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = ChannelButtonSpec.WATERMARK_PAD_START_DP.dp, bottom = ChannelButtonSpec.WATERMARK_PAD_BOT_DP.dp).then(ink),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = ChannelButtonSpec.WATERMARK_PAD_START_DP.dp, bottom = ChannelButtonSpec.WATERMARK_PAD_BOT_DP.dp),
                     )
                     val tvName = @Composable {
                         Text(
                             text = name, color = colors.text, fontSize = ChannelButtonSpec.TEXT_SIZE_SP.sp, fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(ChannelButtonSpec.TEXT_PAD_DP.dp).then(ink),
+                            modifier = Modifier.padding(ChannelButtonSpec.TEXT_PAD_DP.dp),
                         )
                     }
                     if (logoUrl != null) {
                         RemoteImage(
                             url = logoUrl, contentDescription = name, contentScale = ContentScale.Fit,
-                            modifier = (if (logoPadding != null) Modifier.fillMaxSize().padding(start = logoPadding.left.dp, top = logoPadding.top.dp, end = logoPadding.right.dp, bottom = logoPadding.bottom.dp)
-                            else Modifier.fillMaxSize()).then(if (logoIsMark) ink else Modifier),
+                            modifier = if (logoPadding != null) Modifier.fillMaxSize().padding(start = logoPadding.left.dp, top = logoPadding.top.dp, end = logoPadding.right.dp, bottom = logoPadding.bottom.dp)
+                            else Modifier.fillMaxSize(),
                             onFailed = tvName,
-                            onLogoKind = { logoIsMark = it },
                         )
                     } else tvName()
                 }
