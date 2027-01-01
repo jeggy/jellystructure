@@ -772,7 +772,14 @@ internal class ScreenShell(
             "back" -> { back(); return }
         }
         // DEB-4660 (FR-7) — on a title's page OK is the page's own: its actions, a season pill, an episode.
-        if (current.detail != null && !current.focusId.startsWith("nav-")) { current.detail.activate(element); return }
+        // DEB-12023 (FR-3 of a-title-in-a-collection-shows-the-collection-on-a-tab) — an OK that sets the route's focus id (OK on THIS TITLE: Play) is followed by the move itself,
+        // so the ring and the page's scroll leave the tile at once, not only when something else happens to redraw the page.
+        if (current.detail != null && !current.focusId.startsWith("nav-")) {
+            val before = current.focusId
+            current.detail.activate(element)
+            if (entries.lastOrNull() === current && current.focusId != before) (document.getElementById(current.focusId) as? HTMLElement)?.let(focus::focus)
+            return
+        }
         current.timeline?.takeIf { element.getAttribute("data-row") == ScreenTimeline.CONTROLS_ROW }?.let { timelineActivate(current, it, element.id); return }
         // DEB-5685 (FR-57) — Clear empties the field and puts focus back in it; a failed search's Retry asks for the same text again.
         if (current.search != null && element.id == ScreenSearch.CLEAR_ID) {

@@ -2385,5 +2385,9 @@ test.describe("DEB-11816 FR-4 to FR-6 — a title's Collection tab on the Samsun
     await page.keyboard.press("Enter");
     await expect(page.locator("#detail-play")).toHaveClass(/focused/);
     await expect(page.locator(".detail-title")).toHaveText("Paper Moon");
+    // DEB-12023 — the ring left the tile (one target wears it, at once) and Play is in the window: a second OK is not needed to see it.
+    await expect(page.locator(".shell-target.focused")).toHaveCount(1);
+    await expect(page.locator("#detail-collection-1")).not.toHaveClass(/focused/);
+    expect((await page.locator("#detail-play").boundingBox())!.y).toBeGreaterThanOrEqual(0);
   });
 });
