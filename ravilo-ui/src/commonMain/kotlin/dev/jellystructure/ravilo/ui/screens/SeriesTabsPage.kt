@@ -221,6 +221,8 @@ internal fun SeriesTabsLoaded(
     val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
     val extraFRs = remember(detail.card.id, detail.extras.map { it.id }) { detail.extras.associate { it.id to FocusRequester() } }
+    val collections = remember(detail.collections) { shownCollections(detail.collections) }   // DEB-11815 (DEB-11800 FR-4)
+    val collectionFRs = remember(detail.card.id, collections) { collectionRequesters(collections) }
     val extraSections = rememberExtraSections(detail.extras, seriesName = detail.card.title, seasons = detail.seasons)
     val rowsBack = remember(detail.card.id) {
         returnTarget?.rows()?.let { back ->
@@ -238,13 +240,14 @@ internal fun SeriesTabsLoaded(
     val aboutAny = detail.about?.let { dev.jellystructure.ravilo.ui.components.aboutRows(it, true).isNotEmpty() } == true
     var synopsisCut by remember(detail.card.id) { mutableStateOf(false) }
     val hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut
-    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = hasDetails, hasExtras = detail.extras.isNotEmpty())
+    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = hasDetails, hasExtras = detail.extras.isNotEmpty(), hasCollection = collections.isNotEmpty())
     var openTabState by remember(detail.card.id) {
         mutableStateOf(
             when (returnFocus) {
                 is SeriesReturnFocus.Cast -> TitleTab.CAST
                 is SeriesReturnFocus.Related -> TitleTab.RELATED
                 is SeriesReturnFocus.Extra -> TitleTab.EXTRAS
+                is SeriesReturnFocus.Collection -> TitleTab.COLLECTION
                 is SeriesReturnFocus.Genre -> TitleTab.DETAILS
                 else -> TitleTab.EPISODES
             },
@@ -287,6 +290,7 @@ internal fun SeriesTabsLoaded(
             is SeriesReturnFocus.Cast -> requestFocusRetrying(scope, castFRs[returnFocus.personId] ?: openFR)
             is SeriesReturnFocus.Related -> requestFocusRetrying(scope, relatedFRs[returnFocus.cardId] ?: openFR)
             is SeriesReturnFocus.Extra -> requestFocusRetrying(scope, extraFRs[returnFocus.extraId] ?: openFR)   // DEB-11525 (FR-10)
+            is SeriesReturnFocus.Collection -> requestFocusRetrying(scope, collectionFRs[collectionTileKey(returnFocus.collectionId, returnFocus.cardId)] ?: openFR)   // DEB-11815 (FR-4)
             is SeriesReturnFocus.Genre -> requestFocusRetrying(scope, if (detail.genres.isNotEmpty()) genreFR else openFR)
             else -> requestFocusRetrying(scope, openFR)
         }
@@ -347,6 +351,7 @@ internal fun SeriesTabsLoaded(
     }
 
     val navItems = raviloNavItems()
+    CompositionLocalProvider(LocalCollectionCount provides collections.size) {
     TitleTabsPage(
         backdropUrl = detail.card.backdropUrl ?: detail.card.posterUrl,
         topBar = { m ->
@@ -445,6 +450,7 @@ internal fun SeriesTabsLoaded(
                         TitleTab.EPISODES -> enterEpisodes()
                         TitleTab.EXTRAS -> enterGrid(detail.extras.firstOrNull()?.let { extraFRs[it.id] })
                         TitleTab.RELATED -> enterGrid(detail.related.firstOrNull()?.let { relatedFRs[it.id] })
+                        TitleTab.COLLECTION -> enterGrid(collections.firstOrNull()?.let { c -> c.items.firstOrNull()?.let { collectionFRs[collectionTileKey(c.id, it.id)] } })
                         TitleTab.CAST -> enterGrid(castShown.firstOrNull()?.let { castFRs[it.id] })
                         TitleTab.DETAILS -> if (detail.genres.isNotEmpty()) runCatching { genreFR.requestFocus() } else detailsPaging.down()
                     }
@@ -537,6 +543,12 @@ internal fun SeriesTabsLoaded(
                     onFocused = { rowsLeft.related = it.id },
                     onSelect = { card -> returnTarget?.remember(SeriesReturnFocus.Related(selectedSeasonIdx, card.id, ListScroll(0, 0))); onRelatedSelect(card) },
                 )
+                TitleTab.COLLECTION -> CollectionTab(
+                    collections = collections, openedId = detail.card.id, requesters = collectionFRs, onUp = focusOpenTab, window = LocalTitleBodyHeight.current,
+                    onThisTitle = { runCatching { openFR.requestFocus() } },   // FR-3 — OK on the opened title takes focus back to the primary button
+                    onFocused = { _, _ -> },
+                    onSelect = { collection, card -> returnTarget?.remember(SeriesReturnFocus.Collection(selectedSeasonIdx, collection.id, card.id, ListScroll(0, 0))); onRelatedSelect(card) },
+                )
                 TitleTab.CAST -> CastGrid(
                     people = castShown, requesters = castFRs, onUp = focusOpenTab, window = LocalTitleBodyHeight.current,
                     onFocused = { rowsLeft.cast = it.id },
@@ -560,6 +572,7 @@ internal fun SeriesTabsLoaded(
             if (showTrailer && trailer != null) TrailerOverlay(trailer = trailer, title = detail.card.title, onClose = { showTrailer = false; runCatching { (if (heroRow.trailerInMore) moreFR else trailerFR).requestFocus() } })
         },
     )
+    }
 }
 
 /** FR-7, round 2 — the toggle under a card: its word 26 px (13 sp) and the toggle 56 px (28 dp) tall, as it is read to act on. */

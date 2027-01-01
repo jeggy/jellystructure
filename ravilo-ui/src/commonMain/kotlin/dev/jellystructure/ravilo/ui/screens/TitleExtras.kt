@@ -343,7 +343,7 @@ private fun ExtraCard(
 }
 
 @Composable
-private fun SectionHeading(text: String, modifier: Modifier = Modifier, sp: Int = 20) {
+internal fun SectionHeading(text: String, modifier: Modifier = Modifier, sp: Int = 20) {
     Text(text, modifier = modifier, color = RaviloTheme.colors.text, fontFamily = SpaceGrotesk, fontSize = sp.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -476,7 +476,7 @@ internal fun ExtrasTab(
 }
 
 /** The window positions of the content, its sections and its rows (px), written as they are laid out. Not snapshot state: read only when a card takes focus. */
-private class ExtraMeasure {
+internal class ExtraMeasure {
     var contentTop = 0f
     val sectionTops = HashMap<Int, Float>()
     val rowTops = HashMap<Int, Float>()

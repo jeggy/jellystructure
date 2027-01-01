@@ -150,7 +150,7 @@ internal fun TitleGrid(
  * [onKey], which always consumes them: a grid never lets a key fall to the native search.
  */
 @Composable
-private fun GridFace(
+internal fun GridFace(
     width: Dp,
     pad: Dp,
     growsFrom: Float,

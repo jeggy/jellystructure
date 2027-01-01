@@ -133,6 +133,8 @@ internal sealed class SeriesReturnFocus {
     data class Genre(override val seasonIdx: Int, val scroll: ListScroll) : SeriesReturnFocus()
     /** DEB-11525 (DEB-11501 FR-10) — an extra was played from the Extras tab; Back opens that tab with its card focused. */
     data class Extra(override val seasonIdx: Int, val extraId: String, val scroll: ListScroll) : SeriesReturnFocus()
+    /** DEB-11815 (DEB-11800 FR-4) — a title was opened from the Collection tab; Back opens that tab with the same tile focused. */
+    data class Collection(override val seasonIdx: Int, val collectionId: String, val cardId: String, val scroll: ListScroll) : SeriesReturnFocus()
 }
 
 /**
@@ -212,6 +214,8 @@ internal sealed class DetailReturnFocus {
     data class Related(val cardId: String) : DetailReturnFocus()
     /** DEB-11525 (DEB-11501 FR-10) — an extra was played from the Extras tab; Back opens that tab with its card focused. */
     data class Extra(val extraId: String) : DetailReturnFocus()
+    /** DEB-11815 (DEB-11800 FR-4) — a title was opened from the Collection tab; Back opens that tab with the same tile focused. */
+    data class Collection(val collectionId: String, val cardId: String) : DetailReturnFocus()
 }
 
 /**

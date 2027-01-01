@@ -128,6 +128,7 @@ internal enum class TitleTab(val labelKey: String) {
     CAST("detail.cast"),
     DETAILS("detail.details"),
     EXTRAS("xt.tab"),   // DEB-11525 (DEB-11501 FR-7)
+    COLLECTION("detail.collection"),   // DEB-11815 (DEB-11800 FR-4) — its word is plural with two collections: [titleTabWord]
 }
 
 /**
@@ -138,13 +139,14 @@ internal fun titlePageIsTenFoot(family: LayoutFamily, isWeb: Boolean): Boolean =
 
 /**
  * FR-5, FR-23 — a tab with nothing in it is not drawn; *Episodes* is always drawn on a series, and a film with no tab has no row. The order is
- * *Episodes · Details · Extras · Cast & Crew · More Like This* (a film starts at *Details*), on the phone too.
+ * *Episodes · Details · Extras · Cast & Crew · Collection · More Like This* (a film starts at *Details*), on the phone too.
  */
-internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean, hasExtras: Boolean = false): List<TitleTab> = buildList {
+internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean, hasExtras: Boolean = false, hasCollection: Boolean = false): List<TitleTab> = buildList {
     if (series) add(TitleTab.EPISODES)
     if (hasDetails) add(TitleTab.DETAILS)
     if (hasExtras) add(TitleTab.EXTRAS)   // DEB-11525 (DEB-11501 FR-7) — after Details, only when the title has an extra
     if (hasCast) add(TitleTab.CAST)
+    if (hasCollection) add(TitleTab.COLLECTION)   // DEB-11815 (DEB-11800 FR-4) — just before More Like This, the two grids of titles together
     if (hasRelated) add(TitleTab.RELATED)
 }
 
@@ -178,6 +180,9 @@ internal object TitleTabsTags {
     fun extra(id: String) = "title-extra-$id"
     fun extrasHeading(section: Int) = "title-extras-heading-$section"
     const val GRID = "title-grid"   // FR-24 — the open More Like This or Cast & Crew grid
+    const val COLLECTION = "title-collection"   // DEB-11815 (DEB-11800 FR-5) — the open Collection tab
+    fun collectionHeading(section: Int) = "title-collection-heading-$section"
+    fun collectionTile(collectionId: String, cardId: String) = "title-collection-tile-$collectionId-$cardId"
     const val FLAGS = "title-flags-line"   // FR-22
     const val BELOW = "title-below"   // the page-coloured column under the hero: tabs and the open tab
     const val COMING = "title-coming-card"
@@ -374,7 +379,7 @@ internal fun TitleTabRow(
                     val tabTv = LocalLayoutFamily.current == LayoutFamily.TV
                     val tabFace = rememberFocusFace(tabTv && focused, RoundedCornerShape(12.dp), Color.Transparent, colors.focusRing, GROW_CONTROL, if (i == 0) 0f else 0.5f)
                     val season = seasonTab.takeIf { tab == TitleTab.EPISODES }
-                    val name = season?.word ?: str(tab.labelKey)
+                    val name = season?.word ?: titleTabWord(tab)
                     val spoken = season?.let { str("detail.season_tab_a11y", mapOf("n" to it.number.toString())) } ?: name
                     Column(
                         Modifier.testTag(TitleTabsTags.tab(tab))

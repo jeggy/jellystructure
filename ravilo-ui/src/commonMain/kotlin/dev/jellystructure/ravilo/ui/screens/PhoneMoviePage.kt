@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -82,7 +83,9 @@ internal fun MoviePhoneLoaded(
     val flagsAny = detail.audioLanguages.isNotEmpty() || detail.subtitleLanguages.isNotEmpty()
     val aboutAny = detail.about?.let { dev.jellystructure.ravilo.ui.components.aboutRows(it, false).isNotEmpty() } == true
     var synopsisCut by remember(detail.card.id) { mutableStateOf(false) }
-    val tabs = titleTabs(series = false, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut, hasExtras = detail.extras.isNotEmpty())
+    val collections = remember(detail.collections) { shownCollections(detail.collections) }   // DEB-11815 (DEB-11800 FR-4)
+    val pageScope = androidx.compose.runtime.rememberCoroutineScope()
+    val tabs = titleTabs(series = false, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut, hasExtras = detail.extras.isNotEmpty(), hasCollection = collections.isNotEmpty())
     val extraSections = rememberExtraSections(detail.extras, seriesName = null, seasons = null)
     val extraFRs = remember(detail.card.id, detail.extras.map { it.id }) { detail.extras.associate { it.id to androidx.compose.ui.focus.FocusRequester() } }
     var openTabState by remember(detail.card.id) {
@@ -91,6 +94,7 @@ internal fun MoviePhoneLoaded(
                 is DetailReturnFocus.Cast -> TitleTab.CAST
                 is DetailReturnFocus.Related -> TitleTab.RELATED
                 is DetailReturnFocus.Extra -> TitleTab.EXTRAS
+                is DetailReturnFocus.Collection -> TitleTab.COLLECTION
                 DetailReturnFocus.Genre -> TitleTab.DETAILS
                 else -> null
             },
@@ -130,6 +134,7 @@ internal fun MoviePhoneLoaded(
     }
     val navItems = raviloNavItems()
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalCollectionCount provides collections.size) {
     PhoneTitlePage(
         backdropUrl = detail.card.backdropUrl ?: detail.card.posterUrl,
         scroll = scroll,
@@ -173,6 +178,11 @@ internal fun MoviePhoneLoaded(
                     extraSections, extraFRs, onFocused = {},
                     onSelect = { extra -> park(DetailReturnFocus.Extra(extra.id)); onPlayExtra(detail, extra) },
                 )
+                TitleTab.COLLECTION -> PhoneCollectionTab(
+                    collections, openedId = detail.card.id,
+                    onThisTitle = { pageScope.launch { scroll.animateScrollTo(0) } },   // a touch screen has no focus to return: the tap takes the page back up to the primary line
+                    onSelect = { collection, card -> park(DetailReturnFocus.Collection(collection.id, card.id)); onRelatedSelect(card) },
+                )
                 TitleTab.CAST -> PhoneCastList(
                     detail.cast.distinctPeople(),
                     onCastSelect?.let { cb -> { person -> park(DetailReturnFocus.Cast(person.id)); cb(person, detail.card.title) } },
@@ -192,5 +202,5 @@ internal fun MoviePhoneLoaded(
             val trailer = detail.trailer
             if (showTrailer && trailer != null) TrailerOverlay(trailer = trailer, title = detail.card.title, onClose = { showTrailer = false })
         },
-    )
+    )    }
 }

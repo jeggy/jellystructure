@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,6 +88,8 @@ internal fun MovieTabsLoaded(
     val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
     val extraFRs = remember(detail.card.id, detail.extras.map { it.id }) { detail.extras.associate { it.id to FocusRequester() } }
+    val collections = remember(detail.collections) { shownCollections(detail.collections) }   // DEB-11815 (DEB-11800 FR-4)
+    val collectionFRs = remember(detail.card.id, collections) { collectionRequesters(collections) }
     val extraSections = rememberExtraSections(detail.extras, seriesName = null, seasons = null)
     val rowsBack = remember(detail.card.id) {
         returnTarget?.rows()?.let { back ->
@@ -105,13 +108,14 @@ internal fun MovieTabsLoaded(
     val aboutAny = detail.about?.let { dev.jellystructure.ravilo.ui.components.aboutRows(it, false).isNotEmpty() } == true
     var synopsisCut by remember(detail.card.id) { mutableStateOf(false) }
     val hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut
-    val tabs = titleTabs(series = false, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = hasDetails, hasExtras = detail.extras.isNotEmpty())
+    val tabs = titleTabs(series = false, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = hasDetails, hasExtras = detail.extras.isNotEmpty(), hasCollection = collections.isNotEmpty())
     var openTabState by remember(detail.card.id) {
         mutableStateOf(
             when (returnFocus?.first) {
                 is DetailReturnFocus.Cast -> TitleTab.CAST
                 is DetailReturnFocus.Related -> TitleTab.RELATED
                 is DetailReturnFocus.Extra -> TitleTab.EXTRAS
+                is DetailReturnFocus.Collection -> TitleTab.COLLECTION
                 DetailReturnFocus.Genre -> TitleTab.DETAILS
                 else -> null
             },
@@ -137,6 +141,7 @@ internal fun MovieTabsLoaded(
             is DetailReturnFocus.Cast -> requestFocusRetrying(scope, castFRs[f.personId] ?: playFR)
             is DetailReturnFocus.Related -> requestFocusRetrying(scope, relatedFRs[f.cardId] ?: playFR)
             is DetailReturnFocus.Extra -> requestFocusRetrying(scope, extraFRs[f.extraId] ?: playFR)   // DEB-11525 (FR-10)
+            is DetailReturnFocus.Collection -> requestFocusRetrying(scope, collectionFRs[collectionTileKey(f.collectionId, f.cardId)] ?: playFR)   // DEB-11815 (FR-4)
             DetailReturnFocus.Genre -> requestFocusRetrying(scope, if (detail.genres.isNotEmpty()) genreFR else playFR)
             else -> requestFocusRetrying(scope, playFR)
         }
@@ -176,6 +181,7 @@ internal fun MovieTabsLoaded(
     val moreWord = str("action.more")
 
     val navItems = raviloNavItems()
+    CompositionLocalProvider(LocalCollectionCount provides collections.size) {
     TitleTabsPage(
         backdropUrl = detail.card.backdropUrl ?: detail.card.posterUrl,
         topBar = { m ->
@@ -236,6 +242,7 @@ internal fun MovieTabsLoaded(
                             TitleTab.CAST -> enterGrid(castShown.firstOrNull()?.let { castFRs[it.id] })
                             TitleTab.DETAILS -> if (detail.genres.isNotEmpty()) runCatching { genreFR.requestFocus() } else detailsPaging.down()
                             TitleTab.EXTRAS -> enterGrid(detail.extras.firstOrNull()?.let { extraFRs[it.id] })
+                            TitleTab.COLLECTION -> enterGrid(collections.firstOrNull()?.items?.firstOrNull()?.let { collectionFRs[collectionTileKey(collections.first().id, it.id)] })
                             TitleTab.EPISODES -> {}
                         }
                     },
@@ -264,6 +271,12 @@ internal fun MovieTabsLoaded(
                             onFocused = {},
                             onSelect = { extra -> park(DetailReturnFocus.Extra(extra.id)); onPlayExtra(detail, extra) },
                         )
+                        TitleTab.COLLECTION -> CollectionTab(
+                            collections = collections, openedId = detail.card.id, requesters = collectionFRs, onUp = focusOpenTab, window = LocalTitleBodyHeight.current,
+                            onThisTitle = { runCatching { playFR.requestFocus() } },   // FR-3 — OK on the opened title takes focus back to the primary button
+                            onFocused = { _, _ -> },
+                            onSelect = { collection, card -> park(DetailReturnFocus.Collection(collection.id, card.id)); onRelatedSelect(card) },
+                        )
                         TitleTab.EPISODES -> {}
                     }
                 }
@@ -277,4 +290,5 @@ internal fun MovieTabsLoaded(
             if (showTrailer && trailer != null) TrailerOverlay(trailer = trailer, title = detail.card.title, onClose = { showTrailer = false; runCatching { trailerFR.requestFocus() } })
         },
     )
+    }
 }

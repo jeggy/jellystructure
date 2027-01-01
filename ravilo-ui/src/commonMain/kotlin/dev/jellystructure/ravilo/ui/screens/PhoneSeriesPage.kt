@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -143,6 +144,7 @@ internal fun SeriesPhoneLoaded(
             is SeriesReturnFocus.Related -> returnFocus.scroll
             is SeriesReturnFocus.Genre -> returnFocus.scroll
             is SeriesReturnFocus.Extra -> returnFocus.scroll
+            is SeriesReturnFocus.Collection -> returnFocus.scroll
             is SeriesReturnFocus.Play -> returnFocus.scroll
             is SeriesReturnFocus.Episode -> returnFocus.scroll   // FR-26 — the page where its list was left
             else -> null
@@ -154,7 +156,9 @@ internal fun SeriesPhoneLoaded(
     val flagsAny = detail.audioLanguages.isNotEmpty() || detail.subtitleLanguages.isNotEmpty()
     val aboutAny = detail.about?.let { dev.jellystructure.ravilo.ui.components.aboutRows(it, true).isNotEmpty() } == true
     var synopsisCut by remember(detail.card.id) { mutableStateOf(false) }
-    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut, hasExtras = detail.extras.isNotEmpty())
+    val collections = remember(detail.collections) { shownCollections(detail.collections) }   // DEB-11815 (DEB-11800 FR-4)
+    val pageScope = androidx.compose.runtime.rememberCoroutineScope()
+    val tabs = titleTabs(series = true, hasRelated = detail.related.isNotEmpty(), hasCast = detail.cast.isNotEmpty(), hasDetails = detail.genres.isNotEmpty() || flagsAny || aboutAny || synopsisCut, hasExtras = detail.extras.isNotEmpty(), hasCollection = collections.isNotEmpty())
     val extraSections = rememberExtraSections(detail.extras, seriesName = detail.card.title, seasons = detail.seasons)
     val extraFRs = remember(detail.card.id, detail.extras.map { it.id }) { detail.extras.associate { it.id to androidx.compose.ui.focus.FocusRequester() } }
     var openTabState by remember(detail.card.id) {
@@ -163,6 +167,7 @@ internal fun SeriesPhoneLoaded(
                 is SeriesReturnFocus.Cast -> TitleTab.CAST
                 is SeriesReturnFocus.Related -> TitleTab.RELATED
                 is SeriesReturnFocus.Extra -> TitleTab.EXTRAS
+                is SeriesReturnFocus.Collection -> TitleTab.COLLECTION
                 is SeriesReturnFocus.Genre -> TitleTab.DETAILS
                 else -> TitleTab.EPISODES
             },
@@ -223,6 +228,7 @@ internal fun SeriesPhoneLoaded(
     val countLabel = if (overlayLoaded && !nf && episodes.isNotEmpty()) str("detail.season_watched", mapOf("w" to seasonWatched.toString(), "n" to episodes.size.toString())) else null
     val navItems = raviloNavItems()
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalCollectionCount provides collections.size) {
     PhoneTitlePage(
         backdropUrl = detail.card.backdropUrl ?: detail.card.posterUrl,
         scroll = scroll,
@@ -330,6 +336,11 @@ internal fun SeriesPhoneLoaded(
                 TitleTab.RELATED -> PhoneRelatedGrid(detail.related) { card ->
                     returnTarget?.remember(SeriesReturnFocus.Related(selectedSeasonIdx, card.id, here())); onRelatedSelect(card)
                 }
+                TitleTab.COLLECTION -> PhoneCollectionTab(
+                    collections, openedId = detail.card.id,
+                    onThisTitle = { pageScope.launch { scroll.animateScrollTo(0) } },   // a touch screen has no focus to return: the tap takes the page back up to the primary line
+                    onSelect = { collection, card -> returnTarget?.remember(SeriesReturnFocus.Collection(selectedSeasonIdx, collection.id, card.id, here())); onRelatedSelect(card) },
+                )
                 TitleTab.CAST -> PhoneCastList(
                     detail.cast.distinctPeople(),
                     onCastSelect?.let { cb -> { person -> returnTarget?.remember(SeriesReturnFocus.Cast(selectedSeasonIdx, person.id, here())); cb(person, detail.card.title) } },
@@ -359,5 +370,5 @@ internal fun SeriesPhoneLoaded(
             val trailer = detail.trailer
             if (showTrailer && trailer != null) TrailerOverlay(trailer = trailer, title = detail.card.title, onClose = { showTrailer = false })
         },
-    )
+    )    }
 }

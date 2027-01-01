@@ -258,7 +258,7 @@ internal fun PhoneTabRow(tabs: List<TitleTab>, open: TitleTab, onOpen: (TitleTab
         ) {
             tabs.forEachIndexed { index, tab ->
                 val isOpen = tab == open
-                val name = str(tab.labelKey)
+                val name = titleTabWord(tab)
                 Box(
                     Modifier.testTag(TitleTabsTags.tab(tab)).height(PhoneLine.TAB_ROW.dp)
                         .onGloballyPositioned { placed[index] = it.positionInParent().x to it.size.width.toFloat() }

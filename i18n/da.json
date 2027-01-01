@@ -206,6 +206,18 @@
     "text": "Detaljer",
     "note": "Draft Danish — review before release."
   },
+  "detail.collection": {
+    "text": "Samling",
+    "note": "Draft Danish — review before release."
+  },
+  "detail.collections": {
+    "text": "Samlinger",
+    "note": "Draft Danish — review before release."
+  },
+  "detail.collection_this_title": {
+    "text": "Denne titel",
+    "note": "Draft Danish — review before release."
+  },
   "detail.season_watched": {
     "text": "{w} af {n} set",
     "note": "Draft Danish — review before release."

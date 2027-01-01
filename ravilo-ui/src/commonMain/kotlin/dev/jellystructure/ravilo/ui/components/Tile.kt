@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -197,6 +198,10 @@ fun Tile(
     titleSp: androidx.compose.ui.unit.TextUnit? = null,
     /** DEB-11809 (DEB-11329 FR-7) — the space between the poster's resting foot and its title. A poster grown 1.10 about its centre reaches past its foot, so a grid of posters asks for more than the row's 8 dp. */
     titleGap: Dp = 8.dp,
+    /** DEB-11815 (DEB-11800 FR-5) — how many lines the title takes: the Collection tab passes 2, and the title always reserves that many so every row of the grid is as tall as a two-line row. Every other tile keeps one. */
+    titleLines: Int = 1,
+    /** DEB-11815 (DEB-11800 FR-3) — a word under the title (*THIS TITLE*, on the Collection tab's opened title); null draws nothing. */
+    titleMark: TileMark? = null,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -349,10 +354,20 @@ fun Tile(
                 fontSize = titleSp ?: if (desk) 13.sp else 18.sp,
                 fontWeight = if (desk || (focused && onFace)) FontWeight.SemiBold else FontWeight.Medium,
                 fontFamily = sora,
-                maxLines = 1,
+                maxLines = titleLines,
+                minLines = titleLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.width(w),
             )
+            titleMark?.let { mark ->
+                Text(
+                    text = mark.text.uppercase(),
+                    color = if (focused && onFace) colors.background else mark.color ?: colors.text,
+                    fontSize = mark.sp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.5.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(w).padding(top = 2.dp).testTag(TILE_MARK_TAG),
+                )
+            }
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     text = subtitle,
@@ -612,6 +627,12 @@ private fun TileTitleFallback(title: String, hue: Long, surface: Color, modifier
         )
     }
 }
+
+/** DEB-11815 (DEB-11800 FR-3) — the word under a tile's title: uppercase, Bold, [color] or the page's `text` ink, [sp] by the layout (11 on the TV's stage, 13 on the phone, 12 on the computer). */
+class TileMark(val text: String, val sp: androidx.compose.ui.unit.TextUnit, val color: Color? = null)
+
+/** The test tag of the mark under a tile's title. */
+const val TILE_MARK_TAG = "tile-mark"
 
 /** DEB-5838 (FR-4) — what a screen reader says for a tile: the title, then the detail, then [watchedLabel] when the tile carries the badge. */
 internal fun tileA11yLabel(title: String, detail: String?, watchedLabel: String?): String =
