@@ -124,6 +124,16 @@ test.describe.serial("Fixture suite", () => {
     // another locator that never matched anything until this suite actually started running.
     await expect(page.locator('[data-trk-i]').first()).toBeVisible({ timeout: 10_000 });
 
+    // DEB-11851 (DEB-11736 FR-1) -- the fixture has no subtitles: the Subtitles tab is the one muted line, and
+    // neither the explanation's blue strip nor the reorder sentence is drawn; the Audio tab has both back.
+    await page.locator('#trk-seg span[data-tk="subs"]').click();
+    await expect(page.getByText('No subtitles in this file.')).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator('#trk-explain')).toBeHidden();
+    await expect(page.locator('#trk-reorder-hint')).toBeHidden();
+    await page.locator('#trk-seg span[data-tk="audio"]').click();
+    await expect(page.locator('#trk-explain')).toBeVisible();
+    await expect(page.locator('#trk-reorder-hint')).toBeVisible();
+
     // Set eng as default -- the "set default ★" control is a <span data-act="default">, not a
     // <button>, so a `button:has-text(...)` locator could never match it either.
     const engRow = page.locator('[data-trk-i]').filter({ hasText: "eng" }).first();

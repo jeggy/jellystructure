@@ -227,7 +227,7 @@ fun buildUnifiedTrackEditorShell(prefix: String, filePath: String): String {
           </div>
           <div id="$prefix-list"></div>
           <div class="note blue" id="$prefix-explain" style="margin-top:14px;"></div>
-            <div class="tiny muted" style="margin-top:10px;">Reorder by dragging the grip or the ▲▼ buttons · click a language to change it · ★ sets the default. Changes are <b>saved only when you click Apply</b>.</div>
+            <div class="tiny muted" id="$prefix-reorder-hint" style="margin-top:10px;">Reorder by dragging the grip or the ▲▼ buttons · click a language to change it · ★ sets the default. Changes are <b>saved only when you click Apply</b>.</div>
           <div id="$prefix-pending" style="display:none;margin-top:14px;border:1px solid rgba(245,181,66,.45);border-radius:var(--radius-s);background:var(--warn-soft);padding:14px 16px;">
             <div class="row center" style="margin-bottom:10px;gap:8px;">
               <span class="badge warn" id="$prefix-pending-badge">0 pending</span>
@@ -310,6 +310,7 @@ fun wireUnifiedTrackEditor(
     val segEl = freshById("$prefix-seg") ?: return
     val colMidEl = document.getElementById("$prefix-col-mid") as? HTMLElement
     val explainEl = document.getElementById("$prefix-explain") as? HTMLElement
+    val reorderHintEl = document.getElementById("$prefix-reorder-hint") as? HTMLElement
     val cascadeEl = document.getElementById("$prefix-cascade") as? HTMLElement
     val cascadeDefEl = document.getElementById("$prefix-cascade-def") as? HTMLElement
     val probeLineEl = document.getElementById("$prefix-probe-line") as? HTMLElement
@@ -434,6 +435,11 @@ fun wireUnifiedTrackEditor(
         // reorder/default explanation while it's up).
         if (arr.isEmpty()) {
             explainEl?.innerHTML = ""
+            // DEB-11851 (DEB-11736 FR-1) — an empty subtitle list has nothing to reorder: the explanation's box and the
+            // reorder sentence are hidden, not just emptied. The zero-audio card keeps both, as Phase 128 drew it.
+            val noSubs = currentKind == "subs"
+            explainEl?.style?.display = if (noSubs) "none" else ""
+            reorderHintEl?.style?.display = if (noSubs) "none" else ""
             // DEB-11736 (FR-1, FR-2) — a file with no embedded subtitles is ordinary, not a broken one: one
             // muted line (never the diagnosis card, never a diagnose fetch), any sidecars listed under it.
             if (currentKind == "subs") {
@@ -455,6 +461,8 @@ fun wireUnifiedTrackEditor(
             return
         }
 
+        explainEl?.style?.display = ""
+        reorderHintEl?.style?.display = ""
         explainEl?.innerHTML = if (currentKind == "audio") audioExplain else subsExplain
         listEl.innerHTML = arr.mapIndexed { i, t ->
             val isUntagged = t.lang.isNullOrBlank()
