@@ -131,6 +131,8 @@ class AutofetchStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS artwork_style", 0)
         // …and DEB-11791's 116 adds the three seek-measure columns to playback_qoe, which a replay would add twice.
         for (c in listOf("seeks", "seek_to_picture_ms_sum", "seek_to_picture_ms_max")) raw.execute(null, "ALTER TABLE playback_qoe DROP COLUMN $c", 0)
+        // …and DEB-11782's 117 adds file_av_sync.shift_tag, which a replay would add twice.
+        raw.execute(null, "ALTER TABLE file_av_sync DROP COLUMN shift_tag", 0)
         raw.execute(null, "DROP TABLE IF EXISTS recent_search", 0)
         raw.execute(null, "DROP TABLE IF EXISTS continue_hidden", 0)
         raw.execute(null, "DROP TABLE IF EXISTS music_lidarr_tagged", 0)
