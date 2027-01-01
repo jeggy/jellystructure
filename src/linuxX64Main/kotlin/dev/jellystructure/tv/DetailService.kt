@@ -8,6 +8,7 @@ import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.media.ArtworkDownloader
 import dev.jellystructure.media.DuplicateEpisodes
 import dev.jellystructure.media.MediaSegmentStore
+import dev.jellystructure.media.JellyfinCollection
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.SegmentKind
 import dev.jellystructure.media.SeasonNameSource
@@ -17,6 +18,7 @@ import dev.jellystructure.media.visibleTo
 import dev.jellystructure.model.Episode
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.model.RELEASE_ORDER
 import dev.jellystructure.model.Stinger
 import dev.jellystructure.model.sizeBytes
 import dev.jellystructure.shared.tv.CardPlayState
@@ -33,12 +35,16 @@ import dev.jellystructure.shared.tv.VariantKind
 import dev.jellystructure.shared.tv.variantKind
 import dev.jellystructure.shared.tv.TvSegmentMarkers
 import dev.jellystructure.shared.tv.TvStinger
+import dev.jellystructure.shared.tv.TvCollection
 import dev.jellystructure.shared.tv.TvExtra
 import dev.jellystructure.shared.tv.TvTrailer
 import dev.jellystructure.resolver.CertificationResolver
 import dev.jellystructure.shared.tv.Episode as TvEpisode
 
 private const val RELATED_LIMIT = 12
+
+/** DEB-11800 (a-title-in-a-collection-shows-the-collection-on-a-tab FR-2) — the most members of one collection a detail carries. */
+internal const val COLLECTION_MEMBER_LIMIT = 100
 
 /**
  * Phase 200 (FR-200-4) — the series-level flag strip's language set: every language any episode
@@ -153,7 +159,29 @@ class DetailService(
             playbackNote       = playbackNote,  // R222 (Phase 185)
             about              = aboutOf(item),  // R325
             extras             = tvExtras(device, item),  // DEB-11501 (FR-6)
+            collections        = collectionsOf(device, item, lang),  // DEB-11800 (FR-1..3)
         )
+    }
+
+    /**
+     * DEB-11800 (a-title-in-a-collection-shows-the-collection-on-a-tab FR-1..3) — every Jellyfin collection that holds [item], from the cache's last good
+     * copy (never a call to Jellyfin). A member is a title the cache maps that [device] may see; [item] stays in its place. A collection left with no
+     * member but [item] is dropped. Members are in [RELEASE_ORDER], never the order they were added, and at most [COLLECTION_MEMBER_LIMIT] are sent,
+     * hydrated like `related`. The collections are smallest first (by members this viewer may see), then by name.
+     */
+    private fun collectionsOf(device: DeviceData, item: MediaItem, lang: String?): List<TvCollection> {
+        val snapshot = mediaStore.jellyfinCollections()
+        return snapshot.boxSetsOf(item.id).asSequence()
+            .mapNotNull { snapshot.get(it) }
+            .mapNotNull { c ->
+                val members = c.titleIds.distinct().mapNotNull { id -> if (id == item.id) item else mediaStore.get(id)?.takeIf { it.visibleTo(device) } }
+                if (members.none { it.id != item.id }) null else c to members.sortedWith(RELEASE_ORDER)
+            }
+            .sortedWith(compareBy<Pair<JellyfinCollection, List<MediaItem>>> { it.second.size }.thenBy { it.first.name.lowercase() }.thenBy { it.first.id })
+            .map { (c, members) ->
+                TvCollection(c.id, c.name, hydrateRelated(device, members.take(COLLECTION_MEMBER_LIMIT).map { it.toMediaCard(lang) }))
+            }
+            .toList()
     }
 
     /**
@@ -313,6 +341,7 @@ class DetailService(
             shuffle           = !newestFirst && countedEpisodes(uniqueEpisodes) >= SHUFFLE_MIN_EPISODES,
             newestFirst       = newestFirst,
             extras            = tvExtras(device, item),  // DEB-11501 (FR-6)
+            collections       = collectionsOf(device, item, lang),  // DEB-11800 (FR-1..3)
         )
     }
 

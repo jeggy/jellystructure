@@ -1100,6 +1100,21 @@ data class MovieDetail(
     /** DEB-11501 (a-title-shows-its-extras FR-6) — this title's extras (featurettes, deleted scenes, a local trailer file), in the order the Extras tab
      *  draws them. Additive: an app that predates it ignores it, and a payload without it decodes to empty. */
     val extras: List<TvExtra> = emptyList(),
+    /** DEB-11800 (a-title-in-a-collection-shows-the-collection-on-a-tab FR-2) — the Jellyfin collections that hold this title, smallest first, then by
+     *  name. Additive: an app that predates it ignores it, and a payload without it decodes to empty (no Collection tab). */
+    val collections: List<TvCollection> = emptyList(),
+)
+
+/**
+ * DEB-11800 (a-title-in-a-collection-shows-the-collection-on-a-tab FR-2) — one Jellyfin collection as a title page shows it. [id] is the collection's
+ * Jellyfin id, used by an app only as a key. [items] are its members this viewer may see, **in release order** (FR-3, never the order they were added),
+ * the opened title included in its place, at most 100, hydrated with the viewer's watched state as `related` is.
+ */
+@Serializable
+data class TvCollection(
+    val id: String,
+    val name: String,
+    val items: List<MediaCard> = emptyList(),
 )
 
 /**
@@ -1191,6 +1206,8 @@ data class SeriesDetail(
     @SerialName("newest_first") val newestFirst: Boolean = false,
     /** DEB-11501 (FR-6) — the series' own extras, then each season's by season number; see [MovieDetail.extras]. */
     val extras: List<TvExtra> = emptyList(),
+    /** DEB-11800 (FR-2) — the Jellyfin collections that hold this series; see [MovieDetail.collections]. */
+    val collections: List<TvCollection> = emptyList(),
 )
 
 // ─── Search ───────────────────────────────────────────────────────────────────
