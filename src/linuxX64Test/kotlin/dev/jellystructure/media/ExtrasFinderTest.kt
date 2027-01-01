@@ -97,6 +97,21 @@ class ExtrasFinderTest {
         assertNull(f.ownFolder, "nothing else shares the folder")
     }
 
+    @Test fun `a disc-rip file alone in its own named subfolder is a title of its own and never an extra of a sibling concert`() {
+        buildTree()
+        file("$concerts/Some Artist/Own Concert (2010)/A1_t00.mkv")
+        val all = find()
+        assertTrue(all.flatMap { it.candidates }.none { it.rel.contains("Own Concert") })
+    }
+
+    @Test fun `a disc-rip file in a Bonus subfolder is still a candidate`() {
+        buildTree()
+        file("$concerts/Some Artist/Own Concert (2010)/Bonus/A1_t00.mkv")
+        val all = find()
+        val c = all.flatMap { it.candidates }.single { it.rel.contains("Own Concert") }
+        assertEquals(listOf("disc_rip", "extras_folder:bonus"), c.signals)
+    }
+
     @Test fun `a Making of beside a film is found under that film with its signal and kind`() {
         buildTree()
         val f = assertNotNull(find().of("Making Film (2021)"))

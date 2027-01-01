@@ -235,7 +235,7 @@ class ExtrasFinder(
             if (!sharesFolder(v, root, byDir)) continue
             val signals = ArrayList<String>()
             extrasWordIn(v.base)?.let { signals += "extras_word:${it.first}" }
-            if (isDiscRipName(v.base)) signals += "disc_rip"
+            if (isDiscRipName(v.base) && !namedByOwnFolder(v, root, byDir)) signals += "disc_rip"
             folderSignal(v, root, byDir)?.let { signals += it }
             if (signals.isNotEmpty()) picked[v] = signals
         }
@@ -322,6 +322,16 @@ class ExtrasFinder(
         val inOwnFolder = main.dir != root && main.dir.startsWith("$root/")
         val fromFolder = if (inOwnFolder) parseTitleAndYear(main.dir.substringAfterLast('/')) else null
         return if (fromFolder != null && (isDiscRipName(main.base) || fromFolder.second != null)) fromFolder else parseTitleAndYear(main.base)
+    }
+
+    /** FR-11 signal 2 (2027-01-01) — a disc-rip file alone in a subfolder with a real name: the folder is the title's name, so the file is the title. */
+    private fun namedByOwnFolder(v: Vid, root: String, byDir: Map<String, List<Vid>>): Boolean {
+        if (v.dir == root || !v.dir.startsWith("$root/")) return false
+        val name = v.dir.substringAfterLast('/')
+        if (isDiscRipName(name)) return false
+        val words = nameWords(name)
+        if (words in ExtrasVocabulary.JELLYFIN_FOLDERS || words in ExtrasVocabulary.NOT_JELLYFIN_FOLDERS) return false
+        return (byDir[v.dir] ?: emptyList()).count { !resolvedByName(it) } == 1
     }
 
     private fun resolvedByName(v: Vid): Boolean = resolvedByFileName(v.base, v.dir.substringAfterLast('/'))

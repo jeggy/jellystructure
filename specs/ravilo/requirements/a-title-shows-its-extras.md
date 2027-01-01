@@ -352,6 +352,8 @@ music-video, home-video and series libraries. Finding is read-only: it lists, an
 - **Where the finder runs:** at the end of every Library run, and on `POST /api/extras-arrange/scan`. Its last answer is kept beside the config too, so the Dashboard row survives a restart.
 - **Series extras go under the series folder** (`<series>/<kind folder>/`), never a season's.
 
+*Amended 2027-01-01 (DEB-11846, found by QA DEB-11762 on prod):* **signal 2 names a file, not a title.** A disc-rip-named file that is the only video in its own subfolder, when that subfolder has a real name (not a disc-rip name, not a Jellyfin or non-Jellyfin extras folder), is that title's video: the folder carries the name, and the file is not a candidate on signal 2. It was offered as an extra of a sibling concert in a music-video artist folder, with *Apply* enabled. Signals 1 and 3 still pick such a file. Several videos in the folder, or a folder named like a disc rip, leave signal 2 as it was. Tested in `ExtrasFinderTest`.
+
 ### FR-12 — The proposal: where each file would go
 
 The overview lists each finding's title, and under it each candidate file. A candidate's row shows:
