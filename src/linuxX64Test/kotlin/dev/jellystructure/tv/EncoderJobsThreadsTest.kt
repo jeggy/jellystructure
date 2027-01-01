@@ -22,6 +22,7 @@ class EncoderJobsThreadsTest {
     private val base = "/tmp/jellystructure-test-5702-jobs-${getpid()}"
     private val ffmpegDir = "$base/ff"
     private var workDir = "$base/work"
+    private var encoders = 0
 
     @AfterTest fun cleanup() { runCatching { SystemFileSystem.list(Path(base)).forEach { rmTree(it.toString()) } }; platform.posix.rmdir(base) }
 
@@ -56,7 +57,8 @@ done
 """
 
     private fun encoder(idleMs: Long = EncoderJobs.IDLE_MS, sweepMs: Long = EncoderJobs.IDLE_SWEEP_MS): Encoder {
-        workDir = "$base/work"
+        // One folder per encoder: a background warm read of an earlier test's stream can still start a job after that test ends.
+        workDir = "$base/work-${++encoders}"
         mkdirs(ffmpegDir); mkdirs(workDir)
         write("$ffmpegDir/ffmpeg", script)
         platform.posix.chmod("$ffmpegDir/ffmpeg", 493u)
@@ -101,6 +103,8 @@ done
         val t0 = now()
         assertNotNull(enc.segment(id, "v", 0, 0), "the eleventh job's first segment")
         assertTrue(now() - t0 < 3_000, "took ${now() - t0} ms")
+        (0..10).forEach { enc.stopFor("t$it") }
+        waitFor("every job stopped") { enc.running().isEmpty() }
     }
 
     @Test fun `an idle stream is still swept while ten readers are blocked on paused jobs`() = runBlocking<Unit> {
