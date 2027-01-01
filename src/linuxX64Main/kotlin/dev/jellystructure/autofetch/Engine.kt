@@ -218,7 +218,7 @@ class AutofetchEngine(
         var signIn: String? = null
         val flags = RunFlags()
         for (row in candidates) {
-            val item = store.item(f.id, row.itemId) ?: continue
+            var item = store.item(f.id, row.itemId) ?: continue
             val (listedItem, se0) = listed[row.itemId] ?: continue
             if (item.state == "failed") continue
             if (item.state == "refused") continue
@@ -234,7 +234,19 @@ class AutofetchEngine(
                     return@run null
                 }
                 // FR-4.3 — a `mapped` item with no approved number is never downloaded on a guess: it waits for the admin.
-                if (recipe.numbering.kind == "mapped") { waiting(f, item, "no number approved yet"); lines += RunLine("waiting", "${label(item)}: waiting for a number") }
+                if (recipe.numbering.kind == "mapped") {
+                    // FR-4.3 *A title TMDB names exactly* (DEB-11810) — approved on the run when TMDB names it once, not as a placeholder, on a free number.
+                    val named = tmdbFacts?.let { TitleMatch.exact(item.title ?: listedItem.title, it) }
+                    val free = named != null && named !in takenThisRun.keys && named !in folderCodes &&
+                        stored.none { o -> o.itemId != item.itemId && o.state !in setOf("deleted", "released", "replaced") && (o.approved ?: if (o.season != null && o.episode != null) SeasonEpisode(o.season, o.episode) else null) == named }
+                    if (named != null && free) {
+                        store.setApproved(f.id, item.itemId, named)
+                        item = store.item(f.id, item.itemId) ?: item
+                        lines += RunLine("info", "${label(item)}: numbered ${Numbering.code(named)} by its TMDB name")
+                        return@run named
+                    }
+                    waiting(f, item, "no number approved yet"); lines += RunLine("waiting", "${label(item)}: waiting for a number")
+                }
                 else lines += RunLine("skipped", "${label(item)}: no season and episode")
                 null
             } ?: continue
