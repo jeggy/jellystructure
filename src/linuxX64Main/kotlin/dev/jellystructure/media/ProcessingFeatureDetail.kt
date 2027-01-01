@@ -25,6 +25,9 @@ object FeatureDetailViews {
     const val IN_FLIGHT_MAX = 4
     const val LOG_MAX = 200
 
+    /** What a job's failure starts with when its title has left the library (`MediaJobQueue`). */
+    const val ITEM_GONE = "Media item no longer exists"
+
     /** FR-3.1 — one sentence of what each feature does, the page's header line. */
     private val ABOUT = mapOf(
         ProcessingFeatures.FIND to "Looks for new and changed files and reads what is in them.",
@@ -200,7 +203,14 @@ object FeatureDetailViews {
 
     /** FR-6.1 — failed jobs, newest first (the query's order), up to 20 and *and N more*. A job's Retry is `POST /api/jobs/{id}/retry`. */
     fun failedJobs(jobs: List<MediaJobSnapshot>, total: Int): FeatureFailed = FeatureFailed(
-        items = jobs.take(FAILED_MAX).map { j -> FeatureFailedItem(item = j.label, error = failureSentence(j.error), jobId = j.id) },
+        items = jobs.take(FAILED_MAX).map { j ->
+            // FR-6.3: a title that has left the library cannot be read again, whatever the button does (the job only fails the same way).
+            val gone = j.error?.trim()?.startsWith(ITEM_GONE) == true
+            FeatureFailedItem(
+                item = j.label, error = failureSentence(j.error), jobId = j.id,
+                canRetry = !gone, retryReason = if (gone) "This title is no longer in the library." else null,
+            )
+        },
         total = total, moreText = moreText(total - FAILED_MAX),
     )
 

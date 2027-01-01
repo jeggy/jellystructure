@@ -120,6 +120,18 @@ class FeatureDetailViewsTest {
     }
 
     @Test
+    fun `a failed job whose title has left the library shows Retry disabled with its reason`() {
+        val gone = job("Verify · Gone", "verify_file", id = "g1").copy(state = "failed", error = "Media item no longer exists")
+        val other = job("Verify · T", "verify_file", id = "g2").copy(state = "failed", error = "the file ended early")
+        val f = FeatureDetailViews.failedJobs(listOf(gone, other), total = 2)
+        assertEquals(false, f.items[0].canRetry)
+        assertEquals("This title is no longer in the library.", f.items[0].retryReason)
+        assertEquals("Media item no longer exists.", f.items[0].error)
+        assertTrue(f.items[1].canRetry)
+        assertEquals(null, f.items[1].retryReason)
+    }
+
+    @Test
     fun `a failure that is no job comes from the run's log and newest first and and is retryable only when the line names the title`() {
         val lines = listOf(
             ActivityEntry(1, 100, "WARN", "pipeline", "pull_tmdb failed for 'Show One': TMDB did not answer", mediaId = "s1", runId = "r", step = "pull_tmdb"),

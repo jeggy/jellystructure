@@ -261,6 +261,18 @@ test.describe.serial("a processing feature's own page (DEB-11747)", () => {
     await expect(page.locator(".fpg-bar h1")).toHaveText("Intro & credits", { timeout: 15_000 });
   });
 
+  test("(fixture) before the running part has reported a count, the dock shows the run card's line for it, not a bare bar (DEB-11916, FR-10.4)", async () => {
+    socks.mock = true;
+    await json(page, "**/api/processing/activity", activityView());
+    await open("/#/library", ".app-side");
+    await expect.poll(() => socks.sockets.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect(page.locator("#dock-title")).toHaveText("Music", { timeout: 10_000 });
+    await expect(page.locator("#dock-file")).toHaveText("Running · Match on the music database");
+    socks.push(stepEvent("match_music", 1196, 2289, "Test Album 1196 · Test Artist"));
+    await expect(page.locator("#dock-count")).toHaveText("1196/2289");
+    await expect(page.locator("#dock-file")).toHaveText("Test Album 1196 · Test Artist");
+  });
+
   test("(fixture) with the scan over, the dock follows the feature reading queued work; with nothing running it hides", async () => {
     socks.mock = true;
     const view = activityView({ run: { state: "finished", jobId: "run-1", title: "Scan finished", badge: "Finished", lines: [] } });
@@ -273,6 +285,23 @@ test.describe.serial("a processing feature's own page (DEB-11747)", () => {
     await expect(page.locator("#dock-feature-chips [data-feature]")).toHaveCount(0);
     socks.push(featureEvent(feature("segments", { state: "idle" })));
     await expect(page.locator("#ambient-dock")).toBeHidden();
+  });
+
+  test("(fixture) a log line that is one unbroken URL wraps at 1440 px and the log never widens its pane (DEB-11916, FR-9.5)", async () => {
+    const url = "https://example.test/" + "a".repeat(300) + " Failed to open config/music-artwork/x.jpg: No such file or directory";
+    await reopenFixture(musicDetail({ log: { title: "Log · this run", lines: [{ ts: 1_760_000_000, level: "warn", who: "Covers & pictures", text: url }] } }), "music");
+    await expect(page.locator("[data-block=log] .logbox")).toContainText("No such file or directory");
+    const w = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth,
+      box: (document.querySelector("[data-block=log]") as HTMLElement).scrollWidth, boxC: (document.querySelector("[data-block=log]") as HTMLElement).clientWidth }));
+    expect(w.s).toBeLessThanOrEqual(w.c);
+    expect(w.box).toBeLessThanOrEqual(w.boxC);
+  });
+
+  test("(fixture) a failed job whose title has left the library shows Retry disabled with its reason (DEB-11916, FR-6.3)", async () => {
+    await reopenFixture(introDetail({ failed: { items: [{ item: "Test Show · S01E03", error: "Media item no longer exists.", canRetry: false, retryReason: "This title is no longer in the library.", jobId: "job-78" }], total: 1 } }), "segments");
+    const row = page.locator("[data-block=failed] .fpg-row").first();
+    await expect(row.locator(".btn.dis")).toHaveText("Retry");
+    await expect(row.locator("[data-fp=retry]")).toHaveCount(0);
   });
 
   // ── Acceptance 6: 412 px ────────────────────────────────────────────────────────────────────────────────────────
@@ -304,6 +333,27 @@ test.describe.serial("a processing feature's own page (DEB-11747)", () => {
         const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow, `${id}: sideways scroll`).toBeLessThanOrEqual(0);
       }
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test("(fixture) a 412 px window with a mouse still has 44 px controls on Intro & credits' page (DEB-11916, Acceptance 6)", async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 412, height: 915 } });
+    const narrow = await ctx.newPage();
+    try {
+      await login(narrow);
+      const mock = new Sockets();
+      mock.mock = true;
+      await mock.install(narrow);
+      await json(narrow, "**/api/processing/activity", activityView());
+      await json(narrow, "**/api/processing/segments/detail", introDetail());
+      await narrow.goto("/#/activity?feature=segments");
+      await narrow.reload();
+      await expect(narrow.locator(".fpg-bar")).toBeVisible({ timeout: 15_000 });
+      const small = await narrow.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(".fpg a, .fpg .btn, .fpg .fpg-eo"))
+        .filter((e) => e.getBoundingClientRect().width > 0).map((e) => ({ t: (e.textContent ?? "").trim(), h: e.getBoundingClientRect().height })).filter((x) => x.h < 43.5));
+      expect(small).toEqual([]);
     } finally {
       await ctx.close();
     }

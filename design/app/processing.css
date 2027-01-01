@@ -307,6 +307,8 @@
   display: flex; flex-direction: column; gap: 6px; }
 .pfx .logbox .run { color: var(--ink-soft); }
 .pfx .logbox b { color: var(--ink); font-weight: 500; }
+/* a line is one unbroken URL or path as often as a sentence: it wraps at every width, never widening its pane (DEB-11916, FR-9.5) */
+.pfx .logbox > div { min-width: 0; overflow-wrap: anywhere; }
 
 /* Empty's one confirmation */
 .pfx .pf-confirm { width: 460px; max-width: 100%; background: var(--fill); border: 1px solid var(--line-2);
@@ -668,7 +670,10 @@
   .pfx .fpg-row { gap: 10px; }
   .pfx .fpg-row .fpg-by { display: block; margin-top: 1px; }
   .pfx .fpg-row .fpg-sep { display: none; }
-  .pfx .fpg-card .logbox { word-break: break-word; }
+  /* Acceptance 6 is a width, not a pointer: a narrow window with a mouse gets 44 px controls on this page too. */
+  .pfx.fpg .btn.sm { min-height: 44px; }
+  .pfx .fpg-open, .pfx .fpg-set, .pfx .fpg-back, .pfx .fpg-all { min-height: 44px; display: inline-flex; align-items: center; }
+  .pfx .fpg-eo { min-height: 44px; }
   /* the door on a run-card line keeps the line's own row: there is nothing else in its column */
   .pfx .lane.fpg-dl { grid-template-columns: 12px minmax(0, 1fr) auto; }
   .pfx .lane.fpg-dl .acts { grid-column: auto; margin-top: 0; }

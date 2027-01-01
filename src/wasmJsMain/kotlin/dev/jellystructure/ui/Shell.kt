@@ -597,14 +597,18 @@ private fun dockOpen(featureId: String?) {
  * FR-10 — which feature the dock names. The scan's feature first (the run's line that is running or holding); with no scan, the first feature reading queued work.
  * A feature reading queued work while the scan runs another is the chip. Null when nothing is running.
  */
-private class DockPick(val primary: dev.jellystructure.model.ActivityFeature?, val chips: List<dev.jellystructure.model.ActivityFeature>, val inScan: Boolean)
+private class DockPick(
+    val primary: dev.jellystructure.model.ActivityFeature?, val chips: List<dev.jellystructure.model.ActivityFeature>, val inScan: Boolean,
+    /** The run card's line for the scan's feature: what the server says of it before the part has reported a count. */
+    val scanLine: dev.jellystructure.model.ActivityRunLine? = null,
+)
 
 private fun dockPick(): DockPick {
     val run = dockRun
     val scanLine = if (run != null && (run.state == "running" || run.state == "holding")) run.lines.firstOrNull { it.state == "running" || it.state == "holding" } else null
     val scanFeature = scanLine?.let { dockFeatures[it.featureId] }
     val queued = dockFeatures.values.filter { it.queuesWork && it.state == "running" && it.id != scanFeature?.id }
-    return if (scanFeature != null) DockPick(scanFeature, queued, true) else DockPick(queued.firstOrNull(), queued.drop(1), false)
+    return if (scanFeature != null) DockPick(scanFeature, queued, true, scanLine) else DockPick(queued.firstOrNull(), queued.drop(1), false)
 }
 
 /** Draws the dock for what is running; with nothing running it behaves as it did (shown while a scan is, hidden otherwise). */
@@ -657,6 +661,11 @@ private fun syncDock() {
             count?.textContent = "${step.current}/${step.total}"
             file?.textContent = step.item
             bar?.setAttribute("style", "width:${(step.current * 100 / step.total).coerceIn(0, 100)}%")
+        } else if (pick.inScan) {
+            // FR-10.1: the part has not reported yet (the first seconds, or a page opened mid-run). The run card's own line for it says where it is, so the dock is never a bare bar.
+            count?.textContent = ""
+            file?.textContent = pick.scanLine?.text?.takeIf { it.isNotBlank() } ?: primary.runningLabel ?: primary.line
+            bar?.setAttribute("style", "width:${primary.pct ?: 0}%")
         } else {
             // A feature reading queued work: what is waiting, the item being read and its own bar, all as the server worded them.
             count?.textContent = if (primary.waiting > 0) "${primary.waitingText} waiting" else ""

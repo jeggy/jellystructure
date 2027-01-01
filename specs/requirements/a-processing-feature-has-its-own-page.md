@@ -104,6 +104,8 @@ picture and this file disagree, this file wins and the picture is a defect.
 3. A failure the server cannot retry (the cause is outside jellystructure, such as an *arr being offline) shows
    Retry disabled with its reason (features spec FR-11).
 4. Music's failure sentence when the music database does not answer is *The music database didn't answer.*
+5. **Amendment, 2027-01-01 (DEB-11916): a title that has left the library is a cause outside our control (FR-6.3).** A failed job whose error
+   is *Media item no longer exists* shows Retry disabled with *This title is no longer in the library.*: running it again only fails the same way.
 
 ### FR-7 — Waiting
 
@@ -136,6 +138,9 @@ picture and this file disagree, this file wins and the picture is a defect.
 4. **A disabled control's reason never covers the next row.** In the narrow pane it opens as a line under its row,
    as the features spec's FR-11 already requires at phone width (the `panes-offline` defect).
 5. Every control is at least 44 px tall on a coarse pointer. Nothing scrolls sideways at 412 px.
+6. **Amendment, 2027-01-01 (DEB-11916).** Acceptance 6 is a width, so at 640 px and below every control on the page is at least 44 px tall
+   whatever the pointer. A log line that is one unbroken URL or path wraps at every width and never widens its pane (at 1440 px a
+   line of that kind ran the log 2185 px wide).
 
 ### FR-10 — The dock follows the running feature
 
@@ -145,6 +150,9 @@ picture and this file disagree, this file wins and the picture is a defect.
 2. **When the scan and a queued feature run at once, the dock names the scan's feature**, and the other shows as a
    small chip beside it that opens its own page (`doors-dock-feature`).
 3. With nothing running, the dock behaves as it does today.
+4. **Amendment, 2027-01-01 (DEB-11916): never a bare bar.** While a part of the scan's feature has not yet reported its count (its first
+   seconds, or a page opened mid-run), the dock shows the run card's own line for that feature under its name, as the server worded it,
+   and takes the *n/m* and the item as soon as the part reports.
 
 ### FR-11 — States
 
