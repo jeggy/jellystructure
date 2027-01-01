@@ -58,6 +58,37 @@ class HomeSnapshotCacheTest {
         assertTrue(exceedsSnapshotSizeCap(oversized))
     }
 
+    // DEB-11831 (FR-4) — an over-cap feed is saved trimmed, never skipped.
+    private fun bigSnapshot(rows: Int, cards: Int) = snapshot(savedAtEpochMs = 5L).let { base ->
+        base.copy(feed = base.feed.copy(rows = (0 until rows).map { r ->
+            dev.jellystructure.shared.tv.Row(id = "r$r", title = "Row $r", items = (0 until cards).map { c ->
+                dev.jellystructure.shared.tv.MediaCard(id = "c$c", title = "Invented " + "x".repeat(2000), year = null, genre = null, rating = null, posterUrl = null, backdropUrl = null)
+            })
+        }))
+    }
+
+    @Test
+    fun anOverCapFeedIsSavedTrimmedUnderTheCap() {
+        val big = bigSnapshot(rows = 4, cards = 400)
+        val encode = { s: HomeSnapshot -> homeSnapshotJson.encodeToString(HomeSnapshot.serializer(), s) }
+        assertTrue(exceedsSnapshotSizeCap(encode(big)))
+        val logged = mutableListOf<String>()
+        val json = encodeTrimmed(big, encode, { logged += it })
+        assertTrue(json != null && !exceedsSnapshotSizeCap(json))
+        val back = homeSnapshotJson.decodeFromString(HomeSnapshot.serializer(), json!!)
+        assertTrue(back.feed.rows.isNotEmpty() && back.feed.rows.all { it.items.size <= 20 })
+        assertTrue(logged.single().startsWith("trimmed "), logged.toString())
+    }
+
+    @Test
+    fun aFeedThatCannotFitIsRefusedAndLogged() {
+        val big = bigSnapshot(rows = 1, cards = 1).let { it.copy(uiLanguage = "x".repeat(HOME_SNAPSHOT_MAX_BYTES.toInt() + 1)) }
+        val logged = mutableListOf<String>()
+        val json = encodeTrimmed(big, { homeSnapshotJson.encodeToString(HomeSnapshot.serializer(), it) }, { logged += it })
+        assertEquals(null, json)
+        assertTrue(logged.single().startsWith("oversize even trimmed"), logged.toString())
+    }
+
     // DEB-3966 (FR-6) — Screen scale rides the snapshot so a cold start draws its first frame at the saved scale.
     @Test
     fun screenScaleSurvivesASnapshotRoundTrip() {

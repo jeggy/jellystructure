@@ -23,8 +23,11 @@ actual object HomeSnapshotCache {
 
     actual fun save(userId: String, snapshot: HomeSnapshot) {
         coldStart.written()
-        val json = runCatching { homeSnapshotJson.encodeToString(snapshot) }.getOrNull() ?: return
-        if (exceedsSnapshotSizeCap(json)) return
+        val json = runCatching { encodeTrimmed(snapshot, { homeSnapshotJson.encodeToString(it) }, { println("Ravilo: home snapshot: $it") }) }.getOrNull()
+        if (json == null) {
+            jsRemoveSnapshot("ravilo_home_snapshot_$userId")
+            return
+        }
         jsSetSnapshot("ravilo_home_snapshot_$userId", json)
     }
 

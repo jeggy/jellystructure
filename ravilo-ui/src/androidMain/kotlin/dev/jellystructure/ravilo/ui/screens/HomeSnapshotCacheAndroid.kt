@@ -33,9 +33,12 @@ actual object HomeSnapshotCache {
     }
 
     private fun writeNow(userId: String, snapshot: HomeSnapshot) {
-        val json = runCatching { homeSnapshotJson.encodeToString(snapshot) }.getOrNull() ?: return
-        if (exceedsSnapshotSizeCap(json)) return
         val file = snapshotFile(userId)
+        val json = runCatching { encodeTrimmed(snapshot, { homeSnapshotJson.encodeToString(it) }, { android.util.Log.w("HomeSnapshot", it) }) }.getOrNull()
+        if (json == null) {
+            file.delete()
+            return
+        }
         val tmp = File(file.parentFile, "${file.name}.tmp")
         // Write-then-rename: an atomic overwrite, never a partially-written file left behind by a
         // crash mid-write.

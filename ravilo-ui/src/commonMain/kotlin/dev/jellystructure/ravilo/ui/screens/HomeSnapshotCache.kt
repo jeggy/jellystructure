@@ -54,6 +54,23 @@ internal val homeSnapshotJson = dev.jellystructure.shared.tv.RaviloWireJson
 /** The staleness check (FR-RV-R212-4) on a snapshot; the rule itself is `shared`'s [isSnapshotFresh]. */
 internal fun isSnapshotFresh(snapshot: HomeSnapshot, nowEpochMs: Long): Boolean = isSnapshotFresh(snapshot.savedAtEpochMs, nowEpochMs)
 
+/**
+ * DEB-11831 (FR-4) — the snapshot's JSON, trimmed to fit the cap by `shared`'s [trimToFit]; null when even an empty row list does not fit (the
+ * caller deletes the older file). A trim and a refusal are logged with the encoded sizes, never a title.
+ */
+internal fun encodeTrimmed(snapshot: HomeSnapshot, encode: (HomeSnapshot) -> String, log: (String) -> Unit): String? {
+    val json = encode(snapshot)
+    if (!exceedsSnapshotSizeCap(json)) return json
+    val feed = dev.jellystructure.shared.tv.trimToFit(snapshot.feed, { encode(snapshot.copy(feed = it)) })
+    if (feed == null) {
+        log("oversize even trimmed (${json.length} bytes)")
+        return null
+    }
+    val out = encode(snapshot.copy(feed = feed))
+    log("trimmed ${json.length}→${out.length} bytes")
+    return out
+}
+
 /** The size guard (part of the "Storage guardrails" in the phase spec); the rule itself is `shared`'s [exceedsSnapshotSizeCap]. */
 internal fun exceedsSnapshotSizeCap(json: String): Boolean = dev.jellystructure.shared.tv.exceedsSnapshotSizeCap(json)
 

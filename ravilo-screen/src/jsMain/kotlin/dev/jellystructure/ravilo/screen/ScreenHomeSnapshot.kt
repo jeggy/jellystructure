@@ -4,6 +4,7 @@ import dev.jellystructure.shared.tv.HomeFeed
 import dev.jellystructure.shared.tv.RaviloWireJson
 import dev.jellystructure.shared.tv.exceedsSnapshotSizeCap
 import dev.jellystructure.shared.tv.isSnapshotFresh
+import dev.jellystructure.shared.tv.trimToFit
 import kotlinx.browser.localStorage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -27,10 +28,22 @@ internal object ScreenHomeSnapshot {
         return saved.feed.takeIf { isSnapshotFresh(saved.savedAtEpochMs, nowMs) }
     }
 
-    /** A full overwrite. A feed over 2 MB encoded, or a store that refuses the write, leaves what was there; a save never disturbs the page. */
+    /** A full overwrite. A feed over 2 MB is trimmed (FR-4), one that cannot fit deletes the old save; a store that refuses the write leaves what was there; a save never disturbs the page. */
     fun save(userId: String, feed: HomeFeed, nowMs: Long) {
-        val json = runCatching { RaviloWireJson.encodeToString(Saved(feed, nowMs)) }.getOrNull() ?: return
-        if (exceedsSnapshotSizeCap(json)) return
+        val encode = { f: HomeFeed -> RaviloWireJson.encodeToString(Saved(f, nowMs)) }
+        val json = runCatching {
+            val full = encode(feed)
+            if (!exceedsSnapshotSizeCap(full)) return@runCatching full
+            val trimmed = trimToFit(feed, encode)
+            if (trimmed == null) {
+                console.log("Ravilo screen: home snapshot: oversize even trimmed (${full.length} bytes)")
+                null
+            } else encode(trimmed).also { console.log("Ravilo screen: home snapshot: trimmed ${full.length}→${it.length} bytes") }
+        }.getOrNull()
+        if (json == null) {
+            delete(userId)
+            return
+        }
         runCatching { localStorage.setItem(KEY_PREFIX + userId, json) }
     }
 

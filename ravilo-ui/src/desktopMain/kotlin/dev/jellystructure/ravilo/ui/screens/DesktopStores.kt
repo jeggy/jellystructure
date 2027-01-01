@@ -49,9 +49,12 @@ actual object HomeSnapshotCache {
 
     private fun writeNow(userId: String, snapshot: HomeSnapshot) {
         runCatching {
-            val json = homeSnapshotJson.encodeToString(HomeSnapshot.serializer(), snapshot)
-            if (exceedsSnapshotSizeCap(json)) return
             val f = file(userId)
+            val json = encodeTrimmed(snapshot, { homeSnapshotJson.encodeToString(HomeSnapshot.serializer(), it) }, { println("Ravilo: home snapshot: $it") })
+            if (json == null) {
+                f.delete()
+                return
+            }
             val tmp = File(f.parentFile, "${f.name}.tmp")
             tmp.writeText(json)
             Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
