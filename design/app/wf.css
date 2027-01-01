@@ -2451,8 +2451,8 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 @media (max-width: 640px) {
   .mu-modal.xa-modal .card { padding: 16px 14px; }
 }
-/* DEB-11925: the three fixed columns leave File 0 px wide below ~950 px, so the table is blocks at 1024 px and below. */
-@media (max-width: 1024px) {
+/* DEB-11925, DEB-12014: the three fixed columns leave File 0 px wide below ~950 px and a path on four lines at 1025 px, so the table is blocks at 1049 px and below. */
+@media (max-width: 1049px) {
   .xa .xa-tbl, .xa .xa-tbl tbody, .xa .xa-tbl tr, .xa .xa-tbl td { display: block; width: auto; }
   .xa .xa-tbl colgroup, .xa .xa-tbl thead { display: none; }
   .xa .xa-tbl td { padding: 0; border: 0; }

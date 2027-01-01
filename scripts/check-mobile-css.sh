@@ -1052,9 +1052,9 @@ check "$WF" "Arrange extras (DEB-11750): an empty cell takes no line at 640 px" 
   ".xa .xa-tbl tr.xa-fr td:not(.xa-fc):empty { display: none; }"
 check "$WF" "Arrange extras (DEB-11750): a title's Apply is a dashed disabled button, its reason in full ink" \
   ".xa .xa-tga .btn:disabled { border-style: dashed; }"
-# DEB-11925 (a-title-shows-its-extras FR-12, amendment 2027-01-01) — the block layout starts at 1024 px; the fixed columns leave File 0 px wide above 640 px.
-check "$WF" "Arrange extras (DEB-11925): the table is blocks at 1024 px and below" \
-  "@media (max-width: 1024px) {
+# DEB-11925, DEB-12014 (a-title-shows-its-extras FR-12, amendments 2027-01-01) — the block layout runs to 1049 px; the fixed columns leave File too narrow above that for a path in three lines.
+check "$WF" "Arrange extras (DEB-12014): the table is blocks at 1049 px and below" \
+  "@media (max-width: 1049px) {
   .xa .xa-tbl, .xa .xa-tbl tbody, .xa .xa-tbl tr, .xa .xa-tbl td { display: block; width: auto; }"
 
 if [ "$fail" -eq 0 ]; then

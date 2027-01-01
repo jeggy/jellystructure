@@ -458,6 +458,13 @@ frame, and the other two go to a short pass (DEB-11751).
   - The block layout above applies at **1024 px and below**; the card's padding step stays at 640 px.
   - Above 1024 px the table is the one table, with *Becomes*, *Kind* and *Name* at 140, 168 and 240 px and *Goes to* at
     24 %, so *File* is at least 150 px wide at every width and reads a path in one to three lines.
+- **Amendment, 2027-01-01 (DEB-12014, from QA DEB-11950): the block layout runs to 1049 px, the one table starts at 1050 px.**
+  The 1024 px breakpoint left *File* 175 px wide at 1025 px, where a path read on four lines for 38 of 51 rows on prod data;
+  the amendment above promised one to three. Measured max path lines by viewport width: 1025 px = 4, 1050 px = 3 (*File*
+  194 px), 1075 to 1125 px = 3, 1150 px and up = 2. What is true now:
+  - The block layout applies at **1049 px and below**; the one table, with its 140 / 168 / 240 px columns and *Goes to* at
+    24 %, starts at **1050 px**, the narrowest width measured to read a path in at most three lines.
+  - The columns do not change, so *Name* keeps its width and the select and input text is not clipped.
 - *Amended 2026-12-31 (Bárður, the pass's two open points):* two of the card layout's lines stay, as sub-rows in the
   folder line's style, both under the title's header row.
   - ***These belong to*** with a `<select class="input">` of the titles in that folder. It appears only when the folder

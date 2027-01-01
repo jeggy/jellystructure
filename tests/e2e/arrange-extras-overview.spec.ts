@@ -158,8 +158,8 @@ test.describe.serial("Arrange extras is one table", () => {
     await ctx.close();
   });
 
-  // DEB-11925: the fixed columns left File 0 px wide from 641 px up. Below 1025 px the rows are blocks, above it File reads a path.
-  for (const width of [641, 700, 800, 1024, 1025, 1280, 1440]) {
+  // DEB-11925: the fixed columns left File 0 px wide from 641 px up. DEB-12014: the rows are blocks to 1049 px; from 1050 px File reads a path in at most three lines.
+  for (const width of [641, 700, 800, 1024, 1049, 1050, 1280, 1440]) {
     test(`at ${width} px the File column is readable and nothing draws over another`, async ({ browser }) => {
       const ctx = await browser.newContext({ viewport: { width, height: 900 }, storageState: await page.context().storageState() });
       const wide = await ctx.newPage();
@@ -169,11 +169,13 @@ test.describe.serial("Arrange extras is one table", () => {
       await wide.locator('[data-opens="arrange_extras"]').click();
       const modal = wide.locator("#xa-modal");
       await expect(modal.locator(".xa-tbl")).toBeVisible();
-      if (width <= 1024) {
+      if (width <= 1049) {
         await expect(modal.locator("tr.xa-fr").first()).toHaveCSS("display", "flex");
       } else {
         await expect(modal.locator("thead th").first()).toHaveText("File");
         await expect.poll(() => modal.locator("thead th").first().evaluate((e) => e.getBoundingClientRect().width)).toBeGreaterThanOrEqual(150);
+        // A path reads in at most three lines: count the distinct line tops of each path's boxes.
+        await expect.poll(() => modal.locator("tr.xa-fr td.xa-fc code.xa-path").evaluateAll((cs) => Math.max(0, ...cs.map((c) => new Set(Array.from(c.getClientRects()).map((r) => Math.round(r.top))).size)))).toBeLessThanOrEqual(3);
         await expect.poll(() => modal.locator("thead th").evaluateAll((hs) => hs.every((h, i) => i === 0 || h.getBoundingClientRect().left >= hs[i - 1].getBoundingClientRect().right - 0.5))).toBe(true);
       }
       await expect.poll(() => modal.locator(".card").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
