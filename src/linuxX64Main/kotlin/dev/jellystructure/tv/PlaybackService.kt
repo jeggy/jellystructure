@@ -2043,6 +2043,7 @@ class PlaybackService(
         // R343 (FR-R343-4) — a Start over past 5 %: clear the series in the background (never awaited here).
         maybeStartOverClear(device, jellyfinId, positionMs)
         StartOverHolds.move(device.jellyfinUserId, jellyfinId, positionMs)   // FR-R343-13 — only if a hold stands
+        ExtraHolds.move(device.jellyfinUserId, jellyfinId, positionMs)   // DEB-11962 (a-title-shows-its-extras FR-10) — only if an extra's hold stands
         // Phase 219 (FR-219-2) — queued and retried by the writer; the route answers at once.
         val w = writer
         val volume = volumePercent?.coerceIn(0, 100)   // FR-R357-2 — clamped server-side

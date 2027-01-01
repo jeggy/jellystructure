@@ -53,4 +53,38 @@ class ExtraHoldsTest {
         ExtraHolds.release(user, "x")
         assertNull(ExtraHolds.get(user, "x", t0))
     }
+
+    // DEB-11962 — the title page reads before the stop reaches the server: the play's own reports carry the place.
+    @Test fun a_progress_report_moves_an_unwatched_extras_hold_so_a_read_before_the_stop_shows_the_bar() {
+        ExtraHolds.hold(user, "x", played = false, positionMs = 0, durationMs = 240_000, nowMs = t0)
+        ExtraHolds.move(user, "x", 60_000, t0 + 10_000)
+        val out = ExtraHolds.overlay(user, jellyfinsStartMark, listOf("x"), t0 + 10_000)["x"]!!
+        assertEquals(false, out.played)
+        assertEquals(0.25f, out.playedPct)
+        assertEquals(60_000L, out.resumeMs)
+    }
+
+    @Test fun a_report_below_the_resume_floor_leaves_no_place_as_the_stop_would() {
+        ExtraHolds.hold(user, "x", played = false, positionMs = 0, durationMs = 240_000, nowMs = t0)
+        ExtraHolds.move(user, "x", 11_000, t0 + 5_000)   // 4.6 % of 240 s, under the 5 % floor
+        assertEquals(0f, ExtraHolds.overlay(user, jellyfinsStartMark, listOf("x"), t0 + 5_000)["x"]!!.playedPct)
+    }
+
+    @Test fun a_report_leaves_a_watched_extras_tick_and_an_extra_with_no_hold_alone() {
+        ExtraHolds.hold(user, "x", played = true, positionMs = 0, durationMs = 240_000, nowMs = t0)
+        ExtraHolds.move(user, "x", 120_000, t0 + 5_000)
+        assertEquals(true, ExtraHolds.get(user, "x", t0 + 5_000)!!.played)
+        ExtraHolds.move(user, "none", 120_000, t0)
+        assertNull(ExtraHolds.get(user, "none", t0))
+    }
+
+    @Test fun a_late_report_after_the_release_holds_nothing_and_an_expired_hold_is_not_revived() {
+        ExtraHolds.hold(user, "x", played = false, positionMs = 0, durationMs = 240_000, nowMs = t0)
+        ExtraHolds.release(user, "x")
+        ExtraHolds.move(user, "x", 60_000, t0 + 1_000)
+        assertNull(ExtraHolds.get(user, "x", t0 + 1_000))
+        ExtraHolds.hold(user, "y", played = false, positionMs = 0, durationMs = 240_000, nowMs = t0)
+        ExtraHolds.move(user, "y", 60_000, t0 + ExtraHolds.TTL_MS)
+        assertNull(ExtraHolds.get(user, "y", t0 + ExtraHolds.TTL_MS))
+    }
 }

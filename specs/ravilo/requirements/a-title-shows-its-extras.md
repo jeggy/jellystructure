@@ -310,6 +310,11 @@ list. A concert with no extras still plays on tap.
 - **The server holds what it is about to write.** While an extra plays, and from its stop until the stop's user-data write has landed, the extra's `progress` and `played` on `MovieDetail.extras` / `SeriesDetail.extras` (FR-6) are what the viewer had before the play, then what the stop writes (the place it stopped at, or *played* when it finished), never Jellyfin's start mark. `ExtraHolds` does this, as `StartOverHolds` does for a cleared *Start over* episode (R343, FR-R343-13): set at the start, moved at the stop, released when the stop's write has landed or after ten minutes without an update, so a lost stop cannot pin a state.
 - **Nothing on the wire changes and no client changes.** Every client paints the card from FR-6's fields.
 
+*Amended 2027-01-01 (DEB-11962, found by QA DEB-11903 on prod, `v1.89-44-g2090a30b2`, Ravilo Web):* **the card shows its bar on the way back, not only on the next visit.**
+- **Measured:** the title page sends its detail read on Back *before* it sends the stop (read sent 11:30:54.348, stop sent 11:30:54.615; the same order in a second run), and paints that answer with no second read. The hold (above) answered the state the viewer had before the play: no bar, no tick. The card stayed bare for at least 4 s in two of three runs; the server's own `GET /api/tv/series/{id}` answered `progress 0.25` from the first read after the stop.
+- **The hold follows the play.** A progress report of the extra's play moves the hold of an *unwatched* extra to the reported place, by the stop's own rule (no place below 5 % of the length). A read that reaches the server before the stop therefore shows the bar at the last reported place (at most one report interval, about 10 s, behind); the stop then moves the hold to its exact place as above. An extra the viewer had already watched keeps its tick throughout. No report before the stop leaves the hold as the amendment above has it.
+- **Server only, as above.** No client reads the detail twice, and no wire field changes.
+
 ### FR-11 — Finding what looks like an extra
 
 The Library run finds **video files that look like extras but are not where Jellyfin looks**. It covers film,
