@@ -505,12 +505,81 @@ internal class PlayerScreenState(
         wake()
     }
 
-    /** R244 (FR-R244-5) — a double-tap seek on the handset gesture layer: no chrome, no viewerSeek. */
+    /** DEB-11794 (FR-4) — bumped when a run of double-taps begins; [tapRunTimer] restarts on it and ends with the landing. */
+    var tapRunRevision by mutableLongStateOf(0L)
+    /** DEB-11794 (FR-4) — a run of double-taps is pending with the controls down: it is the seek model's target, and nothing on screen but the gesture layer's ripple shows it. */
+    private var tapRun = false
+
+    /**
+     * R244 (FR-R244-4/5), DEB-11794 (FR-4) — a double-tap on the handset gesture layer moves the seek model's target by [inc] (−10 s / +30 s)
+     * instead of seeking: a run of them adds up and lands once, [SeekGlide.LAND_MS] after the last ([tapRunTimer]). No chrome rises and the
+     * film keeps playing; the landing sets no viewerSeek, as before. With the −10/+30 buttons' run already pending it is a tap in that run.
+     */
     fun doubleTapSeek(inc: Long) {
-        val newPos = (positionMs + inc).coerceIn(0L, durationMs.coerceAtLeast(0L))
-        player.seekTo(newPos)
-        positionMs = newPos
+        val now = seekClock()
+        val wasPending = glide.isPending
+        glide.tap(if (inc < 0L) SeekDir.BACK else SeekDir.FORWARD, now, positionMs, durationMs)
+        if (scrubbing) { scrubPos = glide.targetMs(now) ?: scrubPos; return }   // the buttons' run: its timer lands it
+        tapRun = true
+        if (!wasPending) tapRunRevision++
+    }
+
+    /** DEB-11794 (FR-4) — runs while a double-tap run is pending and lands it once the model says it is due. */
+    suspend fun tapRunTimer() {
+        while (tapRun && glide.isPending) {
+            val now = seekClock()
+            if (glide.landingDue(now)) { landTapRun(now); return }
+            delay((glide.landAtMs()?.minus(now) ?: GLIDE_TICK_MS).coerceAtLeast(1L))   // to the landing itself; a tap meanwhile restarts the wait and the next pass reads it
+        }
+    }
+
+    private fun landTapRun(now: Long) {
+        tapRun = false
+        val target = glide.land(now) ?: return
+        player.seekTo(target)
+        positionMs = target
         tick()
+    }
+
+    /**
+     * DEB-11794 (FR-4) — the phone's −10 s / +30 s buttons: a tap of the seek model, so taps add up and land once [SeekGlide.LAND_MS] after the
+     * last ([keyScrubTimer]). The controls are up (the button is on them) and show the target as a scrub does; the film keeps playing.
+     */
+    fun tapSeek(dir: SeekDir) {
+        val now = seekClock()
+        val running = scrubbing && keyScrub && glide.isPending
+        glide.tap(dir, now, if (scrubbing && !glide.isPending) scrubPos else positionMs, durationMs)
+        tapRun = false
+        wake()
+        scrubbing = true
+        keyScrub = true
+        scrubPos = glide.targetMs(now) ?: scrubPos
+        if (!running) keyScrubRevision++
+    }
+
+    /** DEB-11794 (FR-4) — the playing position a sideways swipe began from: a swipe that ends within [SWIPE_SCRUB_NOOP_MS] of it lands nothing. */
+    private var swipeFromMs = 0L
+
+    /**
+     * DEB-11794 (FR-4) — a sideways swipe on the video began: the controls rise and the scrub starts from the playing position. Nothing lands until
+     * [swipeScrubEnd]; a pending tap run or glide is dropped, as a drag of the bar drops one.
+     */
+    fun swipeScrubBegin() {
+        tapRun = false
+        swipeFromMs = positionMs
+        beginScrubAt(swipeFromMs)
+    }
+
+    /** DEB-11794 (FR-4) — the finger is [fraction] of the video's width from where the swipe began (negative to the left): [SWIPE_SCRUB_MS] for the whole width, from the playing position. */
+    fun swipeScrubTo(fraction: Float) {
+        if (!scrubbing) return
+        scrubPos = (swipeFromMs + (fraction * SWIPE_SCRUB_MS).toLong()).coerceIn(0L, durationMs.coerceAtLeast(0L))
+    }
+
+    /** DEB-11794 (FR-4) — the finger lifted: it lands once, with the release haptic ([commitScrub]); within [SWIPE_SCRUB_NOOP_MS] of where it began, or [cancelled] (a second finger took over), it lands nothing. */
+    fun swipeScrubEnd(cancelled: Boolean = false) {
+        if (!scrubbing) return
+        if (cancelled || kotlin.math.abs(scrubPos - swipeFromMs) <= SWIPE_SCRUB_NOOP_MS) { scrubbing = false; wake() } else commitScrub()
     }
 
     fun commitScrub() {
@@ -1885,9 +1954,9 @@ internal class PlayerScreenState(
         wake()
         when (clicked) {
             PlFocus.BACK      -> onBack()
-            PlFocus.SKIP_BACK -> skip(-SKIP_BACK_MS)
+            PlFocus.SKIP_BACK -> if (handset) tapSeek(SeekDir.BACK) else skip(-SKIP_BACK_MS)   // DEB-11794 (FR-4) — the phone's buttons are taps of the seek model
             PlFocus.PLAY      -> togglePlay()
-            PlFocus.SKIP_FWD  -> skip(SKIP_FWD_MS)
+            PlFocus.SKIP_FWD  -> if (handset) tapSeek(SeekDir.FORWARD) else skip(SKIP_FWD_MS)
             PlFocus.TRACKS    -> openPicker()
             PlFocus.EPISODES  -> { epRailOpen = true; chromeVisible = true }   // DEB-10068 (FR-3)
             PlFocus.PREVIOUS_EP -> playPrevious()   // DEB-10879 (FR-15)

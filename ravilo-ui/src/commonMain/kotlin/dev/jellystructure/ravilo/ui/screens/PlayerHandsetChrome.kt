@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.DpSize
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
+import dev.jellystructure.shared.tv.SeekGlide
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -136,7 +137,6 @@ import kotlinx.coroutines.launch
 // directly — it is a stateless presentational layer plus a gesture layer that reports what happened.
 
 internal const val HANDSET_CHROME_HIDE_MS = 3_000L      // FR-R244-3 — not the TV's 3 600
-private const val DOUBLE_TAP_WINDOW_MS = 900L           // FR-R244-4 — repeats accumulate while the ripple is up
 private const val LOCK_HINT_MS = 1_200L                 // FR-R244-8
 private const val FIT_TOAST_MS = 900L                   // FR-R244-6
 private const val SWIPE_PILL_LINGER_MS = 600L
@@ -676,10 +676,12 @@ internal enum class SwipeSide { LEFT, RIGHT }
 
 /**
  * The handset's gesture surface, drawn UNDER the chrome so the controls take their own taps first:
- * single tap toggles the chrome; double-tap in the outer thirds seeks (accumulating while the ripple
- * is up, never raising the chrome); a vertical drag on the left half is brightness, on the right half
- * volume (each only when the platform offers a setter); a pinch toggles fit / fill. Everything here
- * is reported upward — the layer owns only its own transient visuals.
+ * single tap toggles the chrome; double-tap in the outer thirds moves the seek target (accumulating while the
+ * ripple is up, which is until the landing 0.8 s after the last, never raising the chrome); a drag whose first
+ * movement past the touch slop is sideways scrubs (DEB-11794, FR-4: 3 minutes for the width, landing on lift),
+ * one whose first movement is vertical is brightness on the left half and volume on the right (each only when the
+ * platform offers a setter) for its whole length; a pinch toggles fit / fill. Everything here is reported
+ * upward — the layer owns only its own transient visuals.
  */
 @Composable
 internal fun HandsetGestureLayer(
@@ -690,9 +692,15 @@ internal fun HandsetGestureLayer(
     setVolume: ((Float) -> Unit)?,
     fill: Boolean,
     onSingleTap: () -> Unit,
-    /** Called with the increment (−10 000 / +30 000) on every double-tap; the ripple shows the running total. */
+    /** Called with the increment (−10 000 / +30 000) on every double-tap; the ripple shows the running total until the landing. */
     onDoubleTapSeek: (Long) -> Unit,
     onFillChange: (Boolean) -> Unit,
+    /** DEB-11794 (FR-4) — false while a sideways swipe must not scrub (Live TV, picture in picture); a locked screen is [enabled] false. */
+    scrubEnabled: Boolean = true,
+    /** A sideways swipe began; then the finger's distance from where it began, as a fraction of the video's width (negative to the left); then it ended ([cancelled]: a second finger came down). */
+    onScrubStart: () -> Unit = {},
+    onScrubTo: (Float) -> Unit = {},
+    onScrubEnd: (cancelled: Boolean) -> Unit = {},
 ) {
     val portrait = LocalPortrait.current
     // Double-tap ripple + accumulator
@@ -701,7 +709,7 @@ internal fun HandsetGestureLayer(
     var rippleRev by remember { mutableIntStateOf(0) }
     LaunchedEffect(rippleRev) {
         if (rippleRev == 0) return@LaunchedEffect
-        delay(DOUBLE_TAP_WINDOW_MS)
+        delay(SeekGlide.LAND_MS)   // DEB-11794 (FR-4) — the run lands this long after its last tap
         rippleSide = null; rippleTotalMs = 0L
     }
     // Swipe pill
@@ -728,6 +736,10 @@ internal fun HandsetGestureLayer(
     val currentBrightness by rememberUpdatedState(brightness)
     val currentVolume by rememberUpdatedState(volume)
     val currentEnabled by rememberUpdatedState(enabled)
+    val currentScrubEnabled by rememberUpdatedState(scrubEnabled)
+    val currentScrubStart by rememberUpdatedState(onScrubStart)
+    val currentScrubTo by rememberUpdatedState(onScrubTo)
+    val currentScrubEnd by rememberUpdatedState(onScrubEnd)
 
     Box(
         Modifier
@@ -755,7 +767,8 @@ internal fun HandsetGestureLayer(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!currentEnabled) return@awaitEachGesture
-                    var mode = 0                         // 0 undecided · 1 swipe · 2 pinch
+                    var mode = 0                         // 0 undecided · 1 brightness / volume · 2 pinch · 3 scrub · 4 a drag that does nothing
+                    var originX = 0f                     // where the scrub's movement was decided: the target starts at the playing position there, with no jump by the slop
                     val side = if (down.position.x < size.width / 2f) SwipeSide.LEFT else SwipeSide.RIGHT
                     val setter = if (side == SwipeSide.LEFT) setBrightness else setVolume
                     var startLevel = 0f
@@ -766,6 +779,7 @@ internal fun HandsetGestureLayer(
                         val pressed = event.changes.filter { it.pressed }
                         if (pressed.isEmpty()) break
                         if (pressed.size >= 2) {
+                            if (mode == 3) currentScrubEnd(true)
                             mode = 2
                             zoomAcc *= event.calculateZoom()
                             event.changes.forEach { it.consume() }
@@ -777,10 +791,19 @@ internal fun HandsetGestureLayer(
                         val ch = pressed.first()
                         val dy = ch.position.y - down.position.y
                         val dx = ch.position.x - down.position.x
-                        if (mode == 0 && abs(dy) > slop && abs(dy) > abs(dx) * 1.5f && setter != null) {
-                            mode = 1
-                            startLevel = (if (side == SwipeSide.LEFT) currentBrightness else currentVolume) ?: 0.5f
-                            swipeSide = side; swipeActive = true
+                        if (mode == 0 && maxOf(abs(dx), abs(dy)) > slop) {
+                            // DEB-11794 (FR-4) — the first movement past the slop decides the drag for its whole length: sideways scrubs, vertical is brightness or volume.
+                            if (abs(dx) > abs(dy)) {
+                                if (currentScrubEnabled) { mode = 3; originX = ch.position.x; currentScrubStart() } else mode = 4
+                            } else if (setter != null) {
+                                mode = 1
+                                startLevel = (if (side == SwipeSide.LEFT) currentBrightness else currentVolume) ?: 0.5f
+                                swipeSide = side; swipeActive = true
+                            } else mode = 4
+                        }
+                        if (mode == 3) {
+                            ch.consume()
+                            currentScrubTo((ch.position.x - originX) / size.width.coerceAtLeast(1))
                         }
                         if (mode == 1) {
                             ch.consume()
@@ -790,6 +813,7 @@ internal fun HandsetGestureLayer(
                         }
                     }
                     if (mode == 1) { swipeActive = false; swipeRev++ }
+                    if (mode == 3) currentScrubEnd(false)   // lifted: it lands once (or nothing, within 1 s of where it began)
                 }
             },
     ) {

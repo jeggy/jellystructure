@@ -203,6 +203,9 @@ internal const val KEY_SCRUB_LAND_MS = 800L
 internal const val SEEK_KEY_LOST_MS = 1_200L
 /** DEB-11787 (FR-2) — while a seek is pending the glide's target and speed are read this often. */
 internal const val GLIDE_TICK_MS = 33L
+/** DEB-11794 (FR-4) — a sideways swipe moves the target this far for the whole width of the video, and a lift within [SWIPE_SCRUB_NOOP_MS] of where it began lands nothing. */
+internal const val SWIPE_SCRUB_MS = 180_000L
+internal const val SWIPE_SCRUB_NOOP_MS = 1_000L
 internal const val SKIP_BACK_MS   = 10_000L
 internal const val SKIP_FWD_MS    = 30_000L
 internal const val POLL_MS        = 500L
@@ -655,6 +658,7 @@ private fun PlayerScreenEffects(s: PlayerScreenState) {
     LaunchedEffect(s.epRailOpen, s.chromeRevision) { s.epRailHideTimer() }
     DisposableEffect(s.calm) { TvSpeakers.calm = s.calm; onDispose { TvSpeakers.calm = false } }   // DEB-11096 (FR-20) — the Speakers panels take the new player's focus
     KeyScrubLandingEffect(s.keyScrubRevision) { s.keyScrubTimer() }   // DEB-8849 (FR-1)
+    KeyScrubLandingEffect(s.tapRunRevision) { s.tapRunTimer() }   // DEB-11794 (FR-4) — a run of double-taps lands once
     CalmPageEffect(s.chromeRevision, s.calmPageEligible) { s.calmPageTimer() }   // DEB-10070 (DEB-9778 FR-6) — the page after 5 s paused with no key
     LaunchedEffect(s.calmHoldRevision) { s.calmHoldTimer() }   // DEB-10069 (DEB-9778 FR-5 rule 4) — the calm panel's 240 ms tick, then it closes
 
@@ -824,6 +828,7 @@ private fun BoxScope.PlayerStatusLayer(s: PlayerScreenState) = with(s) {
             onSingleTap = { if (chromeVisible) hideChrome() else wake() },
             onDoubleTapSeek = { inc -> doubleTapSeek(inc) },
             onFillChange = { fillMode = it },
+            onScrubStart = { swipeScrubBegin() }, onScrubTo = { swipeScrubTo(it) }, onScrubEnd = { cancelled -> swipeScrubEnd(cancelled) },   // DEB-11794 (FR-4)
         )
     }
 
@@ -1017,9 +1022,9 @@ private fun PlayerHandsetChromeHost(s: PlayerScreenState) = with(s) {
         castSlot = if (castController != null) ({ CastButton(playContext = dev.jellystructure.ravilo.ui.components.ScreenPlayContext(itemId, positionMs)) }) else null,
         onPictureInPicture = if (player.pictureInPictureAvailable()) ({ wake(); player.togglePictureInPicture() }) else null,   // R376 (FR-R376-8)
         onFullscreen = { wake(); togglePlayerFullscreen() },   // R376 (FR-R376-4b) — the chrome shows it only where PlayerFullscreen.available
-        onSkipBack = { skip(-SKIP_BACK_MS) },
+        onSkipBack = { tapSeek(SeekDir.BACK) },   // DEB-11794 (FR-4) — taps of the seek model: they add up and land once
         onPlayPause = { togglePlay() },
-        onSkipFwd = { skip(SKIP_FWD_MS) },
+        onSkipFwd = { tapSeek(SeekDir.FORWARD) },
         onRail = { item -> handsetRail(item) },
         onSeekStart = { ms -> beginScrubAt(ms) },
         onSeekDrag = { ms -> scrubPos = ms },

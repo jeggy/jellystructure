@@ -183,6 +183,15 @@ Owner, decision `7f87d7f0`. On both phone chromes: the new player sideways and `
   the running total until the landing, and the video keeps playing until then. The controls still do not rise.
 - **The −10 and +30 buttons** on both chromes are FR-1 taps: they add up and land once.
 - The phone has no key hold, so no glide and no speed mark there.
+- **Amendment 2027-01-01 (DEB-11794), what the build settled; the picture of the moment, the tile's and time's place and the double-tap run's drawing wait
+  for the round's pick (FR-6).**
+  - The drag's kind is decided once, at the first movement past the touch slop, and kept: |dx| > |dy| scrubs, otherwise it is R244's brightness or
+    volume (the 1.5 × margin of R244 FR-R244-5 no longer applies). A sideways drag with scrubbing off does nothing.
+  - The target starts at the playing position **where the swipe was decided**, not where the finger touched down, so crossing the slop does not jump it.
+    "Within 1 s of the starting position" is about the target against the playing position it began from, not elapsed time.
+  - A second finger (the pinch) ends the swipe and lands nothing.
+  - A double-tap run and a run of the −10/+30 buttons are one seek model: a tap of either continues the other's target, and it lands once.
+  - Where the layer is not used (Live TV) there is no swipe. Picture in picture is not detected by the shared code; it is checked on a phone by QA.
 
 ### FR-5 — The picture keeps up with a glide
 
