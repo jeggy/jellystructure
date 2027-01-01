@@ -29,13 +29,21 @@ actual object HomeSnapshotCache {
     private val coldStart = ColdStartRead<HomeSnapshot>()
 
     actual fun load(userId: String): HomeSnapshot? =
-        coldStart.read(userId, ::stored)?.takeIf { isSnapshotFresh(it, System.currentTimeMillis()) }
+        coldStart.read(userId, ::stored)?.takeIf {
+            val now = System.currentTimeMillis()
+            isSnapshotFresh(it, now).also { fresh -> if (!fresh) println("Ravilo: home snapshot: stale ${(now - it.savedAtEpochMs) / 60_000} min") }
+        }
 
-    private fun stored(userId: String): HomeSnapshot? = runCatching {
+    // FR-4 — a refusal is logged (no title): absent, or undecodable.
+    private fun stored(userId: String): HomeSnapshot? {
         val f = file(userId)
-        if (!f.isFile) return null
-        homeSnapshotJson.decodeFromString(HomeSnapshot.serializer(), f.readText())
-    }.getOrNull()
+        if (!f.isFile) {
+            println("Ravilo: home snapshot: absent")
+            return null
+        }
+        return runCatching { homeSnapshotJson.decodeFromString(HomeSnapshot.serializer(), f.readText()) }
+            .onFailure { println("Ravilo: home snapshot: undecodable") }.getOrNull()
+    }
 
     // DEB-5839 (FR-5) — the encode and the write run on a background coroutine; a newer save replaces a pending one.
     private val writer = LatestWinsWriter<String, HomeSnapshot> { userId, snapshot ->

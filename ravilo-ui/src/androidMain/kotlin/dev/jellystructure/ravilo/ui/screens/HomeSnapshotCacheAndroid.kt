@@ -13,13 +13,19 @@ actual object HomeSnapshotCache {
     actual fun load(userId: String): HomeSnapshot? {
         val snapshot = coldStart.read(userId, ::stored) ?: return null
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        return snapshot.takeIf { isSnapshotFresh(it, now) }
+        return snapshot.takeIf {
+            isSnapshotFresh(it, now).also { fresh -> if (!fresh) android.util.Log.w("HomeSnapshot", "stale ${(now - it.savedAtEpochMs) / 60_000} min") }
+        }
     }
 
     private fun stored(userId: String): HomeSnapshot? {
         val file = snapshotFile(userId)
-        if (!file.exists()) return null
-        return runCatching { homeSnapshotJson.decodeFromString<HomeSnapshot>(file.readText()) }.getOrNull()
+        if (!file.exists()) {
+            android.util.Log.w("HomeSnapshot", "absent")
+            return null
+        }
+        return runCatching { homeSnapshotJson.decodeFromString<HomeSnapshot>(file.readText()) }
+            .onFailure { android.util.Log.w("HomeSnapshot", "undecodable") }.getOrNull()
     }
 
     // DEB-5839 (FR-5) — the encode and the write run on a background coroutine; a newer save replaces a pending one.

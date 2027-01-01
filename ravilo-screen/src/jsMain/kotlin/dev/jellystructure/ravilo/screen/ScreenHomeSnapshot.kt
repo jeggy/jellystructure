@@ -23,9 +23,21 @@ internal object ScreenHomeSnapshot {
 
     /** The profile's feed, or null when none is saved, it is older than 7 days, or it no longer decodes (a key a build changed). */
     fun load(userId: String, nowMs: Long): HomeFeed? {
-        val raw = runCatching { localStorage.getItem(KEY_PREFIX + userId) }.getOrNull() ?: return null
-        val saved = runCatching { RaviloWireJson.decodeFromString<Saved>(raw) }.getOrNull() ?: return null
-        return saved.feed.takeIf { isSnapshotFresh(saved.savedAtEpochMs, nowMs) }
+        val raw = runCatching { localStorage.getItem(KEY_PREFIX + userId) }.getOrNull()
+        if (raw == null) {
+            console.log("Ravilo screen: home snapshot: absent")
+            return null
+        }
+        val saved = runCatching { RaviloWireJson.decodeFromString<Saved>(raw) }.getOrNull()
+        if (saved == null) {
+            console.log("Ravilo screen: home snapshot: undecodable")
+            return null
+        }
+        if (!isSnapshotFresh(saved.savedAtEpochMs, nowMs)) {
+            console.log("Ravilo screen: home snapshot: stale ${(nowMs - saved.savedAtEpochMs) / 60_000} min")
+            return null
+        }
+        return saved.feed
     }
 
     /** A full overwrite. A feed over 2 MB is trimmed (FR-4), one that cannot fit deletes the old save; a store that refuses the write leaves what was there; a save never disturbs the page. */

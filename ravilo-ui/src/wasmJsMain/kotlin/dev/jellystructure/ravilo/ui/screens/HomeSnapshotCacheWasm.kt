@@ -13,12 +13,19 @@ actual object HomeSnapshotCache {
     actual fun load(userId: String): HomeSnapshot? {
         val snapshot = coldStart.read(userId, ::stored) ?: return null
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        return snapshot.takeIf { isSnapshotFresh(it, now) }
+        return snapshot.takeIf {
+            isSnapshotFresh(it, now).also { fresh -> if (!fresh) println("Ravilo: home snapshot: stale ${(now - it.savedAtEpochMs) / 60_000} min") }
+        }
     }
 
     private fun stored(userId: String): HomeSnapshot? {
-        val raw = jsGetSnapshot("ravilo_home_snapshot_$userId") ?: return null
-        return runCatching { homeSnapshotJson.decodeFromString<HomeSnapshot>(raw) }.getOrNull()
+        val raw = jsGetSnapshot("ravilo_home_snapshot_$userId")
+        if (raw == null) {
+            println("Ravilo: home snapshot: absent")
+            return null
+        }
+        return runCatching { homeSnapshotJson.decodeFromString<HomeSnapshot>(raw) }
+            .onFailure { println("Ravilo: home snapshot: undecodable") }.getOrNull()
     }
 
     actual fun save(userId: String, snapshot: HomeSnapshot) {

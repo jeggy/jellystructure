@@ -30,7 +30,8 @@ class HomeSnapshotTrimTest {
     }
 
     @Test fun heroesAreKept() {
-        val hero = feed(row("a", 50)).copy(heroes = emptyList())
+        val hero = feed(row("a", 50)).copy(heroes = listOf(Hero(item = card(99), taglineKicker = null, backdropUrl = "b", logoUrl = null, badge = null)))
+        assertEquals(1, hero.heroes.size)
         val out = assertNotNull(trimToFit(hero, encode, 20))
         assertEquals(hero.heroes, out.heroes)
     }
