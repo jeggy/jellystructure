@@ -218,9 +218,11 @@ jobs:
       # Dev review — the key names the two extra packages by hand; if a third is ever added to the install
       # step below without also updating this key, a stale cache would silently restore without it. Bump
       # the trailing label (or hash the install step) if that ever happens.
-      - name: Cache Tizen Studio
+      # DEB-11881 — restore only. This runs on a release tag, whose cache the next tag cannot read, so each release stored a
+      # 0.6 GB entry nothing ever hit; a run that dispatches from main can still restore one.
+      - name: Restore Tizen Studio
         id: tizen-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/tizen-studio
           key: tizen-studio-${{ env.TIZEN_STUDIO_VERSION }}-nativecli-cert-add-on

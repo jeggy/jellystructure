@@ -239,6 +239,9 @@ jobs:
           arch: ${{ matrix.arch }}
           upload-artifact: false
           cache-key: flatpak-builder-${{ matrix.arch }}-${{ hashFiles('manifest/flatpak-sources.json', 'manifest/*.yml') }}
+          # DEB-11881 — this runs on a release tag, and a tag's cache is readable by that tag and the default branch only, so the
+          # next release never hit the entry a release stored (1.2 GB per architecture, each a fresh one). Restore stays, save goes.
+          save-cache: false
       - name: Lint what was built
         run: |
           set -euo pipefail
