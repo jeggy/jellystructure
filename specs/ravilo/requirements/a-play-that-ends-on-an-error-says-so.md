@@ -213,3 +213,85 @@ encoder's stream is asked for again in that moment instead of starting over.
    `play_error_recovery_tried = 1` when the app asked for the stream again before the play ended. A direct play, cut
    while the app opens a new stream for a frozen picture: `play_error_position_ms` is within a few seconds of where it
    froze, and the TV's stop follows the report.
+
+## Amendment 2027-01-01 (DEB-11766) — the Compose clients say it too, with Android's error code
+
+A MediaTek Android TV failed a film twice on 2026-12-30 (DEB-11732). Its `playback_qoe` rows read like a viewer
+pressing Back at 0 ms, and the cause, a DTS passthrough the TV refused, took a log read and a QA row to find. The
+Compose clients (Android TV, the phone, the Mac, Linux, Ravilo Web) end every play through one `PlayerStore`, so this
+amendment adopts FR-1's fields there. Only Android's engine names its error. The other engines send `unknown` until
+their own rows. This replaces the *Not in this spec* line's *Android TV, the phone, the Mac, Linux … send none of these
+fields yet* for the fields and paths below. FR-2's rule and the server (FR-6, FR-7) are unchanged.
+
+**FR-8 — When a Compose play ends on an error.** `PlayerStore` ends a play on an error in one place, `endOnError`.
+Every call to it makes the play's final report (the one `stopSession` posts) carry:
+
+- `ended_by = "error"`;
+- `play_error`, the token from FR-9;
+- `play_error_recovery_tried`, from FR-10;
+- `play_error_position_ms`, the position `endOnError` is given, or 0 when it is given none.
+
+When there is no player snapshot to post (DEB-3630's `endStart` before the player reported anything, which posts R237's
+row through `reportStartFailure`), that row carries the four fields instead.
+
+Every other end leaves the four fields null, as today: Back, the end of the item, the next item, a remote stop, and a
+start refused over HTTP (R237's `start_failure_status` row, unchanged). A null `ended_by` on a Compose row therefore
+means *not an error*. FR-3's other values on these clients are a later row. Interval, hand-over and ladder reports
+carry none of the fields.
+
+**FR-9 — The token.**
+
+| Why the play ended | `play_error` |
+|---|---|
+| The engine raised a fatal error (the player's `playbackFailed`, after R379's one rebuild was spent or did not apply), on any path that ends in `endOnError` | Android: Media3's `PlaybackException.errorCodeName`, then `_`, then the simple class name of the exception's `cause` when there is one. Example: `ERROR_CODE_AUDIO_TRACK_INIT_FAILED_InitializationException`. Desktop and web: `unknown`. |
+| DEB-3630's bound: no first frame on the last route (`endStart`) | `RAVILO_NO_FIRST_FRAME` |
+| 313's stuck stream, when no engine error was raised (`StreamRecovery.FAILED` or `NOT_STARTED` with `failedNow` false) | `RAVILO_STREAM_STUCK` |
+| DEB-2205's third freeze (`FreezeAction.Fail`) | `RAVILO_FROZEN` |
+
+- Never the exception's message. A message can carry a URL, which is FR-2's reason.
+- The token is cut to 64 characters, then FR-2's pattern `^[A-Za-z0-9_]{1,64}$` is checked. Anything that fails it is
+  sent as `unknown`.
+- The engine gives its code to the store through `PlayerQoeSnapshot`: a new `playError: String? = null`, set when the
+  engine sets `playbackFailed` and cleared on `load`. A data-class field with a default, so the desktop and web
+  engines need no change to compile.
+- The token is built by one pure function in `commonMain`, so it is tested without a device.
+
+**FR-10 — `play_error_recovery_tried`.** It is true when, for this item and before `endOnError`, the app did any of
+these because of a failure:
+
+- R379 rebuilt the engine once with FFmpeg preferred (FR-R379-2, FR-R379-2b). The engine reports it through
+  `PlayerQoeSnapshot` as `engineRebuiltForError: Boolean = false`, reset for a new item as R381's counters are.
+- It asked for the stream again for a failed or stuck stream (DEB-3103's *asking for it again*, 313's *restreaming
+  once from Jellyfin*).
+- It moved the start (DEB-3630's `moveStart`).
+- It restreamed for a freeze (DEB-2205's `FreezeAction`).
+
+A restream for a track change, a ladder hand-over or a quality step does not make it true. Nothing tried: false.
+
+**FR-11 — The report is not lost with the network.** The final report that carries `play_error` is posted with the
+stop's own bounded retry (now, then 1 s, then 2 s), before the stop, as FR-5 says for the TV. Every other QoE post
+stays fire-and-forget. The server's upsert makes a repeat harmless.
+
+**What does not change.** The failure screen and its words (R237, R306), R379's rebuild, the stop and its position,
+the server, the admin badge (FR-7 shows `play_error` from any client already), and the wire: the four fields exist
+since FR-1, so nothing is added, removed or retyped.
+
+**Acceptance, added.**
+
+1. `:ravilo-ui:desktopTest`:
+   - the token function: `ERROR_CODE_DECODING_FAILED` with a `MediaCodecDecoderException` cause gives
+     `ERROR_CODE_DECODING_FAILED_MediaCodecDecoderException`; no cause gives the code alone; a 70-character result and
+     a code holding `.` or `/` give `unknown`;
+   - `PlayerStore` against a fake player and API, one case per FR-9 row: the final report carries `ended_by: "error"`,
+     the token, the position and `play_error_recovery_tried` (true after a DEB-3103 ask-again, false with nothing
+     tried). Back mid-play posts none of the four fields;
+   - the error report answered 500 on its first post is posted again, and the stop follows it.
+2. **On a device (QA).** Any Android TV or phone. Play a film through our encoder, then cut the device's network after
+   the first picture, until the failure screen shows. The play's `playback_qoe` row reads `ended_by = error` with a
+   non-`unknown` `play_error`. The Activity card shows *ended on a player error*. Back on a second play leaves
+   `ended_by` null. On the bedroom TV, when its QA window comes, a refused DTS passthrough that R379 could not save reads
+   `play_error_recovery_tried = 1`. No library name goes in the row or the verdict.
+
+One build piece in `ravilo-ui`: `PlayerStore.kt` (the end, the token, the retry), `RaviloPlayer.kt`
+(`PlayerQoeSnapshot`'s two fields) and `RaviloPlayerAndroid.kt` (`onPlayerError`, `qoeSnapshot`). It changes no wire,
+no schema and nothing a viewer sees. It does not touch `PlayerScreen.kt` or `PlayerScreenState.kt`.
