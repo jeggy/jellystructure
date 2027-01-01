@@ -251,7 +251,7 @@ class ExtrasArrangeService(
             val name = (c.name ?: cand.defaultName).trim()
             val nameError = nameError(name)
             val ext = c.path.substringAfterLast('.', "mkv")
-            val target = if (nameError == null) "$titleDir/${ExtrasVocabulary.folderOf(kind)}/$name.$ext" else null
+            val target = extraTarget(titleDir, kind, name, ext, nameError)
             val refusal = if (target == null) null else refusalOf(c.path, cand.sizeBytes, target, if (!seen.add(target.lowercase())) "Another file goes to the same name" else null, items)
             rows += ExtrasProposalRow(c.path, "extra", kind, name, target?.removePrefix("$root/"), refusal, nameError)
         }
@@ -493,3 +493,7 @@ class ExtrasArrangeService(
 
 @OptIn(ExperimentalForeignApi::class)
 internal fun extrasConfigDir(): String = getenv("CONFIG_FILE")?.toKString()?.substringBeforeLast('/', "config")?.ifBlank { "config" } ?: "config"
+
+/** FR-12 — where an extra goes; `null` while its name is empty (the dashed `name` slot) or refused, never a path ending in `/.mkv`. */
+internal fun extraTarget(titleDir: String, kind: String, name: String, ext: String, nameError: String?): String? =
+    if (nameError != null || name.isEmpty()) null else "$titleDir/${ExtrasVocabulary.folderOf(kind)}/$name.$ext"
