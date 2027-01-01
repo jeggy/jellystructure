@@ -10,6 +10,12 @@ Task: DEB-11787
 > `c1c57140` *Tap jumps, hold glides*, `e4d9a19c` *Yes, ← / → seek* (with the controls hidden on a TV), and `7f87d7f0`
 > *Swipe to scrub, double-taps land once*. The investigation behind them is the `investigation` document on
 > DEB-11787: the code map, the prior art, and the options that were not picked.
+>
+> Then, on DEB-11787 (2027-01-01 01:31Z): *"what I'm also very much interested in is (especially on TV / DPAD remote) is
+> when holding that it gets faster and slower in the perfect rate. So it starts slow but goes faster and faster (please
+> get inspired by other players for how and what rate etc). Currently it's annoying to fast-forward/backwards 40minutes
+> etc."* FR-1's glide was rewritten for it the same day, before any of it was built: the first table (20× / 60× / 180×)
+> took about 16 s of holding for 40 minutes.
 
 ## Scope
 
@@ -71,9 +77,39 @@ the Samsung app both use it. It knows nothing about keys or pixels: it takes *ta
 | Tap step | **−10 s** back, **+30 s** forward (today's `SKIP_BACK_MS` / `SKIP_FWD_MS`) |
 | Taps add up and land | once, **0.8 s after the last tap** (today 1.5 s, `KEY_SCRUB_LAND_MS`) |
 | A press becomes a hold | still down **400 ms** after it began |
-| Glide speed while held | **20×** real time from 0.4 s, **60×** from 2 s, **180×** from 4 s, the same both ways |
+| Glide speed while held | starts at **30×** real time when the press becomes a hold, and **doubles every 0.8 s**, continuously, up to the top speed; the same both ways |
+| Top speed | **max(240×, runtime ÷ 5 s)**: at top speed the whole title passes in 5 s |
+| Overshoot correction | on release the target **takes back the last 0.2 s of travel** |
 | A glide lands | **0.8 s after the release**, so a tap right after it nudges the target, and the nudge restarts the 0.8 s |
 | Bounds | the target stops at 0 and at today's end clamp; a glide that reaches a bound waits there |
+
+What that gives (a press of → held; the tap's +30 s included):
+
+| Held | Speed | Covered | On a 44 min episode (top 530×) | On a 2 h film (top 1440×) |
+|---|---|---|---|---|
+| 1 s | 50× | ~53 s | | |
+| 2 s | 120× | ~2 ¼ min | | |
+| 3 s | 285× | ~5 ½ min | | |
+| 4 s | | | 530× (top), ~12 ½ min | 680×, ~13 min |
+| 5 s | | | ~21 ½ min | 1440× (top), ~31 min |
+| **to go +10 min** | | | **3.7 s** | 3.7 s |
+| **to go +40 min** | | | — | **5.4 s** |
+
+**Why these numbers.** No player publishes its rates, so they are set from what the good ones share:
+- **The first second stays fine.** 30× is three preview pictures a second, slow enough to see where you are, like a
+  Roku's or Apple TV's first speed and YouTube TV's first 15 s steps.
+- **The ramp has no steps.** A stepped ramp (YouTube TV 15 s → 30 s → 1 min; Roku's three speeds) makes the viewer wait
+  for the next step. Doubling every 0.8 s is felt as "faster and faster".
+- **The top speed scales with the title.** A fixed top speed is the classic complaint. Roku's is about 1 min per second,
+  and Plex users call it too slow on a film. Here any jump in any title takes at most about 5 s of holding past the ramp.
+- **The take-back answers the overshoot.** A viewer lets go a fraction of a second after seeing the spot, so at speed
+  they land past it. TiVo's "overshoot correction" steps back on play for the same reason. 0.2 s at 50× takes back
+  10 s, and at 530× about 1 ¾ min.
+- **Slower** is a new hold: release, and hold again or tap, and it starts at 30× or ±10/30 s from where the last glide
+  stopped. So a coarse hold then a fine one reaches any minute of a film in two holds.
+
+The five values (start speed, doubling time, top speed's floor and divisor, take-back) are constants in one place, so a
+QA tuning is a constant change and not a spec change within ±50 %.
 
 - **A press is a tap step at once, then a glide if it is held.** The glide starts from the target the tap left. Key
   repeats are never steps: while a key is held, its repeats are ignored (Android `repeatCount > 0`; a desktop
@@ -88,8 +124,9 @@ the Samsung app both use it. It knows nothing about keys or pixels: it takes *ta
   as today.
 - The landing goes through today's `commitScrub` path, so R363's `viewerSeek`, R244's release haptic and the QoE
   counters behave as for any scrub.
-- Tested in `shared/src/commonTest` with a fake clock: one tap; three taps land once at +90 s; a 1 s hold; a 5 s hold
-  reaching the 180× speed; a glide to 0 and to the end; press-release-press within 150 ms; reversing; OK; Back.
+- Tested in `shared/src/commonTest` with a fake clock: one tap; three taps land once at +90 s; a 1 s hold (50×, about 53 s
+  covered); a 4 s hold reaching the top speed of a 44 min title (530×) and a 2 h one still ramping; the take-back on
+  release; a glide to 0 and to the end; press-release-press within 150 ms; reversing; OK; Back.
 
 ### FR-2 — The TV, the Mac, Linux and Ravilo Web: keys
 
@@ -149,20 +186,25 @@ Owner, decision `7f87d7f0`. On both phone chromes: the new player sideways and `
 This amends `preview-pictures-while-scrubbing.md` FR-4.3. Its other items stand: nothing at Play, at most two decoded
 sheets, freed when the controls hide.
 
-- **The neighbour sheet is fetched early enough.** It is fetched when the target comes within
-  **max(3 tiles, the distance 3 s of the current glide covers)** of the current sheet's edge in the direction of travel.
-  At 180× that is 540 s, about half of a 10 × 10 sheet of 10 s tiles. Still one sheet in flight at a time.
-- **Two sheets are kept: the current one and the one ahead.** The one behind is freed first.
+- **The sheet fetched next is the one the target will be in 1 s from now** at the current glide speed, in the direction of
+  travel. At the start of a glide, and outside one, that is the neighbour, fetched when the target comes within 3 tiles
+  of the edge, as today. A 10 × 10 sheet of 10 s tiles is 1000 s, so at top speed (530× to 1440×) the target
+  crosses one in under 2 s. Sheets it will pass before a fetch could land are skipped, never queued. Still one sheet in
+  flight at a time.
+- **Two sheets are kept: the one under the target and the one ahead.** The one behind is freed first.
 - **While the target's sheet is not yet decoded during a glide**, the tile keeps the last picture it drew, with the
-  small spinner over it, rather than blanking. Outside a glide, DEB-5849's rule stands: the spinner tile until the sheet
-  is decoded.
-- `ScrubSheetHolder`'s counting-loader test gains: a 180× glide across three sheets fetches each once, in order, never
-  two at once, and never more than two held.
+  small spinner over it, rather than blanking. At top speed that is most of the time, and the knob and the time carry
+  the place. Outside a glide, DEB-5849's rule stands: the spinner tile until the sheet is decoded. When a glide lands,
+  the landing's sheet is fetched first if it is not held.
+- `ScrubSheetHolder`'s counting-loader test gains:
+  - a 120× glide across three sheets fetches each once, in order;
+  - a 1440× glide across a 2 h title never has two in flight, never holds more than two, and skips sheets;
+  - the landing's sheet is fetched at release.
 
 ### FR-6 — What the glide and a landed seek look like
 
-- **The speed mark.** While a glide runs, a small mark beside the time under the tile shows its direction and its speed
-  step, three steps (FR-1). On the TV, the Mac, Linux and Ravilo Web it sits in the new player; on the Samsung in
+- **The speed mark.** While a glide runs, a small mark beside the time under the tile shows its direction and that the speed
+  is rising (FR-1's ramp has no steps; how the mark shows a continuous ramp is the round's). On the TV, the Mac, Linux and Ravilo Web it sits in the new player; on the Samsung in
   `screen.css`.
 - **The phone swipe's tile and time.** While the finger is on the video rather than on the bar, the tile has no thumb to
   sit over. Where the tile and the time sit, sideways and upright, is drawn.
@@ -212,9 +254,11 @@ wait for it.
    - → once: the controls show with focus on the bar, the tile shows +30 s, and the seek lands 0.8 s later; the backend
      sees one seek.
    - ▶▶ three times fast: it lands once at +90 s.
-2. **Android TV, a held → for 6 s:** the target moves at 20×, then 60×, then 180×. The tile keeps a picture the whole
-   way (a spinner over the last picture at most, never blank). It lands 0.8 s after release. A → within 0.8 s of the
-   release nudges it +30 s and restarts the wait.
+2. **Android TV, a 2 h film, → held from 20:00 until the time reads about 1:00:00** (about 5.4 s): the first second
+   moves slowly enough to see each picture, the speed keeps rising with no step, and the release lands a little before
+   the spot shown at release (the take-back). The tile keeps a picture the whole way (a spinner over the last picture
+   at most, never blank). It lands 0.8 s after release. A → within 0.8 s of the release nudges it +30 s and restarts the
+   wait; a new hold starts slow again from there.
 3. **The same hold on a remote whose repeats arrive as down/up pairs** glides the same way; the FR-1 test with 110 ms
    pairs proves it.
 4. **Back during a glide or a pending tap:** playback stays where it was. **OK:** it lands at once.

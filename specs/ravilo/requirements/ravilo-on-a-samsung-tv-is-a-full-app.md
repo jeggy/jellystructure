@@ -2963,7 +2963,7 @@ FR-3 says:
 
 - **On the seek bar,** ← / → take −10 s / +30 s and land by themselves 0.8 s after the last press. The
   `min(10 s, max(5 s, 1.2 %))` step and the wait for OK or ↓ end.
-- **A held key glides** (20×, 60×, 180×) and never steps per repeat.
+- **A held key glides**: it starts at 30×, doubles every 0.8 s up to max(240×, runtime ÷ 5 s), takes back 0.2 s of travel on release, and never steps per repeat.
 - **◀◀/▶▶ land after 0.8 s,** not 1.5 s.
 - **With the controls hidden,** ← / → show them and seek, with focus on the seek bar.
 - **The row's −10s / +30s** add up and land once.

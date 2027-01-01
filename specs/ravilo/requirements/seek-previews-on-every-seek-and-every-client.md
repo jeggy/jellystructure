@@ -237,7 +237,7 @@ Owner, DEB-11787, decision `c1c57140` (*Tap jumps, hold glides*). FR-1 changes i
 (FR-1, FR-2, FR-3):
 
 - *"A held key repeats at the platform's key repeat, one step per repeat"* ends. A press is one step at once, and a press
-  still down after 400 ms glides at 20×, then 60× from 2 s, then 180× from 4 s. Key repeats are never steps.
+  still down after 400 ms becomes a glide that starts at 30×, doubles every 0.8 s and tops out at max(240×, runtime ÷ 5 s), taking back the last 0.2 s of travel on release. Key repeats are never steps.
 - *"1.5 s after the last ◀◀/▶▶"* becomes **0.8 s** after the last tap or after a glide's release. The same holds for the
   2026-12-27 amendment's Left and Right on the bar, for FR-2's Mac and Linux arrows, and for FR-3's Samsung keys.
 
