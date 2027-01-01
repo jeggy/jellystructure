@@ -37,6 +37,11 @@ the Kotlin. A fix that only makes the code do what the spec already says needs n
 commit names the FR it restores (owner decision, 2026-10-15).
 The work's board task is the only place a status lives — not the spec body, not a comment.
 
+**A change to what the screen draws is proven by reading the pixels it draws** (owner, DEB-11932,
+2027-01-01). Testing only the numbers a shade, gradient or focus look is built from is not enough:
+DEB-11934's shelf passed every table test and drew a flat black box that shipped in v1.89. See
+[`a-shade-is-proven-by-what-it-draws.md`](specs/ravilo/requirements/a-shade-is-proven-by-what-it-draws.md).
+
 **A spec body that still carries a `## Status` heading is fixed the next time that spec is touched,
 never in a sweep.** Roughly half the spec tree predates the rule above. When you open one of those
 files for any other reason, give it the R384 treatment in the same commit (see `9ce47099`): drop the
