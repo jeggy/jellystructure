@@ -1,33 +1,33 @@
 {
-  "version": "1.89",
-  "tag": "v1.89",
-  "published_at": "2027-01-01T03:04:11Z",
-  "url": "https://github.com/jeggy/jellystructure/releases/tag/v1.89",
+  "version": "1.90",
+  "tag": "v1.90",
+  "published_at": "2027-01-02T03:39:40Z",
+  "url": "https://github.com/jeggy/jellystructure/releases/tag/v1.90",
   "assets": {
     "android": {
-      "name": "ravilo-android-1.89.apk",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.89/ravilo-android-1.89.apk",
-      "size": 14761848
+      "name": "ravilo-android-1.90.apk",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.90/ravilo-android-1.90.apk",
+      "size": 14811000
     },
     "linux-aarch64": {
-      "name": "ravilo-linux-aarch64-1.89.flatpak",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.89/ravilo-linux-aarch64-1.89.flatpak",
-      "size": 73733784
+      "name": "ravilo-linux-aarch64-1.90.flatpak",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.90/ravilo-linux-aarch64-1.90.flatpak",
+      "size": 73869144
     },
     "linux": {
-      "name": "ravilo-linux-x86_64-1.89.flatpak",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.89/ravilo-linux-x86_64-1.89.flatpak",
-      "size": 77149040
+      "name": "ravilo-linux-x86_64-1.90.flatpak",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.90/ravilo-linux-x86_64-1.90.flatpak",
+      "size": 77323768
     },
     "mac": {
-      "name": "ravilo-mac-1.89.dmg",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.89/ravilo-mac-1.89.dmg",
-      "size": 98436100
+      "name": "ravilo-mac-1.90.dmg",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.90/ravilo-mac-1.90.dmg",
+      "size": 98665859
     },
     "tizen": {
-      "name": "ravilo-tizen-1.89.wgt",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.89/ravilo-tizen-1.89.wgt",
-      "size": 847121
+      "name": "ravilo-tizen-1.90.wgt",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.90/ravilo-tizen-1.90.wgt",
+      "size": 857947
     }
   }
 }
