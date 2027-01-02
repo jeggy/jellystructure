@@ -668,10 +668,12 @@ class PlayerStore(
                     notOurEncoder = itemId == notOursFor, belowBandwidthBps = belowBandwidthBps).onThisServer())
             }
             if (gen != restreamGen) return@launch   // overtaken after the answer came back: no state, no failure watch
-            _state.value = result.getOrElse {
-                val f = classifyLoadFailure(it)
-                PlayerSessionState.Error(it.message ?: "", f.kind, f.status)
-            }
+            val failure = result.exceptionOrNull()
+            if (failure != null) {
+                // DEB-12116 (FR-8) — the error screen ends the play: its final report says why.
+                val f = classifyLoadFailure(failure)
+                endOnError(PlayerSessionState.Error(failure.message ?: "", f.kind, f.status), positionProvider?.invoke(), engineFallback = RAVILO_RESTREAM_FAILED)
+            } else _state.value = result.getOrThrow()
             // 313 (found live 2026-10-09) — the watch ends when the state leaves Ready (this restream's Loading), so a
             // stream that broke after a restream was never caught: "Loading…" forever. Armed again for the new stream.
             if (_state.value is PlayerSessionState.Ready) { armStartBound = true; startFailureWatch() }
@@ -763,7 +765,8 @@ class PlayerStore(
         // The buffer is empty and every retry has run: now it is an error (FR-4's last bullet).
         pendingRecovery = null
         val f = classifyLoadFailure(lastFailure)
-        _state.value = PlayerSessionState.Error(lastFailure?.message ?: "", f.kind, f.status)
+        // DEB-12116 (FR-8) — the error screen ends the play: its final report says why (the engine's own code when it raised one).
+        endOnError(PlayerSessionState.Error(lastFailure?.message ?: "", f.kind, f.status), positionProvider?.invoke(), engineFallback = RAVILO_RESTREAM_FAILED)
     }
 
     /**
@@ -1422,10 +1425,10 @@ class PlayerStore(
      * screen stood for minutes with the session *paused · 0:00* in every *Playing everywhere*, and a failure the
      * watchdog reaped stayed 24 h. The row goes 15 s later; *Retry* starts a new session; leaving sends nothing more.
      */
-    private fun endOnError(error: PlayerSessionState.Error, positionMs: Long?, storeToken: String? = null) {
+    private fun endOnError(error: PlayerSessionState.Error, positionMs: Long?, storeToken: String? = null, engineFallback: String = "unknown") {
         // DEB-11766 (FR-8/-9) — null storeToken = the engine raised it: Android's code comes with the snapshot, the others say unknown.
         val item = currentItemId
-        errorEnd = if (item == null) null else ErrorEnd(storeToken ?: "unknown", storeToken == null, recoveryTriedFor == item, positionMs ?: 0L)
+        errorEnd = if (item == null) null else ErrorEnd(storeToken ?: engineFallback, storeToken == null, recoveryTriedFor == item, positionMs ?: 0L)
         stopSession(positionMs ?: 0L)
         _state.value = error
     }
@@ -1583,6 +1586,7 @@ internal data class ErrorEnd(val token: String, val engineError: Boolean, val re
 internal const val RAVILO_NO_FIRST_FRAME = "RAVILO_NO_FIRST_FRAME"
 internal const val RAVILO_STREAM_STUCK = "RAVILO_STREAM_STUCK"
 internal const val RAVILO_FROZEN = "RAVILO_FROZEN"
+internal const val RAVILO_RESTREAM_FAILED = "RAVILO_RESTREAM_FAILED"   // DEB-12116 — a restream that failed with no engine error behind it
 
 private val PLAY_ERROR_PATTERN = Regex("^[A-Za-z0-9_]{1,64}$")
 

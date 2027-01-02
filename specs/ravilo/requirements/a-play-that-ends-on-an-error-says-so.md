@@ -329,3 +329,39 @@ all three posts fail, the app keeps the report and posts the same report again a
 
 **On a device (QA, DEB-12042's retest).** The variant that was missing: cut the network after the first picture, wait
 for the failure screen, restore the network, and within 15 s of the restore the row reads `ended_by = error`.
+
+## Amendment 2027-01-02 (DEB-12116) — a stream the app could not ask for again ends the play on an error too
+
+QA on a lab Android TV release build (DEB-12095, 1.89-92-g106bf9194) cut the network per app on a play from our
+encoder. ExoPlayer raised `UnknownHostException`, the app asked for the stream again (DEB-3103), the asks timed out, and
+the *Couldn't reach the server* screen came up with Retry. The play's row still read `ended_by`, `play_error`,
+`play_error_recovery_tried` and `play_error_position_ms` null 3.5 min after the network was back, and the server had no
+*ended on a player error* line. DEB-12093's late posts were never armed: FR-8 said *every call to `endOnError`*, and the
+screen was not reached through `endOnError`.
+
+Two places put the error screen up without ending the play: `replaceBehindPicture` when the buffer is empty and every
+retry of an ask-again has run (DEB-3103 FR-4's last bullet), and `restreamWithSub` when the restream the viewer or a
+recovery asked for is refused or unreachable. The session stayed open under the error screen (R372's defect, in another
+place) and no final report carrying the error was ever made.
+
+**FR-8, restored and extended.** Both places end the play through `endOnError`, so FR-8's four fields, FR-11's bounded
+posts and DEB-12093's late posts all apply:
+
+- `play_error` is the engine's own token when the engine raised a fatal error (FR-9's first row, e.g.
+  `ERROR_CODE_IO_NETWORK_CONNECTION_FAILED_UnknownHostException`), and `RAVILO_RESTREAM_FAILED` when it did not (a restream
+  that failed with the engine running: a refused ask, an unreachable server, a track or version change that did not
+  open). FR-9's token table gains that row; the rule *never the exception's message* stands.
+- `play_error_recovery_tried` and `play_error_position_ms` are FR-10's and the position the player reports when the
+  screen goes up (0 when it reports none).
+- The screen, its words and Retry do not change. Retry is a new play (FR-11's late post is dropped for it).
+
+**Acceptance, added.** `:ravilo-ui:desktopTest` `PlayerStoreErrorEndTest`, a play on our encoder whose restream is
+refused:
+
+1. The engine's error is set and the stream fails: after the ask-again's retries run out the state is `Error`, and the
+   final report carries `ended_by: "error"`, the engine's token, `play_error_recovery_tried: true` and the position.
+2. The same with the network gone for the error posts: the report is posted again when it is back (FR-11's late post).
+3. A restream the viewer asked for (a track change) that fails with no engine error carries `RAVILO_RESTREAM_FAILED`.
+
+**On a device (QA, DEB-12095 legs 3 and 5).** As before: the row carries `ended_by = error`, a `play_error` token,
+`play_error_recovery_tried` and `play_error_position_ms > 0` within 15 s of the network's return.

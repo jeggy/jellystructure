@@ -43,6 +43,8 @@ class PlayerStoreErrorEndTest {
         val restreams = AtomicInteger(0)
         val qoeCalls = AtomicInteger(0)
         @Volatile var failFirstQoe = false
+        /** DEB-12116 — every restream is refused: the server cannot be reached. */
+        @Volatile var failRestreams = false
         /** DEB-12093 — this many error posts are refused, the network being gone. */
         val refuseErrorPosts = AtomicInteger(0)
         @Volatile var startTicket: StreamTicket = ours()
@@ -73,7 +75,7 @@ class PlayerStoreErrorEndTest {
             val body = ex.requestBody.readBytes().decodeToString()
             when (ex.requestURI.path) {
                 "/api/tv/playback/start" -> ex.reply(200, json(rig.startTicket))
-                "/api/tv/playback/restream" -> {
+                "/api/tv/playback/restream" -> if (rig.failRestreams) ex.reply(503, "{}") else {
                     val t = if (rig.startTicket.encoder == "ours" && rig.restreams.get() == 0) ours() else jellyfin()
                     ex.reply(200, json(t.copy(hlsUrl = t.hlsUrl + "?s=${rig.restreams.incrementAndGet()}")))
                 }
@@ -107,9 +109,10 @@ class PlayerStoreErrorEndTest {
         rig: Rig, failed: AtomicBoolean, firstFrame: Boolean, states: MutableList<PlayerSessionState>,
         snapshot: PlayerQoeSnapshot = PlayerQoeSnapshot(),
         lateErrorReportMs: List<Long> = LATE_ERROR_REPORT_MS,
+        replacementRetryMs: List<Long> = REPLACEMENT_RETRY_MS,
     ): PlayerStore {
         val store = PlayerStore(rig.client, unseenReplacements = true, boundsStart = true, startMoveMs = 1_500L, startEndMs = 2_500L,
-            lateErrorReportMs = lateErrorReportMs)
+            lateErrorReportMs = lateErrorReportMs, replacementRetryMs = replacementRetryMs)
         Thread { runBlocking { store.state.collect { states += it } } }.apply { isDaemon = true; start() }
         store.startSession(
             "item-1", positionProvider = { 42_000L }, isPausedProvider = { false },
@@ -224,6 +227,51 @@ class PlayerStoreErrorEndTest {
         store.startSession("item-1", positionProvider = { 1_000L }, isPausedProvider = { false })
         Thread.sleep(4_500)
         assertTrue(rig.qoe.none { it.contains("\"ended_by\"") }, "the new play's row is not written over: ${rig.qoe}")
+        store.close()
+    }
+
+    @Test
+    fun `our encoder's stream fails and the ask-again runs out of retries - the play ends on the engine's error, with recovery tried`() = withRig { rig ->
+        rig.startTicket = ours()
+        val failed = AtomicBoolean(false); val states = CopyOnWriteArrayList<PlayerSessionState>()
+        val store = start(rig, failed, true, states,
+            PlayerQoeSnapshot(playError = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED_UnknownHostException"), replacementRetryMs = listOf(50L, 50L))
+        Thread.sleep(700); rig.failRestreams = true; failed.set(true)
+        waitFor("the error screen") { states.any { it is PlayerSessionState.Error } }
+        waitFor("the final report") { rig.qoe.any { it.contains("\"ended_by\":\"error\"") } }
+        val row = rig.qoe.first { it.contains("\"ended_by\":\"error\"") }
+        assertTrue(row.contains("\"play_error\":\"ERROR_CODE_IO_NETWORK_CONNECTION_FAILED_UnknownHostException\""), row)
+        assertTrue(row.contains("\"play_error_recovery_tried\":true"), row)
+        assertTrue(row.contains("\"play_error_position_ms\":42000"), row)
+        waitFor("the stop") { rig.stops.isNotEmpty() }
+        store.close()
+    }
+
+    @Test
+    fun `the same with the network gone for the error posts - the report is posted again when it is back`() = withRig { rig ->
+        rig.startTicket = ours(); rig.refuseErrorPosts.set(3)
+        val failed = AtomicBoolean(false); val states = CopyOnWriteArrayList<PlayerSessionState>()
+        val store = start(rig, failed, true, states, PlayerQoeSnapshot(playError = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED_UnknownHostException"),
+            lateErrorReportMs = listOf(300L, 300L), replacementRetryMs = listOf(50L, 50L))
+        Thread.sleep(700); rig.failRestreams = true; failed.set(true)
+        waitFor("the stop") { rig.stops.isNotEmpty() }
+        assertTrue(rig.qoe.none { it.contains("\"ended_by\"") }, "nothing landed while the network was gone")
+        waitFor("the late report") { rig.qoe.any { it.contains("\"ended_by\":\"error\"") } }
+        assertTrue(rig.qoe.first { it.contains("\"ended_by\":\"error\"") }.contains("\"play_error\":\"ERROR_CODE_IO_NETWORK_CONNECTION_FAILED_UnknownHostException\""))
+        store.close()
+    }
+
+    @Test
+    fun `a restream the viewer asked for that fails with no engine error says RAVILO_RESTREAM_FAILED`() = withRig { rig ->
+        rig.startTicket = jellyfin()
+        val states = CopyOnWriteArrayList<PlayerSessionState>()
+        val store = start(rig, AtomicBoolean(false), true, states)
+        rig.failRestreams = true
+        store.restreamWithSub("item-1", -1, 42_000L, null)
+        waitFor("the error screen") { states.any { it is PlayerSessionState.Error } }
+        waitFor("the final report") { rig.qoe.any { it.contains("\"ended_by\":\"error\"") } }
+        val row = rig.qoe.first { it.contains("\"ended_by\":\"error\"") }
+        assertTrue(row.contains("\"play_error\":\"RAVILO_RESTREAM_FAILED\""), row)
         store.close()
     }
 }
