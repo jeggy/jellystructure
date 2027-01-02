@@ -463,9 +463,7 @@ suspend fun runPipeline(
                 scanTracker.setActiveStep(step.step)
                 broadcaster.broadcast(JobEvent.StepStarted(jobId, step.step, 1))
                 val libraryFilter = (target as? RunTarget.Library)?.libraryJellyfinId
-                val scanned = runCatching { music.scanner.scan(libraryFilter, musicProgress(step.step)) }
-                    .onFailure { Logger.warn("scan_music failed: ${it.message}", "music") }
-                    .getOrNull()?.sentence() ?: "failed — see the log"
+                val scanned = musicStepOutcome("scan_music", runCatching { music.scanner.scan(libraryFilter, musicProgress(step.step)).sentence() })
                 // Phase 284 (FR-284-13) — macOS leftovers are removed by every scan.
                 val swept = runCatching { dev.jellystructure.music.MacLeftovers.sweep(dev.jellystructure.music.MusicScanner.musicLibraries(configStore.current).map { it.localPath }) }.getOrDefault(0)
                 val summary = if (swept > 0) "$scanned · removed $swept macOS leftover file${if (swept == 1) "" else "s"}" else scanned
@@ -478,9 +476,7 @@ suspend fun runPipeline(
                 scanTracker.setActiveStep(step.step)
                 broadcaster.broadcast(JobEvent.StepStarted(jobId, step.step, 1))
                 val libraryFilter = (target as? RunTarget.Library)?.libraryJellyfinId
-                val scanned = runCatching { books.scan(libraryFilter) }
-                    .onFailure { Logger.warn("scan_audiobooks failed: ${it.message}", "audiobooks") }
-                    .getOrNull()?.sentence() ?: "failed — see the log"
+                val scanned = musicStepOutcome("scan_audiobooks", runCatching { books.scan(libraryFilter).sentence() }, "audiobooks")
                 // Phase 284 (FR-284-13) — the audiobook folders too.
                 val swept = runCatching { dev.jellystructure.music.MacLeftovers.sweep(dev.jellystructure.audiobooks.AudiobooksScanner.audiobookLibraries(configStore.current).map { it.localPath }) }.getOrDefault(0)
                 val summary = if (swept > 0) "$scanned · removed $swept macOS leftover file${if (swept == 1) "" else "s"}" else scanned
@@ -497,9 +493,7 @@ suspend fun runPipeline(
                     else if (dev.jellystructure.music.MusicScanner.musicLibraries(cfgNow).isEmpty()) "no music library mapped"
                     else {
                         broadcaster.broadcast(JobEvent.StepStarted(jobId, step.step, music.store.health().albums))
-                        runCatching { music.matcher.matchAlbums(null, scopeAll = step.scope == "all", progress = musicProgress(step.step)).sentence() }
-                            .onFailure { Logger.warn("match_musicbrainz failed: ${it.message}", "music") }
-                            .getOrDefault("failed — see the log")
+                        musicStepOutcome("match_musicbrainz", runCatching { music.matcher.matchAlbums(null, scopeAll = step.scope == "all", progress = musicProgress(step.step)).sentence() })
                     }
                 Logger.info("match_musicbrainz: $summary", "pipeline")
                 broadcaster.broadcast(JobEvent.StepFinished(jobId, step.step, summary))
@@ -514,7 +508,7 @@ suspend fun runPipeline(
                 val summary = when {
                     dev.jellystructure.music.MusicScanner.musicLibraries(configStore.current).isEmpty() -> "no music library mapped"
                     cmp == null -> "fpcalc is not available"
-                    else -> runCatching { cmp.run(musicProgress(step.step)).sentence() }.onFailure { Logger.warn("compare_songs failed: ${it.message}", "music") }.getOrDefault("failed — see the log")
+                    else -> musicStepOutcome("compare_songs", runCatching { cmp.run(musicProgress(step.step)).sentence() })
                 }
                 Logger.info("compare_songs: $summary", "pipeline")
                 broadcaster.broadcast(JobEvent.StepFinished(jobId, step.step, summary))
@@ -531,10 +525,10 @@ suspend fun runPipeline(
                     dev.jellystructure.music.MusicScanner.musicLibraries(cfgNow).isEmpty() -> "no music library mapped"
                     !cfgNow.music.writeTags -> "tag writing is off in Settings"
                     writer == null || !writer.available() -> "this server has no tagger"
-                    else -> runCatching {
+                    else -> musicStepOutcome("write_tags", runCatching {
                         val due = music.store.snapshot().albums.values.filter { it.missingSince == null && it.matchState == dev.jellystructure.model.MusicMatch.MATCHED && (it.matchedAt ?: 0) > (it.tagsWrittenAt ?: 0) }
                         if (due.isEmpty()) "nothing new to write" else writer.writeDue(due, musicProgress(step.step)).sentence()
-                    }.onFailure { Logger.warn("write_tags failed: ${it.message}", "music") }.getOrDefault("failed — see the log")
+                    })
                 }
                 Logger.info("write_tags: $summary", "pipeline")
                 broadcaster.broadcast(JobEvent.StepFinished(jobId, step.step, summary))
@@ -549,13 +543,13 @@ suspend fun runPipeline(
                 val summary = when {
                     dev.jellystructure.music.MusicScanner.musicLibraries(cfgNow).isEmpty() -> "no music library mapped"
                     step.step == dev.jellystructure.config.MusicSteps.LYRICS && !cfgNow.music.fetchLyrics -> "lyrics are off in Settings"
-                    else -> runCatching {
+                    else -> musicStepOutcome(step.step, runCatching {
                         when (step.step) {
                             dev.jellystructure.config.MusicSteps.ARTWORK -> music.media.fetchArtwork(scopeAll = step.scope == "all", scheduled = true, progress = musicProgress(step.step))
                             dev.jellystructure.config.MusicSteps.LYRICS -> music.media.fetchLyrics(scopeAll = step.scope == "all", progress = musicProgress(step.step))
                             else -> music.media.writeNfos(musicProgress(step.step))
                         }.sentence()
-                    }.onFailure { Logger.warn("${step.step} failed: ${it.message}", "music") }.getOrDefault("failed — see the log")
+                    })
                 }
                 Logger.info("${step.step}: $summary", "pipeline")
                 broadcaster.broadcast(JobEvent.StepFinished(jobId, step.step, summary))
