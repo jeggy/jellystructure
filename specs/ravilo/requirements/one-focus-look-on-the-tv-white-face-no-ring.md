@@ -496,7 +496,8 @@ block of `design/ravilo/ravilo.css`.
 
 *The owner, on DEB-12066 (2027-01-01), quoting v1.89's release note ("A button in focus fills with the theme's colour
 instead of white, with a dark label."): "I changed my opinion on this. The buttons should be white when in focus."* He
-named buttons only, as he named the search field only in FR-14, so this FR changes buttons only.
+named buttons only, as he named the search field only in FR-14, so this FR changes buttons only. Asked whether chips,
+tabs and rows should follow, he answered *Just the buttons* (decision `f142d7f4`, 2027-01-01).
 
 **Which stops are buttons.** Exactly the kinds FR-2 lists, and the two that FR-3 and FR-8 draw as FR-2's button:
 
