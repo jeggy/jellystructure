@@ -58,7 +58,7 @@ for (const [name, path, url] of [["Home", "**/api/tv/home", ""], ["a browse page
     expect(Math.abs(middle(parts.block) - middle(parts.body))).toBeLessThanOrEqual(2);   // the block's own middle is the body's
     expect(parts.block.top).toBeGreaterThan(parts.body.top + 200);   // not directly under the heading
     await expect(retry).toHaveClass(/\bfocused\b/);
-    await expect.poll(() => retry.evaluate(e => { const s = getComputedStyle(e, "::before"); return `${s.backgroundColor} ${s.opacity}`; })).toBe("rgb(142, 130, 255) 1");   // DEB-11505 (DEB-11467 FR-13): the colour face, not the dim accent
+    await expect.poll(() => retry.evaluate(e => { const s = getComputedStyle(e, "::before"); return `${s.backgroundColor} ${s.opacity}`; })).toBe("rgb(255, 255, 255) 1");   // DEB-11505 (DEB-11467 FR-13): the face, not the dim accent; DEB-12068 (DEB-12066 FR-15): white again
   });
 }
 

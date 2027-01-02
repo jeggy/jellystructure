@@ -35,7 +35,7 @@
     /* R269 — the receiver's one exception to no-navigation: server setup, shown only with no address stored. */
     #setup input { font-size: 26px; padding: 14px 18px; width: 480px; max-width: 80vw; border-radius: 10px; border: 2px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; text-align: center; outline: none; }
     #setup input:focus { border-color: transparent; background: #8e82ff; color: #0a0c13; }   /* DEB-11331 (DEB-11324 FR-4, FR-11): the white face, nothing outside it */
-    #setup button:focus { outline: none; background: #8e82ff; color: #0a0c13; }
+    #setup button:focus { outline: none; background: #fff; color: #0a0c13; }   /* DEB-12068 (DEB-12066 FR-15): a button is white in focus again; the field above keeps #8e82ff */
     #setup button { margin-top: 22px; font-size: 20px; font-weight: 700; padding: 14px 40px; border-radius: 999px; border: none; background: #3c2c8a; color: #fff; cursor: pointer; }
     #setupHint { font-size: 16px; color: rgba(255,255,255,.45); margin-top: 16px; max-width: 480px; }
     /* paused / seeked overlay */
@@ -262,7 +262,8 @@
     .auth-tv strong { color: #F3F4FB; margin-left: 12px; }
     .auth-button, .profile-choice { background: rgba(255,255,255,.08); color: #F3F4FB; border: 2px solid transparent; border-radius: 11px; padding: 14px 24px; font: inherit; font-size: 28px; cursor: pointer; }
     .auth-button, .profile-choice { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
-    .auth-button:focus, .profile-choice:focus, .profile-choice.focused { outline: none; border-color: transparent; background: #8e82ff; color: #0a0c13; transform: scale(1.05); }
+    .auth-button:focus { outline: none; border-color: transparent; background: #fff; color: #0a0c13; transform: scale(1.05); }   /* DEB-12068 (DEB-12066 FR-15): a button is white in focus again; .profile-choice is a choice row and keeps #8e82ff */
+    .profile-choice:focus, .profile-choice.focused { outline: none; border-color: transparent; background: #8e82ff; color: #0a0c13; transform: scale(1.05); }
     #profile-menu .profile-choice:focus, #profile-menu .profile-choice.focused { transform: none; }   /* a list row fills its column and does not grow */
     /* DEB-11505 (DEB-11467 FR-13, FR-11): Sign out never takes the theme colour - red at 24 % with a #ffa29c label at rest, #ff6b6b with the dark label in focus. */
     .profile-choice.danger { background: rgba(224,57,58,.24); color: #ffa29c; }
@@ -449,7 +450,7 @@
     #nav-profile::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 6px #8e82ff;
       transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
     .detail-btn { transition: transform .15s cubic-bezier(.22,.61,.36,1); }
-    .detail-btn::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit; background: #8e82ff; opacity: 0;
+    .detail-btn::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit; background: #fff; opacity: 0;   /* DEB-12068 (DEB-12066 FR-15): a button is white in focus again */
       transition: opacity .15s cubic-bezier(.22,.61,.36,1); }
     .detail-btn.focused::before, #nav-profile.focused::after { opacity: 1; }
     .home-tile.focused .tile-frame::after, .detail-ep.focused::after, .detail-face.focused::after, .home-channel.focused::after { opacity: 1; }
@@ -591,7 +592,7 @@
     .person-more, .person-close { flex: none; box-sizing: border-box; border-radius: 26px; background: rgba(255,255,255,.12); color: #F3F4FB; font-family: "Sora", system-ui, sans-serif; font-weight: 600; white-space: nowrap; }
     .person-more { height: 44px; line-height: 44px; padding: 0 20px; font-size: 20px; margin-right: 22px; border-radius: 22px; }
     .person-more::after { content: ""; display: inline-block; width: 0; height: 0; margin-left: 10px; vertical-align: middle; border-style: solid; border-width: 7px 5px 0 5px; border-color: currentColor transparent transparent transparent; opacity: .6; }   /* the round's small ▾, drawn: Sora has no U+25BE (DEB-7508) */
-    .person-more.focused, .person-close.focused { background: #8e82ff; color: #0a0c13; }   /* DEB-11331 (FR-11): the white face, nothing outside it */
+    .person-more.focused, .person-close.focused { background: #fff; color: #0a0c13; }   /* DEB-11331 (FR-11), DEB-12068 (FR-15): the white face, nothing outside it */
     .person-scrim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #05060a; }
     .person-panel { box-sizing: border-box; display: flex; width: 1560px; max-height: 920px; padding: 44px 48px; border-radius: 24px; background: #0e111b; border: 1px solid rgba(255,255,255,.12); }
     .person-panel-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }

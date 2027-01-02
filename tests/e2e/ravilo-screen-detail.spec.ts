@@ -975,7 +975,7 @@ test.describe("DEB-5852 FR-4 — a title's page wears Android TV's colours", () 
     (element, p) => { const s = getComputedStyle(element, p || undefined); return { color: s.color, background: s.backgroundColor, image: s.backgroundImage, opacity: s.opacity }; }, pseudo ?? null);
 
   // DEB-11331 (DEB-11324 FR-1, FR-2, FR-10, FR-11) — the TV's one focus look: the focused button is the white face with a dark label and nothing outside it.
-  test("the primary button rests on the dim accent and is the colour face with a dark label when focused, with no ring", async ({ page }) => {
+  test("the primary button rests on the dim accent and is the white face with a dark label when focused, with no ring", async ({ page }) => {
     await boot(page);
     await openPage(page);
     await page.waitForTimeout(350);
@@ -983,7 +983,7 @@ test.describe("DEB-5852 FR-4 — a title's page wears Android TV's colours", () 
     const face = await css(page, "#detail-play", "::before");
     expect(focused.image).toBe("none");
     expect(focused.color).toBe("rgb(10, 12, 19)");                                        // faceInk
-    expect(face).toMatchObject({ opacity: "1", background: "rgb(142, 130, 255)" });       // DEB-11505 (FR-13): the colour face arrives as one layer's opacity
+    expect(face).toMatchObject({ opacity: "1", background: "rgb(255, 255, 255)" });       // DEB-11505 (FR-13): the face arrives as one layer's opacity; DEB-12068 (FR-15): white again
     await page.keyboard.press("ArrowRight");
     await expect(page.locator("#detail-more")).toHaveClass(/focused/);
     await page.waitForTimeout(350);
@@ -992,7 +992,7 @@ test.describe("DEB-5852 FR-4 — a title's page wears Android TV's colours", () 
     expect((await css(page, "#detail-play", "::before")).opacity).toBe("0");
   });
 
-  test("a focused button has the colour face and no ::after ring; a resting one has no border and no outline", async ({ page }) => {
+  test("a focused button has the white face and no ::after ring; a resting one has no border and no outline", async ({ page }) => {
     await boot(page);
     await openPage(page);
     await page.keyboard.press("ArrowRight");                                              // the second button, a secondary
@@ -1003,7 +1003,7 @@ test.describe("DEB-5852 FR-4 — a title's page wears Android TV's colours", () 
       return { shadow: s.boxShadow, border: s.borderTopWidth, outline: s.outlineStyle, afterContent: after.content, beforeBg: before.backgroundColor, beforeOpacity: before.opacity, color: s.color, transform: s.transform, rest: s.backgroundColor };
     });
     const focused = await look("#detail-more");
-    expect(focused).toMatchObject({ shadow: "none", border: "0px", afterContent: "none", beforeBg: "rgb(142, 130, 255)", beforeOpacity: "1", color: "rgb(10, 12, 19)" });
+    expect(focused).toMatchObject({ shadow: "none", border: "0px", afterContent: "none", beforeBg: "rgb(255, 255, 255)", beforeOpacity: "1", color: "rgb(10, 12, 19)" });   // DEB-12068 (DEB-12066 FR-15): a button is white in focus again
     expect(focused.transform).toBe("matrix(1.05, 0, 0, 1.05, 0, 0)");
     const resting = await look("#detail-play");
     expect(resting).toMatchObject({ shadow: "none", border: "0px", outline: "none", afterContent: "none", beforeOpacity: "0", transform: "none" });

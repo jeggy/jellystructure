@@ -60,6 +60,40 @@ test("a focused Settings switch is redrawn in faceInk, On filled and Off outline
   expect(await at("#sw-off .set-switch-track", 28, 28)).toEqual(INK);     // Off: the dark knob, left
 });
 
+// DEB-12068 (one-focus-look-on-the-tv-white-face-no-ring FR-15, FR-11) — a button is white in focus again, a dark label on it; chips and choice rows keep #8e82ff.
+// Read from the pixels the page paints, not only the style it asks for (CLAUDE.md, DEB-11932).
+test("a focused .detail-btn, .auth-button and .person-more are the white face; a .tl-chip and a .profile-choice keep #8e82ff (DEB-12068, FR-15)", async ({ page }) => {
+  await mount(page, `<div style="padding:40px;background:#0a0c13">
+    <div id="b-detail" class="detail-btn focused" style="display:inline-block">Play</div>
+    <button id="b-auth" class="auth-button">Sign in</button>
+    <div id="b-more" class="person-more focused" style="display:inline-block">More</div>
+    <div id="b-chip" class="tl-chip focused" style="display:inline-block">Action</div>
+    <button id="b-choice" class="profile-choice">Someone</button></div>`);
+  await page.locator("#b-auth").focus();
+  await page.locator("#size-probe").evaluate(e => { (e as HTMLElement).style.transition = "none"; });
+  await page.waitForTimeout(400);                                            // the 150 ms face and growth have settled
+  const look = (selector: string) => page.locator(selector).evaluate(e => {
+    const s = getComputedStyle(e), before = getComputedStyle(e, "::before");
+    return { bg: s.backgroundColor, beforeBg: before.backgroundColor, beforeOpacity: before.opacity, color: s.color };
+  });
+  const face = async (selector: string) => {                                 // a pixel on the face, clear of the label: 6 px in from the left edge
+    const r = await page.locator(selector).evaluate(e => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top + b.height / 2 }; });
+    return paintedAt(page, r.x + 8, r.y);
+  };
+  const WHITE = [255, 255, 255], CHIP = [0x8e, 0x82, 0xff];
+  expect(await look("#b-detail")).toMatchObject({ beforeBg: "rgb(255, 255, 255)", beforeOpacity: "1", color: "rgb(10, 12, 19)" });
+  expect(await look("#b-auth")).toMatchObject({ bg: "rgb(255, 255, 255)", color: "rgb(10, 12, 19)" });
+  expect(await look("#b-more")).toMatchObject({ bg: "rgb(255, 255, 255)", color: "rgb(10, 12, 19)" });
+  expect(await look("#b-chip")).toMatchObject({ bg: "rgb(142, 130, 255)", color: "rgb(10, 12, 19)" });
+  expect(await face("#b-detail"), "the detail button paints white").toEqual(WHITE);
+  expect(await face("#b-auth"), "the auth button paints white").toEqual(WHITE);
+  expect(await face("#b-more"), "the person More paints white").toEqual(WHITE);
+  expect(await face("#b-chip"), "the chip keeps #8e82ff").toEqual(CHIP);
+  await page.locator("#b-choice").focus();
+  expect(await look("#b-choice")).toMatchObject({ bg: "rgb(142, 130, 255)", color: "rgb(10, 12, 19)" });
+  expect(await face("#b-choice"), "the choice row keeps #8e82ff").toEqual(CHIP);
+});
+
 test("About, the language flag and the load failure are Android TV's at 2x (DEB-5852 FR-1; the title page's heading and flag line moved into Details, DEB-9839 FR-9)", async ({ page }) => {
   await mount(page, `<div id="shell-body" style="height:auto;padding:0">
     <div class="detail-details"><div class="about-grid"><div class="about-row"><div class="about-label">Studio</div><div class="about-value">Invented</div></div></div></div>
