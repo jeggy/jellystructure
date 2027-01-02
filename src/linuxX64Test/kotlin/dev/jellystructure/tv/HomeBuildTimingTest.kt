@@ -11,12 +11,14 @@ import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.Screengrabber
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.shared.tv.ChannelConfig
 import dev.jellystructure.shared.tv.Condition
 import dev.jellystructure.shared.tv.ConditionGroup
 import dev.jellystructure.shared.tv.QueryJoin
 import dev.jellystructure.shared.tv.RaviloConfig
 import dev.jellystructure.shared.tv.RowConfig
 import dev.jellystructure.shared.tv.RowKind
+import dev.jellystructure.shared.tv.RowPool
 import dev.jellystructure.tmdb.TmdbClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -34,10 +36,13 @@ import kotlin.test.assertTrue
 /**
  * DEB-11827 (DEB-11796, FR-2 of home-answers-at-once) — a Home or collection-page build over 1 s writes one line saying where
  * its time went; under 1 s, or answered whole from a cache, it writes nothing; it names no title and no user.
+ * DEB-12208 (FR-7a) — the same line names every row, pool and collection over 100 ms by its config id.
  */
 class HomeBuildTimingTest {
     private lateinit var dbPath: String
     private lateinit var home: HomeFeedService
+    private lateinit var mediaStore: MediaStore
+    private lateinit var configService: RaviloConfigService
     private lateinit var device: dev.jellystructure.auth.DeviceData
     private var clock = 0L
     private val lines = ArrayList<String>()
@@ -47,9 +52,9 @@ class HomeBuildTimingTest {
         dbPath = "/tmp/jellystructure-test-buildtiming-${getpid()}.db"
         val db = createDatabase(dbPath)
         val configStore = ConfigStore("/tmp/jellystructure-test-buildtiming-${getpid()}.toml")
-        val mediaStore = MediaStore(db, JsTagStore("/tmp/jellystructure-test-buildtiming-${getpid()}-tags.json"), configStore)
+        mediaStore = MediaStore(db, JsTagStore("/tmp/jellystructure-test-buildtiming-${getpid()}-tags.json"), configStore)
         val bus = TvEventBus(CoroutineScope(SupervisorJob()))
-        val configService = RaviloConfigService(db, bus)
+        configService = RaviloConfigService(db, bus)
         home = HomeFeedService(mediaStore, configService, JellyfinClient(), configStore, bus, ArtworkDownloader(TmdbClient(configStore), Screengrabber()))
         device = RaviloDeviceService(db).loginDevice(deviceId = "tv-bt", deviceName = "TV", jellyfinUserId = "bt-user", jellyfinUsername = "bt-user",
             jellyfinUserToken = "t", isAdmin = false, isKids = false, appVersion = null, platform = "tv").first
@@ -122,5 +127,67 @@ class HomeBuildTimingTest {
         clock += 600; t.lap("rows.custom")
         clock += 10; t.lap("heroes")
         assertEquals("channel built in 1310 ms: rows.custom 1300 ms, heroes 10 ms — 4 rows, 40 cards, 123 bytes", t.line(4, 40) { 123 })
+    }
+
+    // ─── DEB-12208 (DEB-11796, FR-7a) — the slow rows, named ───────────────────────────────────────────────
+
+    private val playedAny = ConditionGroup(QueryJoin.AND, children = listOf(ConditionGroup(QueryJoin.OR, children = listOf(Condition(facet = "played", op = "is_any_of", values = listOf("unplayed"))))))
+    private fun custom(id: String, order: Int, title: String = "Title of $id") = RowConfig(id = id, kind = RowKind.CUSTOM, title = title, order = order, query = playedAny)
+
+    /** The build reads a row, pool or collection in [slow]'s ms when its config id is in it; the rest take no time. [slow] adds up to over 1 s, so the build writes its line. The viewer has a play-state map, so rows are really built. */
+    private fun buildWith(config: RaviloConfig, slow: Map<String, Long>): String {
+        runBlocking { configService.save(GLOBAL_USER_ID, config) }
+        PlaystateCache.replaceForTest("bt-user", emptyMap())
+        home.rowBuildingForTest = { id -> clock += slow[id] ?: 0L }
+        runBlocking { home.getHomeFeed(device) }
+        return lines.single()
+    }
+
+    @Test fun `a row over 100 ms is named by its id with its time and a row under 100 ms is not`() {
+        val line = buildWith(RaviloConfig(rows = listOf(custom("slowrow", 0), custom("quickrow", 1), custom("edgerow", 2))), mapOf("slowrow" to 4900, "quickrow" to 99, "edgerow" to 100))
+        assertTrue("row slowrow 4900 ms" in line, line)
+        assertFalse("quickrow" in line || "edgerow" in line, "a row at or under 100 ms is not named: $line")
+        assertFalse("Title of" in line || "Secret" in line || "bt-user" in line, "no title: $line")
+    }
+
+    @Test fun `a row of 101 ms is named`() {
+        val line = buildWith(RaviloConfig(rows = listOf(custom("justover", 0), custom("padrow", 1))), mapOf("justover" to 101, "padrow" to 1000))
+        assertTrue("row justover 101 ms" in line, line)
+    }
+
+    @Test fun `a split template reports how many rows it made`() {
+        runBlocking { for (i in 1..2) mediaStore.addOrUpdate(film("fr$i", 2010 + i).copy(collectionId = 11, collectionName = "Alpha Collection")) }
+        val line = buildWith(RaviloConfig(rows = listOf(custom("sagas", 0).copy(splitBy = "franchise"))), mapOf("sagas" to 1300))
+        assertTrue("row sagas 1300 ms split 1" in line, line)
+        assertFalse("Alpha" in line, "no franchise name: $line")
+    }
+
+    @Test fun `a pool is named with how many candidates it built and its members by their own ids`() {
+        runBlocking { for (i in 1..2) mediaStore.addOrUpdate(film("fr$i", 2010 + i).copy(collectionId = 11, collectionName = "Alpha Collection")) }
+        val config = RaviloConfig(
+            rows = listOf(custom("pa", 0).copy(pool = "decades"), custom("pb", 1).copy(pool = "decades")),
+            rowPools = listOf(RowPool(id = "decades", name = "Decades pool", shows = 1, minTitles = 1)),
+        )
+        val line = buildWith(config, mapOf("decades" to 1200, "pa" to 150))
+        assertTrue("row decades 1350 ms pool 2" in line, line)
+        assertTrue("row pa 150 ms" in line, line)
+        assertFalse("pb" in line || "Decades pool" in line, line)
+    }
+
+    @Test fun `a collection over 100 ms is named by its id`() {
+        val line = buildWith(RaviloConfig(rows = listOf(custom("r", 0)), channels = listOf(ChannelConfig(id = "coll-a", name = "Secret Collection", mediaKind = "MOVIE"))), mapOf("coll-a" to 1700))
+        assertTrue("collection coll-a 1700 ms" in line, line)
+        assertFalse("Secret Collection" in line, line)
+    }
+
+    @Test fun `the slow rows come after the stages and a row under 100 ms in a slow build is not named`() {
+        val line = buildWith(RaviloConfig(rows = listOf(custom("slowrow", 0))), mapOf("slowrow" to 1250))
+        assertTrue(line.indexOf("row slowrow") > line.indexOf("applyPlaystate "), line)
+        lines.clear()
+        home.rowBuildingForTest = { id -> clock += if (id == "padrow") 1200 else 90 }
+        runBlocking { configService.save(GLOBAL_USER_ID, RaviloConfig(rows = listOf(custom("slowrow", 0), custom("padrow", 1)))) }
+        runBlocking { home.getHomeFeed(device) }
+        assertFalse(lines.any { "row slowrow" in it }, "a 90 ms row is not named: $lines")
+        assertTrue(lines.single().contains("row padrow 1200 ms"), lines.toString())
     }
 }

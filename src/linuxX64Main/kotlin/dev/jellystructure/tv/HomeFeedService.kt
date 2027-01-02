@@ -226,7 +226,7 @@ class HomeFeedService(
         }?.let { return it.channels }
         val gen = dropGenOf(userId)
         val (built, mine) = buildShared(railBuildKey(userId, gen, cfgHash, allowedHash)) {   // DEB-12207 (FR-6)
-            val channels = buildChannels(config, device, allItems, ctx)
+            val channels = buildChannels(config, device, allItems, ctx, timer)
             Built(channels, channelRailCache.putUnlessDropped(userId, gen, userId, RailEntry(channels, now, feedVer, cfgHash, allowedHash, ctx.collVer, ctx.playstate != null)))   // DEB-11828
         }
         if (mine) timer?.built = true   // DEB-11827 (FR-2) — a rail rebuilt for a channel page is a build too
@@ -575,7 +575,7 @@ class HomeFeedService(
         // Phase 202/R240 — Home content rows only (not heroes, not the channel rail, not channel
         // pages): see FocusDetailFacts' doc and the R240 spec's non-goals.
         val heroes = buildHeroes(config, all, ctx).also { timer?.lap("heroes") }
-        val channels = channelRail(device, config, all, ctx).also { timer?.lap("channelRail") }
+        val channels = channelRail(device, config, all, ctx, timer).also { timer?.lap("channelRail") }
         val rowsWithFacts = (if (config.focusDetail == "none") rows else attachFocusDetail(rows, all)).also { timer?.lap("focusDetail") }
         return HomeFeed(
             heroes = heroes,
@@ -846,15 +846,16 @@ class HomeFeedService(
         device: DeviceData,
         allItems: List<MediaItem>,
         ctx: FeedCtx,
+        timer: HomeBuildTimer? = null,
     ): List<Channel> {
         val result = mutableListOf<Channel>()
         for (ch in config.channels.filter { it.enabled }.sortedBy { it.order }) {
+            val verdict = timer?.slow("collection", ch.id) { collectionVerdict(config, device, ch, allItems, ctx) } ?: collectionVerdict(config, device, ch, allItems, ctx)   // DEB-12208 (FR-7a)
+            if (!verdict) continue
             // Phase 206 (FR-206-1) — the rail only needs a boolean per channel; deciding it no longer
             // costs a full buildChannelContent (sort + take(30) + MediaCard construction for every row
-            // of a channel nobody may ever open). filtered is computed once here and reused by
+            // of a channel nobody may ever open). collectionVerdict scopes the list once and hands it to
             // channelHasAnyMatch, matching buildChannelContent's own first line exactly.
-            val filtered = allItems.filter { it.matchesChannel(ch, ctx) }
-            if (!channelHasAnyMatch(config, device, ch, filtered, allItems, ctx)) continue
             result.add(Channel(
                 id = ch.id,
                 name = ch.name,
@@ -867,6 +868,13 @@ class HomeFeedService(
             ))
         }
         return result
+    }
+
+    /** DEB-12208 (FR-7a) — [buildChannels]'s verdict for one collection, as its own function so the build line can time it. */
+    private fun collectionVerdict(config: RaviloConfig, device: DeviceData, ch: ChannelConfig, allItems: List<MediaItem>, ctx: FeedCtx): Boolean {
+        rowBuildingForTest?.invoke(ch.id)
+        val filtered = allItems.filter { it.matchesChannel(ch, ctx) }
+        return channelHasAnyMatch(config, device, ch, filtered, allItems, ctx)
     }
 
     /** R228: the heroes+rows build shared by [getChannelFeed] and [buildChannels]'s own emptiness
@@ -1066,8 +1074,8 @@ class HomeFeedService(
                         timer?.lap("rows.newly_added")
                     }
                     else -> for (rowCfg in enabledItems.filter { it.id == token }) {
-                        if (rowCfg.kind == RowKind.RECOMMENDED) buildRecommendedRow(rowCfg, device, all, channelFilter)?.let { result.add(it) }
-                        else result.addAll(buildFilterRows(rowCfg, all, ctx, channelFilter))
+                        if (rowCfg.kind == RowKind.RECOMMENDED) timer.slowRow(rowCfg.id) { buildRecommendedRow(rowCfg, device, all, channelFilter) }?.let { result.add(it) }
+                        else result.addAll(timedFilterRows(timer, rowCfg, all, ctx, channelFilter))
                         timer?.lap("rows.${rowCfg.kind.name.lowercase()}")
                     }
                 }
@@ -1123,13 +1131,18 @@ class HomeFeedService(
 
                 RowKind.GENRE, RowKind.CUSTOM -> {
                     val pool = rowCfg.pool?.let { poolsById[it] }
-                    if (pool == null) result.addAll(buildFilterRows(rowCfg, all, ctx, channelFilter))
+                    if (pool == null) result.addAll(timedFilterRows(timer, rowCfg, all, ctx, channelFilter))
                     // DEB-9684 (FR-11) — the pool's picks are placed together at its lowest-`order` member; the other members take no position.
                     else if (poolsPlaced.add(pool.id)) {
-                        val members = enabledRows.filter { it.pool == pool.id && (it.kind == RowKind.GENRE || it.kind == RowKind.CUSTOM) }
-                        val candidates = members.flatMap { buildFilterRows(it, all, ctx, channelFilter, pool) }   // FR-8 — a split member's rows qualify by the pool's floor
-                            .filter { (it.seedTotalCount ?: it.items.size) >= pool.minTitles }
-                        result.addAll(RowRotation.poolPick(candidates, { it.id }, ctx.userId, pool, ctx.rotationDays, ctx.day.number))
+                        // DEB-12208 (FR-7a) — the pool is named as a row of its own (id = the pool's), with how many candidates its members built
+                        val picked = timer.slowPool(pool.id) {
+                            rowBuildingForTest?.invoke(pool.id)
+                            val members = enabledRows.filter { it.pool == pool.id && (it.kind == RowKind.GENRE || it.kind == RowKind.CUSTOM) }
+                            val candidates = members.flatMap { timedFilterRows(timer, it, all, ctx, channelFilter, pool) }   // FR-8 — a split member's rows qualify by the pool's floor
+                                .filter { (it.seedTotalCount ?: it.items.size) >= pool.minTitles }
+                            candidates.size to RowRotation.poolPick(candidates, { it.id }, ctx.userId, pool, ctx.rotationDays, ctx.day.number)
+                        }
+                        result.addAll(picked)
                     }
                 }
                 RowKind.RECOMMENDED -> buildRecommendedRow(rowCfg, device, all, channelFilter)?.let { result.add(it) }
@@ -1161,6 +1174,24 @@ class HomeFeedService(
 
         return result
     }
+
+    /** DEB-12208 (FR-7a) — a test's stand-in for a slow row, pool or collection: called with its config id as it builds, so a test can move [buildClock]. */
+    internal var rowBuildingForTest: ((String) -> Unit)? = null
+
+    /** DEB-12208 (FR-7a) — [block]'s time, named by the config's row [id] in the build line when it was over [HOME_BUILD_ROW_LOG_MS]. */
+    private fun <T> HomeBuildTimer?.slowRow(id: String, block: () -> T): T = this?.slow("row", id, block = block) ?: block()
+
+    /** DEB-12208 (FR-7a) — [block] is a pool's whole build and pick; it answers how many candidates it built and what it picked. */
+    private fun HomeBuildTimer?.slowPool(id: String, block: () -> Pair<Int, List<Row>>): List<Row> =
+        if (this == null) block().second else slow<Pair<Int, List<Row>>>("row", id, { "pool ${it.first}" }, block).second
+
+    /** DEB-12208 (FR-7a) — [buildFilterRows], named in the build line by [rowCfg]'s id when slow, with `split <n>` for a split template. */
+    private fun timedFilterRows(timer: HomeBuildTimer?, rowCfg: RowConfig, all: List<MediaItem>, ctx: FeedCtx, channelFilter: ChannelConfig? = null, pool: RowPool? = null): List<Row> =
+        if (timer == null) buildFilterRows(rowCfg, all, ctx, channelFilter, pool)
+        else timer.slow<List<Row>>("row", rowCfg.id, { if (rowCfg.splitBy in RowOrder.SPLITS) "split ${it.size}" else null }) {
+            rowBuildingForTest?.invoke(rowCfg.id)
+            buildFilterRows(rowCfg, all, ctx, channelFilter, pool)
+        }
 
     /** DEB-5003 (FR-3): the layout's one Newly Added list — the `hide_tags` of its first NEWLY_ADDED row in `order`, switched on or not. */
     private fun newlyHideTagsOf(config: RaviloConfig): List<String> =
