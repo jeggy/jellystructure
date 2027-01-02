@@ -43,6 +43,8 @@ class PlayerStoreErrorEndTest {
         val restreams = AtomicInteger(0)
         val qoeCalls = AtomicInteger(0)
         @Volatile var failFirstQoe = false
+        /** DEB-12093 — this many error posts are refused, the network being gone. */
+        val refuseErrorPosts = AtomicInteger(0)
         @Volatile var startTicket: StreamTicket = ours()
     }
 
@@ -77,7 +79,9 @@ class PlayerStoreErrorEndTest {
                 }
                 "/api/tv/playback/qoe" -> {
                     // Only the error report is refused (once): an interval post is not the row under test.
-                    val refuse = rig.failFirstQoe && body.contains("\"ended_by\"") && rig.qoeCalls.incrementAndGet() == 1
+                    val isError = body.contains("\"ended_by\"")
+                    val refuse = (rig.failFirstQoe && isError && rig.qoeCalls.incrementAndGet() == 1) ||
+                        (isError && rig.refuseErrorPosts.getAndUpdate { if (it > 0) it - 1 else 0 } > 0)
                     if (refuse) ex.reply(500, "{}") else { rig.qoe += body; ex.reply(200, "{}") }
                 }
                 "/api/tv/playback/stop" -> { rig.stops += "stop@${rig.qoe.size}"; ex.reply(200, "{}") }
@@ -102,8 +106,10 @@ class PlayerStoreErrorEndTest {
     private fun start(
         rig: Rig, failed: AtomicBoolean, firstFrame: Boolean, states: MutableList<PlayerSessionState>,
         snapshot: PlayerQoeSnapshot = PlayerQoeSnapshot(),
+        lateErrorReportMs: List<Long> = LATE_ERROR_REPORT_MS,
     ): PlayerStore {
-        val store = PlayerStore(rig.client, unseenReplacements = true, boundsStart = true, startMoveMs = 1_500L, startEndMs = 2_500L)
+        val store = PlayerStore(rig.client, unseenReplacements = true, boundsStart = true, startMoveMs = 1_500L, startEndMs = 2_500L,
+            lateErrorReportMs = lateErrorReportMs)
         Thread { runBlocking { store.state.collect { states += it } } }.apply { isDaemon = true; start() }
         store.startSession(
             "item-1", positionProvider = { 42_000L }, isPausedProvider = { false },
@@ -188,6 +194,36 @@ class PlayerStoreErrorEndTest {
         assertEquals(2, rig.qoeCalls.get(), "the first error post was refused, the second landed")
         waitFor("the stop") { rig.stops.isNotEmpty() }
         assertFalse(rig.stops.first() == "stop@0", "the stop came after the report landed: ${rig.stops}")
+        store.close()
+    }
+
+    @Test
+    fun `an error report that all three posts could not land is posted again when the network is back`() = withRig { rig ->
+        rig.startTicket = jellyfin(); rig.refuseErrorPosts.set(3)   // now, 1 s, 2 s: the network is still gone
+        val failed = AtomicBoolean(false); val states = CopyOnWriteArrayList<PlayerSessionState>()
+        val store = start(rig, failed, true, states, PlayerQoeSnapshot(playError = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"), lateErrorReportMs = listOf(300L, 300L))
+        Thread.sleep(700); failed.set(true)
+        waitFor("the stop") { rig.stops.isNotEmpty() }
+        assertTrue(rig.qoe.none { it.contains("\"ended_by\"") }, "nothing landed while the network was gone")
+        waitFor("the late report") { rig.qoe.any { it.contains("\"ended_by\":\"error\"") } }
+        val row = rig.qoe.first { it.contains("\"ended_by\":\"error\"") }
+        assertTrue(row.contains("\"play_error\":\"ERROR_CODE_IO_NETWORK_CONNECTION_FAILED\""), row)
+        assertTrue(row.contains("\"play_error_position_ms\":42000"), row)
+        store.close()
+    }
+
+    @Test
+    fun `a late error report is dropped when the same item is played again`() = withRig { rig ->
+        rig.startTicket = jellyfin(); rig.refuseErrorPosts.set(3)
+        val failed = AtomicBoolean(false); val states = CopyOnWriteArrayList<PlayerSessionState>()
+        val store = start(rig, failed, true, states, lateErrorReportMs = listOf(4_000L))
+        Thread.sleep(700); failed.set(true)
+        waitFor("the error") { states.any { it is PlayerSessionState.Error } }
+        waitFor("the stop") { rig.stops.isNotEmpty() }
+        failed.set(false)
+        store.startSession("item-1", positionProvider = { 1_000L }, isPausedProvider = { false })
+        Thread.sleep(4_500)
+        assertTrue(rig.qoe.none { it.contains("\"ended_by\"") }, "the new play's row is not written over: ${rig.qoe}")
         store.close()
     }
 }

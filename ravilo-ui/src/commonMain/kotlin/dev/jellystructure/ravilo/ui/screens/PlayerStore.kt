@@ -80,6 +80,8 @@ sealed class PlayerSessionState {
 internal fun classifyStartFailure(t: Throwable?): FailureClass = classifyLoadFailure(t)
 
 private const val PROGRESS_INTERVAL_MS = 10_000L
+/** DEB-12093 — an error report's late posts after the stop's three: 15 s, 30 s, 1 min, then every 2 min to about 15 min. */
+internal val LATE_ERROR_REPORT_MS = listOf(15_000L, 30_000L, 60_000L) + List(6) { 120_000L }
 /** DEB-8574 (FR-R369-6) — how often the film player's pause is looked at, to report a change the moment it happens. */
 internal const val PAUSE_WATCH_MS = 250L
 
@@ -263,6 +265,8 @@ class PlayerStore(
     val shuffle: Boolean = false,
     /** DEB-3103 (FR-6) — the delays between a replacement's failed calls; a test shortens them. */
     private val replacementRetryMs: List<Long> = REPLACEMENT_RETRY_MS,
+    /** DEB-12093 (DEB-11766 FR-11) — the delays between an error report's late posts, after the stop's own three failed; a test shortens them. */
+    private val lateErrorReportMs: List<Long> = LATE_ERROR_REPORT_MS,
     /** DEB-3103 (FR-6) — the player can switch streams behind the picture (Android's Media3; the web holds the frame itself, DEB-3213; the rest follow in FR-9): elsewhere a replacement keeps today's `Loading`. */
     private val unseenReplacements: Boolean = reportsDecodeHealth() || holdsLastFrameAcrossSource(),
     /** DEB-3630 (FR-R218-7) — a start with no first frame is bounded. Android TV and phone first (their player reports the first frame, and the starts that never opened a decoder were there); the others follow as theirs does. */
@@ -337,6 +341,9 @@ class PlayerStore(
     private var isPausedProvider: (() -> Boolean)? = null   // 313 — the stuck watch reads it
     /** DEB-11766 (FR-10) — the item the app already tried to save after a failure (an ask-again, a restream, a moved start, a freeze restream). */
     private var recoveryTriedFor: String? = null
+    /** DEB-12093 — the late posts of an error report the first three attempts could not land, and the item they belong to. */
+    private var lateErrorReport: Job? = null
+    private var lateErrorReportItem: String? = null
     /** DEB-11766 (FR-8) — what the play's final report says about an error end; set by [endOnError], read by the report it makes. */
     private var errorEnd: ErrorEnd? = null
     /** 313 (found live 2026-10-09) — the item whose stuck stream from our encoder was already restreamed (once). */
@@ -434,6 +441,8 @@ class PlayerStore(
         failedProvider?.let { this.failedProvider = it }
         watchProvider?.let { this.watchProvider = it }
         failureWatchJob?.cancel()
+        // DEB-12093 — a new play of the item writes its own row; the server files a late report under the item's newest play.
+        if (lateErrorReportItem == itemId) { lateErrorReport?.cancel(); lateErrorReport = null; lateErrorReportItem = null }
         DetailPrewarm.playStarted(itemId)   // 309 — the detail page was left for this play: its early encode is ours now
         if (currentItemId != itemId) {
             stuckRestreamedFor = null; oursAskedAgainFor = null; lastRestreamAudio = null; notOursFor = null; directOffFor = null
@@ -874,8 +883,26 @@ class PlayerStore(
             // DEB-11766 (FR-11) — an error end's row takes the stop's bounded retry.
             var delayMs = 1_000L
             for (attempt in 0 until 3) {
-                if (apiClient.postPlaybackQoeStatus(report) in 200..299) break
+                if (apiClient.postPlaybackQoeStatus(report) in 200..299) return@launch
                 if (attempt < 2) { delay(delayMs); delayMs *= 2 }
+            }
+            postErrorReportLater(report)
+        }
+    }
+
+    /**
+     * DEB-12093 (DEB-11766 FR-11, amended) — an error report whose bounded posts all failed (the error is often the network going)
+     * is posted again on [lateErrorReportMs] for as long as the app lives, so a play that failed because the network went away
+     * still says why once it is back. It is its own job: the stop does not wait for it. One at a time, for the latest error;
+     * [startSession] cancels it when the same item is played again. The server's upsert makes a repeat harmless.
+     */
+    private fun postErrorReportLater(report: PlaybackQoeReport) {
+        lateErrorReport?.cancel()
+        lateErrorReportItem = report.itemId
+        lateErrorReport = exitScope.launch {
+            for (wait in lateErrorReportMs) {
+                delay(wait)
+                if (apiClient.postPlaybackQoeStatus(report) in 200..299) return@launch
             }
         }
     }
@@ -896,6 +923,7 @@ class PlayerStore(
                 if (attempt > 0) { delay(delayMs); delayMs *= 2 }
                 if (ended == null) { apiClient.postPlaybackQoe(qoeReport(itemId, snapshot, decodeFailed, stalledBps, null)); break }
                 if (apiClient.postPlaybackQoeStatus(qoeReport(itemId, snapshot, decodeFailed, stalledBps, ended)) in 200..299) break
+                if (attempt == 2) postErrorReportLater(qoeReport(itemId, snapshot, decodeFailed, stalledBps, ended))
             }
         }
     }

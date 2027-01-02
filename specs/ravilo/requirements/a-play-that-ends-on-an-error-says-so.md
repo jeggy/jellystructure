@@ -299,3 +299,33 @@ since FR-1, so nothing is added, removed or retyped.
 One build piece in `ravilo-ui`: `PlayerStore.kt` (the end, the token, the retry), `RaviloPlayer.kt`
 (`PlayerQoeSnapshot`'s two fields) and `RaviloPlayerAndroid.kt` (`onPlayerError`, `qoeSnapshot`). It changes no wire,
 no schema and nothing a viewer sees. It does not touch `PlayerScreen.kt` or `PlayerScreenState.kt`.
+
+## Amendment 2027-01-02 (DEB-12093) — an error report the network could not carry is posted when it is back
+
+QA on a lab Android TV (DEB-12042) cut the network after the first picture. The player reached its error state about
+2.5 minutes later, and the network came back after the failure screen had been up for some minutes. The play's row read
+`ended_by`, `play_error`, `play_error_recovery_tried` and `play_error_position_ms` all null. FR-5 and FR-11's three posts
+(now, 1 s, 2 s) had all run while the network was still gone, and nothing posted the report again. A play that fails
+because the network went away is the common case of FR-4's error, and it was the one that said nothing.
+
+**FR-11, amended.** The final report that carries `play_error` is posted with the stop's bounded retry, as before. When
+all three posts fail, the app keeps the report and posts the same report again at 15 s, 30 s, 1 min and then every
+2 min, six times (about 15 min in all), for as long as the app is running, until one is answered 2xx.
+
+- The late posts are their own job. The stop does not wait for them, so the stop's position and timing do not change.
+- One report is kept at a time, the latest error's. A new error replaces it.
+- It is dropped when the same item is played again (a *Retry*, or a new play of the title): the server files a report
+  under the item's newest play, and a late report must not write over the row of a play that did not fail.
+- The app being closed or killed ends the retry. A report lost that way is not kept on disk. Nothing in the report is
+  new: the server's upsert (FR-6) keeps the four fields once written and a repeat of the same report is harmless.
+- It applies to the error report of a start that never reached a picture (`reportStartFailure`) as well.
+- The other QoE posts stay fire-and-forget. Nothing else on the wire changes.
+
+**Acceptance, added.** `:ravilo-ui:desktopTest` `PlayerStoreErrorEndTest`:
+
+1. Three refused error posts, then the network back: the stop is sent, and a later post carries `ended_by: "error"`,
+   the token and the position.
+2. The same item played again before the late post is due: no late post is made.
+
+**On a device (QA, DEB-12042's retest).** The variant that was missing: cut the network after the first picture, wait
+for the failure screen, restore the network, and within 15 s of the restore the row reads `ended_by = error`.
