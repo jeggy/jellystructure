@@ -87,6 +87,7 @@ class HomeFeedServiceStopKeepsContinueRowTest {
         assertEquals(listOf("m1"), continueIds(), "mid-rebuild Home must serve the pre-stop row, never a rowless feed")
 
         gate.complete(Unit); stop.join()
+        service.awaitRebuildsForTest()   // DEB-12207 (FR-5): the feed is rebuilt behind the stop, not dropped by it
         assertEquals(listOf("m2", "m1"), continueIds(), "and the post-stop list is served the moment the rebuild lands")
     }
 

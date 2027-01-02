@@ -802,7 +802,6 @@ fun Route.tvRoutes(
         val device = call.attributes[DeviceKey]
         val req = call.receive<MarkRequest>()
         playbackService.mark(device, req.itemId, req.watched)
-        homeFeedService.dropFeedCaches(device.jellyfinUserId)  // DEB-10433 — the next Home read, even one made on this response, builds from the new state
         call.respond(mapOf("status" to "ok"))
         homeFeedService.invalidatePlaystate(device, req.itemId)  // see /tv/playback/stop; DEB-3955 (FR-230-8) — the title it touched
     }
@@ -813,7 +812,6 @@ fun Route.tvRoutes(
         val device = call.attributes[DeviceKey]
         val req = call.receive<PlayedRequest>()
         val states = playbackService.setPlayed(device, req.itemId, req.played, req.episodeIds)
-        homeFeedService.dropFeedCaches(device.jellyfinUserId)  // DEB-10433 — after the map was patched, before the response: a Home read on the response is right
         call.respond(states)
         // A finished episode must leave (and its successor enter) the Continue row now, not in 5 minutes.
         homeFeedService.invalidatePlaystate(device, req.episodeIds.firstOrNull() ?: req.itemId)  // see /tv/playback/stop; DEB-3955 (FR-230-8)

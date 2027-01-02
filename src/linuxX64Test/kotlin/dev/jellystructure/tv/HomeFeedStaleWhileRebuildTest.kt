@@ -218,4 +218,89 @@ class HomeFeedStaleWhileRebuildTest {
         assertEquals(1, rebuilds)
         assertFalse(pushes.isNotEmpty())
     }
+
+    // ── DEB-12207 (DEB-11796, FR-5 and FR-6; Acceptance 9 and 10) ───────────────────────────────────────────────
+
+    private fun freshCards() = runBlocking { home.getHomeFeed(device).rows.first { it.id == "fresh" }.items.associate { it.id to it.watched } }
+
+    @Test fun `a stop answers at once with the pre-stop rows and the new card state then pushes once then serves the post-stop row`() {
+        assertEquals(mapOf("jf-f1" to false, "jf-f2" to false, "jf-f3" to false), freshCards())
+        home.rebuildHookForTest = { rebuilds++; delay(300) }
+        PlaystateCache.patch("sr-user", mapOf("jf-f1" to CardPlayState(played = true)))
+        runBlocking { home.invalidatePlaystate(device, "jf-f1") }
+        assertTrue(pushes.isEmpty(), "the push waits for the rebuilt feed")
+        assertEquals(mapOf("jf-f1" to true, "jf-f2" to false, "jf-f3" to false), freshCards(), "the pre-stop rows, the card already marked")
+        settle()
+        assertEquals(listOf("sr-user"), pushes, "one push, once the rebuilt feed is cached")
+        assertEquals(listOf("jf-f2", "jf-f3"), ids(), "the re-pull is the post-stop row")
+        assertEquals(1, rebuilds)
+    }
+
+    @Test fun `a stop rebuilds the cached collection pages too and pushes once`() {
+        configService.save(GLOBAL_USER_ID, config("Fresh", listOf(channel())))
+        ids(); channelIds()
+        addFilm()
+        home.rebuildHookForTest = { delay(100) }
+        runBlocking { home.invalidatePlaystate(device, "jf-f1") }
+        assertEquals(listOf("jf-f1", "jf-f2", "jf-f3"), channelIds(), "the cached page until the rebuild lands")
+        settle()
+        assertEquals(listOf("sr-user"), pushes)
+        assertEquals(listOf("jf-f1", "jf-f2", "jf-f3", "jf-f4"), channelIds())
+        assertEquals(listOf("jf-f1", "jf-f2", "jf-f3", "jf-f4"), ids())
+    }
+
+    @Test fun `a stop whose rebuild fails keeps the old feed and still pushes`() {
+        ids(); addFilm()
+        home.rebuildHookForTest = { error("boom") }
+        runBlocking { home.invalidatePlaystate(device, "jf-f1") }
+        settle()
+        assertEquals(listOf("sr-user"), pushes)
+        assertEquals(3, ids().size)
+    }
+
+    @Test fun `a stop for a viewer with nothing cached pushes at once`() {
+        runBlocking { home.invalidatePlaystate(device, "jf-f1") }
+        assertEquals(listOf("sr-user"), pushes)
+        assertEquals(0, rebuilds)
+    }
+
+    @Test fun `a second stop during a rebuild supersedes it and the two send one push`() {
+        ids()
+        home.rebuildHookForTest = { rebuilds++; delay(300) }
+        PlaystateCache.patch("sr-user", mapOf("jf-f1" to CardPlayState(played = true)))
+        runBlocking { home.invalidatePlaystate(device, "jf-f1") }
+        delay100()
+        PlaystateCache.patch("sr-user", mapOf("jf-f2" to CardPlayState(played = true)))
+        runBlocking { home.invalidatePlaystate(device, "jf-f2") }
+        settle()
+        assertEquals(listOf("sr-user"), pushes, "the older rebuild's store was refused and it sent nothing")
+        assertEquals(listOf("jf-f3"), ids(), "the newer rebuild is what stands")
+        assertEquals(2, rebuilds)
+    }
+
+    private fun delay100() = runBlocking { delay(100) }
+
+    /** Every build that was read over 1 s writes one FR-2 line; a clock that moves 2 s per reading makes every build one, so the lines are the builds. */
+    private fun countBuildLines(kind: String): () -> Int {
+        var t = 0L
+        home.buildClock = { t += 2_000; t }
+        val lines = dev.jellystructure.ops.LockedMap<String, Int>()   // the sink runs on the build's own thread
+        home.buildLogSink = { if (it.startsWith("$kind built in")) lines.update("n") { n -> (n ?: 0) + 1 } }
+        return { lines["n"] ?: 0 }
+    }
+
+    @Test fun `three reads that must build share one build`() {
+        val builds = countBuildLines("home")
+        val answers = runBlocking { coroutineScope { (1..3).map { async { home.getHomeFeed(device).rows.first { it.id == "fresh" }.items.size } }.awaitAll() } }
+        assertEquals(List(3) { 3 }, answers)
+        assertEquals(1, builds(), "one build, and one FR-2 line, for the viewer's Home, not three")
+    }
+
+    @Test fun `three reads of a collection page that must build share one build`() {
+        configService.save(GLOBAL_USER_ID, config("Fresh", listOf(channel())))
+        val builds = countBuildLines("channel")
+        val answers = runBlocking { coroutineScope { (1..3).map { async { home.getChannelFeed(device, "ch").rows.first { it.id == "ch-row" }.items.size } }.awaitAll() } }
+        assertEquals(List(3) { 3 }, answers)
+        assertEquals(2, builds(), "one build of the page's content and one of the rail, each with one FR-2 line; three reads would write six")
+    }
 }
