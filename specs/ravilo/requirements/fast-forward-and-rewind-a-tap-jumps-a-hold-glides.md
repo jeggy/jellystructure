@@ -192,6 +192,8 @@ Owner, decision `7f87d7f0`. On both phone chromes: the new player sideways and `
   - A second finger (the pinch) ends the swipe and lands nothing.
   - A double-tap run and a run of the −10/+30 buttons are one seek model: a tap of either continues the other's target, and it lands once.
   - Where the layer is not used (Live TV) there is no swipe. Picture in picture is not detected by the shared code; it is checked on a phone by QA.
+- **Amendment 2027-01-02 (DEB-12097).** The round's picks are in FR-6. The swipe's tile and time sit centred above the finger (top middle
+  sideways, the black above the picture upright), and a double-tap run shows the ripple with a thin bar whose knob is at the target.
 
 ### FR-5 — The picture keeps up with a glide
 
@@ -227,6 +229,44 @@ sheets, freed when the controls hide.
   with the controls down, is drawn.
 - These three are drawn by one round (Rannvá, this task's design row) before they are built. The pick is written back
   here. Until the speed mark is built, a glide shows the tile and the time without it.
+- **Amendment 2027-01-02 (DEB-12097): the owner's picks from the round.** Round `design/incoming/2027-01-01-seek-glide/`
+  (`9a011c3b7`, question 1 redrawn for the ramp in `7f02e9a0d`). The pictures and `REPORT.md` there are the reference.
+  The owner picked the recommended option in all three (Decisions bundle `883c26fc`, 2027-01-02):
+  - **The speed mark: chevrons at thresholds** (decision `c96dbcad`, `a-chevrons`).
+    - ▶▶ from the start of a glide (30×). ▶▶▶ from **100×** (about 1.8 s held), the speed past which a viewer can no longer
+      see each preview picture go by. ▶▶▶▶ **only at the top speed** (FR-1's `max(240×, runtime ÷ 5 s)`). The thresholds
+      are the same for every title. A tap glides nothing and shows no mark.
+    - On the TV, the Mac, Linux and Ravilo Web (new player): solid white chevrons, each the time's cap height (18 × 26
+      stage px), touching tip to base, 16 px from the time on its cap height. Forward they follow the time and point right.
+      Backward they come before it and point left. The time stays centred under the tile, and the mark hangs off its side,
+      so the time never shifts.
+    - On the Samsung: the same chevrons and thresholds inside the white time chip (`#ov-scrub`), in `#0a0c13` at the chip's
+      type size (14 × 20 px, 10 px apart), after the time going forward and before it going back. Margins and inline SVG
+      only, no flex `gap`. The chevron element is not an `<i>` (`#ov-track i` is collapsed in `screen.css`).
+    - Each new chevron fades in over 120 ms. The mark shows while the key is held and goes on release. The tile and the
+      time stay until the landing. Under reduced motion each change is a cut, at the same two thresholds.
+    - The mark is decorative and hidden from the accessibility tree. The seek bar already speaks the target.
+  - **The phone swipe's tile and time: centred, above the finger** (decision `0e0d98bb`, `b-centred-high`).
+    - Sideways: the tile and the time under it are centred at the top of the screen (24–152 dp), in the top strip's empty
+      middle between Back and the clock.
+    - Upright: they are centred in the black above the picture (147–275 dp).
+    - They stay in that one place for the whole swipe and never follow the finger.
+    - The bar below shows the knob at the target, and a faint mark where the swipe began, as a bar drag does. It has no
+      bubble of its own, because the time is under the tile.
+    - Upright, while the finger is down, the rail and the centre transport step aside (0.2 s fade; a cut under reduced
+      motion), as the 2026-12-17 round ruled. Sideways nothing steps aside.
+  - **A double-tap run: the ripple and a thin bar** (decision `2df33bef`, `b-ripple-bar`).
+    - The ripple carries the running total ("+90 s"), as FR-4 says. While the run is pending, a **3 dp bar** at the
+      picture's foot shows where it lands: played to now in the skin's accent, the pending stretch in white 60 %, and a
+      10 dp white knob at the target with a 1.5 dp `#0a0c13` 70 % edge (7.46 : 1 against white video).
+    - Upright it lies along the picture's foot, 16 dp in from each side and 8 dp up. Sideways it is 44 dp in from each
+      side and 28 dp up, clear of the gesture bar.
+    - No times, no buttons, and the controls stay down. It goes with the landing. It appears and goes as a cut.
+    - It is decorative and hidden from the accessibility tree.
+  - Verification reads the drawn pixels (`a-shade-is-proven-by-what-it-draws.md`): the chevron count at 1 s, 2 s, the top,
+    and backward; the swipe's tile in its fixed place sideways and upright; the thin bar's knob at the target.
+  - Not picked, and not built: B · Streak and C · Number for the mark, A · Over the bar and C · Near the finger for the
+    swipe, A · The ripple alone and C · The ripple and the tile for the run.
 - **A landed seek that is loading.** On the TV, the Mac, Linux and Ravilo Web, when R218's seek moment starts (the
   picture has not moved 400 ms after the landing, `PlBufferMoment.SEEK`):
   - the new player's ▶ spins as it does for a stall;
