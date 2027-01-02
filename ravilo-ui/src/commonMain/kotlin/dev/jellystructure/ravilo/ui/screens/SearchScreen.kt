@@ -622,7 +622,7 @@ fun SearchScreen(
     val keyboardOnOk = isTvPlatform
     // R350 re-test (FR-R350-13) — what makes "no keyboard on focus" true on the TV: the field is read-only until OK.
     // `showKeyboardOnFocus = false` alone was ignored by this (legacy) text field, so arrival raised the keyboard.
-    val edit = rememberOkToEdit()
+    val edit = rememberOkToEdit(trackFocus = !handset && LocalLayoutFamily.current == LayoutFamily.TV)
     val focusInput: (showKeyboard: Boolean) -> Unit = focus@{ showKeyboard ->
         if (externalQuery != null) return@focus   // the field is the sidebar's
         textFieldFR.requestFocus()

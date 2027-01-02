@@ -36,12 +36,13 @@ import dev.jellystructure.ravilo.ui.isTvPlatform
  * ([awaitFieldReady]), so that effect has run and found nothing focused.
  */
 @Stable
-internal class OkToEdit internal constructor(val tv: Boolean) {
+internal class OkToEdit internal constructor(val tv: Boolean, val trackFocus: Boolean = tv) {
     /** The field takes typing and holds an input session while focused. Always true off a TV. */
     var editing by mutableStateOf(!tv)
         private set
 
-    /** The field has focus — what the caller's focus ring reads. Only tracked on a TV (R298: no focus visuals on a handset). */
+    /** The field has focus — what the caller's focus look reads. Tracked on a TV platform, and where the caller asks for it
+     *  ([trackFocus]: the TV layout family on a browser or desktop window, DEB-12225); never on a handset (R298: no focus visuals). */
     var focused by mutableStateOf(false)
         private set
 
@@ -79,15 +80,18 @@ internal class OkToEdit internal constructor(val tv: Boolean) {
 /** Suspend until the next frame: call before an arrival `requestFocus()` on a text field (see [OkToEdit]). */
 internal suspend fun awaitFieldReady() { androidx.compose.runtime.withFrameNanos { } }
 
+/** [trackFocus] is for a screen that draws a look from [OkToEdit.focused] on the TV layout family, which a wide browser or desktop window
+ *  has without being a TV platform (DEB-12225): the field stays always-editable there, only its focus is followed. */
 @Composable
-internal fun rememberOkToEdit(): OkToEdit {
+internal fun rememberOkToEdit(trackFocus: Boolean = false): OkToEdit {
     val tv = isTvPlatform
-    return remember(tv) { OkToEdit(tv) }
+    return remember(tv, trackFocus) { OkToEdit(tv, tv || trackFocus) }
 }
 
 /** On the text field itself, ahead of its own key handling. Pass `readOnly = state.readOnly` to the field. */
 internal fun Modifier.okToEdit(state: OkToEdit, keyboard: SoftwareKeyboardController?): Modifier =
-    if (!state.tv) this
+    if (!state.trackFocus) this
+    else if (!state.tv) this.onFocusChanged { state.onFocus(it.isFocused) }
     else this
         .onFocusChanged { state.onFocus(it.isFocused) }
         .onPreviewKeyEvent { ev ->
