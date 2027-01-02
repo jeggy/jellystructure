@@ -730,3 +730,19 @@ The owner's picks on DEB-11476 (2026-12-29) add a page per feature, specified in
   at most once a second. Activity ▸ Now still receives only the per-feature summary.
 - **The ambient dock** no longer follows only *Find new & changed*: it names the feature that is running and opens
   its page (the new spec's FR-10).
+
+## Amendment 2027-01-02 — a part the person cancelled says *cancelled*, not *failed* (DEB-12110)
+
+The QA of DEB-11746 (DEB-11769, 2027-01-01) cancelled a Music run 12 s into *Covers & pictures*. The run went `CANCELLED`
+as it should, but the part's line closed with *failed — see the log*, and the log carried a warning that the part had
+failed. Every Music and Audiobooks part wraps its work in `runCatching`, which also catches the `CancellationException`
+that *Cancel run* raises when it cancels the run's job (FR-182-5). That is FR-182-4's defect in another place.
+
+- **FR-7.2.** A part that stops because the person cancelled the run says *cancelled* on its line, wherever the part's
+  summary is read (the run card, History's log, the feature's page). *failed — see the log* is only for a part that
+  failed on its own. This holds for every Music part (`scan_music`, `match_musicbrainz`, `compare_songs`, `write_tags`,
+  `fetch_music_artwork`, `fetch_lyrics`, `write_music_nfo`) and for `scan_audiobooks`.
+- **The log line** for such a part is an info line, `<step> cancelled`, not a warning that it failed.
+- **Nothing else changes.** What follows a cancel is unchanged: the part's `step_finished`, then the run's `finished`,
+  and the run's outcome is *Cancelled* (FR-8.4). *Continue scan* (FR-15) is unchanged. A part that fails on its own still
+  reads *failed — see the log* and still logs its warning.
