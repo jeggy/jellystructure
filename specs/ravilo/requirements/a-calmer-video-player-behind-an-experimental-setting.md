@@ -934,3 +934,19 @@ Owner, DEB-11787, decisions `c1c57140` and `e4d9a19c`. [`fast-forward-and-rewind
   controls hidden seek too.
 - **FR-9's phone:** −10 / +30 and the double-taps add up and land once, and a sideways swipe on the video scrubs
   (its FR-4).
+
+## Amendment 2027-01-02 (DEB-12228, QA's finding on DEB-11053) — a click on an episode card in the rail plays it
+
+FR-16's rail drew its cards with no pointer handler: the phone's season sheet (R244 FR-R244-11) picks on a tap, the TV picks with OK, and a mouse on the Mac, the
+desktop and Ravilo Web had no way to pick at all (a click on a card did nothing, the rail stayed open). FR-5's "Touch and mouse choose directly" holds for the rail too.
+
+- **A click on a card picks it, as OK on it does.** The card takes the rail's focus and the pick is `chooseEpisode`: on the playing card the rail closes; on any other
+  it starts that episode with the same start, resume point and track choices as OK and as *Previous* (FR-15). The whole card is the target, still and plate alike.
+- **A click draws no focus** (FR-4, R298: the mouse shows none); the rail's key focus and its look are unchanged.
+- **The keys keep working after a click.** A card is a focus target and goes with the rail, so when the rail closes the player's key handler takes the focus back
+  (DEB-10460's rule for the panels), or the next Esc would reach nothing.
+- **Not measured:** that Left / Right / OK move the rail's focus after the rail was opened by a mouse click on *Episodes* (DEB-11053 saw no card move). The keys are
+  `PlayerScreenState`'s `epRailOpen` branches and are unchanged here; a finding on them after this lands is a new row.
+
+Acceptance: a desktop test clicks the second card of a rail whose playing card is the first and sees that entry picked; a click on the playing card picks its own index
+(`chooseEpisode` closes the rail). The real-mouse click on a Mac is the QA row's check.

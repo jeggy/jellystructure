@@ -729,6 +729,7 @@ private fun PlayerScreenEffects(s: PlayerScreenState) {
 
     // DEB-10460 (DEB-9778 FR-5, FR-10) — the key handler takes focus again when the Audio & Subs panel closes.
     KeysReturnWhenPanelCloses(open = s.pickerOpen, keys = s.playerFR)
+    KeysReturnWhenPanelCloses(open = s.epRailOpen, keys = s.playerFR)   // DEB-12228 — a clicked card goes with the rail; the keys take the focus back
 }
 
 /**
@@ -1287,6 +1288,7 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
                 currentEpIndex  = currentEpIndex,
                 focusedEpIdx    = focusedEpIdx,
                 calm            = calm,   // DEB-10879 (FR-16)
+                onPick          = { idx -> focusedEpIdx = idx; chooseEpisode() },   // DEB-12228 — a click on a card picks it, as OK does
             )
         }
     }
@@ -2289,6 +2291,8 @@ internal fun EpisodeRail(
     focusedEpIdx: Int,
     /** DEB-10879 (FR-16) — the new player's rail: DEB-9945's card focus (a white plate under a lifted still, no ring), its first and last cards growing from their gutter edge, the length line in `textSecondary`. */
     calm: Boolean = false,
+    /** DEB-12228 (DEB-9778 FR-5) — a click or tap on card [idx] picks it; the host sets the focus and runs `chooseEpisode`. */
+    onPick: (Int) -> Unit = {},
 ) {
     val gradient = remember { episodeRailShade() }
     val listState = rememberLazyListState()
@@ -2318,7 +2322,7 @@ internal fun EpisodeRail(
                 itemsIndexed(episodes) { idx, ep ->
                     val isCurrent = idx == currentEpIndex
                     val isFocused = idx == focusedEpIdx
-                    EpisodeRailCard(ep, isCurrent, isFocused, colors, calm, first = idx == 0, last = idx == episodes.lastIndex)
+                    EpisodeRailCard(ep, isCurrent, isFocused, colors, calm, first = idx == 0, last = idx == episodes.lastIndex, onPick = { onPick(idx) })
                 }
             }
         }
@@ -2334,10 +2338,12 @@ private fun EpisodeRailCard(
     calm: Boolean = false,
     first: Boolean = false,
     last: Boolean = false,
+    onPick: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
             .width(200.dp)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPick)   // DEB-12228 — the whole card is the target; no focus is drawn for a pointer (R298)
             .then(
                 if (calm) Modifier.calmCardLift(isFocused, first, last)
                 else Modifier.focusScaleGlow(isFocused, 1.05f, 0.dp, RoundedCornerShape(9.dp), colors.focusGlow),
