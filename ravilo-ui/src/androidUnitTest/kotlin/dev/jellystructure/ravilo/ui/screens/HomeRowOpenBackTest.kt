@@ -97,9 +97,12 @@ class HomeRowOpenBackTest {
         assertEquals("the tile's caption and the panel's title", 2, lefts("Row1 Tile$tile").size)
     }
 
-    /** The left edge of every text that reads [title], in tree order: the tile's caption, then its panel's title when the panel is there. */
+    /**
+     * The left edge of every text that reads [title], left to right: the tile's caption, then its panel's title when the panel is there.
+     * Tree order is not used: the tile in focus is drawn above its row (DEB-12105 zIndex), and the semantics tree follows the drawing order.
+     */
     private fun lefts(title: String): List<Float> =
-        rule.onAllNodes(hasText(title), useUnmergedTree = true).fetchSemanticsNodes().map { it.positionInRoot.x }
+        rule.onAllNodes(hasText(title), useUnmergedTree = true).fetchSemanticsNodes().map { it.positionInRoot.x }.sorted()
 
     /** OK, then Back: every frame of the return in which the tile is composed, as [lefts]. */
     private fun openThenBack(title: String): List<List<Float>> {
