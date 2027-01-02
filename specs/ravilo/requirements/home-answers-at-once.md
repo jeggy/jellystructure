@@ -173,3 +173,95 @@ fewer.
    filter graph are both bounded. The command string is factored into a pure function so it can be tested. Test: a new
    `CreditsHeuristicCommandTest` (the thread options precede `-i`), `linuxX64Test --tests '*CreditsHeuristicCommand*'`.
    No FR here; the commit cites FR-164-4. **Junior-ready.**
+
+## Amendment 2027-01-02 (DEB-11796) — a viewer's own action rebuilds behind the answer too, and the build gets a budget
+
+**Measured on prod over the first 24 h with FR-1 and FR-2** (2027-01-01 09:59Z to 01-02 10:05Z, three containers,
+`v1.89-44` → `v1.89-68` → `v1.90-0`). Acceptance 8 failed:
+- **363 Home answers took over 1 s:** 173 at 3–6 s, 152 at 6–9 s and 38 at 9 s or more.
+- **The log showed 431 builds over 1 s.** 363 of them ran while a viewer waited. Builds took a median of **5.9 s** (max
+  24 s), and custom rows took **4.9 s** (max 21.8 s). The collection rail took ~1 s inside Home and a median of 2.4 s on
+  a collection page.
+- **Why FR-1 didn't catch them:**
+  - **278 of the 363 (77 %) started within 30 s of a stop (136) or a mark/played (142).** Those are the explicit drops
+    FR-1 left building first. The push after a drop makes every device of that viewer reload at once: 180 of the slow
+    answers started in the same second as another, each running its own 5 s build, which slowed the others down.
+  - Most of the other 82 are first reads after a restart (three in the window). There is nothing cached then.
+
+FR-1's exception for explicit drops is narrowed (FR-5). Builds on the request path are shared (FR-6). The build gets a
+budget (FR-7).
+
+### FR-5 — A stop, a mark or a hide rebuilds behind the answer
+
+This amends FR-1's third bullet list. Access and config changes still build first.
+- A stop (`invalidatePlaystate`), `PUT /tv/played`, `POST /tv/mark` and a hide no longer remove the viewer's feed,
+  rail or collection pages. As today, they first patch the play-state map and rebuild the Continue Watching list. Then
+  they start FR-1's background rebuild for that viewer's Home, rail and every collection page the viewer has cached.
+- Until the rebuild lands, reads get the feed they had, with today's play-state overlay (`applyPlaystate`). So a title
+  just marked or stopped already shows its new progress or watched mark on its card. Only its place in the rows (it
+  joins or leaves Continue Watching, or a `played` row) waits for the rebuild.
+- `home_changed` is sent **once the rebuilt feed is in the cache**, not after the drop. R248 FR-R248-2's "sent after the
+  invalidation and refresh complete" still holds, and the re-pull it causes is answered from the cache at once with the
+  post-stop feed.
+- A rebuild started before the action is superseded: it does not store over the newer one (DEB-11828's drop
+  generation, now a rebuild generation).
+- `PUT /tv/played` and `POST /tv/mark` still respond only after the map is patched. They no longer wait for, or drop,
+  the feed. A client that reloads Home on their response gets the previous rows with the new marks, then the push. See
+  the amendment of the same date in [Home looks new every day](home-looks-new-every-day.md).
+- If the rebuild fails, the old feed stays and `home_changed` is still sent (R248 FR-R248-5: the client shows whatever
+  the server honestly has).
+
+### FR-6 — One build per viewer, on the request path too
+
+- Reads that need a build before answering share one build per viewer's Home, and one per collection page, with FR-1's
+  background rebuild. This covers a viewer with nothing cached, and an access or config change. A second read arriving
+  mid-build waits for the same build, and no parallel build starts.
+- FR-2's line is written once per build, not once per read.
+
+### FR-7 — A build costs under half a second
+
+- **Budget.** On prod, a viewer's Home build and a collection-page build take **under 500 ms at p95**, and under 1 s
+  at p99, measured from FR-2's lines over 24 h. Today the median is 5.9 s.
+- **Find the cost first.** FR-2's line gains one stage per row that took over 100 ms: `row <row id> <ms> ms`, plus
+  `split <n>` for a split template and `pool <n>` for a pool pick. The row id is the config's id, never its title. The
+  collection rail gets the same, per collection. The first prod numbers from this decide where the work goes, and are
+  posted on DEB-11796 before the optimisation is chosen.
+- **Fix what the numbers show, without changing any row.** Every row keeps its titles and order, and every pool keeps
+  its picks (`RowRotation.poolPick`, same seed, same day). The tests that fix those stay green unchanged. What is read
+  once per item and never changes during a build is read once per build. Examples, still to be confirmed by the
+  numbers:
+  - `configStore.current.metadata.ageRatingCascade` inside the per-item filter (`buildFilterRows`);
+  - a query's resolution or a franchise count that is computed again for every row.
+
+  A result that depends only on the library version and the config may be cached across builds and viewers. It must be
+  keyed by both, and never holds anything per viewer.
+- **No row, pool or condition is removed or capped to meet the budget.** If the budget can't be met without changing
+  what a viewer sees, that goes to the owner as a question, with the numbers.
+
+### Acceptance, added
+
+9. **A stop answers at once.** Stop a play. The next `GET /tv/home` answers in under 300 ms with the pre-stop rows and
+   the new progress on the card. One `home_changed` follows, and the re-pull returns the post-stop Continue row in under
+   300 ms.
+10. **Fan-out.** Three devices of one viewer reload on the same push. One build runs, and all three answer from the
+    cache.
+11. **Budget.** After deploy, over 24 h of FR-2 lines on prod: p95 under 500 ms and p99 under 1 s, for Home and for
+    collection pages. Acceptance 8 (no more than 1 Home in 100 over 1 s) is read over the same 24 h.
+12. **Rows unchanged.** For a fixed library, config, viewer and day, the served rows and their order are identical
+    before and after FR-7's changes. This is a test on the built feed, not on its parts.
+
+### Build order, added
+
+6. **FR-5 and FR-6, rebuild behind an action and share the build.** `HomeFeedService.kt` (`invalidatePlaystate`,
+   `dropFeedCaches` → a rebuild, `getHomeFeed`/`getChannelFeed` single-flight), the mark and played routes in
+   `TvRoutes.kt`. Test: extend `HomeFeedStaleWhileRebuildTest` (Acceptance 9 and 10) and
+   `HomeFeedServiceStopKeepsContinueRowTest`. `JAVA_HOME=~/.jdks/jbr-21.0.11 ./gradlew linuxX64Test --tests
+   '*HomeFeedStaleWhileRebuild*' --tests '*StopKeepsContinueRow*' --console=plain`. Not junior-ready: R248's stop
+   contract.
+7. **FR-7a, per-row stages in the build line.** `HomeBuildTimer`, `buildFilterRows`/`splitRows`/the pool pick,
+   `buildChannels`. Test: extend `HomeBuildTimingTest` (a row over 100 ms is named by id, and no title appears). Same
+   task with `--tests '*HomeBuildTiming*'`. **Junior-ready.** Deployed before 7b, so 7b works from prod numbers.
+8. **FR-7b, the optimisation the numbers point at.** Written up on DEB-11796 from 7a's prod lines first. Test:
+   `HomeFeedRowsUnchangedTest` (Acceptance 12, a golden feed for a fixed fixture) plus a build-time assertion on the
+   fixture. Not junior-ready.
+

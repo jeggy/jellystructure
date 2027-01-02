@@ -177,7 +177,9 @@ finished leaves an *unplayed* row on the next build, like any card leaving Conti
   viewer however many reads arrive; a refresh that does not finish in time keeps running and lands in the cache, and
   that viewer's next reads do not wait again for 30 s. If the maps are still absent when the wait ends, FR-7's rule above
   stands (a `played` row is left out) and the next build, once they land, replaces it as before.
-- **A title just marked leaves the row on the very next read.** `PUT /tv/played` and `POST /tv/mark` drop the viewer's
+- **A title just marked leaves the row on the very next read.** *(Amended 2027-01-02, DEB-11796: it leaves the row
+  when the rebuild behind the answer lands, and its card shows the new state at once. See the amendment at the end.)*
+  `PUT /tv/played` and `POST /tv/mark` drop the viewer's
   cached feed, rail and channel pages **before** they respond (the play-state map is already patched by then), so a client
   that reloads Home on the response builds from the new state. The slower refresh from Jellyfin and the `home_changed`
   push still follow the response, as in `invalidatePlaystate`.
@@ -404,4 +406,20 @@ The DEB-10433 bullet now reads:
   answering in time. It lasts seconds, where before the rows changed on the next read, up to 5 minutes later.
 
 Specified and built as FR-3 of [Home answers at once](home-answers-at-once.md).
+
+## Amendment 2027-01-02 (DEB-11796) — a mark rebuilds behind the answer
+
+Measured on prod on 2027-01-01 (DEB-11796): 142 of the day's 363 Home answers over 1 s began within 30 s of a `PUT
+/tv/played` or `POST /tv/mark`. The drop before the response made the client's reload build Home while it waited, about
+5 s, and every other device of that viewer did the same on the push.
+
+The DEB-10433 bullet on marks now reads:
+- `PUT /tv/played` and `POST /tv/mark` patch the play-state map before they respond, as before. Then they start a
+  rebuild of the viewer's feed, rail and cached collection pages behind the answer, and drop nothing.
+- A client that reloads Home on the response gets the previous rows with the title's new state on its card: the
+  watched mark or progress comes from the play-state overlay at once.
+- The title leaves (or joins) its rows when the rebuild lands, and `home_changed` is sent then. That's seconds later,
+  and the re-pull is answered from the cache.
+
+Specified and built as FR-5 of [Home answers at once](home-answers-at-once.md).
 
