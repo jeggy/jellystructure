@@ -21,18 +21,21 @@ object PictureEdge {
     /** The contrast a focus line is meant to reach against the picture it sits on. */
     const val MIN_CONTRAST = 3f
 
+    /** DEB-12101 — where the ring is under [MIN_CONTRAST], the deep shade wins unless the ring contrasts more than this many times as much. */
+    const val DEEP_BIAS = 1.5f
+
     /** WCAG contrast of two relative luminances. */
     fun contrast(a: Float, b: Float): Float = (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
 
     /**
-     * [ring] unless it is under [MIN_CONTRAST] against a band of luminance [band] and [deep] contrasts more; a mid-tone band, which reaches 3 : 1 in neither,
-     * takes whichever contrasts more. No reading ([band] null: the bitmap has not loaded, there is none, or the read was refused) is [ring].
+     * [ring] unless it is under [MIN_CONTRAST] against a band of luminance [band] and [deep] contrasts at least 1 / [DEEP_BIAS] as much; a mid-tone band, which
+     * reaches 3 : 1 in neither, leans to [deep] (DEB-12101: a pale edge must not keep the bright line on a reading a few hundredths low). No reading ([band] null: the bitmap has not loaded, there is none, or the read was refused) is [ring].
      */
     fun pick(ring: Color, deep: Color, band: Float?): Color {
         if (band == null) return ring
         val onRing = contrast(ring.luminance(), band)
         if (onRing >= MIN_CONTRAST) return ring
-        return if (contrast(deep.luminance(), band) > onRing) deep else ring
+        return if (contrast(deep.luminance(), band) * DEEP_BIAS > onRing) deep else ring
     }
 }
 

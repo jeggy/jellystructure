@@ -280,6 +280,26 @@ the reading's input:
   Android TV leg reads the line's pixels on a white-edged poster and a dark one in midnight and noir; a real TV panel
   is the check the emulator's software GPU could not make.
 
+**Amended 2027-01-02 (DEB-12101, found by QA row DEB-11738): a mid-light edge leans to `ringDeep`.** On the Stue TV (Sony,
+`1.89-90`, which has DEB-11986's read) Noir kept the bright amber `#ffcf6b` on a beige poster and a pale misty blue-grey
+one, in the Home row and the Movies grid, while the same two posters drew `ringDeep` in aurora and midnight and the
+misty one drew `#9e6b00` on Ravilo Web. Both sit in the mid-tone band above, where the rule is *whichever contrasts
+more*; the two shades swap at a band luminance of 0.355 in noir (0.342 in midnight, 0.229 in aurora), so a reading a
+few hundredths lower on the panel than on the Web tips noir to the amber on a pale edge, the case this FR exists for.
+The reading itself could not be compared from here (no device, and the pictures are library titles), so the rule is made
+less knife-edge instead of guessed at:
+
+- **Where `focusRing` is under 3 : 1 on the band, `ringDeep` wins unless the ring contrasts more than 1.5 times as much
+  as it does** (`PictureEdge.DEEP_BIAS`). In noir and midnight that moves the swap from about 0.35 down to about 0.27, and
+  in aurora and graphite from about 0.23 to about 0.18. A band the ring already reaches 3 : 1 on keeps `focusRing`
+  exactly as before (a dark poster draws as it ships), and a near-white band still takes `ringDeep`.
+- **Only the Compose clients change** (Android TV, Ravilo Web, desktop). The Samsung rule (`ScreenPictureEdge.deep`, aurora
+  only) is unchanged: nothing was found there.
+- **Verification:** `PictureEdgeTest` gains noir and midnight at a band of 0.30 and 0.34 → `ringDeep`, a band the ring
+  reaches 3 : 1 on → `focusRing`, and the mid-tone expectation is restated with the bias. The drawn line on the panel is
+  QA's retest on DEB-12101: Noir, a beige and a pale misty poster read `#9e6b00`, a white-edged one still `#9e6b00`, a
+  dark one still `#ffcf6b`.
+
 ### FR-8 — No control is white at rest on the TV
 
 White means *the remote is here*. On the TV layout nothing is `text`-filled or near-white at rest. That is why R308's

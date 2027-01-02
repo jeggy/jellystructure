@@ -60,12 +60,26 @@ class PictureEdgeTest {
         for ((name, c) in themes) assertEquals(c.focusRing, PictureEdge.pick(c.focusRing, c.ringDeep, nearBlack.luminance()), name)
     }
 
-    @Test fun `a mid-tone band takes whichever contrasts more`() {
+    @Test fun `a mid-tone band takes whichever contrasts more, leaning to ringDeep`() {
         for ((name, c) in themes) for (l in listOf(0.2f, 0.3f, 0.45f)) {
             val ring = PictureEdge.contrast(c.focusRing.luminance(), l)
             val deep = PictureEdge.contrast(c.ringDeep.luminance(), l)
-            val expected = if (ring >= PictureEdge.MIN_CONTRAST) c.focusRing else if (deep > ring) c.ringDeep else c.focusRing
+            val expected = if (ring >= PictureEdge.MIN_CONTRAST) c.focusRing else if (deep * PictureEdge.DEEP_BIAS > ring) c.ringDeep else c.focusRing
             assertEquals(expected, PictureEdge.pick(c.focusRing, c.ringDeep, l), "$name at $l")
+        }
+    }
+
+    /** DEB-12101 — a beige and a pale misty poster read a few hundredths under the old swap point (0.355 in noir) on the TV and kept the amber. */
+    @Test fun `a mid-light band takes ringDeep in noir and midnight`() {
+        for (name in listOf("noir", "midnight")) for (l in listOf(0.30f, 0.34f, 0.37f)) {
+            val c = themes.getValue(name)
+            assertEquals(c.ringDeep, PictureEdge.pick(c.focusRing, c.ringDeep, l), "$name at $l")
+        }
+    }
+
+    @Test fun `a band the ring reaches 3 to 1 on keeps focusRing`() {
+        for ((name, c) in themes) for (l in listOf(0.0f, 0.02f, 0.05f)) {
+            assertEquals(c.focusRing, PictureEdge.pick(c.focusRing, c.ringDeep, l), "$name at $l")
         }
     }
 
