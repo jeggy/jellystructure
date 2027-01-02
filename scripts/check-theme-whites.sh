@@ -45,7 +45,7 @@ ALLOWED="
   screens/OneRemoteScreen.kt                    2
   screens/HomeScreen.kt                         1
   screens/LiveTvPlayerScreen.kt                 1
-  screens/PlayerHandsetChrome.kt                33
+  screens/PlayerHandsetChrome.kt                36   # DEB-12097 (FR-6) — the double-tap run's bar over the video: its 24 % track, the 60 % pending stretch and the knob
   screens/PlayerCalmFocus.kt                    2   # DEB-11753 — the new player's label ink at rest and the focused bar's buffered part (white 12 %), over the film on the player's fixed dark surface (KeepDark)
   screens/PlayerCalmChrome.kt                   25  # DEB-10072 — the phone's and the desktop's top strip, skip buttons, volume slider, ⋯ and icon-only buttons' ink, over the film on the player's fixed dark surface; DEB-10068, DEB-10070 — the calm TV chrome over the film: the clock, times, labels, glyphs, knob and bar tracks, and the paused card's hint, key plate and next-episode line and rule, on the player's fixed dark surface (KeepDark); the focus face is its own #ffffff constant
   screens/PlayerCalmSlot.kt                     9   # DEB-10072 — the touch button's ink, over the same fixed dark shade; DEB-10071 — Skip Intro and the Next-up card over the film: ink, outlines, ring, glyphs and the focus face's counterpart, on the slot's own fixed dark shade and card plate (0xF20E1119), never on a theme surface
@@ -54,7 +54,7 @@ ALLOWED="
   screens/PlayerIdent.kt                        1
   screens/RadioNowPlaying.kt                    6   # DEB-2658 — the audio layout draws its own dark gradient in every skin: plate ring and glyph, initials, the LIVE dot and badge on red, the stopped panel's ring
   screens/PlayerScreen.kt                       74
-  screens/ScrubPreviewTile.kt                   2   # DEB-5849 (FR-6) — the tile's edge and the time under it, over the video and the tile's own fixed dark fill (the drawn .pl-trick)
+  screens/ScrubPreviewTile.kt                   3   # DEB-5849 (FR-6) — the tile's edge and the time under it, over the video and the tile's own fixed dark fill (the drawn .pl-trick); DEB-12097 — the speed mark's solid white chevrons beside the time, over the video
   screens/ProfileScreen.kt                      1
   screens/SettingsScreen.kt                     4
   screens/TvApproveScreen.kt                    2   # DEB-2325 — the label on the accent-gradient button and the initials on the gradient avatar
