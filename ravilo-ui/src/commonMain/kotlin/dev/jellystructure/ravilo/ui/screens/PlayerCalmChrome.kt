@@ -98,6 +98,7 @@ import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
+import dev.jellystructure.shared.tv.SeekGlideTuning
 import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 
@@ -129,6 +130,10 @@ internal fun PlayerCalmChrome(
     scrubbing: Boolean,
     scrubPos: Long,
     scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)?,
+    /** DEB-11794 (FR-6, DEB-12097) — a running glide's speed in × real time, negative backwards, 0 when none runs: the speed mark beside the tile's time. */
+    glideSpeedX: Int = 0,
+    /** DEB-11794 (FR-4, FR-6, DEB-12097) — the scrub is a sideways swipe on the video: the tile and the time stand in one fixed place, centred, instead of over the bar's knob. */
+    swipeTile: Boolean = false,
     isPlaying: Boolean,
     focus: PlFocus,
     items: List<CalmRowItem>,
@@ -222,6 +227,13 @@ internal fun PlayerCalmChrome(
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = pageT }.drawBehind { drawCalmWash() })
 
         Box(Modifier.fillMaxSize().then(insets)) {
+            // DEB-11794 (FR-4, FR-6, DEB-12097) — a sideways swipe's tile and time: one fixed place, centred at the top of the screen (24–152 dp, the strip's empty middle
+            // between Back and the clock), for the whole swipe. Nothing here steps aside, as the round ruled.
+            if (swipeTile && scrubbing && surface == CalmSurface.PHONE && durationMs > 0) {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = SWIPE_TILE_TOP)) {
+                    ScrubTileFixed(colors, scrubPreview?.invoke(scrubPos) ?: ScrubPreviewFrame.None, scrubPos.calmTimestamp())
+                }
+            }
             // FR-2 — alone at the top on the TV, over its own patch of shade; never focusable. It comes and goes with the chrome. FR-6 — on the page it grows where it stands.
             if (surface == CalmSurface.TV) CalmClock(
                 Modifier.align(Alignment.TopEnd).padding(top = RaviloDimens.tvSafeV, end = RaviloDimens.screenPadH).calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS).then(clockPage),
@@ -297,7 +309,7 @@ internal fun PlayerCalmChrome(
                             scrubbing = scrubbing, scrubPos = scrubPos, focused = shown == PlFocus.SEEK_BAR,
                             onSeekStart = onSeekStart, onSeekDrag = onSeekDrag, onSeekEnd = onSeekEnd,
                         )
-                        if (scrubbing && scrubPreview != null && durationMs > 0) CalmScrubPreview(colors, scrubPreview(scrubPos), scrubPos, durationMs)
+                        if (scrubbing && !swipeTile && scrubPreview != null && durationMs > 0) CalmScrubPreview(colors, scrubPreview(scrubPos), scrubPos, durationMs, glideSpeedX)
                     }
                     // DEB-10879 (FR-14) — the paused hint stands in the middle of the times line: both ends of the TV's row now hold buttons.
                     CalmTimes(
@@ -571,7 +583,7 @@ private fun CalmSeekBar(
 
 /** FR-8 — the scrub picture fades in over [RaviloMotion.CALM_PREVIEW_FADE_MS]; a cut under reduced motion. */
 @Composable
-private fun CalmScrubPreview(colors: RaviloColors, frame: ScrubPreviewFrame<ImageBitmap>, scrubPos: Long, durationMs: Long) {
+private fun CalmScrubPreview(colors: RaviloColors, frame: ScrubPreviewFrame<ImageBitmap>, scrubPos: Long, durationMs: Long, glideSpeedX: Int = 0) {
     val reduced = LocalReducedMotion.current
     val a = remember { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(reduced) { if (reduced) a.snapTo(1f) else a.animateTo(1f, tween(RaviloMotion.CALM_PREVIEW_FADE_MS, easing = RaviloMotion.EASE)) }
@@ -579,6 +591,7 @@ private fun CalmScrubPreview(colors: RaviloColors, frame: ScrubPreviewFrame<Imag
         ScrubPreviewTileOverlay(
             colors, frame, (scrubPos.toFloat() / durationMs).coerceIn(0f, 1f), scrubPos.calmTimestamp(),
             tileSize = DpSize(160.dp, 90.dp), radius = 8.dp, gap = 6.dp,
+            chevrons = SeekGlideTuning().chevrons(glideSpeedX, durationMs), markDir = if (glideSpeedX < 0) -1 else 1,   // DEB-11794 (FR-6) — ▶▶ / ▶▶▶ / ▶▶▶▶ beside the time while a glide runs
         )
     }
 }
@@ -983,3 +996,6 @@ internal fun rememberCalmVolume(): CalmVolumeState {
     LaunchedEffect(Unit) { RemoteControl.volumeChanged.collect { if (it == RemoteTarget.VIDEO) state.read() } }
     return state
 }
+
+/** DEB-12097 (FR-6) — the sideways phone's swipe tile stands this far from the top of the screen (24–152 dp). */
+internal val SWIPE_TILE_TOP = 24.dp

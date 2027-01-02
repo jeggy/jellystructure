@@ -72,6 +72,16 @@
     #ov-seek.foc #ov-thumb { display: block; }
     #ov-scrub { display: none; position: absolute; bottom: 60px; left: 0; padding: 4px 14px; border-radius: 10px; background: #fff; color: #0a0c13; font-size: 24px; font-weight: 700; font-style: normal; transform: translateX(-50%); }
     #ov-seek.scrub #ov-scrub { display: block; }
+    /* DEB-11794 (FR-6, DEB-12097) — the glide's speed mark inside the time chip: the chevrons are inline SVG (14 x 20 px, touching tip to base) in #0a0c13, 10 px from the time, after it going
+       forward and before it going back. Spans and margins only (no flex gap); not an <i>, which `#ov-track i` collapses. A new chevron fades in over 120 ms; reduced motion cuts it. */
+    #ov-scrub { white-space: nowrap; }   /* at the bar's right end the chip's shrink-to-fit width is 0: without this the chevrons wrap under the time (found by painted pixels) */
+    #ov-scrub .smk { font-size: 0; line-height: 0; }
+    #ov-scrub .smk:empty { display: none; }
+    #ov-scrub-back { margin-right: 10px; }
+    #ov-scrub-fwd { margin-left: 10px; }
+    #ov-scrub .smk svg { display: inline-block; vertical-align: middle; animation: smk-in 120ms linear; }
+    @keyframes smk-in { from { opacity: 0; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { #ov-scrub .smk svg { animation: none; } }
     /* DEB-5849 (FR-7) — the picture of where a scrub lands: Android TV's tile (296 x 166 dp, radius 12, a 2 dp edge) at 2 px per dp, above the time chip.
        Shown only once its sheet has loaded (the bundle adds .on); the picture is a blob URL background, moved by background-position and scaled whole. */
     #ov-trick { display: none; position: absolute; bottom: 120px; left: 0; width: 592px; height: 332px; box-sizing: border-box; overflow: hidden; border-radius: 24px; border: 4px solid rgba(255,255,255,.55); background: #0a0c13; box-shadow: 0 36px 96px rgba(0,0,0,.7); }

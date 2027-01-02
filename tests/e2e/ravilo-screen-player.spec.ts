@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { paintedRow } from "./helpers/painted-at";
 import { fakeAvPlayInitScript, ownSignInBucket, avplayCalls, waitForAvplayCall, scannedItemId, openPickerFromChrome } from "./helpers/screen-cast";
 
 // R264 (FR-R264-3/4) — the receiver-only TV app is a whole player driven by the TV remote, not only by the
@@ -354,6 +355,73 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     expect(Number(seek.call[1]), "a little before the spot shown at the release (the take-back of 0.2 s at 1440×)").toBeLessThanOrEqual(clock(released.scrub));
     await page.waitForTimeout(1_500);
     expect(await calls(page, "seekTo", from), "one seek for the whole hold, and the repeats were never steps").toHaveLength(1);
+  });
+
+  /** DEB-11794 — the chip's three parts as the page lays them out, in one read, and the runs of dark (#0a0c13 chevrons) along a painted row of the white chip. */
+  const rects = (page: Page) => page.evaluate(() => { const r = (id: string) => { const b = document.getElementById(id)!.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }; return { mark: r("ov-scrub-fwd"), back: r("ov-scrub-back"), time: r("ov-scrub-t") }; });
+  const dark = (row: [number, number, number][]) => { let n = 0, inside = false; for (const [r, g, b] of row) { const d = r < 110 && g < 110 && b < 130; if (d && !inside) n++; inside = d; } return n; };
+
+  // DEB-11794 (FR-6, DEB-12097) — the speed mark in the time chip: ▶▶ from the start of a glide, ▶▶▶ from 100×, ▶▶▶▶ only at the top speed (1440× on a 2 h film), pointing the way of
+  // travel, in #0a0c13 on the white chip, gone on release, none on a tap. The chevrons are counted from the pixels the page paints, along a row under the top of the mark.
+  test("the time chip shows ▶▶ then ▶▶▶ then ▶▶▶▶ as a hold ramps, nothing on a tap, painted after the time, and goes on release", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await playing(page, request, "e2e-player-phone-11794-c");
+    await twoHourFilm(page);
+    const from = (await avplayCalls(page)).length;
+    // A tap: the chip shows the time and no chevron.
+    await remote(page, from, [...tap(FF), ["wait", 100]]);
+    expect(await page.locator("#ov-scrub svg").count(), "a tap glides nothing and shows no mark").toBe(0);
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
+    await page.waitForTimeout(1_200);   // it has landed
+    // A hold, kept down from the page with the repeats a remote sends, and the chip's chevron count sampled every 40 ms in the page's own clock.
+    const start = () => page.evaluate(([key, code]) => {
+      const w = window as any; w.__marks = []; w.__t0 = performance.now();
+      const fire = (type: string, repeat: boolean) => window.dispatchEvent(new KeyboardEvent(type, { key: key as string, keyCode: code as number, repeat, bubbles: true }));
+      fire("keydown", false);
+      w.__rep = setInterval(() => fire("keydown", true), 100);
+      w.__rec = setInterval(() => w.__marks.push([Math.round(performance.now() - w.__t0), document.querySelectorAll("#ov-scrub-fwd svg").length, document.querySelectorAll("#ov-scrub-back svg").length]), 40);
+      w.__release = () => { clearInterval(w.__rep); fire("keyup", false); };
+    }, FF);
+    await start();
+    // At the top speed (1440× at 4.9 s held on a 2 h film) the mark is four chevrons. The chip moves with the target, so it is read where it stands still: the target pinned at the end.
+    await expect.poll(() => page.locator("#ov-scrub-fwd svg").count(), { timeout: 12_000, intervals: [50] }).toBe(4);
+    await expect(page.locator("#ov-scrub-t"), "the hold has reached the end of the film, where the chip stops").toHaveText("2:00:00", { timeout: 15_000 });
+    const at = await rects(page);
+    expect(at.mark.x, "forward: after the time").toBeGreaterThan(at.time.x + at.time.width);
+    expect(at.mark.x - (at.time.x + at.time.width), "10 px from the time").toBeCloseTo(10, 0);
+    expect(at.mark.width, "four chevrons of 14 px, touching").toBeCloseTo(56, 0);
+    expect(dark(await paintedRow(page, at.mark.x, at.mark.y + 3, at.mark.width)), "four chevrons are painted dark on the white chip").toBe(4);
+    await page.evaluate(() => (window as any).__release());
+    const marks = await page.evaluate(() => (window as any).__marks as [number, number, number][]);
+    const firstAt = (n: number) => marks.find((m) => m[1] >= n)?.[0] ?? -1;
+    expect(marks.every((m) => m[2] === 0), "forward never draws a chevron before the time").toBe(true);
+    expect(firstAt(2), "▶▶ from the start of the glide, 0.4 s in").toBeGreaterThan(300);
+    expect(firstAt(2)).toBeLessThan(900);
+    expect(firstAt(3), "▶▶▶ from 100×, about 1.8 s held").toBeGreaterThan(1_500);
+    expect(firstAt(3)).toBeLessThan(2_300);
+    expect(firstAt(4), "▶▶▶▶ only at the top speed, about 4.9 s held").toBeGreaterThan(4_300);
+    expect(marks.some((m) => m[1] === 2) && marks.some((m) => m[1] === 3), "it counts 2 then 3 on the way").toBe(true);
+    await expect.poll(() => page.locator("#ov-scrub svg").count(), { timeout: 3_000, message: "the mark goes on release" }).toBe(0);
+  });
+
+  test("going back the time chip shows ◀◀ before the time, painted, and nothing after it", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await playing(page, request, "e2e-player-phone-11794-d");
+    await twoHourFilm(page);
+    await page.evaluate(() => (window as any).__avplay.jump(5_400_000));
+    await page.evaluate(([key, code]) => {
+      const w = window as any;
+      const fire = (type: string, repeat: boolean) => window.dispatchEvent(new KeyboardEvent(type, { key: key as string, keyCode: code as number, repeat, bubbles: true }));
+      fire("keydown", false); w.__rep = setInterval(() => fire("keydown", true), 100);
+      w.__release = () => { clearInterval(w.__rep); fire("keyup", false); };
+    }, RW);
+    await expect.poll(() => page.locator("#ov-scrub-back svg").count(), { timeout: 8_000, intervals: [50] }).toBe(4);
+    await expect(page.locator("#ov-scrub-t"), "the hold has reached the start of the film, where the chip stops").toHaveText("0:00", { timeout: 15_000 });
+    expect(await page.locator("#ov-scrub-fwd svg").count(), "nothing after the time going back").toBe(0);
+    const bk = await rects(page);
+    expect(bk.back.x + bk.back.width, "back: before the time, 10 px off it").toBeCloseTo(bk.time.x - 10, 0);
+    expect(dark(await paintedRow(page, bk.back.x, bk.back.y + 3, bk.back.width)), "four chevrons painted before the time").toBe(4);
+    await page.evaluate(() => (window as any).__release());
   });
 
   test("Back during a glide cancels it: playback stays where it was, nothing seeks", async ({ page, request }) => {

@@ -830,6 +830,7 @@ private fun BoxScope.PlayerStatusLayer(s: PlayerScreenState) = with(s) {
             onDoubleTapSeek = { inc -> doubleTapSeek(inc) },
             onFillChange = { fillMode = it },
             onScrubStart = { swipeScrubBegin() }, onScrubTo = { swipeScrubTo(it) }, onScrubEnd = { cancelled -> swipeScrubEnd(cancelled) },   // DEB-11794 (FR-4)
+            runBar = tapRunTargetMs?.takeIf { durationMs > 0 }?.let { DoubleTapRunBar(positionMs.toFloat() / durationMs, it.toFloat() / durationMs) },   // DEB-12097 (FR-6)
         )
     }
 
@@ -1032,6 +1033,7 @@ private fun PlayerHandsetChromeHost(s: PlayerScreenState) = with(s) {
         onSeekDrag = { ms -> scrubPos = ms },
         onSeekEnd = { commitScrub() },
         scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms, gliding = glideSpeedX != 0) } },   // DEB-11787 (FR-5) — a glide keeps the nearest picture under the spinner
+        swipeTile = swipeScrub,   // DEB-11794 (FR-4, FR-6) — a swipe's tile and time in their one fixed place
     )
 }
 
@@ -1075,7 +1077,8 @@ private fun PlayerCalmChromeHost(s: PlayerScreenState) = with(s) {
         episodeLine = inputs.film.contextLine ?: calmEpisodeLine(episodes != null, entry?.kicker, itemKicker, itemTitle, inputs.film.year),   // DEB-11525 (FR-10) — an extra's line is its title
         logoUrl = inputs.logoUrl, logoInk = inputs.logoInk, seriesName = inputs.seriesName,
         positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
-        scrubbing = scrubbing, scrubPos = scrubPos, scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms, gliding = glideSpeedX != 0) } },   // DEB-11787 (FR-5) — a glide keeps the nearest picture under the spinner
+        scrubbing = scrubbing, scrubPos = scrubPos, scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms, gliding = glideSpeedX != 0) } },
+        glideSpeedX = glideSpeedX, swipeTile = swipeScrub,   // DEB-11794 (FR-4, FR-6) — the speed mark beside the time; a swipe's tile in its fixed place   // DEB-11787 (FR-5) — a glide keeps the nearest picture under the spinner
         isPlaying = isPlaying, focus = focus,
         items = calmRowItems(surface, episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available, previousEpisodeId != null),
         previousCode = calmPreviousEpisode(episodes, currentEpIndex, inputs.nothingFollows, inputs.shuffled)?.kicker,   // DEB-10879 (FR-15)

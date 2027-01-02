@@ -29,6 +29,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -287,5 +288,57 @@ class HandsetSwipeScrubTest {
         adv(2_000)
         assertEquals(1_060_000L, s.positionMs)
         assertEquals(1, haptics.count)
+    }
+
+    // DEB-12097 (FR-6) — what the drawn parts read from the state.
+    @Test fun `the swipe tile flag is set for a swipe and not for a bar drag, and ends with the scrub`() = runComposeUiTest {
+        val s = state(CountingHaptics(), clock = { 0L })
+        s.swipeScrubBegin()
+        assertTrue(s.swipeScrub, "a sideways swipe stands its tile in the fixed place")
+        s.swipeScrubTo(0.25f)
+        s.swipeScrubEnd()
+        assertFalse(s.swipeScrub, "gone with the landing")
+        s.beginScrubAt(500_000L)
+        assertFalse(s.swipeScrub, "a drag on the bar keeps its tile over the knob")
+        s.swipeScrubBegin(); s.swipeScrubEnd(cancelled = true)
+        assertFalse(s.swipeScrub)
+    }
+
+    @Test fun `the run bar's target follows the double-taps and goes with the landing`() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val s = state(CountingHaptics(), clock = { mainClock.currentTime })
+        setContent { KeyScrubLandingEffect(s.tapRunRevision) { s.tapRunTimer() } }
+        assertNull(s.tapRunTargetMs)
+        s.doubleTapSeek(30_000L); adv(100)
+        assertEquals(1_030_000L, s.tapRunTargetMs)
+        s.doubleTapSeek(30_000L); adv(100)
+        assertEquals(1_060_000L, s.tapRunTargetMs, "the bar's knob is at the running total")
+        adv(900)
+        assertNull(s.tapRunTargetMs, "the bar goes with the landing")
+        assertEquals(1_060_000L, s.positionMs)
+    }
+
+    @Test fun `a swipe or a button press takes over a pending run and the run bar goes`() = runComposeUiTest {
+        val s = state(CountingHaptics(), clock = { 0L })
+        s.doubleTapSeek(30_000L)
+        assertEquals(1_030_000L, s.tapRunTargetMs)
+        s.tapSeek(SeekDir.FORWARD)
+        assertNull(s.tapRunTargetMs, "the buttons' run shows on the controls instead")
+        val t = state(CountingHaptics(), clock = { 0L })
+        t.doubleTapSeek(30_000L)
+        t.swipeScrubBegin()
+        assertNull(t.tapRunTargetMs)
+    }
+
+    @Test fun `a tap shows no speed mark and a hold shows two, three and four chevrons as it ramps`() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val s = state(CountingHaptics(), duration = 2_652_000L, position = 1_084_000L, clock = { mainClock.currentTime })
+        setContent { KeyScrubLandingEffect(s.keyScrubRevision) { s.keyScrubTimer() } }
+        val tuning = dev.jellystructure.shared.tv.SeekGlideTuning()
+        s.onMediaKey(dev.jellystructure.ravilo.ui.focus.MediaKey.FAST_FORWARD)
+        assertEquals(0, tuning.chevrons(s.glideSpeedX, s.durationMs), "a press is a tap: no glide, no mark")
+        val seen = mutableSetOf<Int>()
+        repeat(120) { adv(50); s.onMediaKey(dev.jellystructure.ravilo.ui.focus.MediaKey.FAST_FORWARD); seen += tuning.chevrons(s.glideSpeedX, s.durationMs) }
+        assertEquals(setOf(0, 2, 3, 4), seen, "from nothing to two, three and the top's four")
     }
 }

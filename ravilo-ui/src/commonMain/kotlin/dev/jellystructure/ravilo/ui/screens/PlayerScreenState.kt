@@ -263,7 +263,9 @@ internal class PlayerScreenState(
     private var scrubbingFor by mutableStateOf<String?>(null)
     var scrubbing: Boolean
         get() = scrubbingFor == itemId
-        set(value) { scrubbingFor = if (value) itemId else null; if (!value) { keyScrub = false; glide.cancel(); glideSpeedX = 0; seekKeyDir = null } }
+        set(value) { scrubbingFor = if (value) itemId else null; if (!value) { keyScrub = false; swipeScrub = false; glide.cancel(); glideSpeedX = 0; seekKeyDir = null } }
+    /** DEB-11794 (FR-4, FR-6) — the scrub running is a sideways swipe on the video: the tile and time stand in their one fixed place instead of over the bar's knob; cleared with [scrubbing]. */
+    var swipeScrub by mutableStateOf(false)
     /** DEB-8849 (FR-1) — the scrub running was started or moved by ◀◀/▶▶ (or the desktop arrows), so it lands by itself; cleared with [scrubbing]. */
     var keyScrub by mutableStateOf(false)
     /** DEB-8849 (FR-1) — bumped when a key scrub begins; [keyScrubTimer] restarts on it and runs until the seek lands [KEY_SCRUB_LAND_MS] after the last tap or the release of a glide. */
@@ -523,6 +525,8 @@ internal class PlayerScreenState(
     var tapRunRevision by mutableLongStateOf(0L)
     /** DEB-11794 (FR-4) — a run of double-taps is pending with the controls down: it is the seek model's target, and nothing on screen but the gesture layer's ripple shows it. */
     private var tapRun = false
+    /** DEB-12097 (FR-6) — where the pending double-tap run will land, for its thin bar; null when none is pending. */
+    var tapRunTargetMs by mutableStateOf<Long?>(null)
 
     /**
      * R244 (FR-R244-4/5), DEB-11794 (FR-4) — a double-tap on the handset gesture layer moves the seek model's target by [inc] (−10 s / +30 s)
@@ -535,6 +539,7 @@ internal class PlayerScreenState(
         glide.tap(if (inc < 0L) SeekDir.BACK else SeekDir.FORWARD, now, positionMs, durationMs)
         if (scrubbing) { scrubPos = glide.targetMs(now) ?: scrubPos; return }   // the buttons' run: its timer lands it
         tapRun = true
+        tapRunTargetMs = glide.targetMs(now)
         if (!wasPending) tapRunRevision++
     }
 
@@ -545,10 +550,11 @@ internal class PlayerScreenState(
             if (glide.landingDue(now)) { landTapRun(now); return }
             delay((glide.landAtMs()?.minus(now) ?: GLIDE_TICK_MS).coerceAtLeast(1L))   // to the landing itself; a tap meanwhile restarts the wait and the next pass reads it
         }
+        tapRun = false; tapRunTargetMs = null   // dropped (Back, an item change): nothing pending, no bar
     }
 
     private fun landTapRun(now: Long) {
-        tapRun = false
+        tapRun = false; tapRunTargetMs = null
         val target = glide.land(now) ?: return
         player.seekTo(target)
         positionMs = target
@@ -563,7 +569,7 @@ internal class PlayerScreenState(
         val now = seekClock()
         val running = scrubbing && keyScrub && glide.isPending
         glide.tap(dir, now, if (scrubbing && !glide.isPending) scrubPos else positionMs, durationMs)
-        tapRun = false
+        tapRun = false; tapRunTargetMs = null
         wake()
         scrubbing = true
         keyScrub = true
@@ -579,9 +585,10 @@ internal class PlayerScreenState(
      * [swipeScrubEnd]; a pending tap run or glide is dropped, as a drag of the bar drops one.
      */
     fun swipeScrubBegin() {
-        tapRun = false
+        tapRun = false; tapRunTargetMs = null
         swipeFromMs = positionMs
         beginScrubAt(swipeFromMs)
+        swipeScrub = true
     }
 
     /** DEB-11794 (FR-4) — the finger is [fraction] of the video's width from where the swipe began (negative to the left): [SWIPE_SCRUB_MS] for the whole width, from the playing position. */
@@ -664,7 +671,7 @@ internal class PlayerScreenState(
         }
     }
 
-    fun beginScrubAt(ms: Long) { wake(); focus = PlFocus.SEEK_BAR; glide.cancel(); keyScrub = false; scrubbing = true; scrubPos = ms }
+    fun beginScrubAt(ms: Long) { wake(); focus = PlFocus.SEEK_BAR; glide.cancel(); keyScrub = false; swipeScrub = false; scrubbing = true; scrubPos = ms }
 
     fun togglePlay() {
         // DEB-5843 (FR-3) — the play key, a phone remote's play: with the ask up, play is *Continue watching*.

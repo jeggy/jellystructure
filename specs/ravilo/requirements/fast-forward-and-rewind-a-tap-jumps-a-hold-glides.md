@@ -267,6 +267,19 @@ sheets, freed when the controls hide.
     and backward; the swipe's tile in its fixed place sideways and upright; the thin bar's knob at the target.
   - Not picked, and not built: B · Streak and C · Number for the mark, A · Over the bar and C · Near the finger for the
     swipe, A · The ripple alone and C · The ripple and the tile for the run.
+- **Amendment 2027-01-02 (DEB-11794), what the build settled for the drawn parts.**
+  - The chevron count is one function in `shared`, `SeekGlideTuning.chevrons(speed, duration)`: 0 with no glide, 2 below 100×, 3 from 100×, 4 from the title's top
+    speed. The new player and the Samsung both read it. The mark goes on the release (the 150 ms a remote's down/up pairs take is still a glide).
+  - The new player draws the mark beside the time **under the tile**, so a title with no preview picture (no tile) draws no mark; the seek bar's time stands as before.
+    A swipe with no picture shows the time alone on a dark pill in the same fixed place.
+  - The Samsung's chip is centred on the bar's knob, so it grows by the mark and the time moves half the mark's width; the new player's time never shifts.
+  - Upright, the swipe's column is centred between the top bar's foot (the status bar and 58 dp) and the top of the picture, which is taken to be 16:9 and centred on the
+    screen (147–275 dp on the round's 412 × 915 frame). The double-tap run's bar stands on the same assumed picture foot. A picture of another shape moves both by the
+    difference; QA checks them on the phone.
+  - The run bar's pending stretch is white 60 % laid over the bar's 24 % track, as the round's mockup composites it (70 % over black).
+  - Picture in picture: the shared code does not know it, so a swipe there is not blocked in code. QA checks it on a phone.
+  - Verification is by pixels: `SeekGlideDrawnTest` (`:ravilo-ui:desktopTest`) counts the chevrons at 1 s, 2 s, the top and backward, reads the swipe's tile in its place
+    sideways and upright, and the run bar's knob; `ravilo-screen-player.spec.ts` counts the Samsung's chevrons from a painted row.
 - **A landed seek that is loading.** On the TV, the Mac, Linux and Ravilo Web, when R218's seek moment starts (the
   picture has not moved 400 ms after the landing, `PlBufferMoment.SEEK`):
   - the new player's ▶ spins as it does for a stall;

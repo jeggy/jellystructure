@@ -20,7 +20,26 @@ data class SeekGlideTuning(
     val topDivisorMs: Long = 5_000L,
     val takeBackMs: Long = 200L,
 ) {
+    companion object {
+        /** DEB-12097 (FR-6) — the speed at which the mark gains its third chevron. */
+        const val MARK_THREE_AT = 100
+    }
+
     fun topSpeed(durationMs: Long): Double = maxOf(topFloor, durationMs.coerceAtLeast(0L).toDouble() / topDivisorMs)
+
+    /**
+     * DEB-11794 (FR-6, DEB-12097) — how many chevrons the speed mark shows for a glide at [speedX]× (its absolute value; 0 is no glide and no mark): two from the
+     * start of a glide, three from [MARK_THREE_AT]× (ten preview pictures a second, past which a viewer cannot see each one go by), four only at the top speed.
+     */
+    fun chevrons(speedX: Int, durationMs: Long): Int {
+        val x = kotlin.math.abs(speedX)
+        return when {
+            x <= 0 -> 0
+            x >= topSpeed(durationMs).toInt() -> 4
+            x >= MARK_THREE_AT -> 3
+            else -> 2
+        }
+    }
 
     /** The speed [glideMs] into a glide (0 = the moment the press became a hold). */
     fun speedAt(glideMs: Long, durationMs: Long): Double =
@@ -61,6 +80,9 @@ class SeekGlide(private val tuning: SeekGlideTuning = SeekGlideTuning()) {
     private var pressStartMs = 0L
     private var down = false
     private var releasedAtMs = 0L
+
+    /** The direction of the press the model is running, kept until it ends (a tap, the other direction, the landing); null with none. The speed mark points the way of travel. */
+    val direction: SeekDir? get() = pressDir
 
     /** Something is pending: a tap or a glide has moved the target and nothing has landed or cancelled it. */
     val isPending: Boolean get() = pending

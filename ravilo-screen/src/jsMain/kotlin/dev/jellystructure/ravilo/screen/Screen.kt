@@ -30,6 +30,7 @@ import dev.jellystructure.shared.tv.RaviloConfig
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import dev.jellystructure.shared.tv.SeekDir
 import dev.jellystructure.shared.tv.SeekGlide
+import dev.jellystructure.shared.tv.SeekGlideTuning
 import dev.jellystructure.shared.tv.ScreenStatus
 import dev.jellystructure.shared.tv.ScreenTrack
 import dev.jellystructure.shared.tv.StreamTicket
@@ -1882,8 +1883,28 @@ private class Screen(private val serverUrl: String) {
         seek.classList.toggle("scrub", scrub != null)
         val at = pct(scrub ?: pos)
         el("ov-thumb").style.left = at
-        if (scrub != null) { el("ov-scrub").style.left = at; setText("ov-scrub", hms(scrub)) }
+        if (scrub != null) { el("ov-scrub").style.left = at; setText("ov-scrub-t", hms(scrub)) }
+        paintSpeedMark(if (scrub != null) SeekGlideTuning().chevrons(glide.glideSpeed(nowMs()), dur) else 0, glide.direction != SeekDir.BACK)
         paintScrubTile(scrub, dur)
+    }
+
+    private var markCount = 0
+    private var markForward = true
+
+    /**
+     * DEB-11794 (FR-6, DEB-12097) — the speed mark in the time chip: [count] chevrons (0 = none, as on a tap), after the time going forward and before it going back. Only what changed is
+     * touched: a chevron that is new is appended and fades in (screen.css), the ones already there keep standing; a change of direction or a drop in the count rebuilds the mark.
+     */
+    private fun paintSpeedMark(count: Int, forward: Boolean) {
+        if (count == markCount && (count == 0 || forward == markForward)) return
+        val fwd = el("ov-scrub-fwd"); val back = el("ov-scrub-back")
+        if (count == 0 || forward != markForward || count < markCount) { fwd.innerHTML = ""; back.innerHTML = ""; markCount = 0 }
+        if (count > 0) {
+            val side = if (forward) fwd else back
+            val path = if (forward) "M0 0L14 10L0 20Z" else "M14 0L0 10L14 20Z"
+            repeat(count - markCount) { side.insertAdjacentHTML("beforeend", "<svg aria-hidden=\"true\" width=\"14\" height=\"20\" viewBox=\"0 0 14 20\"><path d=\"$path\" fill=\"#0a0c13\"/></svg>") }
+        }
+        markCount = count; markForward = forward
     }
 
     /**

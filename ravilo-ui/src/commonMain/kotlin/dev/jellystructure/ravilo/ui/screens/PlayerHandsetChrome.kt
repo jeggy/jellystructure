@@ -11,6 +11,9 @@ import androidx.compose.animation.core.snap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.DpSize
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
@@ -226,15 +229,28 @@ internal fun HandsetPlayerChrome(
     onSeekEnd: () -> Unit,
     /** DEB-8862 (DEB-8849 FR-4) — the picture of [scrubPos] above the thumb while dragging; null when the ticket has no preview descriptor. */
     scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)? = null,
+    /** DEB-11794 (FR-4, FR-6, DEB-12097) — the scrub is a sideways swipe on the video: the tile and the time stand in one fixed place, centred (upright: in the black above the picture), and the bar has no bubble of its own. */
+    swipeTile: Boolean = false,
 ) {
     val portrait = LocalPortrait.current
-    val bottomInsetPx = WindowInsets.safeDrawing.getBottom(LocalDensity.current)
+    val density = LocalDensity.current
+    val bottomInsetPx = WindowInsets.safeDrawing.getBottom(density)
+    val topInset = with(density) { WindowInsets.safeDrawing.getTop(density).toDp() }
     val topScrim = remember { handsetTopShade() }
     val botScrim = remember { handsetBottomShade() }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(HANDSET_TOP_SHADE_DP.dp).align(Alignment.TopCenter).background(topScrim))
         Box(Modifier.fillMaxWidth().height(HANDSET_BOTTOM_SHADE_DP.dp).align(Alignment.BottomCenter).background(botScrim))
+
+        // DEB-12097 (FR-6) — a swipe's tile and time: upright, centred between the top bar and the picture (the 16:9 picture is centred on the screen), sideways 24 dp from the top; fixed for the whole swipe.
+        if (swipeTile && scrubbing && durationMs > 0) {
+            val barBottom = topInset + SWIPE_TOP_BAR_DP.dp
+            val top = if (portrait) (((barBottom + (maxHeight - maxWidth * 9f / 16f) / 2f) / 2f) - SWIPE_COLUMN_H / 2).coerceAtLeast(barBottom) else SWIPE_TILE_TOP
+            Box(Modifier.align(Alignment.TopCenter).offset(y = top)) {
+                ScrubTileFixed(colors, scrubPreview?.invoke(scrubPos) ?: ScrubPreviewFrame.None, hmsLabel(scrubPos))
+            }
+        }
 
         // FR-R244-13 — everything below is inset from the notch / punch-hole / gesture bar.
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -350,7 +366,7 @@ internal fun HandsetPlayerChrome(
                         colors = colors, positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
                         scrubbing = scrubbing, scrubPos = scrubPos, isSeeking = seekMomentActive,
                         onSeekStart = onSeekStart, onSeekDrag = onSeekDrag, onSeekEnd = onSeekEnd,
-                        scrubPreview = scrubPreview,
+                        scrubPreview = scrubPreview, swipeTile = swipeTile,
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(hmsLabel(if (scrubbing) scrubPos else positionMs), color = Color.White.copy(0.9f), fontSize = 13.sp, fontFamily = Sora)
@@ -504,6 +520,9 @@ private fun HandsetRailButton(item: HandsetRailItem, onClick: () -> Unit) {
     }
 }
 
+/** DEB-12097 (FR-6) — the upright top bar's foot under the status bar, and the height of the tile with its time: what the fixed swipe column centres between the bar and the picture. */
+private const val SWIPE_TOP_BAR_DP = 58
+private val SWIPE_COLUMN_H = 124.dp
 internal const val HANDSET_TRANSPORT_TAG = "handset-transport"
 internal const val HANDSET_RAIL_TAG = "handset-rail"
 internal const val HANDSET_BUBBLE_TAG = "handset-bubble"
@@ -568,6 +587,7 @@ private fun HandsetSeekBar(
     onSeekDrag: (Long) -> Unit,
     onSeekEnd: () -> Unit,
     scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)?,
+    swipeTile: Boolean = false,
 ) {
     val played = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val buffered = if (durationMs > 0) (bufferedMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -588,7 +608,7 @@ private fun HandsetSeekBar(
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val widthDp = maxWidth
-        if (scrubbing) HandsetScrubTile(colors, scrubPreview, scrubPos, durationMs, scrubFrac, widthDp)
+        if (scrubbing && !swipeTile) HandsetScrubTile(colors, scrubPreview, scrubPos, durationMs, scrubFrac, widthDp)   // DEB-12097 — a swipe's tile and time are in their fixed place, not over the knob
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -710,6 +730,8 @@ internal fun HandsetGestureLayer(
     onScrubStart: () -> Unit = {},
     onScrubTo: (Float) -> Unit = {},
     onScrubEnd: (cancelled: Boolean) -> Unit = {},
+    /** DEB-11794 (FR-4, FR-6, DEB-12097) — while a run of double-taps is pending, where the film is and where it will land, as fractions of its length; null draws no bar. */
+    runBar: DoubleTapRunBar? = null,
 ) {
     val portrait = LocalPortrait.current
     // Double-tap ripple + accumulator
@@ -845,6 +867,8 @@ internal fun HandsetGestureLayer(
                 )
             }
         }
+        // DEB-12097 (FR-6) — the run's thin bar: where the double-taps will land, at the picture's foot. It appears and goes as a cut, with the landing.
+        if (runBar != null) DoubleTapRunBarView(runBar, portrait)
         // Brightness / volume pill at the edge it belongs to (FR-R244-5)
         val sw = swipeSide
         if (sw != null) {
@@ -875,6 +899,46 @@ internal fun HandsetGestureLayer(
                 color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora,
                 modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
             )
+        }
+    }
+}
+
+/** DEB-11794 (FR-6, DEB-12097) — the double-tap run's pending seek as fractions of the film: [now] where it is playing, [target] where the run will land. */
+internal data class DoubleTapRunBar(val now: Float, val target: Float)
+
+internal const val RUN_BAR_TAG = "run-bar"
+internal val RUN_BAR_THICKNESS = 3.dp
+internal val RUN_BAR_KNOB = 10.dp
+
+/**
+ * DEB-12097 (FR-6) — a 3 dp bar at the picture's foot: played to now in the skin's accent, the pending stretch in white 60 %, and a 10 dp white knob at the target with
+ * a 1.5 dp `#0a0c13` 70 % edge. Upright it lies along the picture's foot, 16 dp in from each side and 8 dp up (the 16:9 picture is centred on the screen); sideways it is 44 dp
+ * in and 28 dp up, clear of the gesture bar. No times, no buttons: decorative, so hidden from a screen reader.
+ */
+@Composable
+private fun BoxScope.DoubleTapRunBarView(bar: DoubleTapRunBar, portrait: Boolean) {
+    val colors = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val foot = if (portrait) (maxHeight - maxWidth * 9f / 16f) / 2f else 0.dp   // the gap between the picture's foot and the screen's foot
+        val inset = if (portrait) 16.dp else 44.dp
+        val up = (if (portrait) 8.dp else 28.dp) + foot
+        Canvas(
+            Modifier.align(Alignment.BottomCenter).padding(start = inset, end = inset, bottom = up - (RUN_BAR_KNOB - RUN_BAR_THICKNESS) / 2).fillMaxWidth().height(RUN_BAR_KNOB)
+                .clearAndSetSemantics { semanticsTestTag = RUN_BAR_TAG },
+        ) {
+            val h = RUN_BAR_THICKNESS.toPx()
+            val top = (size.height - h) / 2f
+            val radius = CornerRadius(h / 2f)
+            val w = size.width
+            val now = bar.now.coerceIn(0f, 1f); val target = bar.target.coerceIn(0f, 1f)
+            drawRoundRect(Color.White.copy(alpha = 0.24f), Offset(0f, top), Size(w, h), radius)
+            val lo = minOf(now, target); val hi = maxOf(now, target)
+            if (hi > lo) drawRect(Color.White.copy(alpha = 0.6f), Offset(w * lo, top), Size(w * (hi - lo), h))
+            if (now > 0f) drawRoundRect(Brush.linearGradient(listOf(colors.accent, colors.accentSecondary), start = Offset.Zero, end = Offset(w, 0f)), Offset(0f, top), Size(w * minOf(now, target), h), radius)
+            val r = RUN_BAR_KNOB.toPx() / 2f
+            val c = Offset(w * target, size.height / 2f)
+            drawCircle(Color(0xFF0A0C13).copy(alpha = 0.7f), r + 1.5.dp.toPx(), c)
+            drawCircle(Color.White, r, c)
         }
     }
 }

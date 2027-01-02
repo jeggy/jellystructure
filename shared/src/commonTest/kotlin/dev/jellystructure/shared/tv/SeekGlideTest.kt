@@ -353,4 +353,31 @@ class SeekGlideTest {
         g.tap(SeekDir.FORWARD, now, pos + 30_000, dur)
         assertEquals(pos + 60_000, target())
     }
+
+    // DEB-11794 (FR-6, DEB-12097) — the speed mark's chevrons: two, three from 100×, four only at the top speed of the title.
+    @Test fun theSpeedMarkCountsChevronsAtTheThresholds() {
+        val tuning = SeekGlideTuning()
+        val ep = 2_652_000L          // 44:12: top speed 530×
+        val film = 7_200_000L        // 2 h: 1440×
+        assertEquals(0, tuning.chevrons(0, ep), "a tap glides nothing")
+        assertEquals(2, tuning.chevrons(30, ep))
+        assertEquals(2, tuning.chevrons(99, ep))
+        assertEquals(3, tuning.chevrons(100, ep))
+        assertEquals(3, tuning.chevrons(529, ep))
+        assertEquals(4, tuning.chevrons(530, ep))
+        assertEquals(3, tuning.chevrons(530, film), "530× is not the top of a 2 h film")
+        assertEquals(4, tuning.chevrons(1440, film))
+        assertEquals(3, tuning.chevrons(-285, ep), "backward counts the same")
+    }
+
+    @Test fun theMarkFollowsTheRampOnAnEpisode() {
+        // glideMs counts from the moment the press became a hold (0.4 s in): 100× is 1.39 s into the glide (1.79 s held), the top 3.3 s (3.7 s held).
+        val tuning = SeekGlideTuning()
+        val ep = 2_652_000L
+        assertEquals(2, tuning.chevrons(tuning.speedAt(0, ep).toInt(), ep))
+        assertEquals(2, tuning.chevrons(tuning.speedAt(1_300, ep).toInt(), ep), "still under 100×")
+        assertEquals(3, tuning.chevrons(tuning.speedAt(1_400, ep).toInt(), ep), "100× about 1.8 s held")
+        assertEquals(3, tuning.chevrons(tuning.speedAt(3_200, ep).toInt(), ep))
+        assertEquals(4, tuning.chevrons(tuning.speedAt(3_400, ep).toInt(), ep), "the top, about 3.7 s held")
+    }
 }
