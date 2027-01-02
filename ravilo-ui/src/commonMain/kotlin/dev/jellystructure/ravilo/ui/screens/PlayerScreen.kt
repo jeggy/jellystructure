@@ -1217,6 +1217,7 @@ private fun BoxScope.CalmTrackPanelLayer(s: PlayerScreenState) = with(s) {
             onTapBack = { pickerBack() },
             onTapSound = { i -> if (i < 0) pickerIdx = audioTailIndex(AudioTailRow.SOUND_PLAYS_ON) else soundIdx = i; pickerSelect() },
             onTapNight = { pickerTab = CALM_LIST_AUDIO; pickerIdx = audioTailIndex(AudioTailRow.NIGHT_SOUND); pickerSelect() },
+            focusByPointer = focusByPointer,   // DEB-12111 — a key's focus on a row is the theme's face, the mouse's the lift
         )
     }
 }
@@ -1249,6 +1250,7 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
         visible = nextUpVisible, face = cardFace, nuFocus = nuFocus, shuffled = LocalShuffledNextUp.current,
         surface = calmSurface ?: CalmSurface.TV, onPrimaryTap = { creditsPrimary() }, onStayTap = { creditsSecondary() },
         controlsUp = calmControlsUp, onHeight = { calmSlotHeightPx = it },   // DEB-11169 (FR-23)
+        focusByPointer = focusByPointer,   // DEB-12111 — a key's focus on a button is the theme's face, the mouse's the lift
     )
     else NextUpCardSlot(
         visible = nextUpVisible,

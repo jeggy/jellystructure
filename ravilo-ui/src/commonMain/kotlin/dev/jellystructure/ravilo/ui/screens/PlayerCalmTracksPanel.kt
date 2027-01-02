@@ -106,10 +106,11 @@ internal fun CalmTrackPanel(
     surface: CalmSurface = CalmSurface.TV,
     subtitleSize: Char = 'M',
     onSubtitleSize: ((Char) -> Unit)? = null,
+    focusByPointer: Boolean = true,
 ) {
     val three = pictureGroups.isNotEmpty()
     val showSize = onSubtitleSize != null && calmShowsSubtitleSize(surface)   // DEB-11096 (FR-20)
-    val pm = calmPanelMetrics(surface)
+    val pm = calmPanelMetrics(surface, focusByPointer)
     CompositionLocalProvider(LocalCalmPanelMetrics provides pm) {
     Box(
         Modifier
@@ -174,12 +175,17 @@ internal class CalmPanelMetrics(
     val row: Dp, val versionRow: Dp, val tailRow: Dp, val text: TextUnit, val small: TextUnit,
     /** DEB-10380 — a touch or a mouse (the phone, the desktop) draws no white face (FR-4, R298): the focused row is a lifted grey fill and keeps its ink. */
     val pointer: Boolean = false,
+    /**
+     * DEB-12111 (FR-24) — on a pointer surface, whether the focused row got there by the mouse. Only then is it the lifted grey; a key's focus on the desktop is the theme's face.
+     * The phone has no key focus to show (its touch), so it reads true whatever the state says.
+     */
+    val focusByPointer: Boolean = true,
 )
 
-internal fun calmPanelMetrics(surface: CalmSurface): CalmPanelMetrics = when (surface) {
+internal fun calmPanelMetrics(surface: CalmSurface, focusByPointer: Boolean = true): CalmPanelMetrics = when (surface) {
     CalmSurface.TV -> CalmPanelMetrics(48.dp, 122.dp, 0.dp, 430.dp, 559.dp, 34.dp, 49.dp, 41.dp, 12.sp, 10.sp)
     CalmSurface.PHONE -> CalmPanelMetrics(10.dp, 10.dp, 10.dp, 560.dp, 620.dp, 48.dp, 56.dp, 48.dp, 14.sp, 13.sp, pointer = true)
-    CalmSurface.DESKTOP -> CalmPanelMetrics(40.dp, 153.dp, 0.dp, 600.dp, 780.dp, 50.dp, 58.dp, 50.dp, 14.sp, 13.sp, pointer = true)
+    CalmSurface.DESKTOP -> CalmPanelMetrics(40.dp, 153.dp, 0.dp, 600.dp, 780.dp, 50.dp, 58.dp, 50.dp, 14.sp, 13.sp, pointer = true, focusByPointer = focusByPointer)
 }
 
 internal val LocalCalmPanelMetrics = compositionLocalOf { calmPanelMetrics(CalmSurface.TV) }
@@ -289,11 +295,12 @@ private fun CalmRowFace(
     content: @Composable RowScope.(ink: Color) -> Unit,
 ) {
     val reduced = LocalReducedMotion.current
-    val pointer = LocalCalmPanelMetrics.current.pointer
-    val onFace = focused && !pointer
+    val metrics = LocalCalmPanelMetrics.current
+    val lift = metrics.pointer && metrics.focusByPointer   // DEB-12111 (FR-24) — the mouse's focus is the lift; a key's, on the desktop, is the face
+    val onFace = focused && !lift
     // FR-24 — the focused row is the theme's `focusRing`; a full-width row grows nothing (the shared face's rule for a row that fills a column).
     val rest by animateColorAsState(
-        when { focused && pointer -> CalmLifted; selected -> Color.White.copy(alpha = 0.07f); else -> Color.Transparent },
+        when { focused && lift -> CalmLifted; selected -> Color.White.copy(alpha = 0.07f); else -> Color.Transparent },
         calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmRowFace",
     )
     val face = rememberFocusFace(onFace, RoundedCornerShape(8.dp), rest, RaviloTheme.colors.focusRing, grow = 1f)

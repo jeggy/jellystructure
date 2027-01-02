@@ -10,6 +10,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import dev.jellystructure.ravilo.ui.theme.LocalRaviloColors
 import dev.jellystructure.ravilo.ui.theme.LocalRaviloTheme
 import dev.jellystructure.ravilo.ui.theme.ThemeId
+import dev.jellystructure.shared.tv.VariantKind
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -112,5 +113,93 @@ class PlayerCalmDesktopKeyFocusTest {
         mainClock.advanceTimeBy(600)
         val px = onNodeWithTag(CALM_SKIP_INTRO_TAG).captureToImage().toPixelMap()
         assertTrue(dist(px[2, px.height / 2], theme.colors().focusRing) > 0.3f, "a pointer's Skip Intro is not the focus face")
+    }
+
+    // DEB-12111 — the Audio & Subs sheet's rows and the Next-up card's buttons take the same flag, by argument.
+    private fun version(i: Int) = PickerVersion(i, VariantKind.PLAIN, null, emptyList(), forced = false, isDefault = false, hadTitleText = false, ordinal = 0, clusterSize = 1)
+    private val audio = listOf("da", "en").mapIndexed { i, l -> PickerLanguage(l, isOff = false, versions = listOf(version(i)), isUnnamed = false) }
+    private val subs = listOf(PickerLanguage(null, isOff = true, versions = listOf(version(-1)), isUnnamed = false)) +
+        listOf("da", "en").mapIndexed { i, l -> PickerLanguage(l, isOff = false, versions = listOf(version(i)), isUnnamed = false) }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.sheet(theme: ThemeId, surface: CalmSurface, byPointer: Boolean) = setContent {
+        CompositionLocalProvider(LocalRaviloColors provides theme.colors(), LocalRaviloTheme provides theme) {
+            CalmTrackPanel(
+                colors = theme.colors(), lit = CALM_LIST_SUBTITLES, row = 2, level = 0, versionRow = 0,
+                audioGroups = audio, subGroups = subs, pictureGroups = emptyList(), selectedAudio = 0, selectedSub = 0, selectedPicture = -1,
+                picked = null, tail = emptyList(), soundRow = null, nightRow = null,
+                onTapRow = { _, _ -> }, onTapVersion = {}, onTapBack = {}, onTapSound = {}, onTapNight = {},
+                surface = surface, focusByPointer = byPointer,
+            )
+        }
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.nextUp(theme: ThemeId, surface: CalmSurface, byPointer: Boolean) = setContent {
+        CompositionLocalProvider(LocalRaviloColors provides theme.colors(), LocalRaviloTheme provides theme) {
+            CalmNextUpCard(
+                NextUpFace(CreditsCardMode.NEXT_EPISODE, "S01E01", true, "S3 · E2", "Toka", emptyList(), 4, 6), NuFocus.PLAY, shuffled = false,
+                surface = surface, focusByPointer = byPointer,
+            )
+        }
+    }
+
+    private fun Color.dark() = dist(this, Color(0xFF0A0C13)) < 0.05f
+    // The inner part only: a rounded button's clipped corners show the card's own near-#0a0c13 ground, which is not its label.
+    private fun androidx.compose.ui.graphics.PixelMap.count(hit: (Color) -> Boolean): Int {
+        var n = 0
+        for (x in (width * 0.12f).toInt() until (width * 0.88f).toInt()) for (y in (height * 0.15f).toInt() until (height * 0.85f).toInt()) if (hit(this[x, y])) n++
+        return n
+    }
+    private fun androidx.compose.ui.graphics.PixelMap.darkCount() = count { it.dark() }
+    private fun androidx.compose.ui.graphics.PixelMap.whiteCount() = count { dist(it, Color.White) < 0.1f }
+
+    @Test fun `a key on a row of the desktop's Audio and Subs sheet draws the theme's face and a 0a0c13 label, in aurora and graphite`() = runComposeUiTest {
+        for (theme in listOf(ThemeId.AURORA, ThemeId.GRAPHITE)) {
+            sheet(theme, CalmSurface.DESKTOP, byPointer = false)
+            mainClock.advanceTimeBy(600)
+            val px = onNodeWithTag(calmListTag(CALM_LIST_SUBTITLES, 2)).captureToImage().toPixelMap()
+            assertTrue(dist(px[2, px.height / 2], theme.colors().focusRing) < 0.03f, "$theme: the row's face is ${theme.colors().focusRing}, was ${px[2, px.height / 2]}")
+            assertTrue(px.darkCount() > 10, "$theme: the row's label is #0a0c13 (${px.darkCount()} dark pixels)")
+        }
+    }
+
+    @Test fun `the mouse's focus on a row of the desktop's sheet is the lifted grey with a white label`() = runComposeUiTest {
+        for (theme in listOf(ThemeId.AURORA, ThemeId.GRAPHITE)) {
+            sheet(theme, CalmSurface.DESKTOP, byPointer = true)
+            mainClock.advanceTimeBy(600)
+            val px = onNodeWithTag(calmListTag(CALM_LIST_SUBTITLES, 2)).captureToImage().toPixelMap()
+            assertTrue(dist(px[2, px.height / 2], theme.colors().focusRing) > 0.3f, "$theme: a pointer's row is not the focus face")
+            assertTrue(px.darkCount() < 10, "$theme: its label is not #0a0c13")
+            assertTrue(px.whiteCount() > 10, "$theme: its label is white")
+        }
+    }
+
+    @Test fun `the phone's sheet draws the lift whatever the flag says`() = runComposeUiTest {
+        for (byPointer in listOf(true, false)) {
+            sheet(ThemeId.AURORA, CalmSurface.PHONE, byPointer)
+            mainClock.advanceTimeBy(600)
+            val px = onNodeWithTag(calmListTag(CALM_LIST_SUBTITLES, 2)).captureToImage().toPixelMap()
+            assertTrue(dist(px[2, px.height / 2], ThemeId.AURORA.colors().focusRing) > 0.3f, "phone, flag $byPointer: no focus face")
+            assertTrue(px.darkCount() < 10, "phone, flag $byPointer: the label is not #0a0c13")
+        }
+    }
+
+    @Test fun `a key on the desktop's Next-up primary button draws the theme's face and a 0a0c13 label, in aurora and graphite`() = runComposeUiTest {
+        for (theme in listOf(ThemeId.AURORA, ThemeId.GRAPHITE)) {
+            nextUp(theme, CalmSurface.DESKTOP, byPointer = false)
+            mainClock.advanceTimeBy(600)
+            val px = onNodeWithTag(CALM_NEXT_UP_PRIMARY_TAG).captureToImage().toPixelMap()
+            assertTrue(dist(px[px.width / 2, px.height / 2], theme.colors().focusRing) < 0.05f || dist(px[px.width / 10, px.height / 2], theme.colors().focusRing) < 0.03f, "$theme: the button's face is ${theme.colors().focusRing}")
+            assertTrue(px.darkCount() > 10, "$theme: its label is #0a0c13 (${px.darkCount()} dark pixels)")
+        }
+    }
+
+    @Test fun `the mouse's focus on the desktop's Next-up primary button is the lift, and the phone's is the lift either way`() = runComposeUiTest {
+        for ((surface, byPointer) in listOf(CalmSurface.DESKTOP to true, CalmSurface.PHONE to true, CalmSurface.PHONE to false)) {
+            nextUp(ThemeId.AURORA, surface, byPointer)
+            mainClock.advanceTimeBy(600)
+            val px = onNodeWithTag(CALM_NEXT_UP_PRIMARY_TAG).captureToImage().toPixelMap()
+            assertTrue(dist(px[px.width / 10, px.height / 2], ThemeId.AURORA.colors().focusRing) > 0.3f, "$surface, flag $byPointer: no focus face")
+            assertTrue(px.darkCount() < 10, "$surface, flag $byPointer: the label is not #0a0c13 (${px.darkCount()} dark of ${px.width}x${px.height}; mid ${px[px.width / 2, px.height / 2]}, corner ${px[0, 0]})")
+        }
     }
 }

@@ -1789,6 +1789,7 @@ internal class PlayerScreenState(
         val revealOnly = dpadRevealsOnly(PlayerDpadKey.LEFT, chromeVisible, focus, nextUpVisible, epRailOpen, pickerOpen)
         wake()
         if (!revealOnly && focus != PlFocus.SKIP_INTRO) bk.skipIntroTouchedOther = true   // R363
+        if (!revealOnly && (nextUpVisible || pickerOpen)) focusByPointer = false   // DEB-12111 (FR-24) — a key moved the card's or the panel's focus: the theme's face
         if (!revealOnly) when {
             nextUpVisible -> nuFocus = NuFocus.PLAY
             epRailOpen -> focusedEpIdx = (focusedEpIdx - 1).coerceAtLeast(0)
@@ -1817,6 +1818,7 @@ internal class PlayerScreenState(
         val revealOnly = dpadRevealsOnly(PlayerDpadKey.RIGHT, chromeVisible, focus, nextUpVisible, epRailOpen, pickerOpen)  // R251
         wake()
         if (!revealOnly && focus != PlFocus.SKIP_INTRO) bk.skipIntroTouchedOther = true   // R363
+        if (!revealOnly && (nextUpVisible || pickerOpen)) focusByPointer = false   // DEB-12111 (FR-24)
         if (!revealOnly) when {
             nextUpVisible -> nuFocus = NuFocus.STAY
             epRailOpen -> episodes?.let { focusedEpIdx = (focusedEpIdx + 1).coerceAtMost(it.size - 1) }
@@ -1842,6 +1844,7 @@ internal class PlayerScreenState(
         val wakeTo = if (chromeVisible) null else skipIntroWakeFocus(PlayerDpadKey.UP,
             skipIntroArmed(bk.skipIntroInside, bk.skipIntroMode, pickerOpen, nextUpVisible, epRailOpen), bk.skipIntroHadFocus, bk.skipIntroTouchedOther)
         wake()
+        if (!revealOnly && pickerOpen) focusByPointer = false   // DEB-12111 (FR-24)
         if (wakeTo != null) { focus = wakeTo; bk.skipIntroReturn = null }
         else if (!revealOnly) when {
             epRailOpen -> { epRailOpen = false; scheduleHide() }
@@ -1862,6 +1865,7 @@ internal class PlayerScreenState(
     fun dpadDown() {
         val revealOnly = dpadRevealsOnly(PlayerDpadKey.DOWN, chromeVisible, focus, nextUpVisible, epRailOpen, pickerOpen)  // R251
         wake()
+        if (!revealOnly && pickerOpen) focusByPointer = false   // DEB-12111 (FR-24)
         if (!revealOnly) when {
             nextUpVisible -> {}
             epRailOpen -> {}
@@ -1924,7 +1928,7 @@ internal class PlayerScreenState(
             focus == PlFocus.PLAY     -> togglePlay()
             focus == PlFocus.SKIP_BACK -> skip(-SKIP_BACK_MS)
             focus == PlFocus.SKIP_FWD  -> skip(SKIP_FWD_MS)
-            focus == PlFocus.TRACKS    -> openPicker()
+            focus == PlFocus.TRACKS    -> { focusByPointer = false; openPicker() }   // DEB-12111 (FR-24) — opened by a key: its first row is the face
             focus == PlFocus.EPISODES  -> { epRailOpen = true; chromeVisible = true }   // DEB-10068 (FR-3) — the same rail Down opens
             focus == PlFocus.PREVIOUS_EP -> playPrevious()   // DEB-10879 (FR-15)
             focus == PlFocus.NEXT_EP   -> advanceNext()

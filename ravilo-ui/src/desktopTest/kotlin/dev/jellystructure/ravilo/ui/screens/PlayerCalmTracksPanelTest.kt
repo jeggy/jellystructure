@@ -65,6 +65,29 @@ class PlayerCalmTracksPanelTest {
 
     private fun PlayerScreenState.open() { dpadSelect() }
 
+    // DEB-12111 (FR-24) — who moved the focus in the panel decides the look of its row: a sheet the mouse opened lifts until a key moves, a key's OK on a hovered Audio & Subs opens it as a key's.
+    @Test fun `a sheet the mouse opened keeps the mouse's flag until a key moves in it`() {
+        val s = state(subsOn = 6)
+        s.hoverFocus(PlFocus.TRACKS)
+        s.controlClicked(PlFocus.TRACKS)
+        assertTrue(s.pickerOpen)
+        assertTrue(s.focusByPointer, "a click opens the sheet and leaves the mouse's flag")
+        s.dpadDown()
+        assertFalse(s.focusByPointer, "a key moving the row is a key's focus")
+        s.hoverFocus(PlFocus.TRACKS)
+        assertTrue(s.focusByPointer)
+        s.dpadLeft()
+        assertFalse(s.focusByPointer, "and so is Left and Right")
+    }
+
+    @Test fun `OK on a hovered Audio and Subs opens the sheet as a key's focus`() {
+        val s = state(subsOn = 6)
+        s.hoverFocus(PlFocus.TRACKS)
+        s.open()
+        assertTrue(s.pickerOpen)
+        assertFalse(s.focusByPointer)
+    }
+
     @Test fun `OK on Audio and Subs opens in Subtitles on Off when subtitles are off`() {
         val s = state(subsOn = -1)
         s.open()
