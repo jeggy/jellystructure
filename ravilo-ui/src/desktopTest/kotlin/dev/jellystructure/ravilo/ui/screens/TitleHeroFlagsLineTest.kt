@@ -80,4 +80,11 @@ class TitleHeroFlagsLineTest {
         val said = sentence(film(listOf("en"), listOf("en", "da", "no", "sv", "fi", "de", "fr")), lang = "da")
         assertTrue(said != null && said.endsWith("og 2 mere."), said)
     }
+
+    @Test fun `the names are spoken in the viewer's language, the words Details reads (DEB-12127, FR-22)`() {
+        val d = film(listOf("en"), listOf("en", "da", "cs"))
+        assertEquals("Lyd: Engelsk. Undertekster: Engelsk, Dansk, Tjekkisk.", sentence(d, lang = "da"))
+        assertEquals("Ljóð: Enskt. Undirtekstir: Enskt, Danskt, Kekkiskt.", sentence(d, lang = "fo"))
+        assertEquals("Audio: English. Subtitles: English, Danish, Czech.", sentence(d, lang = "en"))
+    }
 }

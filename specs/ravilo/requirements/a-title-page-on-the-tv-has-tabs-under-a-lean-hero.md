@@ -729,6 +729,9 @@ line (FR-3): **the flags line.**
 - **It is not a focus stop.** For a screen reader it is one sentence, for example: *Audio: English, Danish, Norwegian.
   Subtitles: English, Danish, Norwegian, Swedish, Finnish and 9 more.* The names come from R247, and *and {n} more* is
   `detail.languages_more_a11y`.
+  - *Amended 2027-01-02 (DEB-12127):* the names are in the **viewer's language**, the same words *Details* reads (FR-9: `langname.<code>`,
+    the English table when that language has no key). DEB-12037 measured Danish and Faroese reading `English, Arabic, Bulgarian` under a
+    translated *Lyd:* / *Ljóð:*. English still reads English.
 - **Sizes:**
   - **TV, Ravilo Web and the desktop:** flags 40 × 30 stage px at radius 4, 10 px apart, 34 px between the groups. The
     glyph is 36 px with 12 px after it; *+N* is 26 px semibold in the page's ink. The line is 36 px tall, 20 px under the

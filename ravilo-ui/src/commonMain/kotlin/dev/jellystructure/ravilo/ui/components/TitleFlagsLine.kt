@@ -38,11 +38,11 @@ import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.i18n.t
-import dev.jellystructure.ravilo.ui.seams.languageName
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.shared.tv.FLAG_STRIP_MAX
 import dev.jellystructure.shared.tv.flagCountryFor
+import dev.jellystructure.shared.tv.languageNameIn
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -115,7 +115,7 @@ internal fun TitleFlagsLine(
             if (languages.isEmpty()) continue
             val counts = countFlagStrip(languages)
             if (!counts.hasAnyLanguage) continue
-            val names = shownFlagLanguages(languages).map { languageName(it) ?: it.uppercase() }
+            val names = shownFlagLanguages(languages).map { languageNameIn(it) { key, vars -> t(key, lang, vars) } ?: it.uppercase() }
             add(flagGroupSentence(label, names, counts.extra) { n -> t("detail.languages_more_a11y", lang, mapOf("n" to n.toString())) })
         }
     }.joinToString(" ")
