@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -544,9 +545,13 @@ fun <T> StaticContentRow(
                         val fr = if (itemKey != null && key != null && key == (restoreKeyNow ?: restoreItemKey)) restoreFR else null
                         // R248 (FR-R248-3) — see `focusedKey` above; the wrapper adds no size of its own.
                         // R361 (FR-R361-3) — the refresh's target carries its own requester, keyed to its item.
+                        // DEB-12105 (FR-7) — the tile in focus is drawn above its neighbours: the first one grows away from the gutter, so its whole 1.10
+                        // (42 px) lands to its right against a 30 px gap, and a later sibling painted over its right-hand line.
+                        var tileFocused by remember { mutableStateOf(false) }
                         Box(
                             modifier = Modifier
-                                .onFocusChanged { if (it.hasFocus) { focusedKey = key; onItemFocused(i) } }
+                                .zIndex(if (tileFocused) 1f else 0f)
+                                .onFocusChanged { tileFocused = it.hasFocus; if (it.hasFocus) { focusedKey = key; onItemFocused(i) } }
                                 .then(if (key != null && key == targetKey) Modifier.focusRequester(targetFR) else Modifier),
                         ) { itemContent(i, items[i], fr) }
                     }
